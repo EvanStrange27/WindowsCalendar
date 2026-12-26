@@ -4,11 +4,11 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.18 已通过隔离测试。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
+**本机已原位更新并重启到 P6.18 独立预览包 `5651509`。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
 
-**本机已原位更新并重启到 P6.17 独立预览包 `3cc8c6c`。** 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
+在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
 
-**本机 Codex 已接入账户模式的 `windowscalendar`。** WindowsCalendar 重启前后，新会话均发现 16 项工具并成功调用 `system_status`。仅验证连接和已有授权的恢复，未查询个人记录。接入步骤见[自动化手册](automation.md)。
+**本机 Codex 已接入账户模式的 `windowscalendar`。** 新会话已确认 MCP 与 CLI 的工具清单、连接和来源能力一致，未查询个人记录。接入步骤见[自动化手册](automation.md)。
 
 iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
@@ -468,5 +468,15 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `473e02c` 继续。先更新 v1 工具说明、结果结构说明和样例。运行 `pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1`，通过 74 项。过去工具发现、来源能力、预览、桌面编辑和 CalDAV 提交均限制了新建目标。现在按来源 ID 解析，只有省略目标时才要求已授权的默认来源。
 - 已有修改授权可直接用于在该来源新增，沿用原审批设置。没有修改授权的来源仍不可新增，删除权限独立。桌面新建窗口提供已核对的可写选项，无默认时等待明确选择。草稿和预览保留实际目标，核对和写入使用原账户及该日历或清单的标识。
 - 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope`。1,491 项检查通过，零警告和错误。模拟账户双端测试覆盖指定非默认来源、无默认授权、只读拒绝和重复申请。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。下一步从干净提交构建独立包并核对本机来源能力，不创建真实记录。
+
+### P6.18 · 实机升级与来源核对
+
+- 在 `5651509` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。解压复测通过。用 `Get-FileHash` 校验新旧预览包，备份有变化的程序文件，确认无未保存的修改或审批后正常退出。原位更新后用 `--restart --settings` 启动，核对单实例、窗口、账户状态、授权与回退文件。
+- 升级前后分别用 `wcal.exe system status --json`、`wcal.exe source list --json` 及 `codex app-server --listen stdio://` 的临时会话核对。两端对全部已授权修改的来源均返回 `create`。原来源、默认目标及其余权限不变。未查询或写入真实日程与待办。详见[验收记录](acceptance.md)。
+
+### P6.18 · 精简来源标记
+
+- 从 `5651509` 继续。所有允许修改的日历和清单均可新增，在分组说明中写明规则。去掉每行重复的「可新增」，只给默认日历和默认清单附加蓝色「默认」标记。权限、接口和写入逻辑不变。
+- 运行 `dotnet build tests/Desktop.Tests -c Release --no-restore` 和 `dotnet tests/Desktop.Tests/bin/Release/net10.0-windows/Desktop.Tests.dll`。首次检查发现内联标记没有包含在纯文本属性中。核对虚构数据的渲染结果，补充无障碍名称并分别验证可见文字和读屏名称后，563 项 WPF 检查通过。用 `node scripts/Build-Docs.cjs` 更新离线版。下一步从干净提交打包，复核真实窗口与授权状态。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

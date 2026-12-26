@@ -1,4 +1,7 @@
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
 
 namespace WindowsCalendar.Desktop;
 
@@ -95,13 +98,22 @@ internal partial class AccessWindow : Window
                 IsEnabled = unique, IsChecked = unique && granted.Contains(source.Id) };
             Choices.Children.Add(box);
             if (!source.CanWrite) continue;
+            var label = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap };
             var write = new CheckBox
             {
                 Tag = source.Id, IsEnabled = box.IsChecked == true, IsChecked = unique && scope.CanWrite(source.Id),
-                Margin = new Thickness(0, 10, 0, 0),
-                Content = new TextBlock { Text = name + (source.IsDefault ? "（可新增 · 默认）" : "（可新增）"),
-                    TextWrapping = TextWrapping.Wrap }
+                Margin = new Thickness(0, 10, 0, 0), Content = label
             };
+            if (source.IsDefault)
+            {
+                const string marker = "  默认";
+                label.Inlines.Add(new Run(marker)
+                {
+                    Foreground = new SolidColorBrush(Color.FromRgb(0, 100, 203)),
+                    FontWeight = FontWeights.SemiBold, FontSize = 12
+                });
+                AutomationProperties.SetName(write, name + marker);
+            }
             box.Checked += (_, _) => write.IsEnabled = true;
             box.Unchecked += (_, _) => { write.IsChecked = false; write.IsEnabled = false; };
             var delete = new CheckBox

@@ -124,14 +124,18 @@ internal static class MultiCloudChecks
         var dialog = new AccessWindow(owner.Permissions);
         CheckBox Read(string id) => dialog.Choices.Children.OfType<CheckBox>().Single(c => ((AccessSource)c.Tag).Id == id);
         CheckBox Write(string id) => dialog.WriteChoices.Children.OfType<CheckBox>().Single(c => (string)c.Tag == id);
-        static string Label(CheckBox box) => ((TextBlock)box.Content).Text;
+        static string Label(CheckBox box)
+        {
+            var label = (TextBlock)box.Content;
+            return new System.Windows.Documents.TextRange(label.ContentStart, label.ContentEnd).Text;
+        }
         foreach (var entry in new[] { a, b })
         {
             var read = Read(entry.SourceId);
             check(read.IsEnabled && read.IsChecked == false && Label(read).Contains(entry.SourceName) &&
-                !Write(entry.SourceId).IsEnabled && Label(Write(entry.SourceId)).Contains(entry.SourceName) &&
-                Label(Write(entry.SourceId)).Contains("可新增") && Label(Write(entry.SourceId)).Contains("默认") == (entry == b),
-                "Query and approval choices both use the calendar label shown on the desktop");
+                !Write(entry.SourceId).IsEnabled &&
+                Label(Write(entry.SourceId)) == Label(read) + (entry == b ? "  默认" : ""),
+                "Only the default calendar has a marker after the desktop label");
         }
         Read(allowed.Id).IsChecked = false;
         Read(a.SourceId).IsChecked = true;

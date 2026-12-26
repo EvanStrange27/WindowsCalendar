@@ -23,6 +23,9 @@ internal static class PermissionChecks
         var initial = Open();
         var dialog = new AccessWindow(initial);
         check(!Directory.Exists(directory) && !dialog.Revoke.IsEnabled, "Opening the permission window never opts in");
+        check(dialog.WriteChoices.Children.OfType<CheckBox>().Select(System.Windows.Automation.AutomationProperties.GetName)
+            .SequenceEqual(["iCloud  ›  Fixture work  默认", "Outlook  ›  Fixture tasks  默认"]),
+            "Screen readers can identify the default calendar and task list");
         check(!dialog.AutoApprove.IsEnabled && dialog.AutoApprove.IsChecked == false,
             "Automatic approval starts disabled without a writable source");
         check(!dialog.AutoApproveDeletes.IsEnabled && dialog.AutoApproveDeletes.IsChecked == false &&
