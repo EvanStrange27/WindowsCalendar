@@ -146,6 +146,7 @@ foreach (var (hr, state) in new[]
     Check(snapshot.State == state && !snapshot.Message.Contains("private data")
         && attempts == (state == OutlookState.Busy ? 3 : 1), state.ToString());
 }
+await WriteChecks.Run(Check);
 Console.WriteLine($"Passed {passed} isolated Outlook checks");
 return 0;
 

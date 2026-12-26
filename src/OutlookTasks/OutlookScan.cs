@@ -172,7 +172,7 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
             selection == null ? _folders.AsReadOnly() : [], _tasks.AsReadOnly())
         { VerifiedIdentity = versions && _read ? selection?.Identity : null };
 
-    private readonly struct Lease(object? value) : IDisposable
+    internal readonly struct Lease(object? value) : IDisposable
     {
         public bool Exists => value != null;
         public dynamic Value => value ?? throw new COMException();

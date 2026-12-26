@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P2.1 已接入 Outlook 可选的加密快照、来源和条目定位，下一步做普通任务投递及写后核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P2.2 已实现指定请求领取、专用 STA 普通任务保存与回执核对，隔离测试通过。下一步把交互确认和状态反馈接到桌面。实际账户界面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -426,6 +426,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>752afdd</code> 继续。已把 Outlook 来源绑定、版本读取和稳定本机投影接入选择窗口。默认仍是临时只读，选择加密保存并完整读取后才写本机账户库。真实账户数据库与演示隔离，重启不复用授权。账户和清单仅按标识绑定。</li>
 <li>执行 <code>dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false</code>、<code>dotnet run --project tests/OutlookTasks.Tests --no-restore</code>、桌面及存储测试、<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。共 440 项通过，零警告或错误。全部使用隔离样例。</li>
 <li>下一步实现 STA 写入和读回。保持现有复杂任务只读，重试时区分未发出与结果不明。尚未实测用户清单持久化或普通应用投递。</li>
+</ul>
+<h4>P2.2 · 普通 Outlook 任务的写后核对</h4>
+<ul>
+<li>从 <code>b2d4da9</code> 继续。只有指定来源下的确切请求才可领取。原位编辑只改变显式字段，保存后按物理标识重新读取，回执与基线在同一事务推进。冲突可还原成草稿。原任务在结果不明后可以通过新快照核对，新增不会用标题猜测身份。</li>
+<li>执行 <code>dotnet run --project tests/OutlookTasks.Tests --no-restore</code>、<code>dotnet run --project tests/Storage.Tests --no-restore</code> 和 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。477 项通过，零警告或错误。未操作真实账户。</li>
+<li>下一步从任务选择器进入本次清单的编辑器，逐笔确认后提交，明确报告本机、Outlook 缓存、待核对和冲突。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -909,6 +915,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p><strong>写入。</strong> 在目标文件夹中创建新的 <code>IPM.Task</code>，只写显式字段。保存后在同一存储按 EntryID 重新定位。编辑时先核对类型与版本，修改差异字段后调用 Save。删除只处理普通未分派记录，核实原目录的删除结果。应用不触发全邮箱「全部发送和接收」，不发送任务请求、邀请或邮件。</p>
 <p><strong>防重复。</strong> 新增前持久化本地操作号。在隔离样例评估可往返的自定义属性，不能假设手机保留它。保存结果不明且无可靠关联就转「待核对」，展示候选供人工处理。重复任务默认只读，核对下一次由原账户生成后再决定是否允许勾选。</p>
 <p><strong>成功语义。</strong> Outlook 处于联机状态也可能先读到本地缓存。保存并读回相符仅记 <code>outlookSaved</code>。离线或断开时优先保留本机队列。若调用中断后本地已保存，保留回执并等邮箱同步，不重复创建。不能承诺手机端刷新时刻。</p>
+<h4>P2.2 投递与回执</h4>
+<p>用户授权针对明确来源及单个请求。只允许对已核对的普通无日期、无提醒、无收件人、未分派、未重复、进度为未开始或已完成的任务提交标题或完成状态。新建仅支持未完成。写前重新读最新版本及字段，写后按原存储和条目标识检查。COM 没有原子条件写入，仍存在最后一次检查到保存之间的并发窗口。</p>
+<p>进入修改阶段后出现的错误按结果不明处理。禁止重发新增。已有原标识的修改可由后续完整快照确认。发现冲突时保留基线和双方版本，经交互处理后必须生成新请求。</p>
 <h3>🔀 冲突和恢复</h3>
 <p><strong>P1.4 已接入演示编辑器。</strong> 编辑时保存受保护的基线。保存前若版本变化，先比较基线、草稿和最新记录。标题、备注、地点、完成状态可以独立合并。日程起止、时区、全天和相对提醒作为一组。待办截止日与提醒也一起核对。同一字段有不同修改时并排显示冲突值，选择只影响冲突字段，返回编辑会保留草稿。确认时再次检查版本。只有明确的删除标记允许将草稿另存为新标识，不能把读取失败解释为删除。此流程仅适用于交互编辑，自动化旧预览必须失效。</p>
 <div class="table-box" tabindex="0"><table>
@@ -1700,6 +1709,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P2.2 · 普通 Outlook 任务的写后核对</h4>
+<ul>
+<li>55 项 Outlook 检查包含本机专用 STA 调度，模拟新增、改名、完成恢复、同秒外部修改、冲突、跨目录、分派、未保存编辑、非普通进度、断线和响应丢失。模拟对象未提供邮件、发送、删除或退出方法。</li>
+<li>103 项存储检查覆盖来源与请求绑定、回执和基线同时更新、首次刷新不重复、拒绝复用已有物理标识、未知结果不重发、冲突保留草稿与原件。仅在隔离样例执行，普通桌面入口待接入。</li>
 </ul>
 <h4>P2.1 · 来源与本机副本</h4>
 <ul>

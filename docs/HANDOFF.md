@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P2.1 已接入 Outlook 可选的加密快照、来源和条目定位，下一步做普通任务投递及写后核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。
+按 [验收清单](acceptance.md) 检查实际覆盖。P2.2 已实现指定请求领取、专用 STA 普通任务保存与回执核对，隔离测试通过。下一步把交互确认和状态反馈接到桌面。实际账户界面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -162,5 +162,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `752afdd` 继续。已把 Outlook 来源绑定、版本读取和稳定本机投影接入选择窗口。默认仍是临时只读，选择加密保存并完整读取后才写本机账户库。真实账户数据库与演示隔离，重启不复用授权。账户和清单仅按标识绑定。
 - 执行 `dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false`、`dotnet run --project tests/OutlookTasks.Tests --no-restore`、桌面及存储测试、`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。共 440 项通过，零警告或错误。全部使用隔离样例。
 - 下一步实现 STA 写入和读回。保持现有复杂任务只读，重试时区分未发出与结果不明。尚未实测用户清单持久化或普通应用投递。
+
+### P2.2 · 普通 Outlook 任务的写后核对
+
+- 从 `b2d4da9` 继续。只有指定来源下的确切请求才可领取。原位编辑只改变显式字段，保存后按物理标识重新读取，回执与基线在同一事务推进。冲突可还原成草稿。原任务在结果不明后可以通过新快照核对，新增不会用标题猜测身份。
+- 执行 `dotnet run --project tests/OutlookTasks.Tests --no-restore`、`dotnet run --project tests/Storage.Tests --no-restore` 和 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。477 项通过，零警告或错误。未操作真实账户。
+- 下一步从任务选择器进入本次清单的编辑器，逐笔确认后提交，明确报告本机、Outlook 缓存、待核对和冲突。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

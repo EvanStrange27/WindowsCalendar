@@ -2,10 +2,11 @@ using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using WindowsCalendar.Core;
 
 namespace WindowsCalendar.OutlookTasks;
 
-/// <summary>Serializes short-lived, read-only COM sessions on a dedicated STA with a message pump.</summary>
+/// <summary>Serializes short-lived COM sessions on a dedicated STA with a message pump.</summary>
 public sealed class OutlookTaskReader : IDisposable
 {
     private readonly TaskCompletionSource<Dispatcher> _ready =
@@ -35,6 +36,21 @@ public sealed class OutlookTaskReader : IDisposable
 
     public Task<OutlookSnapshot> ReadForSyncAsync(OutlookTaskFolder folder, CancellationToken cancellationToken = default) =>
         QueryAsync(folder ?? throw new ArgumentNullException(nameof(folder)), cancellationToken, true);
+
+    public async Task<DeliveryReceipt> SaveAsync(OutlookTaskFolder folder, DeliveryAttempt attempt,
+        CancellationToken cancellationToken = default)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stopping.Token);
+        var dispatcher = await _ready.Task.ConfigureAwait(false);
+        // Never run the read-side retry loop for a write. Cancellation cannot retract an ongoing Save.
+        try
+        {
+            return await dispatcher.InvokeAsync(() => OutlookWrite.Run(_connect, folder, attempt, linked.Token),
+                DispatcherPriority.Normal, linked.Token).Task.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { return new(Delivery.NotSent); }
+        catch (InvalidOperationException) { return new(Delivery.NotSent); }
+    }
 
     private async Task<OutlookSnapshot> QueryAsync(OutlookTaskFolder? selection, CancellationToken cancellationToken,
         bool versions = false)
