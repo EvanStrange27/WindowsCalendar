@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P4.3 已接通会话内的账户修改申请和来源回执，双端与桌面使用隔离的模拟服务验证。下一步接入仅刷新授权来源和本机最近操作，继续本地预览包验收。Dot 尚未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P4.4 的账户刷新只使用现有来源连接并尊重撤权。下一步补本机最近操作，再复验最新 ZIP。Dot 尚无可操作客户端。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -480,6 +480,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>6c8a94f</code> 继续。账户可按来源单独授权申请修改。桌面批准后先重读，再经同一编辑会话、变更队列和原来源客户端派发。检查审批前、读取中和写入前的变化。取消权限即撤销待批申请，编号与回执受原来源授权约束。</li>
 <li>先运行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>，47 项通过。<code>dotnet run --project tests/Desktop.Tests --no-restore</code> 验证备注控制字符用例先失败，修复后 118 项通过。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 零警告零错误，共 664 项通过。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 和同脚本 <code>-ExerciseDemoApprovals -ExerciseCodex</code> 分别完成模拟账户双端与隔离演示及 Codex。<code>node scripts/Build-Docs.cjs</code> 重建阅读版。</li>
 <li>普通应用写入使用虚构服务，未新增账户操作。尚未开放账户删除，未验证 Dot 实际调用、真实服务在审批时变更或新包实机写入。</li>
+</ul>
+<h4>P4.4 · 刷新授权范围，区分受理和完成</h4>
+<ul>
+<li>接续 <code>dfeeafe</code>。<code>sync_refresh</code> 只拉取授权范围。按来源限制频率，合并进行中的同范围请求，撤权中止后续读取。失败且仍有旧快照时报告 <code>refreshFailed</code>，丢失来源立即移除权限。共享只读日历也能单独读取。</li>
+<li><code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 49 项。<code>dotnet run --project tests/Core.Tests --no-restore</code> 126 项。<code>dotnet run --project tests/Desktop.Tests --no-restore</code> 先发现只读共享日历刷新被错误拦截，修复后 120 项。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 676 项，零警告零错误。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 通过。<code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
+<li>本阶段仅用虚构来源。尚未做真实账户的助手刷新、断网或限流恢复联合测试。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -891,6 +897,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>每本日历一次最多处理 64 个系列，每批 8 个资源，每个系列最多 512 个实例，总上限 4096。超限、服务不支持或无法验证的系列计入跳过数。若原资源版本变化、响应不完整或服务限流，停止本次读取。真实服务的支持情况待核验。</p>
 <h4>P4.3 账户审批时的版本核对</h4>
 <p>助手修改现有项目必须传回预览的原版本。用户批准后只刷新目标来源。有效期、来源、访问范围或版本变化会中止。适配器在提交前再次核对版本和原字段，自动化操作禁止静默合并。iCloud 保持强 ETag 条件写入，Outlook 仍有最终读取与保存之间的竞争窗口。请求编号、状态和原件保存在当前用户的受保护存储中。已提交且结果不明的请求不得因重试或恢复连接重新发出。</p>
+<h4>P4.4 主动刷新</h4>
+<p>查询权限支持仅拉取的刷新。使用已经打开并核对的来源连接。后台按来源串行执行，合并重复请求，按来源至少间隔十秒。刷新不会主动提交队列，能在观察到原远端记录后核实结果。暂停或撤权时取消刷新，无法确认来源身份时中止共享。客户端需再次查询状态判断完成。</p>
 <h3>☑️ 经典 Outlook 任务</h3>
 <h4>连接与识别</h4>
 <ul>
@@ -1048,7 +1056,8 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 <p>无参数桌面和不带 <code>--demo</code> 的工具连接账户会话。默认只允许诊断。先在来源窗口选择加密保存并完整读取，保留窗口，在设置或托盘打开「自动化权限」。逐个勾选日历和清单，可另选允许返回地点或备注。点「应用选择」后生效。只读授权不会启用写入。同一 Windows 用户的程序也可使用该授权，内容可能进入助手的对话。请按需授权。</p>
 <p>只选一种来源时可见状态、来源、汇总和该类型的列表与详情。授权两种来源后可用七项查询。备注还要求单条详情显式传入 <code>includeNotes=true</code>。未授权的地点字段不返回。清单与日历不可根据名称自动替换。失效、重名或关闭某个来源窗口会移除该来源的权限。进入隐私模式、暂停或点「撤销全部」会停止共享，重新启动仍需授权。</p>
 <p>服务依据最早一份授权快照报告 <code>asOf</code>。若 <code>stale=true</code>，检查 <code>warnings</code>。其中 <code>outsideWindow</code> 表示超出日期范围，<code>partial</code> 表示有内容无法显示，<code>oldSnapshot</code> 表示快照已超过五分钟，<code>unconfirmed</code> 表示有未核对的操作，<code>paused</code> 表示已暂停，<code>syncing</code> 表示正在刷新。不能凭有这些提示的空列表推断用户空闲。内容较长时会提前分页，按 <code>nextCursor</code> 继续。</p>
-<p>若希望让助手申请修改，再勾选「允许申请修改」中的具体来源。写权限以查询权限为前提。两类来源齐全且默认日历可写时共可用 15 项。以 <code>availableTools</code> 及来源的 <code>capabilities</code> 为准。界面未启用删除、邀请和批量批准。Outlook 仅处理无日期无提醒的普通任务，支持新增、改名、完成和恢复。iCloud 支持普通日程新增和原日历内修改，新增必须使用已确认的默认日历。修改备注、地点还需对应字段的授权。</p>
+<p>查询权限还包含 <code>sync_refresh</code>。指定 <code>sourceId</code> 只请求该来源，省略则按授权范围逐个刷新。返回 <code>requested</code> 表示已受理，<code>inProgress</code> 表示已有同一范围的刷新。检查 <code>system_status</code> 的来源状态、<code>lastRead</code> 与 <code>warnings</code> 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 <code>refreshFailed</code>。来源失效时会停止共享。十秒内反复刷新同一来源可返回 <code>BUSY</code>。刷新永远不提交积压的修改。</p>
+<p>若希望让助手申请修改，再勾选「允许申请修改」中的具体来源。写权限以查询权限为前提。两类来源齐全且默认日历可写时共可用 16 项。以 <code>availableTools</code> 及来源的 <code>capabilities</code> 为准。界面未启用删除、邀请和批量批准。Outlook 仅处理无日期无提醒的普通任务，支持新增、改名、完成和恢复。iCloud 支持普通日程新增和原日历内修改，新增必须使用已确认的默认日历。修改备注、地点还需对应字段的授权。</p>
 <p>修改现有记录的预览包含 <code>requiresCurrentVersion=true</code>。提交 <code>change_apply</code> 只登记申请。本人在电脑核对来源与字段并批准后，桌面先重读该来源，再次校验授权、有效期和版本。字段或版本变化会停止写入。查看原 <code>requestId</code> 的状态，冲突后重新获取详情并生成预览。撤权取消尚未提交的申请，重启不会补发。已向来源发出的操作可能仍有结果要核对。任何时候都不要用新请求编号重试结果不明的操作。</p>
 <p>使用 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 在隔离管道执行虚构账户授权及审批测试，无需运行真实账户窗口。测试程序通过自身的测试接口做出本地决策，正式程序不提供对应接口。当前尚未通过 Dot 实际发起任务。</p>
 <h3>🔌 两条接入路径</h3>
@@ -1257,7 +1266,7 @@ codex mcp get windowscalendar
 <h4>现在就能运行的检查</h4>
 <pre><code class="language-powershell">pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </code></pre>
-<p>检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、12 份正常结果和 6 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 <a href="#tests">验收清单</a>。</p>
+<p>检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、14 份正常结果和 6 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 <a href="#tests">验收清单</a>。</p>
 <h3>📚 接入依据</h3>
 <ol class="refs"><li id="automation-ref-1">OpenAI。<a href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli">本地 MCP 与配置</a>。</li>
 <li id="automation-ref-2">OpenAI。<a href="https://learn.chatgpt.com/docs/dots/computers-and-apps">将 Dot 连接到电脑和应用</a>。</li>
@@ -1501,7 +1510,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <tr>
 <td>E04</td>
 <td>运行 <code>contracts/v1/Test-Contracts.ps1</code></td>
-<td>18 份正常输入、11 份非法输入、12 份正常结果、6 份非法结果，合计 47 项符合预期</td>
+<td>18 份正常输入、11 份非法输入、14 份正常结果、6 份非法结果，合计 49 项符合预期</td>
 <td>契约通过</td>
 </tr>
 </tbody></table></div>
@@ -1781,6 +1790,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P4.4 · 刷新授权范围，区分受理和完成</h4>
+<ul>
+<li>保持同一 MCP 连接，来源权限变化时可见工具数为 1、6、8、1、16、1。CLI 发起刷新时，CLI 和 MCP 重复请求都看到进行中。源侧只收到一次。完成后恢复就绪，频繁重复返回 <code>BUSY</code>，未授权来源不可刷新。</li>
+<li>模拟共享日历仅读取所选集合，Outlook 保存次数和 CalDAV 写入次数均为零。核心测试覆盖暂停、撤权时中断后续来源、刷新失败及成功后恢复。</li>
 </ul>
 <h4>P4.3 · 账户逐条审批、严格版本与双端回执</h4>
 <ul>

@@ -2,9 +2,10 @@ namespace WindowsCalendar.Core;
 
 // Local IDs and display labels only. Never include a provider key, prior target or credential.
 public sealed record AccessSource(string Id, string Name, SourceKind Kind, bool IsDefault, DateTimeOffset LastRead,
-    int Pending = 0, int Uncertain = 0, bool CanWrite = false, bool Refreshing = false);
+    int Pending = 0, int Uncertain = 0, bool CanWrite = false, bool Refreshing = false,
+    bool RefreshFailed = false);
 
-public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
+public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> current)
 {
     private readonly Dictionary<string, AccessSource> grants = [];
     private readonly HashSet<string> writable = [];
@@ -17,7 +18,7 @@ public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
 
     public IReadOnlyList<AccessSource> Available => current().Where(s => s.Name.Length is > 0 and <= 256 &&
         !s.Name.Any(char.IsControl)).ToArray();
-    public IReadOnlyList<AccessSource> Granted => grants.Values.ToArray();
+    public IReadOnlyList<AccessSource> Granted => grants.Values.Select(WithRefreshState).ToArray();
 
     private static bool SameTarget(AccessSource a, AccessSource b) =>
         a.Id == b.Id && a.Kind == b.Kind && a.Name == b.Name;
@@ -45,7 +46,7 @@ public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
     public void Revoke(SourceKind? kind = null)
     {
         long before = Generation;
-        foreach (var source in Granted.Where(s => kind == null || s.Kind == kind))
+        foreach (var source in grants.Values.Where(s => kind == null || s.Kind == kind).ToArray())
         {
             writable.Remove(source.Id);
             if (grants.Remove(source.Id)) Generation++;
@@ -59,7 +60,7 @@ public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
         if (grants.Count == 0) return;
         var live = Unique();
         bool changed = false;
-        foreach (var prior in Granted)
+        foreach (var prior in grants.Values.ToArray())
         {
             if (!live.TryGetValue(prior.Id, out var item) || !SameTarget(prior, item))
             {
@@ -93,6 +94,7 @@ public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
         return tool switch
         {
             "agenda_list" or "source_list" => true,
+            "sync_refresh" => pull != null,
             "task_list" or "task_get" => grants.Values.Any(s => s.Kind == SourceKind.Outlook),
             "event_list" or "event_get" => grants.Values.Any(s => s.Kind == SourceKind.ICloud),
             "task_create" or "task_update" or "task_complete" or "task_reopen" =>

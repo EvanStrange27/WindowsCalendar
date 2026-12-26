@@ -37,6 +37,8 @@
         <Border Background="White" CornerRadius="14" Padding="16,13">
           <StackPanel>
             <TextBlock Text="允许查询的来源" FontWeight="SemiBold"/>
+            <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
+                       Text="查询授权包含请求刷新所选来源。刷新只读取，不会提交本机修改。"/>
             <TextBlock x:Name="Guide" Margin="0,7,0,1" Foreground="#626268" FontSize="13"
                        Text="请先在来源窗口勾选加密保存并完成读取，然后点「重读范围」。"/>
             <StackPanel x:Name="Choices"/>

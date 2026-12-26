@@ -79,6 +79,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 if (DateTimeOffset.UtcNow - asOf > TimeSpan.FromMinutes(5)) warnings.Add("oldSnapshot");
                 if (grants.Any(s => s.Pending > 0 || s.Uncertain > 0)) warnings.Add("unconfirmed");
                 if (grants.Any(s => s.Refreshing)) warnings.Add("syncing");
+                if (grants.Any(s => s.RefreshFailed)) warnings.Add("refreshFailed");
             }
             void Coverage(DateOnly first, DateOnly last)
             {
@@ -102,7 +103,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                         yield return new
                         {
                             provider = kind == SourceKind.ICloud ? "icloud" : "outlook",
-                            state = sources.Any(s => s.Refreshing) ? "syncing" : "ready",
+                            state = sources.Any(s => s.Refreshing) ? "syncing" :
+                                sources.Any(s => s.RefreshFailed) ? "error" : "ready",
                             pending = sources.Sum(s => s.Pending), uncertain = sources.Sum(s => s.Uncertain),
                             lastRead = book.Demo ? book.AsOf : sources.Min(s => s.LastRead)
                         };
@@ -112,7 +114,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 {
                     kind = "status", appVersion = Version, timeZone = Zone, paused, mode = book.Demo ? "demo" : "account",
                     access = !enabled ? "disabled" : Writable ? "write" : "read",
-                    availableTools = (Writable ? ReadTools.All : ReadTools.Definitions)
+                    availableTools = (Writable || !book.Demo ? ReadTools.All : ReadTools.Definitions)
                         .Select(t => t.GetProperty("name").GetString()).Where(Allowed),
                     sources = Providers()
                 });
@@ -129,6 +131,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             IEnumerable<object> rows;
             switch (name)
             {
+                case "sync_refresh" when !book.Demo:
+                    return Success(new { kind = "refresh", state = scope!.RequestRefresh(source, paused) });
                 case "source_list":
                     rows = Sources(Text(args, "kind"));
                     break;
@@ -183,7 +187,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 "IDEMPOTENCY_MISMATCH" => "同一请求号不能用于其他预览。",
                 "READ_ONLY" => "当前只允许查询，请在桌面检查授权。",
                 "FORBIDDEN" => "当前来源、字段或操作未获得本机授权。",
-                "BUSY" => "桌面暂停或等待核对的请求过多。",
+                "BUSY" => "桌面正在忙碌、已暂停或请求过于频繁，请稍后再试。",
                 _ => "请检查操作参数或在电脑上重新核对。"
             }, ex.Code == "BUSY");
         }

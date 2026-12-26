@@ -55,6 +55,15 @@ internal sealed partial class AccountWorkspace : IDisposable
 
     internal delegate Task UseSource(AccessSource source, Func<EditorSession, CancellationToken, Task> action);
 
+    internal void EnableRefresh(UseSource use) => Access.EnableRefresh((source, ct) =>
+        use(source, async (session, lifetime) =>
+        {
+            if (!session.Visible(source.Id)) throw new ChangeRejected("FORBIDDEN");
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime);
+            linked.Token.ThrowIfCancellationRequested();
+            await session.RefreshAsync(linked.Token, retainSnapshot: true);
+        }));
+
     internal AutomationRequests CreateRequests(UseSource use) => new(Queue, Access,
         (source, change, check) => use(source, async (session, token) =>
         {
@@ -140,5 +149,9 @@ internal sealed partial class AccountWorkspace : IDisposable
         book.DisplayOutlookSnapshot(label, tasks);
     }
 
-    public void Dispose() => database?.Dispose();
+    public void Dispose()
+    {
+        Access.Revoke();
+        database?.Dispose();
+    }
 }

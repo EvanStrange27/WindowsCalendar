@@ -91,5 +91,43 @@ internal static class AccessChecks
             largePage.GetProperty("warnings")[0].ValueEquals("partial"), "Bounded pages are marked partial");
         Call("system_status", new { }, privacy: true);
         check(Error("source_list", new { }, "FORBIDDEN"), "Privacy fully revokes account grants");
+        var pulled = new List<string>();
+        var gate = new TaskCompletionSource();
+        CancellationToken stop = default;
+        access.EnableRefresh((source, ct) =>
+        {
+            pulled.Add(source.Id);
+            stop = ct;
+            return pulled.Count == 1 ? gate.Task : Task.FromException(new IOException("fixture"));
+        });
+        access.Grant([work, tasks], false, false);
+        check(Data("system_status", new { }).GetProperty("availableTools").GetArrayLength() == 8 &&
+            Error("sync_refresh", new { sourceId = secret.Id }, "NOT_FOUND") && pulled.Count == 0,
+            "Only authorized reads may request a pull");
+        var paused = JsonElement.Parse(service.Handle("""{"name":"sync_refresh","arguments":{}}""", false, true));
+        check(paused.GetProperty("data").GetProperty("state").ValueEquals("paused") && pulled.Count == 0,
+            "Refresh cannot override pause");
+        string Pull(object args) => Data("sync_refresh", args).GetProperty("state").GetString()!;
+        check(Pull(new { }) == "requested" && Pull(new { sourceId = work.Id }) == "inProgress" &&
+            pulled.Count == 1 && pulled[0] != secret.Id && Call("system_status", new { }).GetProperty("warnings")
+                .EnumerateArray().Any(x => x.ValueEquals("syncing")), "Coalesced pull is visible");
+        access.Revoke();
+        gate.SetResult();
+        access.PendingRefresh.GetAwaiter().GetResult();
+        check(stop.IsCancellationRequested && pulled.Count == 1, "Withdrawal aborts the next source too");
+        access.Grant([tasks], false, false);
+        check(Pull(new { sourceId = tasks.Id }) == "requested" && pulled.Count == 2 && pulled[1] == tasks.Id,
+            "A named pull uses the single specified source");
+        access.PendingRefresh.GetAwaiter().GetResult();
+        var failed = Call("system_status", new { });
+        check(failed.GetProperty("stale").GetBoolean() && failed.GetProperty("warnings")
+            .EnumerateArray().Any(x => x.ValueEquals("refreshFailed")) &&
+            failed.GetProperty("data").GetProperty("sources")[0].GetProperty("state").ValueEquals("error"),
+            "Retained snapshot reports a refresh failure");
+        check(Error("sync_refresh", new { }, "BUSY") && pulled.Count == 2,
+            "A repeated completed refresh is rate limited");
+        live[live.IndexOf(tasks)] = tasks with { LastRead = DateTimeOffset.UtcNow };
+        check(Data("system_status", new { }).GetProperty("sources")[0].GetProperty("state").ValueEquals("ready"),
+            "A newer snapshot clears the failure");
     }
 }

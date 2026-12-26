@@ -16,7 +16,7 @@
     "warnings": {
       "type": "array",
       "uniqueItems": true,
-      "items": {"enum":["paused","outsideWindow","partial","oldSnapshot","unconfirmed","syncing"]}
+      "items": {"enum":["paused","outsideWindow","partial","oldSnapshot","unconfirmed","syncing","refreshFailed"]}
     },
     "data": {
       "oneOf": [

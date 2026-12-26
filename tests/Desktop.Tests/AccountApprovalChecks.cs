@@ -21,7 +21,7 @@ internal static class AccountApprovalChecks
         owner.ReadOutlook(source, Pump(reader.ReadForSyncAsync(source)), true);
         var books = Pump(client.DiscoverAsync());
         var work = CalendarSelection.SuggestDefault(books)!;
-        var selected = new CalendarSelection([work, books.First()], work);
+        var selected = new CalendarSelection([work, books.Single(c => !c.CanWrite)], work);
         var day = DateOnly.FromDateTime(DateTime.Today);
         owner.ReadCalendars(selected, Pump(client.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
             DateTime.Today.AddDays(181))), day.AddDays(-30), day.AddDays(181));
@@ -29,13 +29,15 @@ internal static class AccountApprovalChecks
         var list = targets.Single(t => t.Kind == SourceKind.Outlook);
         var calendar = targets.Single(t => t.Kind == SourceKind.ICloud && t.IsDefault);
         Action? during = null;
-        var requests = owner.CreateRequests((target, run) =>
+        AccountWorkspace.UseSource use = (target, run) =>
         {
             var editor = target.Kind == SourceKind.Outlook
                 ? owner.OutlookEditor(reader, source, () => true, () => during?.Invoke())
                 : owner.CalendarEditor(client, selected, () => true, () => during?.Invoke(), target.Id);
             return run(editor, default);
-        });
+        };
+        var requests = owner.CreateRequests(use);
+        owner.EnableRefresh(use);
         var service = new ReadService(book, requests, owner.Access);
         void Grant() => owner.Access.Grant([list, calendar], false, true, [list.Id, calendar.Id]);
         JsonElement Call(string name, object arguments) =>
@@ -59,6 +61,15 @@ internal static class AccountApprovalChecks
         }
         string? State(Guid requestId) => Data("change_status", new { requestId }).GetProperty("state").GetString();
         void Confirm(Guid id) => Wait(requests.DecideAsync(id, true));
+        var shared = targets.Single(t => !t.CanWrite);
+        owner.Access.Grant([list, shared], false, false);
+        fake.Queried.Clear();
+        check(Data("sync_refresh", new { sourceId = shared.Id }).GetProperty("state").ValueEquals("requested"),
+            "Explicitly granted shared read refresh");
+        Wait(owner.Access.PendingRefresh);
+        check(fake.Queried.SetEquals([FakeServer.Home + "shared/"]) && fake.PutCount == 0 && server.Saves == 0 &&
+            owner.Access.Granted.Count == 2 && owner.Access.Granted.Single(s => s.Id == shared.Id).LastRead > shared.LastRead,
+            "Pull reads only the shared calendar, without submitting any writes");
         owner.Access.Grant([list, calendar], false, true);
         check(Blocked("task_create", new { title = "fixture" }), "Read permission does not grant write");
         Grant();

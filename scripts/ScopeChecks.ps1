@@ -22,9 +22,18 @@ function Test-ScopedOperations {
     $status = Test-ReadCall 'system_status' @{}
     if ($status.mode -ne 'account' -or $status.access -ne 'disabled' -or $tools.Count -ne 1) { throw 'Not a locked fixture' }
     $null = Test-ReadCall 'source_list' @{} 3 'FORBIDDEN'
-    Set-FixtureScope work 5
+    Set-FixtureScope work 6
     $visible = Test-ReadCall 'source_list' @{}
     if ($visible.items.Count -ne 1 -or $visible.items[0].id -ne 'work') { throw 'Scope leak' }
+    $null = Test-ReadCall 'sync_refresh' @{sourceId='private'} 4 'NOT_FOUND'
+    $line = (ConvertTo-WcalJson @{sourceId='work'}) | & $wcal sync refresh @mode --json --input -
+    if ($LASTEXITCODE -or !(Test-Json -Json $line -Schema $schema) -or
+        ($line | ConvertFrom-Json).data.state -ne 'requested') { throw 'CLI did not request a pull' }
+    if ((Test-ReadCall 'sync_refresh' @{}).state -ne 'inProgress' -or
+        (Test-ReadCall 'system_status' @{}).sources[0].state -ne 'syncing') { throw 'Duplicate refresh' }
+    Set-FixtureScope complete 6
+    if ((Test-ReadCall 'system_status' @{}).sources[0].state -ne 'ready') { throw 'Refresh still pending' }
+    $null = Test-ReadCall 'sync_refresh' @{} 6 'BUSY'
     $null = Test-ReadCall 'task_list' @{} 3 'FORBIDDEN'
     $null = Test-ReadCall 'event_get' @{id='second'} 4 'NOT_FOUND'
     $null = Test-ReadCall 'event_get' @{id='first'; includeNotes=$true} 3 'FORBIDDEN'
@@ -32,7 +41,7 @@ function Test-ScopedOperations {
     $events = Test-ReadCall 'event_list' $range
     if ($events.items.Count -ne 1 -or $events.items[0].PSObject.Properties['location'] -or
         $events.items[0].PSObject.Properties['notes']) { throw 'Unapproved field' }
-    Set-FixtureScope details 7
+    Set-FixtureScope details 8
     $detail = Test-ReadCall 'event_get' @{id='first'; includeNotes=$true}
     if ($detail.notes -ne 'Fixture text' -or $detail.location -ne 'Fixture room') { throw 'Missing authorized detail' }
     $agenda = Test-ReadCall 'agenda_list' @{from='2031-01-02';toExclusive='2031-01-03';timeZone='Etc/UTC'}
@@ -41,7 +50,7 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'task_create' @{title='Fixture'} 3 'FORBIDDEN'
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
-    Set-FixtureScope write 15
+    Set-FixtureScope write 16
     $null = Test-ReadCall 'task_create' @{title='Fixture';dueDate='2031-01-02'} 3 'FORBIDDEN'
     $null = Test-ReadCall 'task_delete' @{id='anything';ifVersion='v1'} 3 'FORBIDDEN'
     $created = Test-ScopedChange 'task_create' @{title='Scoped task'} 'outlookSaved'
@@ -58,7 +67,7 @@ function Test-ScopedOperations {
     if ($fetched.location -ne 'Studio' -or $fetched.version -ne $updated.version) { throw 'Calendar readback mismatch' }
     Set-FixtureScope off 1
     $null = Test-ReadCall 'change_status' @{requestId=$created.requestId} 3 'FORBIDDEN'
-    'Passed scoped account projection, field access and revocation on both adapters without an account'
+    'Passed scoped projection, pull, approvals and revocation on both adapters without an account'
 }
 
 function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve') {
@@ -67,7 +76,7 @@ function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$St
     $request = @{requestId=[guid]::NewGuid().ToString();previewId=$preview.previewId}
     $queued = Test-ReadCall 'change_apply' $request
     if ($queued.state -ne 'awaitingApproval') { throw 'Unexpected initial state' }
-    Set-FixtureScope $Step 15
+    Set-FixtureScope $Step 16
     $result = Test-ReadCall 'change_status' @{requestId=$request.requestId}
     if ($result.state -ne $Expected -or (Test-ReadCall 'change_apply' $request).state -ne $Expected) {
         throw "Unverified scoped change for $Name"

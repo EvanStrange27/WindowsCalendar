@@ -248,6 +248,22 @@
     },
     {
       "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": true,
+      "warnings": ["syncing"],
+      "data": {"kind":"refresh","state":"inProgress"}
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": true,
+      "warnings": ["refreshFailed"],
+      "data": {"kind":"page","items":[],"nextCursor":null}
+    },
+    {
+      "apiVersion": "1",
       "ok": false,
       "asOf": "2031-06-09T09:00:00+08:00",
       "stale": false,

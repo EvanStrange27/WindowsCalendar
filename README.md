@@ -64,7 +64,7 @@ iCloud 入口也在无参数模式的设置中。输入 Apple 账户与 App 专�
 
 ## 🧪 当前可以验证的内容
 
-在仓库根目录运行下列命令，使用 PowerShell 7.5 或更高版本离线检查输入和输出契约。预期通过 47 项。不会注册 MCP、启动 Outlook、登录账户或修改记录。
+在仓库根目录运行下列命令，使用 PowerShell 7.5 或更高版本离线检查输入和输出契约。预期通过 49 项。不会注册 MCP、启动 Outlook、登录账户或修改记录。
 
 ```powershell
 pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1

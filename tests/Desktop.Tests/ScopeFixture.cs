@@ -22,6 +22,13 @@ internal static class ScopeFixture
             new AccessSource("tasks", "Tasks", SourceKind.Outlook, true, now)
         };
         var scope = new AccountScope(() => sources);
+        var pull = new TaskCompletionSource();
+        var pulled = new List<string>();
+        scope.EnableRefresh((s, ct) =>
+        {
+            pulled.Add(s.Id);
+            return pull.Task.WaitAsync(ct);
+        });
         var window = new AccessWindow(scope);
         book.DisplayCalendarSnapshot([
             new("first", "Fixture event", start, start.AddHours(1), "work", "Work", Location: "Fixture room",
@@ -51,6 +58,13 @@ internal static class ScopeFixture
                         service = authorized.Service;
                     }
                     else if (authorized != null) authorized.Step(step);
+                    else if (step == "complete")
+                    {
+                        if (!pulled.SequenceEqual(["work"])) throw new InvalidOperationException("Unexpected read");
+                        sources[0] = sources[0] with { LastRead = DateTimeOffset.UtcNow };
+                        pull.SetResult();
+                        scope.PendingRefresh.GetAwaiter().GetResult();
+                    }
                     else if (step == "off") Click(window.Revoke);
                     else if (step is not ("work" or "details")) throw new InvalidOperationException();
                     else
@@ -105,13 +119,15 @@ internal static class ScopeFixture
             dialog.Location.IsChecked = true;
             Click(dialog.Apply);
             dialog.Close();
-            requests = owner.CreateRequests((source, run) =>
+            AccountWorkspace.UseSource use = (source, run) =>
             {
                 var session = source.Kind == SourceKind.Outlook
                     ? owner.OutlookEditor(reader, server.Selection, () => true, () => { })
                     : owner.CalendarEditor(client, selected, () => true, () => { }, source.Id);
                 return run(session, default);
-            });
+            };
+            requests = owner.CreateRequests(use);
+            owner.EnableRefresh(use);
             Service = new ReadService(liveBook, requests, owner.Access);
         }
 

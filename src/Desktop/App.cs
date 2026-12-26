@@ -91,6 +91,7 @@ internal sealed partial class App : Application
         else accounts = new AccountWorkspace(book, () =>
             new WorkspaceStore(Path.Combine(PanelState.DirectoryFor(false), "workspace.sqlite")));
         if (workspace != null) automation = new AutomationRequests(workspace);
+        accounts?.EnableRefresh(UseAccount);
         service = new ReadService(book, automation, accounts?.Access);
         this.state = state;
         tray = new Tray(book.Demo);
