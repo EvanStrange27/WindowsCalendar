@@ -49,7 +49,8 @@ internal sealed class PipeHost(bool demo, Func<string, CancellationToken, Task<s
             {
                 // The caller can leave while its request is queued. Do not reuse its connection.
             }
-            if (!stop.IsCancellationRequested) await Task.Delay(25, stop);
+            try { await Task.Delay(25, stop); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
         }
     }
 }

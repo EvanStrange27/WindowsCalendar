@@ -65,6 +65,7 @@
       <StackPanel x:Name="Connections" Margin="0,12,0,0">
         <Button x:Name="ICloudButton" Content="连接 iCloud 日历…" Margin="0,0,0,8"/>
         <Button x:Name="OutlookButton" Content="选择经典 Outlook 任务清单…"/>
+        <Button x:Name="Automation" Content="自动化权限 · CLI 与 MCP…" Margin="0,8,0,0"/>
         <TextBlock x:Name="LastRead" TextWrapping="Wrap" Foreground="#636366" FontSize="13" Margin="0,8,0,0"/>
       </StackPanel>
       <TextBlock x:Name="Help" TextWrapping="Wrap" Foreground="#626268" FontSize="13" Margin="0,12,0,10"/>

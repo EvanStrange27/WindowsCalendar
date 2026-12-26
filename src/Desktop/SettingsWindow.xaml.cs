@@ -31,7 +31,7 @@ internal partial class SettingsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  账户预览");
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
-            "默认只读。两个来源均可选择本机加密保存和逐条确认编辑。账户自动化已关闭。";
+            "默认只读。两个来源均可选择本机加密保存和逐条确认编辑。自动化须另行授权。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         Editor.Click += (_, _) => EditorRequested?.Invoke();

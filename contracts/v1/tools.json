@@ -8,7 +8,7 @@
     },
     {
       "name": "source_list",
-      "description": "列出授权的日历或待办清单、默认标志与可用操作。",
+      "description": "列出本机授权的日历或待办清单、默认标志与可用操作。只有 readNotes 允许按需返回备注，readLocation 允许返回地点。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -22,7 +22,7 @@
     },
     {
       "name": "agenda_list",
-      "description": "按本地日期汇总日程和待办。结束日期不计入。",
+      "description": "按本地日期汇总已授权的日程和待办。结束日期不计入。检查 stale 和 warnings，不要将不完整结果当作空闲。",
       "inputSchema": {
         "type": "object",
         "properties": {

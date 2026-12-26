@@ -6,7 +6,7 @@ _这是一份可以直接转交的操作约定。演示模式可查询和逐条�
 
 ## 📎 可直接交给助手的指令
 
-先运行 `system_status`。若 `mode=demo`，只处理用户指定的虚构数据，`localSaved` 仅表示保存到本机演示区。遇到 `awaitingApproval`，请用户在 Windows 桌面核对，助手不得操作审批控件。若客户端看不到新授权的工具，重新连接 stdio 后再查询。切勿为解决权限问题而自行开启写入。
+先运行 `system_status`。若 `mode=demo`，只处理用户指定的虚构数据，`localSaved` 仅表示保存到本机演示区。账户模式下只对 `source_list` 的授权来源操作。检查 `stale` 和 `warnings`，查询不完整时说明缺口。遇到 `awaitingApproval`，请用户在 Windows 桌面核对，助手不得操作审批控件。若客户端看不到新授权的工具，重新连接 stdio 后再查询。切勿为解决权限问题而自行开启写入。
 
 > 请使用我已授权的 WindowsCalendar 管理日程和待办。请先确认你在已连接的 Windows 电脑上工作。优先调用名为 `windowscalendar` 的本机 MCP，若不可用，用已安装的 `wcal.exe`。先读状态和授权来源，再执行我的请求。工具尚未安装、电脑离线或宿主不可用时，明确告诉我未执行。不要私自改用其他账户、模拟点击或把内容发给外部服务。
 >

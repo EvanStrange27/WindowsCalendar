@@ -11,6 +11,12 @@ internal sealed partial class AccountWorkspace
 
     internal void DetachCalendars()
     {
+        Access.Revoke(SourceKind.ICloud);
+        ClearCalendars();
+    }
+
+    private void ClearCalendars()
+    {
         foreach (var source in visible.Values) Queue.Suspend(source);
         visible.Clear();
         selection = null;
@@ -19,15 +25,16 @@ internal sealed partial class AccountWorkspace
 
     internal void ReadCalendars(CalendarSelection selected, CalendarSnapshot snapshot, DateOnly start, DateOnly end)
     {
-        DetachCalendars();
-        if (start >= end || selected.Visible.Count == 0) throw new ChangeRejected("TARGET_REQUIRED");
+        ClearCalendars();
         try
         {
+            if (start >= end || selected.Visible.Count == 0) throw new ChangeRejected("TARGET_REQUIRED");
             foreach (var calendar in selected.Visible)
                 visible.Add(calendar.Id, Queue.Bind(SourceKind.ICloud, calendar.Id, calendar.Name));
             ImportCalendars(selected, snapshot, start, end);
             selection = selected;
             DisplayEvents();
+            Access.Reconcile();
         }
         catch
         {

@@ -67,6 +67,10 @@
   ],
   "validResults": [
     {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":true,
+      "warnings":["outsideWindow","partial"],"data":{"kind":"page","items":[],"nextCursor":null}
+    },
+    {
       "apiVersion": "1",
       "ok": true,
       "asOf": "2031-06-09T09:00:00+08:00",
@@ -250,6 +254,10 @@
     }
   ],
   "invalidResults": [
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":true,
+      "warnings":["unknownIssue"],"data":{"kind":"page","items":[],"nextCursor":null}
+    },
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"change","requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c","state":"phoneConfirmed"}

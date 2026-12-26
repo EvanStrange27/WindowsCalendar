@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。演示区 18 项工具、审批、Codex 客户端已通过。下一步为账户来源单独授权，完善可见字段、刷新和操作记录。Dot 实际任务尚待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。已接入账户查询授权、来源与字段过滤，双端在隔离账户投影中通过。下一步补齐普通记录写入授权、审批复核、刷新和最近操作。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -204,5 +204,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `17cb6c4` 开始，先加入授权工具列表、模式、演示专属 localSaved 和禁止伪造手机状态的样例。执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 45 项，随后接入共享预览、桌面逐条审批、持久回执和工具发现。工具自动化验证仅控制脚本创建的独立演示窗口。
 - `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 614 项。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex` 通过 18 项双端测试和单独注册的本机 Codex 客户端申请、核对及重试。另在未启动的新演示会话运行 `-ExpectUnavailable` 通过。`node scripts/Build-Docs.cjs` 已更新。
 - 尚未验证 Dot 发起任务。普通账户自动化仍关闭，下一步按已核对来源开展隔离测试。
+
+### P4.2 · 按来源和字段授权查询
+
+- 从 `a929cca` 继续。P4.1 在本机打包，核对 22 个文件、摘要和版本，解压后运行 89 项 WPF 检查和全部 18 个工具、Codex 审批复验。当前会话无可用于实际发起任务的 Dot 入口，未代为开通电脑权限。
+- 先运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 验证新增的快照警告样例。`dotnet run --project tests/Core.Tests --no-restore` 和 `dotnet run --project tests/Desktop.Tests --no-restore` 核对来源、字段与界面。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 637 项通过。`scripts/Test-Automation.ps1 -Configuration Release` 分别追加 `-ExerciseScope` 和 `-ExerciseDemoApprovals -ExerciseCodex`，都通过。`node scripts/Build-Docs.cjs` 更新离线版。
+- 新权限和字段测试没有连接实际账户，未改用户的 MCP 注册。下一步按同一套来源检查接入提交和回执。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

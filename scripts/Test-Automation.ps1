@@ -6,6 +6,7 @@ param(
     [string]$PreviewDirectory,
     [switch]$ExpectUnavailable,
     [switch]$ExpectAccountLocked,
+    [switch]$ExerciseScope,
     [switch]$ExerciseDemoApprovals,
     [switch]$ExerciseCodex
 )
@@ -15,6 +16,7 @@ $OutputEncoding = [Text.UTF8Encoding]::new($false)
 if ($ExpectUnavailable -and $ExpectAccountLocked) { throw 'Choose one host check at a time' }
 if ($ExerciseDemoApprovals -and ($ExpectUnavailable -or $ExpectAccountLocked)) { throw 'Demo approval tests require a new isolated host' }
 if ($ExerciseCodex -and !$ExerciseDemoApprovals) { throw 'Use -ExerciseDemoApprovals to run the Codex smoke test' }
+if ($ExerciseScope -and ($ExerciseDemoApprovals -or $ExpectUnavailable -or $ExpectAccountLocked)) { throw 'Scope tests require an isolated host' }
 $mode = @(if (!$ExpectAccountLocked) { '--demo' })
 $root = Split-Path $PSScriptRoot
 $wcal = if ($PreviewDirectory) { (Resolve-Path -LiteralPath (Join-Path $PreviewDirectory 'wcal.exe')).Path }
@@ -75,6 +77,7 @@ function Test-ReadCall([string]$Name, $Arguments, [int]$ExitCode = 0, [string]$E
             Assert-EquivalentJson "$Name CLI and MCP data" (ConvertTo-WcalJson $cli.data) (ConvertTo-WcalJson $result.structuredContent.data)
         }
         if ($cli.stale -ne $result.structuredContent.stale) { throw "Inconsistent freshness for $Name" }
+        Assert-EquivalentJson "$Name warnings" (ConvertTo-WcalJson $cli.warnings) (ConvertTo-WcalJson $result.structuredContent.warnings)
     }
     return $cli.data
 }
@@ -87,8 +90,16 @@ $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $start.RedirectStandardOutput = $true
 $start.StandardInputEncoding = $start.StandardOutputEncoding = $OutputEncoding
 $sessionBefore = $env:WCAL_DEMO_SESSION
-$desktop = $mcp = $null
+$desktop = $mcp = $fixture = $null
 try {
+    if ($ExerciseScope) {
+        . "$PSScriptRoot/ScopeChecks.ps1"
+        $env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString('N')
+        $fixture = Start-ScopeFixture
+        if ($fixture.StandardOutput.ReadLineAsync().WaitAsync($timeout).GetAwaiter().GetResult() -ne 'ready') {
+            throw 'Scope fixture was not ready'
+        }
+    }
     if ($ExerciseDemoApprovals) {
         . "$PSScriptRoot/Demo-ApprovalChecks.ps1"
         $env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString('N')
@@ -104,6 +115,7 @@ try {
     if ($init.result.protocolVersion -ne '2025-11-25' -or !$init.result.capabilities.tools) { throw 'MCP initialization failed' }
     $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
     $tools = (Invoke-WcalRpc 'tools/list' @{}).result.tools
+    if ($ExerciseScope) { Test-ScopedOperations; return }
     if ($ExpectAccountLocked) {
         if ($tools.Count -ne 1 -or $tools[0].name -ne 'system_status') { throw 'Expected diagnostics only' }
         $status = Test-ReadCall 'system_status' @{}
@@ -161,6 +173,12 @@ try {
 } finally {
     $env:WCAL_DEMO_SESSION = $sessionBefore
     try {
+        if ($fixture) {
+            $fixture.StandardInput.Close()
+            if (!$fixture.WaitForExit(5000)) { $fixture.Kill(); throw 'Scope fixture failed to close' }
+            if ($fixture.ExitCode -ne 0) { throw 'Scope fixture failed' }
+            $fixture.Dispose()
+        }
         if ($desktop) {
             try {
                 if (!$desktop.HasExited -and $settings) { Invoke-FixtureButton $settings Exit }

@@ -32,6 +32,7 @@ internal sealed partial class App : Application
     private AgendaWindow? agenda;
     private AgendaWindow? accountEditor;
     private SettingsWindow? settings;
+    private AccessWindow? accessWindow;
     private OutlookTaskReader? outlook;
     private OutlookWindow? outlookWindow;
     private ICloudWindow? cloudWindow;
@@ -90,7 +91,7 @@ internal sealed partial class App : Application
         else accounts = new AccountWorkspace(book, () =>
             new WorkspaceStore(Path.Combine(PanelState.DirectoryFor(false), "workspace.sqlite")));
         if (workspace != null) automation = new AutomationRequests(workspace);
-        service = new ReadService(book, automation);
+        service = new ReadService(book, automation, accounts?.Access);
         this.state = state;
         tray = new Tray(book.Demo);
         panel = new PanelWindow(book, state, OpenSettings, tray.Ready);
@@ -128,6 +129,7 @@ internal sealed partial class App : Application
         tray.Separator();
         tray.AddItem("隐私模式", TogglePrivacy, () => state.Privacy);
         tray.AddItem("暂停读取", () => { state.Paused = !state.Paused; Refresh(); }, () => state.Paused);
+        if (!book.Demo) tray.AddItem("自动化权限…", OpenAccess);
         tray.AddItem("设置与布局…", OpenSettings);
         tray.AddItem("检查更新…", () => { OpenSettings(); settings!.CheckNow(); });
         tray.Separator();
@@ -229,6 +231,8 @@ internal sealed partial class App : Application
         if (state.Privacy || state.Paused)
         {
             SetPermission(false);
+            accounts?.Access.Revoke();
+            accessWindow?.Close();
             accountEditor?.FlushChanges();
             accountEditor?.HidePrivate();
             accountEditor?.Close();
@@ -277,7 +281,8 @@ internal sealed partial class App : Application
                 var session = accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount);
                 EditAccount(outlookWindow, session);
             };
-            outlookWindow.Closed += (_, _) => outlookWindow = null;
+            outlookWindow.Track.Unchecked += (_, _) => StopSharing(SourceKind.Outlook);
+            outlookWindow.Closed += (_, _) => { outlookWindow = null; StopSharing(SourceKind.Outlook); };
         }
         outlookWindow.Show();
         outlookWindow.Activate();
@@ -330,10 +335,34 @@ internal sealed partial class App : Application
                 var session = accounts!.CalendarEditor(client, selected, AccountActive, RefreshAccount);
                 EditAccount(cloudWindow, session);
             };
-            cloudWindow.Closed += (_, _) => cloudWindow = null;
+            cloudWindow.Track.Unchecked += (_, _) => StopSharing(SourceKind.ICloud);
+            cloudWindow.Closed += (_, _) => { cloudWindow = null; StopSharing(SourceKind.ICloud); };
         }
         cloudWindow.Show();
         cloudWindow.Activate();
+    }
+
+    private void StopSharing(SourceKind kind)
+    {
+        accounts!.StopSharing(kind);
+        accessWindow?.Reload();
+        service.ClearCursors();
+    }
+
+    private void OpenAccess()
+    {
+        if (!AccountActive()) return;
+        if (accessWindow == null)
+        {
+            accessWindow = new AccessWindow(accounts!.Access);
+            if (settings != null) accessWindow.Owner = settings;
+            accessWindow.Changed += service.ClearCursors;
+            accessWindow.Closed += (_, _) => accessWindow = null;
+        }
+        else accessWindow.Reload();
+        accessWindow.Show();
+        accessWindow.WindowState = WindowState.Normal;
+        accessWindow.Activate();
     }
 
     private void OpenSettings()
@@ -346,6 +375,7 @@ internal sealed partial class App : Application
             settings.OutlookRequested += OpenOutlook;
             settings.ICloudRequested += OpenICloud;
             settings.EditorRequested += () => OpenAgenda(new());
+            settings.Automation.Click += (_, _) => OpenAccess();
             settings.PermissionChanged += SetPermission;
             settings.RequestsOpened += () => ShowApproval(true);
             SyncApprovals();

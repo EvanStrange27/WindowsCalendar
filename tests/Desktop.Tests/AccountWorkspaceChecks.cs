@@ -25,14 +25,26 @@ internal static class AccountWorkspaceChecks
             {
                 session.ReadOutlook(target, data, false);
                 check(book.Tasks.Count == 1 && !File.Exists(path), "Read-only path never starts persistence");
+                check(session.Access.Available.Count == 0 && !File.Exists(path), "No authorization for untracked memory");
                 try { session.ReadOutlook(target, data with { IsPartial = true }, true); throw new Exception("Partial"); }
                 catch (ChangeRejected) { check(!File.Exists(path), "Incomplete reads cannot start persistence"); }
                 session.ReadOutlook(target, data, true);
                 id = book.Tasks.Single().Id;
                 check(id != task.EntryId && session.TaskSource != null, "Hide provider keys in projection");
+                var permissions = new AccessWindow(session.Access);
+                var control = (CheckBox)permissions.Choices.Children[0];
+                check(control.IsChecked == false && !permissions.Notes.IsChecked!.Value && !permissions.Location.IsChecked!.Value,
+                    "No preselection of accounts or private fields");
+                control.IsChecked = true;
+                permissions.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                check(session.Access.Granted.Single().Id == book.Tasks.Single().SourceId &&
+                    !session.Access.Notes, "Explicit approval uses local keys only");
                 session.ReadOutlook(target, data, true);
+                check(session.Access.Granted.Count == 1, "An identical verified target retains access");
                 check(book.Tasks.Single().Id == id && book.Tasks.Single().Revision == 1, "Idempotent manual scan");
                 session.DetachOutlook();
+                check(session.Access.Granted.Count == 0, "Detaching revokes the old grant");
+                permissions.Close();
                 check(session.TaskSource == null && book.Tasks.Count == 0 && book.TasksReadAt == null,
                     "Drop stale panel as soon as the identity changes");
             }

@@ -10,8 +10,10 @@ using WindowsCalendar.ICloud;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--scope-fixture"]) { ScopeFixture.Run(); return; }
+        if (args.Length != 0) throw new ArgumentException("Unknown test mode");
         int checks = 0;
         void Check(bool condition, string name)
         {

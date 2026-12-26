@@ -11,12 +11,41 @@ internal sealed partial class AccountWorkspace : IDisposable
     private WorkspaceStore? database;
     private ChangeQueue? queue;
     internal SourceBinding? TaskSource { get; private set; }
+    internal AccountScope Access { get; }
 
     internal AccountWorkspace(CalendarBook book, Func<WorkspaceStore> open)
     {
         if (book.Demo) throw new InvalidOperationException();
         this.book = book;
         this.open = open;
+        Access = new AccountScope(AccessSources);
+    }
+
+    private IReadOnlyList<AccessSource> AccessSources()
+    {
+        if (queue == null) return [];
+        var choices = new List<AccessSource>();
+        void Add(SourceBinding source, bool standard, bool canWrite)
+        {
+            if (!Queue.IsCurrent(source) || Queue.Source(source.Id)?.LastFullRead is not { } read) return;
+            var pending = Queue.Outstanding.Where(o => o.Change.Data.SourceId == source.Id).ToArray();
+            int uncertain = pending.Count(o => o.State is DispatchState.Conflict or DispatchState.NeedsReview);
+            choices.Add(new(source.Id, source.Name, source.Kind, standard, read, pending.Length - uncertain,
+                uncertain, canWrite));
+        }
+        if (selection != null)
+            foreach (var calendar in selection.Visible)
+                Add(visible[calendar.Id], calendar.Id == selection.ConfirmedDefault?.Id, calendar.CanWrite);
+        if (TaskSource != null) Add(TaskSource, true, true);
+        return choices;
+    }
+
+    internal void StopSharing(SourceKind kind)
+    {
+        Access.Revoke(kind);
+        if (kind == SourceKind.Outlook && TaskSource != null) Queue.Suspend(TaskSource);
+        if (kind == SourceKind.ICloud)
+            foreach (var source in visible.Values) Queue.Suspend(source);
     }
 
     private ChangeQueue Queue => queue ??= new ChangeQueue(database ??= open());
@@ -45,6 +74,12 @@ internal sealed partial class AccountWorkspace : IDisposable
 
     internal void DetachOutlook()
     {
+        Access.Revoke(SourceKind.Outlook);
+        ClearOutlook();
+    }
+
+    private void ClearOutlook()
+    {
         if (TaskSource != null) Queue.Suspend(TaskSource);
         TaskSource = null;
         book.ClearOutlookSnapshot();
@@ -52,7 +87,13 @@ internal sealed partial class AccountWorkspace : IDisposable
 
     internal void ReadOutlook(OutlookTaskFolder folder, OutlookSnapshot result, bool track)
     {
-        DetachOutlook();
+        ClearOutlook();
+        try { ImportTasks(folder, result, track); }
+        finally { Access.Reconcile(); }
+    }
+
+    private void ImportTasks(OutlookTaskFolder folder, OutlookSnapshot result, bool track)
+    {
         if (result.State is not (OutlookState.TasksFound or OutlookState.Empty))
             throw new ChangeRejected("SOURCE_UNAVAILABLE");
         if (!track)
@@ -76,7 +117,7 @@ internal sealed partial class AccountWorkspace : IDisposable
         {
             var d = row.Value.Data;
             return new Todo(row.Id.ToString("N"), d.Title, d.DueDate, d.Completed, checked((int)row.Revision),
-                source.Name, d.Notes, d.RemindAt);
+                source.Name, d.Notes, d.RemindAt, source.Id);
         });
         var pending = Queue.Outstanding.Where(op => op.Change.Data.SourceId == source.Id).ToArray();
         var label = pending.Length == 0 ? source.Name : $"{source.Name}（本机 {pending.Length} 项待核对）";

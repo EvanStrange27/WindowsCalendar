@@ -4,7 +4,7 @@ using static WindowsCalendar.Core.ToolInput;
 namespace WindowsCalendar.Core;
 
 /// <summary>One instance on the desktop dispatcher. Both CLI and MCP queries pass through here.</summary>
-public sealed class ReadService(CalendarBook book, AutomationRequests? automation = null)
+public sealed class ReadService(CalendarBook book, AutomationRequests? automation = null, AccountScope? scope = null)
 {
     private const string TaskSource = DemoWorkspace.TaskSource;
     private static readonly string Version = typeof(ReadService).Assembly.GetName().Version!.ToString(3);
@@ -14,21 +14,33 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     private readonly List<Cursor> cursors = [];
     private DateTimeOffset snapshot = book.AsOf;
     private IReadOnlyList<Todo> tasks = book.Tasks;
+    private IReadOnlyList<Appointment> events = book.Events;
     private long generation;
+    private long permission;
     private bool Writable => book.Demo && automation?.WriteEnabled == true;
+    private IEnumerable<Appointment> Events => book.Demo ? book.Events :
+        book.Events.Where(e => scope!.Allows(SourceKind.ICloud, e.SourceId));
+    private IEnumerable<Todo> Todos => book.Demo ? book.Tasks :
+        book.Tasks.Where(t => scope!.Allows(SourceKind.Outlook, t.SourceId));
 
     public void ClearCursors() => cursors.Clear();
 
     public string Handle(string request, bool privacy, bool paused)
     {
-        bool enabled = book.Demo && !privacy;
+        if (privacy) scope?.Revoke();
+        scope?.Reconcile();
+        var grants = scope?.Granted ?? [];
+        bool enabled = (book.Demo || grants.Count > 0) && !privacy;
         if (!enabled) automation?.SetWriteEnabled(false);
         if (!enabled || snapshot != book.AsOf || !ReferenceEquals(tasks, book.Tasks) ||
+            !ReferenceEquals(events, book.Events) || permission != (scope?.Generation ?? 0) ||
             generation != (automation?.Generation ?? 0))
         {
             ClearCursors();
             snapshot = book.AsOf;
             tasks = book.Tasks;
+            events = book.Events;
+            permission = scope?.Generation ?? 0;
             generation = automation?.Generation ?? 0;
         }
 
@@ -47,27 +59,67 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             if (definition.ValueKind == JsonValueKind.Undefined || !Valid(args, definition.GetProperty("inputSchema")))
                 return Invalid();
 
+            bool Allowed(string? toolName) => toolName == "system_status" ||
+                enabled && (book.Demo || toolName != null && scope!.Supports(toolName));
+            if (!Allowed(name) || !book.Demo && NotesRequested(args) && scope?.Notes != true)
+                throw new ChangeRejected("FORBIDDEN");
+            DateTimeOffset asOf = !enabled ? DateTimeOffset.UtcNow : book.Demo ? book.AsOf : grants.Min(s => s.LastRead);
+            var warnings = new List<string>();
+            if (paused) warnings.Add("paused");
+            var usesCalendar = grants.Any(s => s.Kind == SourceKind.ICloud);
+            if (!book.Demo && enabled)
+            {
+                if (usesCalendar && book.UnsupportedEvents > 0 ||
+                    Events.Any(e => !ValidTitle(e.Title) || scope!.Locations && e.Location?.Length > 256 ||
+                        NotesRequested(args) && e.Notes?.Length > 4096) ||
+                    Todos.Any(t => !ValidTitle(t.Title) || NotesRequested(args) && t.Notes?.Length > 4096))
+                    warnings.Add("partial");
+                if (DateTimeOffset.UtcNow - asOf > TimeSpan.FromMinutes(5)) warnings.Add("oldSnapshot");
+                if (grants.Any(s => s.Pending > 0 || s.Uncertain > 0)) warnings.Add("unconfirmed");
+                if (grants.Any(s => s.Refreshing)) warnings.Add("syncing");
+            }
+            void Coverage(DateOnly first, DateOnly last)
+            {
+                if (usesCalendar && (book.CoverageOn(first) is CalendarCoverage.NotRead or CalendarCoverage.OutsideRange ||
+                    book.CoverageOn(last) is CalendarCoverage.NotRead or CalendarCoverage.OutsideRange))
+                    if (!warnings.Contains("outsideWindow")) warnings.Add("outsideWindow");
+            }
             string Success(object data) => JsonSerializer.Serialize(new
             {
-                apiVersion = "1", ok = true, asOf = enabled ? book.AsOf : DateTimeOffset.UtcNow, stale = paused, data
+                apiVersion = "1", ok = true, asOf, stale = warnings.Count != 0, warnings, data
             });
             if (name == "system_status")
             {
-                var providers = enabled ? new[] { "icloud", "outlook" } : [];
+                IEnumerable<object> Providers()
+                {
+                    if (!enabled) yield break;
+                    foreach (var kind in new[] { SourceKind.ICloud, SourceKind.Outlook })
+                    {
+                        var sources = grants.Where(s => s.Kind == kind).ToArray();
+                        if (!book.Demo && sources.Length == 0) continue;
+                        yield return new
+                        {
+                            provider = kind == SourceKind.ICloud ? "icloud" : "outlook",
+                            state = sources.Any(s => s.Refreshing) ? "syncing" : "ready",
+                            pending = sources.Sum(s => s.Pending), uncertain = sources.Sum(s => s.Uncertain),
+                            lastRead = book.Demo ? book.AsOf : sources.Min(s => s.LastRead)
+                        };
+                    }
+                }
                 return Success(new
                 {
                     kind = "status", appVersion = Version, timeZone = Zone, paused, mode = book.Demo ? "demo" : "account",
                     access = !enabled ? "disabled" : Writable ? "write" : "read",
                     availableTools = (Writable ? ReadTools.All : ReadTools.Definitions)
-                        .Select(t => t.GetProperty("name").GetString()).Where(t => enabled || t == "system_status"),
-                    sources = providers.Select(provider => new { provider, state = "ready", pending = 0, uncertain = 0, lastRead = book.AsOf })
+                        .Select(t => t.GetProperty("name").GetString()).Where(Allowed),
+                    sources = Providers()
                 });
             }
             if (name == "event_get")
-                return book.Events.FirstOrDefault(e => e.Id == Text(args, "id")) is { } item ?
+                return Events.FirstOrDefault(e => e.Id == Text(args, "id")) is { } item ?
                     Success(EventData(item, NotesRequested(args))) : Missing();
             if (name == "task_get")
-                return book.Tasks.FirstOrDefault(t => t.Id == Text(args, "id")) is { } task ?
+                return Todos.FirstOrDefault(t => t.Id == Text(args, "id")) is { } task ?
                     Success(TaskData(task, NotesRequested(args))) : Missing();
 
             var source = Text(args, "sourceId");
@@ -86,17 +138,20 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                         !TimeZoneInfo.TryConvertIanaIdToWindowsId(zone, out _) ||
                         !TimeZoneInfo.TryFindSystemTimeZoneById(zone, out var timeZone)) return Invalid();
                     // All-day entries keep their calendar dates when querying in another zone.
-                    var allDay = book.Events.Where(e => e.AllDay && DateOnly.FromDateTime(e.Start.Date) < after
+                    Coverage(first, after.AddDays(-1));
+                    var allDay = Events.Where(e => e.AllDay && DateOnly.FromDateTime(e.Start.Date) < after
                         && DateOnly.FromDateTime(e.End.Date) > first).OrderBy(e => e.Start);
-                    var timed = book.Between(Midnight(first, timeZone), Midnight(after, timeZone)).Where(e => !e.AllDay);
+                    var timed = Between(Midnight(first, timeZone), Midnight(after, timeZone)).Where(e => !e.AllDay);
                     rows = allDay.Concat(timed).Select(EventData).Concat(Tasks(args, first, after));
                     break;
                 case "event_list":
                     var start = args.GetProperty("from").GetDateTimeOffset();
                     var end = args.GetProperty("toExclusive").GetDateTimeOffset();
                     if (start >= end || end - start > TimeSpan.FromDays(90)) return Invalid();
-                    if (source is not (null or DemoWorkspace.Work or DemoWorkspace.Life)) return Missing();
-                    rows = book.Between(start, end)
+                    Coverage(DateOnly.FromDateTime(start.LocalDateTime), DateOnly.FromDateTime(end.AddTicks(-1).LocalDateTime));
+                    if (source != null && !(book.Demo ? source is DemoWorkspace.Work or DemoWorkspace.Life :
+                            scope!.Allows(SourceKind.ICloud, source))) return Missing();
+                    rows = Between(start, end)
                         .Where(e => (source == null || e.SourceId == source) && e.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
                         .Select(EventData);
                     break;
@@ -104,7 +159,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     DateOnly? from = args.TryGetProperty("dueFrom", out var lower) ? lower.Deserialize<DateOnly>() : null;
                     DateOnly? until = args.TryGetProperty("dueBefore", out var upper) ? upper.Deserialize<DateOnly>() : null;
                     if (from >= until) return Invalid();
-                    if (source != null && source != TaskSource) return Missing();
+                    if (source != null && !(book.Demo ? source == TaskSource : scope!.Allows(SourceKind.Outlook, source)))
+                        return Missing();
                     rows = Tasks(args, from, until);
                     break;
                 default:
@@ -124,6 +180,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 "PREVIEW_EXPIRED" => "预览已过期或授权已变更，请重新预览。",
                 "IDEMPOTENCY_MISMATCH" => "同一请求号不能用于其他预览。",
                 "READ_ONLY" => "当前只允许查询，请在桌面检查授权。",
+                "FORBIDDEN" => "当前来源、字段或操作未获得本机授权。",
                 "BUSY" => "桌面暂停或等待核对的请求过多。",
                 _ => "请检查操作参数或在电脑上重新核对。"
             }, ex.Code == "BUSY");
@@ -136,6 +193,17 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
 
     private IEnumerable<object> Sources(string? kind)
     {
+        if (!book.Demo)
+        {
+            foreach (var grant in scope!.Granted)
+            {
+                var type = grant.Kind == SourceKind.ICloud ? "calendar" : "taskList";
+                if (kind == null || kind == type)
+                    yield return new { id = grant.Id, name = grant.Name, sourceType = type, isDefault = grant.IsDefault,
+                        capabilities = scope.Capabilities(grant) };
+            }
+            yield break;
+        }
         object Source(string id, string name, string sourceType) =>
             new { id, name, sourceType, isDefault = Writable && id != DemoWorkspace.Life,
                 capabilities = Writable ? new[] { "read", "create", "update", "delete" } : ["read"] };
@@ -145,13 +213,16 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         if (kind != "calendar") yield return Source(TaskSource, DemoWorkspace.SourceName(TaskSource), "taskList");
     }
 
+    private IEnumerable<Appointment> Between(DateTimeOffset first, DateTimeOffset after) =>
+        Events.Where(e => e.Start < after && e.End > first).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start);
+
     private IEnumerable<object> Tasks(JsonElement args, DateOnly? first, DateOnly? after)
     {
         var state = Text(args, "state") ?? "open";
         var query = Text(args, "query") ?? "";
         var undated = args.TryGetProperty("includeUndated", out var include)
             ? include.GetBoolean() : first == null && after == null;
-        return book.Tasks
+        return Todos.Where(t => !args.TryGetProperty("sourceId", out var source) || source.ValueEquals(t.SourceId ?? TaskSource))
             .Where(t => state == "all" || t.Completed == (state == "completed"))
             .Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Where(t => t.DueDate is { } d ? (first == null || d >= first) && (after == null || d < after) : undated)
@@ -161,16 +232,27 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     private static bool NotesRequested(JsonElement args) =>
         args.TryGetProperty("includeNotes", out var value) && value.ValueKind == JsonValueKind.True;
 
+    private static bool ValidTitle(string title) => title.Length <= 256 && !string.IsNullOrWhiteSpace(title);
+
+    private static string Title(string title)
+    {
+        if (ValidTitle(title)) return title;
+        if (string.IsNullOrWhiteSpace(title)) return "无标题";
+        return title[..(char.IsHighSurrogate(title[254]) ? 254 : 255)] + "…";
+    }
+
+    private static string? Detail(string? value, int limit) => value is { Length: > 0 } && value.Length <= limit ? value : null;
+
     private object TaskData(Todo task) => TaskData(task, false);
     private object TaskData(Todo task, bool includeNotes)
     {
         var data = new Dictionary<string, object?>
         {
-            ["kind"] = "task", ["id"] = task.Id, ["version"] = $"v{task.Revision}", ["sourceId"] = TaskSource,
-            ["title"] = task.Title, ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
+            ["kind"] = "task", ["id"] = task.Id, ["version"] = $"v{task.Revision}", ["sourceId"] = task.SourceId ?? TaskSource,
+            ["title"] = Title(task.Title), ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
             ["writable"] = Writable, ["remindAt"] = task.RemindAt
         };
-        if (includeNotes) data["notes"] = task.Notes;
+        if (includeNotes) data["notes"] = Detail(task.Notes, 4096);
         return data;
     }
 
@@ -183,10 +265,11 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         var data = new Dictionary<string, object?>
         {
             ["kind"] = "event", ["id"] = entry.Id, ["version"] = $"v{entry.Revision}", ["sourceId"] = entry.SourceId,
-            ["title"] = entry.Title, ["writable"] = Writable, ["when"] = when, ["location"] = entry.Location,
+            ["title"] = Title(entry.Title), ["writable"] = Writable, ["when"] = when,
             ["reminderMinutes"] = entry.ReminderMinutes
         };
-        if (includeNotes) data["notes"] = entry.Notes;
+        if (book.Demo || scope?.Locations == true) data["location"] = Detail(entry.Location, 256);
+        if (includeNotes) data["notes"] = Detail(entry.Notes, 4096);
         return data;
     }
 
@@ -213,12 +296,21 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             if (cursor == null) return null;
             offset = cursor.Offset;
         }
-        var items = rows.Skip(offset).Take(limit + 1).ToList();
-        string? nextCursor = null;
-        if (items.Count > limit)
+        var items = new List<object>();
+        int available = 60 * 1024;
+        bool hasMore = false;
+        foreach (var item in rows.Skip(offset))
         {
-            items.RemoveAt(limit);
-            int next = offset + limit;
+            int bytes = JsonSerializer.SerializeToUtf8Bytes(item).Length + 1;
+            if (items.Count == limit || bytes > available) { hasMore = true; break; }
+            available -= bytes;
+            items.Add(item);
+        }
+        string? nextCursor = null;
+        if (hasMore)
+        {
+            if (items.Count == 0) throw new ChangeRejected("SOURCE_UNAVAILABLE");
+            int next = offset + items.Count;
             var cursor = cursors.Find(c => c.Query == query && c.Offset == next);
             if (cursor == null)
             {

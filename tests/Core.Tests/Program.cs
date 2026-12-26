@@ -22,6 +22,7 @@ Check(book.Apply(preview) is { Completed: true, Revision: 2 }, "Complete");
 Check(book.Apply(preview) == null, "Stale version");
 Check(book.Apply(book.PreviewToggle(task.Id)!) is { Completed: false, Revision: 3 }, "Reopen");
 checks += ReadChecks.Run();
+AccessChecks.Run(Check);
 checks += UpdateChecks.Run();
 MergeChecks.Run(Check);
 empty.DisplayOutlookSnapshot("清单", [task]);
