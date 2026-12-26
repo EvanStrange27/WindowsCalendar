@@ -64,7 +64,7 @@ internal static class ArchiveChecks
     }
 
     // This ephemeral issuer exercises the validator, it never signs or publishes a release.
-    internal static void LocalProof(string path, string sha, string revision, string version, Action<bool, string> check)
+    internal static async Task LocalProof(string path, string sha, string revision, string version, Action<bool, string> check)
     {
         using var source = File.OpenRead(path);
         check(Convert.ToHexString(SHA256.HashData(source)) == sha, "Local builder checksum");
@@ -83,11 +83,13 @@ internal static class ArchiveChecks
         try
         {
             var stage = update.Stage(source, root);
-            check(stage.EnumerateFiles("*", SearchOption.AllDirectories).Count() == files.Length, "Local image staged");
+            check(Directory.EnumerateFiles(stage.Program(root), "*", SearchOption.AllDirectories).Count() == files.Length,
+                "Local image staged");
             check(update.Commit == revision && update.Version.ToString() == version, "Local version and revision");
             var mismatched = Fixture(key, local with { Version = version == "2.0.1" ? "2.1.0" : "2.0.1" });
             ExpectRejected(() => mismatched.Stage(source, root), check, "Wrong product version on real binaries");
             check(root.GetDirectories().Length == 1, "Failed candidate cannot disturb an existing valid stage");
+            await ActivationChecks.ProveStage(root, stage, check);
         }
         finally { root.Delete(true); }
     }

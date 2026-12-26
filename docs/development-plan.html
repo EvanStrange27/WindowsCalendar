@@ -216,9 +216,9 @@ article .refs{word-break:break-word}
 <div class="summary"><p><strong>P0 桌面原型已可本地运行。</strong> 具体测试结果和未完成项见开发交接与验收记录。</p><p>本页由同一仓库的 Markdown 生成。上方可勾选或改期，演示数据不会写入任何账户。</p></div>
 <section id="handoff">
 <h2>开发交接</h2>
-<p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
+<p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P5.2 已在独立更新项目核对测试清单和本机预览 ZIP，未配置发布密钥，未启用安装。下一步验证受控临时目录中的版本切换和配套数据回滚。Dot 多端使用和稳定版升级仍待验证。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P5.3 在隔离目录中覆盖程序和 SQLite 副本同时切换、回退和中断恢复。下一项是改善本机预览包的助手接入步骤。Dot 多端使用、正式签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -526,6 +526,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>99a75d4</code> 继续。新增不依赖账户组件的 Updater 及离线测试。先校验清单原始字节，再检查仓库、元数据、版本与摘要，受限解压到新目录并检查 PE 架构和提交。<code>scripts/PreviewChecks.ps1</code> 在桌面离线检查后使用临时测试信任做本机 ZIP 验证。</li>
 <li><code>dotnet restore tests/Updater.Tests -p:NuGetAudit=false</code>，<code>dotnet run --project tests/Updater.Tests --no-restore</code> 从缺少校验器开始，最终 57 项。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 785 项通过，零警告零错误。<code>dotnet run -c Release --project tests/Updater.Tests --no-build --no-restore -- --local-proof &lt;本机ZIP&gt; &lt;打包摘要&gt; &lt;完整提交&gt; &lt;应用版本&gt;</code> 在 P5.1 本机包上另通过 5 项。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。</li>
 <li>测试密钥只在内存中生成。未设置生产信任、未签署或上传任何包、未下载或替换现有应用。</li>
+</ul>
+<h4>P5.3 · 版本和数据配对恢复</h4>
+<ul>
+<li>从 <code>a9558fc</code> 继续。新增升级独占锁、试运行指针和故障恢复逻辑，独立测试项目复用现有加密存储。在有草稿和发送中操作的临时数据库制作在线备份，模拟迁移及进程中断。</li>
+<li><code>dotnet restore tests/Updater.Tests -p:NuGetAudit=false</code>，<code>dotnet run --project tests/Updater.Tests --no-restore</code> 从缺少类型开始，修正夹具来源和 Windows 占用错误后通过 83 项。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 811 项，零警告零错误。用 P5.1 本机包执行 <code>dotnet run -c Release --project tests/Updater.Tests --no-build --no-restore -- --local-proof &lt;本机ZIP&gt; &lt;打包摘要&gt; &lt;完整提交&gt; &lt;应用版本&gt;</code> 另通过 7 项。<code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
+<li>未切换任何在用程序、数据或启动配置。下一步核对从实际解压路径接入 Codex 的行为，补齐包内 Dot 接入说明。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1511,6 +1517,10 @@ git push origin &quot;refs/tags/$tag&quot;
 <p>第一版清单字段为 <code>schema</code>、<code>repository</code>、<code>version</code>、<code>commit</code>、<code>architecture</code>、<code>name</code>、<code>bytes</code>、<code>sha256</code>、<code>minUpdater</code> 和 <code>files</code>。文件列表逐项包含 <code>path</code>、<code>bytes</code>、<code>sha256</code>。校验仓库、正式版本、标签提交、架构、包名、大小、可选的 GitHub 摘要与升级方向。当前限制为清单 2 MiB、包 512 MiB、4096 个文件、单文件 256 MiB、展开总量 1 GiB。</p>
 <p>展开时只接受精确匹配的普通文件，逐项限制实际输出并核对摘要。拒绝重复路径、Windows 保留名、越界路径、链接与重解析点。暂存后核对应用二进制的架构、版本与提交。参见 <a href="https://learn.microsoft.com/en-us/dotnet/standard/io/zip-tar-best-practices">.NET 归档处理建议</a>。</p>
 <p>运行 <code>dotnet run --project tests/Updater.Tests --no-restore</code> 验证虚构输入。<code>-VerifyApps</code> 还会对刚生成的本机 ZIP 做临时验签演练。测试程序只在内存中使用临时密钥，不输出签名或密钥。该结果仅验证校验代码，预览 ZIP 仍未签署，也没有启用任何在线替换路径。</p>
+<h4>P5.3 隔离切换和回滚演练</h4>
+<p><code>ActivationJournal</code> 在一个受控目录中用同一编号选择暂存程序和配套数据。调用者需先停写、验证包和副本，健康检查只能操作候选副本。独占锁保护事务，指针只含格式、编号、版本、提交和失败版本上限。写入同目录临时文件并刷盘，随后替换指针。用户内容仍在独立数据库内。</p>
+<p>试运行前记录可回退的旧版本。遇到取消、超时、迁移异常或检查失败，恢复旧指针。进程中断后再次打开会先检查旧版及配套数据库，再恢复并阻止重试相同或更低的版本。指针损坏或旧文件缺失时停止，保留两份目录。通过检查后才提交新指针，之后不会自动恢复旧快照。</p>
+<p>离线测试用 SQLite 在线备份创建新副本，验证草稿与中断的操作。本机 ZIP 复验还会选中经过校验的暂存程序和一份空白测试库，重开并核对。该模块尚未接入正式启动器，不负责停止实际宿主、迁移真实配置、签署或安装版本。</p>
 <h3>🧯 更新事务和回滚</h3>
 <p>建议稳定的 <code>WindowsCalendar.exe</code>、<code>wcal.exe</code> 启动入口配合 <code>versions/&lt;版本&gt;/</code> 与本机版本指针。MCP 注册始终指向稳定入口。更新器复制到受控临时位置运行，对宿主 PID、启动时间和安装目录做一致性核对。启动入口自身升级时要等占用它的进程释放文件，不能强杀客户端。</p>
 <ol>
@@ -1714,7 +1724,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>U03</td>
 <td>从旧版带未提交待办升级，模拟文件占用、迁移失败和健康检查超时</td>
 <td>成功时路径、启动选项和授权保持。失败可回滚，不丢草稿，不重放不确定写入</td>
-<td>待测</td>
+<td>隔离切换与回退通过，真实启动和授权保持待验，见 P5.3</td>
 </tr>
 <tr>
 <td>U04</td>
@@ -1843,6 +1853,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P5.3 · 版本和数据配对恢复</h4>
+<ul>
+<li>受控目录内试运行失败、迁移异常、文件占用、超时、取消、数据缺失和独立子进程中断后均未误启用候选。独占锁、版本限制、成功重开和异常指针拒绝通过。</li>
+<li>用真实存储引擎与虚构内容验证。旧版草稿仍是原文，处理中断的请求转为待核对，之后的领取没有重复提交。已暂存的本机 ZIP 与测试库配对重开通过。尚未对正在使用的桌面应用执行升级或测试真实设置继承。</li>
 </ul>
 <h4>P5.2 · 离线验签、压缩包约束与候选暂存</h4>
 <ul>

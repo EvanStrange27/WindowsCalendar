@@ -7,14 +7,14 @@ namespace WindowsCalendar.Updater;
 
 internal sealed partial class SignedUpdate
 {
-    internal DirectoryInfo Stage(Stream input, DirectoryInfo workspace)
+    internal ActivationSlot Stage(Stream input, DirectoryInfo workspace)
     {
         workspace.Refresh();
         Require(workspace.Exists && !workspace.Attributes.HasFlag(FileAttributes.ReparsePoint));
-        string id = "stage-" + Guid.NewGuid().ToString("N");
-        string path = Path.Combine(workspace.FullName, id);
+        var slot = new ActivationSlot(Guid.NewGuid(), Version, Commit);
+        string path = slot.Program(workspace);
         Require(!Path.Exists(path));
-        var stage = workspace.CreateSubdirectory(id);
+        var stage = workspace.CreateSubdirectory(Path.GetFileName(path));
         try
         {
             Require(!stage.Attributes.HasFlag(FileAttributes.ReparsePoint));
@@ -27,7 +27,7 @@ internal sealed partial class SignedUpdate
                 Require(pe.PEHeaders.CoffHeader.Machine == Machine.Amd64 &&
                     FileVersionInfo.GetVersionInfo(file).ProductVersion == $"{Version}+{Commit}");
             }
-            return stage;
+            return slot;
         }
         catch (Exception error)
         {

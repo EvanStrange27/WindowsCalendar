@@ -1,10 +1,10 @@
 # 开发交接
 
-_2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../README.md)_
+_2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../README.md)_
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P5.2 已在独立更新项目核对测试清单和本机预览 ZIP，未配置发布密钥，未启用安装。下一步验证受控临时目录中的版本切换和配套数据回滚。Dot 多端使用和稳定版升级仍待验证。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P5.3 在隔离目录中覆盖程序和 SQLite 副本同时切换、回退和中断恢复。下一项是改善本机预览包的助手接入步骤。Dot 多端使用、正式签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -262,5 +262,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `99a75d4` 继续。新增不依赖账户组件的 Updater 及离线测试。先校验清单原始字节，再检查仓库、元数据、版本与摘要，受限解压到新目录并检查 PE 架构和提交。`scripts/PreviewChecks.ps1` 在桌面离线检查后使用临时测试信任做本机 ZIP 验证。
 - `dotnet restore tests/Updater.Tests -p:NuGetAudit=false`，`dotnet run --project tests/Updater.Tests --no-restore` 从缺少校验器开始，最终 57 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 785 项通过，零警告零错误。`dotnet run -c Release --project tests/Updater.Tests --no-build --no-restore -- --local-proof <本机ZIP> <打包摘要> <完整提交> <应用版本>` 在 P5.1 本机包上另通过 5 项。`node scripts/Build-Docs.cjs` 刷新离线版。
 - 测试密钥只在内存中生成。未设置生产信任、未签署或上传任何包、未下载或替换现有应用。
+
+### P5.3 · 版本和数据配对恢复
+
+- 从 `a9558fc` 继续。新增升级独占锁、试运行指针和故障恢复逻辑，独立测试项目复用现有加密存储。在有草稿和发送中操作的临时数据库制作在线备份，模拟迁移及进程中断。
+- `dotnet restore tests/Updater.Tests -p:NuGetAudit=false`，`dotnet run --project tests/Updater.Tests --no-restore` 从缺少类型开始，修正夹具来源和 Windows 占用错误后通过 83 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 811 项，零警告零错误。用 P5.1 本机包执行 `dotnet run -c Release --project tests/Updater.Tests --no-build --no-restore -- --local-proof <本机ZIP> <打包摘要> <完整提交> <应用版本>` 另通过 7 项。`node scripts/Build-Docs.cjs` 更新离线版。
+- 未切换任何在用程序、数据或启动配置。下一步核对从实际解压路径接入 Codex 的行为，补齐包内 Dot 接入说明。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
