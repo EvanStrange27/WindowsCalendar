@@ -218,8 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>P6.16 重名日历分别授权已通过隔离测试，待复验独立包并更新本机。</strong> iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见<a href="#start">使用说明</a>和<a href="#sync">同步约定</a>。</p>
-<p><strong>上轮本机预览为 P6.15 <code>1f1e6bd</code>。</strong> 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。</p>
+<p><strong>本机已原位更新并重启到 P6.16 独立预览包 <code>878682f</code>。</strong> iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见<a href="#start">使用说明</a>和<a href="#sync">同步约定</a>。</p>
+<p>应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。</p>
 <p>双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见<a href="#start">使用说明</a>。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见<a href="#release">本机预览流程</a>。</p>
 <p><strong>此前的 P6.13 验收</strong>　真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。尚未实测手机界面、真实系列的单次改期和取消，详见<a href="#tests">验收</a>。后续测试仍优先用虚构数据，勿修改已有真实记录。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">v0.1.1 已正式发布</a></strong>。标签与发布时的 main 指向 <code>f97fffe</code>，已核对匿名 Latest 和下载内容。设置页同样显示 0.1.1 的本机预览版包含更新的重复日程逻辑。核对时请查看可执行文件的完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。</p>
@@ -689,6 +689,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从已推送的 <code>7b78508</code> 继续。执行 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code>、<code>git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop</code> 和 <code>git rev-list --left-right --count origin/main...HEAD</code>，确认开发分支领先默认分支 9 个提交。先更新 v1 来源和预览字段说明与样例，<code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 56 项。</li>
 <li>按本机来源 ID 授权，显示名与保存的原名分开。双端测试用两个同名、相同资源路径及 UID 的虚构日历验证单独授权和按原目标写回。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 通过。补充授权窗口标签变化检查后，<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 1,325 项，零警告和错误。见<a href="#tests">验收记录</a>。</li>
 <li>用 Node.js 24、隔离目录内的 marked 17.0.5 和 <code>node scripts/Build-Docs.cjs</code> 更新离线版。下一步从干净提交复验独立包，原位更新并检查原授权状态。首次真实授权由本人在电脑上选择。</li>
+</ul>
+<h4>P6.16 · 独立包与本机更新</h4>
+<ul>
+<li>在已推送的 <code>878682f</code> 上执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，通过解压复验和双端隔离测试。用 <code>Get-FileHash</code> 和 ZIP 条目摘要核对两个版本、解压副本和安装目录。备份并核对 10 个差异文件。</li>
+<li>通过 <code>Get-Process</code>、<code>wcal.exe system status --json</code> 和 Windows UI Automation 核对原模式、窗口及未勾选状态，确认无编辑、审批或未应用选择。从设置正常退出，检查文件可独占后用 <code>Copy-Item</code> 原位替换，再用 <code>Start-Process</code> 传入 <code>--restart --settings</code>。保持原模式和连接，两路均已读取。未退出 Outlook，未向真实账户写入，未打标签或发版。</li>
+<li>重新打开「自动化权限」，确认重名 iCloud 日历显示名可区分且均可单独勾选。未替用户授权。用 <code>wcal.exe mcp serve --stdio</code> 与 CLI 对照，仍只允许状态诊断。详见<a href="#tests">本机验收</a>。用 <code>node scripts/Build-Docs.cjs</code> 重建离线版。下一步在本人应用授权后核对真实 CLI 和 MCP 访问范围、重启恢复和撤权。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1998,7 +2004,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>A07</td>
 <td>两本同名日历先只授权一本，再允许两本查询和其中一本申请修改，切换顺序并重连</td>
 <td>同名日历可独立授权。助手只能查询、刷新和申请修改对应的来源，名称及显示顺序不能转移授权</td>
-<td>桌面和 CLI、MCP 隔离验证通过，见 P6.16</td>
+<td>桌面和 CLI、MCP 隔离验证通过，真机已确认可分别勾选，实际授权待测，见 P6.16</td>
 </tr>
 <tr>
 <td>U01</td>
@@ -2036,6 +2042,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>Windows x64 Release 通过 56 项契约、128 项核心、72 项 Outlook、321 项 iCloud、490 项 WPF、41 项账户、134 项存储和 83 项更新检查。全部使用隔离数据。</li>
 <li>同账户内重名、跨账户重名、隐藏日历、账户顺序改变、长名称截断及名称与编号冲突均已覆盖。按日历标识恢复授权，原名不变。改名、同名替换、重复标识或权限变化不会造成授权串用。原同账户默认日历出现重名时仍可查询，暂停默认新增。Outlook 的重名限制保持。</li>
 <li>通过 CLI 和 MCP 对照查询、重启恢复、单独撤权、申请修改与审批。两套虚构服务使用相同的日历名称、资源路径和 UID。只授予一方时无法访问另一方。允许申请修改后按原来源写回，各自预览的来源编号与列表一致。另在桌面测试同账户重名日历的定向刷新和原资源修改。未通过真实账户写入。</li>
+</ul>
+<h4>P6.16 · 独立包与本机验收</h4>
+<ul>
+<li>从 <code>878682f</code> 构建 Windows x64 独立预览。ZIP 为 76,654,003 字节，SHA-256 为 <code>91C5A5485A10DB6FEFDAE7EDD175D443BC4EE114D6CB89D0AD938A50F004581F</code>。解压后 490 项 WPF、7 项本机包校验、18 项演示工具、隔离 Codex、双端同名日历、启动器、托盘、暂停、隐私、草稿和重启复验通过。</li>
+<li>从 <code>1f1e6bd</code> 更新前后各核对 494 个文件，备份并替换 10 个文件。重启后单实例、原路径桌面组件和账户模式。原配置及加密连接文件摘要不变，数据库保留，桌面与登录启动快捷方式指向原程序。经典 Outlook 持续运行，iCloud 和 Outlook 均自动读取成功。</li>
+<li>更新前「自动化权限」内有两本 iCloud 日历因重名无法勾选。更新后同一组日历的显示名各不相同，原先禁用的两项均可选，已选项仍为空。CLI 和 MCP 均报告共享未开启，MCP 仅列出状态诊断。未替本人授予权限，未在真实账户申请修改或写入。本人授权后的实际访问及重启恢复待测。</li>
 </ul>
 <h4>P6.15 · 后台读取与助手访问</h4>
 <ul>
