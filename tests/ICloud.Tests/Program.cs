@@ -255,6 +255,7 @@ EventDocumentChecks.Run(Check);
 ReminderChecks.Run(Check);
 await ResourceChecks.Run(Check);
 await DeliveryChecks.Run(Check);
+await DeletionChecks.Run(Check);
 await SeriesChecks.Run(Check);
 RecurrenceRuleChecks.Run(Check);
 await LocalSeriesChecks.Run(Check);

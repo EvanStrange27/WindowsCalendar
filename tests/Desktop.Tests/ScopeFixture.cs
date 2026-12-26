@@ -63,10 +63,12 @@ internal static class ScopeFixture
             {
                 lock (gate)
                 {
-                    if (step is "write" or "reopen")
+                    if (step is "write" or "reopen" or "auto-tests")
                     {
                         authorized?.Dispose();
-                        authorized = new WritableSource(temporary.FullName, grant: step == "write");
+                        // The fake providers reuse their record IDs. Give the second scenario its own store.
+                        var directory = step == "auto-tests" ? temporary.CreateSubdirectory("auto") : temporary;
+                        authorized = new WritableSource(directory.FullName, grant: step != "reopen");
                         service = authorized.Service;
                     }
                     else if (authorized != null) authorized.Step(step);
@@ -147,6 +149,7 @@ internal static class ScopeFixture
         private CalendarSelection selected = new([]);
         private readonly OutlookTaskReader reader;
         private readonly AutomationRequests requests;
+        private bool deletionScheduled;
         internal ReadService Service { get; }
 
         public WritableSource(string directory, bool grant)
@@ -165,6 +168,13 @@ internal static class ScopeFixture
                 return run(session, default);
             };
             requests = owner.CreateRequests(use);
+            // The undo interval exceeds the pipe timeout. In the delete-only scenario dispatch via
+            // the fixture's control loop after returning the registration response, as the UI does.
+            requests.PreauthorizedRequested += () =>
+            {
+                if (owner.Access.AutoApproveDeletes) deletionScheduled = true;
+                else requests.DrainPreauthorizedAsync().GetAwaiter().GetResult();
+            };
             owner.EnableRefresh(use);
             Service = new ReadService(liveBook, requests, owner.Access);
             if (!grant) return;
@@ -176,24 +186,50 @@ internal static class ScopeFixture
         private void SelectSources(string step)
         {
             var dialog = new AccessWindow(owner.Permissions);
+            bool grantDeletion = step is "manual-delete" or "auto-delete";
             foreach (CheckBox choice in dialog.Choices.Children)
             {
                 var source = (AccessSource)choice.Tag;
                 bool sibling = source.Kind == SourceKind.ICloud && !source.IsDefault;
                 choice.IsChecked = step == "peer" ? sibling : !sibling || step != "default";
                 var write = dialog.WriteChoices.Children.OfType<CheckBox>().Single(box => (string)box.Tag == source.Id);
-                write.IsChecked = choice.IsChecked == true && (!sibling || step == "pair-write");
+                write.IsChecked = choice.IsChecked == true && (!sibling || step == "pair-write" || grantDeletion);
+                var delete = dialog.DeleteChoices.Children.OfType<CheckBox>().Single(box => (string)box.Tag == source.Id);
+                delete.IsChecked = grantDeletion && !sibling;
             }
             dialog.Location.IsChecked = true;
+            dialog.AutoApprove.IsChecked = step is "automatic" or "manual-delete";
+            dialog.AutoApproveDeletes.IsChecked = step == "auto-delete";
             Click(dialog.Apply);
             dialog.Close();
         }
 
         internal void Step(string step)
         {
-            if (step is "pair" or "peer" or "pair-write")
+            if (step is "pair" or "peer" or "pair-write" or "automatic" or "manual-delete" or "auto-delete")
             {
                 SelectSources(step);
+                return;
+            }
+            if (step == "run-delete")
+            {
+                if (!deletionScheduled) throw new InvalidOperationException("No preauthorized deletion scheduled");
+                deletionScheduled = false;
+                requests.DrainPreauthorizedAsync().GetAwaiter().GetResult();
+                return;
+            }
+            if (step == "check-deletes")
+            {
+                if (deletionScheduled || requests.Pending.Count != 0 || server.Deletes != 1 || fake.DeleteCount != 1 ||
+                    peer.DeleteCount != 0 || server.Item != null || fake.Stored != null || peer.Stored == null)
+                    throw new InvalidOperationException("Duplicate, missing or out-of-scope deletion");
+                return;
+            }
+            if (step == "check-auto")
+            {
+                if (server.Added != 1 || server.Saves != 1 || fake.PutCount != 1 || peer.PutCount != 0 ||
+                    requests.Pending.Count != 1 || owner.Access.AutoApprove)
+                    throw new InvalidOperationException("Automatic approval duplicated a write or handled a manual request");
                 return;
             }
             if (step == "tasks")

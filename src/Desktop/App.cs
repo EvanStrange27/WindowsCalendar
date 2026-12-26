@@ -100,9 +100,8 @@ internal sealed partial class App : Application
             subscriptions = new SubscriptionManager(saved, book);
             subscriptions.Changed += RefreshAccount;
         }
-        if (workspace != null) automation = new AutomationRequests(workspace);
         accounts?.EnableRefresh(UseAccount);
-        service = new ReadService(book, automation, accounts?.Access);
+        service = new ReadService(book, scope: accounts?.Access);
         this.state = state;
         Widgets.WidgetFonts.Apply(state.Fonts);
         tray = new Tray(book.Demo);
@@ -130,7 +129,7 @@ internal sealed partial class App : Application
             tray.AddItem("新建日程…", () => OpenAgenda(new(NewEvent: true)));
             tray.AddItem("新建待办…", () => OpenAgenda(new(NewTask: true)));
             tray.AddItem("日程、待办与草稿…", () => OpenAgenda(new()));
-            automation!.ApprovalRequested += () => Dispatcher.BeginInvoke(() => ShowApproval());
+            BindRequests(new AutomationRequests(workspace));
             tray.AddItem("自动化审批…", () => ShowApproval(true));
             tray.Separator();
         }

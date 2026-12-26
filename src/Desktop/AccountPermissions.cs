@@ -22,14 +22,16 @@ internal sealed class AccountPermissions
         }
     }
 
-    internal void Apply(AccessSource[] chosen, bool notes, bool locations, string[] writable)
+    internal void Apply(AccessSource[] chosen, bool notes, bool locations, string[] writable, bool autoApprove = false,
+        string[]? deletable = null, bool autoApproveDeletes = false)
     {
         if (chosen.Length == 0) { Revoke(); return; }
         // Validate the dialog against current bindings on the desktop dispatcher.
-        Scope.Grant(chosen, notes, locations, writable);
+        Scope.Grant(chosen, notes, locations, writable, autoApprove, deletable, autoApproveDeletes);
         if (store == null) return;
         var selection = new SavedAccess(Scope.Granted.Select(s =>
-            new SavedGrant(s.Id, s.Kind, s.Name, s.IsDefault, Scope.CanWrite(s.Id))).ToArray(), notes, locations);
+            new SavedGrant(s.Id, s.Kind, s.Name, s.IsDefault, Scope.CanWrite(s.Id), Scope.CanDelete(s.Id))).ToArray(),
+            notes, locations, Scope.AutoApprove, Scope.AutoApproveDeletes);
         try
         {
             store.SaveAccess(selection);
@@ -66,18 +68,27 @@ internal sealed class AccountPermissions
         var live = Scope.Grantable;
         var chosen = new List<AccessSource>();
         var writable = new HashSet<string>();
+        var deletable = new HashSet<string>();
         foreach (var prior in saved.Sources)
         {
             if (!live.TryGetValue(prior.Id, out var source) || source.Kind != prior.Kind ||
                 source.Name != prior.Name) continue;
             chosen.Add(source);
-            if (prior.Write && source.CanWrite && source.IsDefault == prior.IsDefault) writable.Add(source.Id);
+            if (prior.Write && source.CanWrite && source.IsDefault == prior.IsDefault)
+            {
+                writable.Add(source.Id);
+                if (prior.Delete && source.SupportsDelete) deletable.Add(source.Id);
+            }
         }
         // Regranting on a regular rescan would cancel pending approvals and refreshes.
         var current = Scope.Granted.Select(s => s.Id).ToHashSet();
-        if (chosen.Count == current.Count && chosen.All(s => current.Contains(s.Id) &&
-            Scope.CanWrite(s.Id) == writable.Contains(s.Id))) return;
+        bool autoApprove = saved.AutoApprove && writable.Count > 0;
+        bool autoApproveDeletes = saved.AutoApproveDeletes && deletable.Count > 0;
+        if (Scope.AutoApprove == autoApprove && Scope.AutoApproveDeletes == autoApproveDeletes &&
+            chosen.Count == current.Count && chosen.All(s => current.Contains(s.Id) &&
+            Scope.CanWrite(s.Id) == writable.Contains(s.Id) && Scope.CanDelete(s.Id) == deletable.Contains(s.Id))) return;
         if (chosen.Count == 0) Scope.Revoke();
-        else Scope.Grant(chosen, saved.Notes, saved.Locations, writable.ToArray());
+        else Scope.Grant(chosen, saved.Notes, saved.Locations, writable.ToArray(), autoApprove,
+            deletable.ToArray(), autoApproveDeletes);
     }
 }

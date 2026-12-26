@@ -77,10 +77,11 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
             var color = props.GetValueOrDefault(Apple + "calendar-color")?.Value;
             var rights = props.GetValueOrDefault(Dav + "current-user-privilege-set")?
                 .Elements(Dav + "privilege").Elements().Select(p => p.Name).ToHashSet() ?? [];
-            var writable = rights.Contains(Dav + "all") || rights.Contains(Dav + "write") ||
-                (rights.Contains(Dav + "bind") && rights.Contains(Dav + "write-content"));
+            var write = rights.Contains(Dav + "all") || rights.Contains(Dav + "write");
+            var writable = (write || rights.Contains(Dav + "bind") && rights.Contains(Dav + "write-content")) &&
+                types.Element(Apple + "subscribed") is null;
             var calendar = new CloudCalendar(id, address, string.IsNullOrEmpty(name) ? "未命名日历" : name,
-                color, writable && types.Element(Apple + "subscribed") is null) { AccountKey = accountKey };
+                color, writable) { AccountKey = accountKey, CanDelete = writable && (write || rights.Contains(Dav + "unbind")) };
             if (!found.TryAdd(id, calendar))
                 throw new CalDavException("日历标识重复，请重新连接。");
         }

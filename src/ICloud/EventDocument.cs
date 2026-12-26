@@ -20,6 +20,14 @@ internal static partial class EventDocument
         EntityTagHeaderValue.TryParse(value, out var tag) && !tag.IsWeak && tag.Tag != "*" &&
         tag.ToString() == value;
 
+    // Destructive operations cannot preserve unrecognized scheduling extensions through a patch.
+    internal static bool CanDelete(RemoteItem item) =>
+        item is { Editable: true, Recurring: false, Original: { } text } &&
+        !item.Data.ReminderMinutes.HasValue && !item.Data.UnresolvedReminder &&
+        !Lines(text).Any(line => line.Name is "METHOD" or "REQUEST-STATUS" or "PARTICIPANT" ||
+            line.Name.Contains("ATTENDEE") || line.Name.Contains("ORGANIZER") ||
+            line.Name.Contains("INVIT") || line.Name.Contains("SCHEDULE-"));
+
     private static IEnumerable<Line> Lines(string text)
     {
         var parts = text.ReplaceLineEndings("\n").Split('\n');

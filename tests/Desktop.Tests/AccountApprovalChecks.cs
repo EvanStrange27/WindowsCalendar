@@ -128,6 +128,71 @@ internal static class AccountApprovalChecks
         Confirm(stale);
         check(State(stale) == "conflict" && fake.PutCount == 2 && book.Events.Single().Location == "Mobile",
             "CalDAV phone change conflicts before submission");
+        void Automatic() => owner.Access.Grant([list, calendar], false, true, [list.Id, calendar.Id], autoApprove: true);
+        Guid QueueAutomatic(string name, object args)
+        {
+            var preview = Data(name, args);
+            var requestId = Guid.NewGuid();
+            var input = new { requestId, previewId = preview.GetProperty("previewId").GetString() };
+            check(preview.GetProperty("approval").ValueEquals("preauthorized") &&
+                Data("change_apply", input).GetProperty("state").ValueEquals("checking") &&
+                Data("change_apply", input).GetProperty("state").ValueEquals("checking") && requests.Pending.Count == 0,
+                "An automatic request has a stable receipt without a manual prompt");
+            return requestId;
+        }
+        Automatic();
+        var afterConflict = book.Events.Single();
+        var automaticEdit = QueueAutomatic("event_update", new { id = afterConflict.Id,
+            ifVersion = $"v{afterConflict.Revision}", patch = new { location = "Desktop" } });
+        fake.Stored = fake.Stored!.Replace("LOCATION:Mobile", "LOCATION:Changed");
+        fake.Tag = "\"changed-again\"";
+        Wait(requests.DrainPreauthorizedAsync());
+        check(State(automaticEdit) == "conflict" && fake.PutCount == 2 && book.Events.Single().Location == "Changed",
+            "Automatic approval still verifies the original source version");
+        var reopen = new { id = task.Id, ifVersion = $"v{book.Tasks.Single().Revision}" };
+        var cancel = QueueAutomatic("task_reopen", reopen);
+        during = Grant;
+        Wait(requests.DrainPreauthorizedAsync());
+        during = null;
+        check(State(cancel) == "cancelled" && server.Saves == 2 && !requests.AutoApprove,
+            "Opting out during the verification read stops an automatic write");
+        Automatic();
+        var one = QueueAutomatic("task_reopen", reopen);
+        Guid two = Guid.Empty;
+        during = () =>
+        {
+            during = null;
+            two = QueueAutomatic("task_reopen", reopen);
+            check(requests.DrainPreauthorizedAsync().IsCompleted && State(two) == "checking",
+                "A new request cannot start a concurrent delivery");
+        };
+        Wait(requests.DrainPreauthorizedAsync());
+        check(State(one) == "outlookSaved" && State(two) == "conflict" && server.Saves == 3 && server.Added == 1,
+            "Automatic requests are serialized, so the second stale edit conflicts");
+        var removeTask = new { id = task.Id, ifVersion = $"v{book.Tasks.Single().Revision}" };
+        check(Blocked("task_delete", removeTask), "Auto-approving edits grants no deletion permission");
+        owner.Access.Grant([list, calendar], false, true, [list.Id, calendar.Id],
+            delete: [list.Id], autoApproveDeletes: true);
+        var remove = QueueAutomatic("task_delete", removeTask);
+        var workInProgress = requests.DrainPreauthorizedAsync();
+        var undo = requests.Recent.Single(r => r.UndoId == remove);
+        check(!workInProgress.IsCompleted && State(remove) == "queued" && server.Deletes == 0 &&
+            ActivityRow.From(undo).UndoVisibility == System.Windows.Visibility.Visible &&
+            requests.UndoDeletion(remove) && !requests.UndoDeletion(remove), "Undo window cancels the exact removal once");
+        Wait(workInProgress);
+        check(State(remove) == "cancelled" && server.Deletes == 0 && book.Tasks.Count == 1 &&
+            !requests.AutoApprove && requests.AutoApproveDeletes, "Undo cancels deletion without enabling automatic edits");
+        var revokedDelete = QueueAutomatic("task_delete", removeTask);
+        workInProgress = requests.DrainPreauthorizedAsync();
+        Grant();
+        Wait(workInProgress);
+        check(State(revokedDelete) == "cancelled" && server.Deletes == 0 && !requests.AutoApproveDeletes,
+            "Grant changes interrupt the countdown without a provider write");
+        owner.Access.Grant([list, calendar], false, true, [list.Id, calendar.Id], true, [list.Id]);
+        var manualDelete = Apply("task_delete", removeTask);
+        Wait(requests.DecideAsync(manualDelete, false));
+        check(State(manualDelete) == "rejected" && server.Deletes == 0,
+            "Manual delete decisions remain separate from automatic edits");
         owner.StopSharing(SourceKind.ICloud);
         check(Blocked("change_status", new { requestId = appointment }) && State(confirmed) == "outlookSaved",
             "Receipts remain scoped and stopping a provider preserves the other");

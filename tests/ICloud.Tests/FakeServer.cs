@@ -7,12 +7,16 @@ internal sealed class FakeServer : HttpMessageHandler
     internal const string Home = "/test/calendars/";
     internal string WorkId = "work";
     internal bool Writable = true;
+    internal bool BindOnly { get; set; }
     internal bool Duplicate { get; set; }
     internal bool OnlyStored { get; set; }
     internal bool LoseResponse { get; set; }
     internal bool Conflict { get; set; }
     internal int Sent;
     internal int PutCount;
+    internal int DeleteCount;
+    internal int DeletionReads;
+    private Uri? deleted;
     internal string? Stored;
     internal Uri? Address;
     internal string Tag = "\"1\"";
@@ -50,20 +54,21 @@ internal sealed class FakeServer : HttpMessageHandler
             """)
     };
 
-    private static string Book(string id, string name, bool writable, string component = "VEVENT") =>
+    private static string Book(string id, string name, bool writable, string component = "VEVENT", bool bindOnly = false) =>
         Row(Home + id + "/", $"""
             <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
             <d:displayname>{name}</d:displayname><a:calendar-color>#2244CCFF</a:calendar-color>
             <c:supported-calendar-component-set><c:comp name="{component}"/></c:supported-calendar-component-set>
             <d:current-user-privilege-set><d:privilege><d:read/></d:privilege>
-            {(writable ? "<d:privilege><d:write/></d:privilege>" : "")}</d:current-user-privilege-set>
+            {(bindOnly ? "<d:privilege><d:bind/></d:privilege><d:privilege><d:write-content/></d:privilege>" :
+                writable ? "<d:privilege><d:write/></d:privilege>" : "")}</d:current-user-privilege-set>
             """);
 
     private HttpResponseMessage Discover(string path) => path switch
     {
         "/" => Xml(Row("/", $"<d:current-user-principal><d:href>{Principal}</d:href></d:current-user-principal>")),
         "/test/" => Xml(Row(path, $"<c:calendar-home-set><d:href>{CalendarHome}</d:href></c:calendar-home-set>")),
-        Home => Xml(Book("private", "生活", true) + Book(WorkId, "工作", Writable) +
+        Home => Xml(Book("private", "生活", true) + Book(WorkId, "工作", Writable, bindOnly: BindOnly) +
             Book("shared", "共享", false) + Book("reminders", "待办", true, "VTODO") +
             (Duplicate ? Book("other", "工作", false) : "")),
         _ => throw new InvalidOperationException("Unexpected PROPFIND")
@@ -148,6 +153,20 @@ internal sealed class FakeServer : HttpMessageHandler
                     Content = new StringContent(Stored!),
                     Headers = { ETag = EntityTagHeaderValue.Parse(Tag) }
                 };
+            case "GET" when uri == deleted:
+                DeletionReads++;
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            case "DELETE":
+                DeleteCount++;
+                if (uri != Address || request.Content != null || request.Headers.IfMatch.Single().ToString() != Tag ||
+                    request.Headers.GetValues("Schedule-Reply").Single() != "F")
+                    throw new InvalidOperationException("Unexpected resource or unsafe deletion");
+                if (Conflict) return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+                deleted = Address;
+                Address = null;
+                Stored = null;
+                if (LoseResponse) throw new TaskCanceledException("Simulated deletion response loss");
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
             case "PUT":
                 PutCount++;
                 if (!uri.AbsolutePath.StartsWith(Home + "work/", StringComparison.Ordinal))

@@ -69,7 +69,17 @@ internal sealed class DavTransport : IDisposable
             else if (EventDocument.Strong(version)) request.Headers.IfMatch.Add(EntityTagHeaderValue.Parse(version));
             else throw new CalDavException("缺少日程强版本。");
         }
-        // Unlike service discovery, GET and PUT are always scoped to the original member. No redirect.
+        // Unlike service discovery, member operations never follow redirects.
+        return await http.SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<HttpResponseMessage> DeleteAsync(Uri collection, string path, string version, CancellationToken ct)
+    {
+        if (!EventDocument.Strong(version)) throw new CalDavException("缺少日程强版本。");
+        var address = Child(Resolve(Root, collection.AbsoluteUri), path);
+        using var request = new HttpRequestMessage(HttpMethod.Delete, address);
+        request.Headers.IfMatch.Add(EntityTagHeaderValue.Parse(version));
+        request.Headers.Add("Schedule-Reply", "F");
         return await http.SendAsync(request, ct).ConfigureAwait(false);
     }
 

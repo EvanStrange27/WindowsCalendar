@@ -4,8 +4,9 @@ using static WindowsCalendar.Core.ToolInput;
 namespace WindowsCalendar.Core;
 
 public sealed record LocalApproval(string PreviewId, DateTimeOffset ExpiresAt, string Action, string SourceName,
-    ItemChange Change, string[] Fields);
-public sealed record LocalActivity(string ShortId, DateTimeOffset? RequestedAt, string Provider, string Action, string State);
+    ItemChange Change, string[] Fields, bool Preauthorized = false);
+public sealed record LocalActivity(string ShortId, DateTimeOffset? RequestedAt, string Provider, string Action, string State,
+    Guid? UndoId = null);
 
 // Only the desktop dispatcher can decide a request. The transports cannot supply a decision.
 public sealed class AutomationRequests
@@ -14,20 +15,33 @@ public sealed class AutomationRequests
         DateTimeOffset? RequestedAt = null, string? Action = null);
     private readonly DemoWorkspace? demo;
     private readonly AccountScope? scope;
-    private readonly Func<AccessSource, ItemChange, Action, Task>? deliver;
+    private readonly Func<AccessSource, ItemChange, Action, DateTimeOffset, Task>? deliver;
     private readonly HashSet<Guid> checking = [];
+    private readonly Dictionary<Guid, (DateTimeOffset Until, CancellationTokenSource Stop)> undoWindow = [];
     private readonly Func<DateTimeOffset> clock;
     private readonly Dictionary<string, LocalApproval> previews = [];
     private readonly Dictionary<Guid, LocalApproval> waiting = [];
     private readonly Dictionary<Guid, Stored<Receipt>> receipts;
     private ChangeQueue Queue { get; }
     private bool enabled;
+    private bool demoAutoApprove;
+    private bool demoAutoApproveDeletes;
+    private bool draining;
     public bool WriteEnabled => scope?.HasWrite ?? enabled;
+    public bool AutoApprove => scope?.AutoApprove ?? demoAutoApprove;
+    public bool AutoApproveDeletes => scope?.AutoApproveDeletes ?? demoAutoApproveDeletes;
+    public bool HasAutomaticApprovals => AutoApprove || AutoApproveDeletes;
     public long Generation { get; private set; }
     public event Action? ApprovalRequested;
+    public event Action? PreauthorizedRequested;
+    public event Action? UndoWindowChanged;
     public IReadOnlyList<LocalApproval> Pending
     {
-        get { Expire(); return waiting.Values.Where(p => !checking.Contains(p.Change.RequestId)).ToArray(); }
+        get
+        {
+            Expire();
+            return waiting.Values.Where(p => !p.Preauthorized && !checking.Contains(p.Change.RequestId)).ToArray();
+        }
     }
 
     // Local desktop only. A previous version's receipt may have neither a time nor an action.
@@ -36,19 +50,24 @@ public sealed class AutomationRequests
         get
         {
             Expire();
-            return receipts.Values.Select(r => r.Value).OrderByDescending(r => r.RequestedAt).Take(20)
+            var undoable = undoWindow.Keys.Where(waiting.ContainsKey)
+                .Concat(Queue.Undoable(clock()).Select(o => o.Change.RequestId)).ToHashSet();
+            return receipts.Values.Select(r => r.Value).OrderByDescending(r => undoable.Contains(r.RequestId))
+                .ThenByDescending(r => r.RequestedAt).Take(20)
                 .Select(r => new LocalActivity(r.RequestId.ToString("N")[..8], r.RequestedAt,
                     demo != null ? "demo" : Queue.Source(r.SourceId)?.Kind switch
                     {
                         SourceKind.Outlook => "outlook", SourceKind.ICloud => "icloud", _ => "account"
-                    }, r.Action ?? "unknown", State(r, Queue.Find(r.RequestId)))).ToArray();
+                    }, r.Action ?? "unknown", State(r, Queue.Find(r.RequestId)),
+                    undoable.Contains(r.RequestId) ? r.RequestId : null)).ToArray();
         }
     }
 
     public AutomationRequests(DemoWorkspace demo, Func<DateTimeOffset>? clock = null) : this(demo.Queue, clock)
         => this.demo = demo;
 
-    public AutomationRequests(ChangeQueue queue, AccountScope scope, Func<AccessSource, ItemChange, Action, Task> deliver)
+    public AutomationRequests(ChangeQueue queue, AccountScope scope,
+        Func<AccessSource, ItemChange, Action, DateTimeOffset, Task> deliver)
         : this(queue, null)
     {
         this.scope = scope;
@@ -63,11 +82,15 @@ public sealed class AutomationRequests
         receipts = Queue.Store.List<Receipt>(Section.Request).ToDictionary(r => r.Value.RequestId);
     }
 
-    public void SetWriteEnabled(bool enabled)
+    public void SetWriteEnabled(bool enabled, bool autoApprove = false, bool autoApproveDeletes = false)
     {
         if (scope != null) throw new InvalidOperationException("Use the local scope window");
-        if (WriteEnabled == enabled) return;
+        autoApprove &= enabled;
+        autoApproveDeletes &= enabled;
+        if (WriteEnabled == enabled && demoAutoApprove == autoApprove && demoAutoApproveDeletes == autoApproveDeletes) return;
         this.enabled = enabled;
+        demoAutoApprove = autoApprove;
+        demoAutoApproveDeletes = autoApproveDeletes;
         CancelPending();
     }
 
@@ -77,6 +100,7 @@ public sealed class AutomationRequests
         previews.Clear();
         // A receipt without a live local approval or a committed operation is cancelled, including after restart.
         waiting.Clear();
+        foreach (var entry in undoWindow.Values.ToArray()) entry.Stop.Cancel();
     }
 
     private void Expire()
@@ -115,7 +139,8 @@ public sealed class AutomationRequests
         var data = change.Data;
         var target = scope!.Granted.SingleOrDefault(row => row.Id == data.SourceId);
         if (target == null || !scope.CanWrite(target.Id) || (target.Kind == SourceKind.ICloud) != (data.When != null)
-            || change.Delete || change.ExpectedRevision == 0 && !target.IsDefault)
+            || change.Delete && (!scope.CanDelete(target.Id) || change.ExpectedRevision <= 0 ||
+                Queue.Drafts.Any(d => d.ItemId == change.ItemId)) || change.ExpectedRevision == 0 && !target.IsDefault)
             throw new ChangeRejected("FORBIDDEN");
         return target;
     }
@@ -125,6 +150,54 @@ public sealed class AutomationRequests
             { Value.Deleted: false, Value.Link: { Missing: false, Base: { Editable: true, Recurring: false } } } row &&
         scope?.CanWrite(row.Value.Data.SourceId) == true && Queue.Source(row.Value.Data.SourceId) is { } source &&
         Queue.IsCurrent(source) && !Queue.Outstanding.Any(o => o.Change.ItemId == key);
+
+    // Run only on the desktop dispatcher. A second request may arrive while the first is reading its source.
+    // A changed grant invalidates waiting entries, and a restart never queues them again.
+    public async Task DrainPreauthorizedAsync()
+    {
+        if (draining) return;
+        draining = true;
+        try
+        {
+            while (HasAutomaticApprovals && waiting.Values.FirstOrDefault(p => p.Preauthorized &&
+                       !checking.Contains(p.Change.RequestId)) is { } next)
+                await DecideAsync(next.Change.RequestId, true);
+        }
+        finally { draining = false; }
+    }
+
+    // Only the local history window may cancel a deletion. Never expose an approval or undo tool.
+    public bool UndoDeletion(Guid requestId)
+    {
+        if (!receipts.ContainsKey(requestId)) return false;
+        if (demo != null)
+        {
+            try { demo.Undo(requestId, clock()); return true; }
+            catch (ChangeRejected) { return false; }
+        }
+        if (!undoWindow.TryGetValue(requestId, out var entry) || clock() >= entry.Until ||
+            !waiting.ContainsKey(requestId)) return false;
+        End(requestId, "cancelled");
+        entry.Stop.Cancel();
+        return true;
+    }
+
+    private async Task WaitForUndoAsync(Guid requestId)
+    {
+        using var stop = new CancellationTokenSource();
+        var duration = TimeSpan.FromSeconds(10);
+        undoWindow.Add(requestId, (clock() + duration, stop));
+        try
+        {
+            UndoWindowChanged?.Invoke();
+            await Task.Delay(duration, stop.Token);
+        }
+        finally
+        {
+            undoWindow.Remove(requestId);
+            UndoWindowChanged?.Invoke();
+        }
+    }
 
     // No premature local mutation. The callback first pulls the specific source, then invokes check on the
     // desktop dispatcher immediately before using the same queue as the interactive editor.
@@ -144,7 +217,12 @@ public sealed class AutomationRequests
                 CheckVersion(approval.Change);
             }
             Check();
-            await deliver!(VerifyScope(approval.Change), approval.Change, Check);
+            if (approval.Change.Delete)
+            {
+                await WaitForUndoAsync(requestId);
+                Check();
+            }
+            await deliver!(VerifyScope(approval.Change), approval.Change, Check, approval.ExpiresAt);
             if (Queue.Find(requestId) != null) waiting.Remove(requestId);
             else if (waiting.ContainsKey(requestId)) End(requestId, "failed");
         }
@@ -257,18 +335,19 @@ public sealed class AutomationRequests
                         TimeZoneInfo.ConvertTime(span.Start, original), TimeZoneInfo.ConvertTime(span.End, original), zone) } };
                 }
             }
-            else if (fields.Any(f => f is not ("title" or "completed")) || change.Data.Title.Length > 255)
+            else if ((!change.Delete && fields.Any(f => f is not ("title" or "completed"))) || change.Data.Title.Length > 255)
                 throw new ChangeRejected("FORBIDDEN");
         }
         change.Data.Validate();
         var approval = new LocalApproval("pv_" + Guid.NewGuid().ToString("N"), clock().AddMinutes(5), name,
-            target, change, fields);
+            target, change, fields, Preauthorized: change.Delete ? AutoApproveDeletes : AutoApprove);
         previews.Add(approval.PreviewId, approval);
         var output = new Dictionary<string, object>
         {
             ["kind"] = "preview", ["previewId"] = approval.PreviewId, ["expiresAt"] = approval.ExpiresAt,
             ["sourceId"] = change.Data.SourceId, ["sourceName"] = approval.SourceName, ["action"] = name,
-            ["approval"] = "local", ["fields"] = fields, ["summary"] = Summary(approval)
+            ["approval"] = approval.Preauthorized ? "preauthorized" : "local",
+            ["fields"] = fields, ["summary"] = Summary(approval)
         };
         if (change.ExpectedRevision > 0)
         {
@@ -336,7 +415,8 @@ public sealed class AutomationRequests
         receipts.Add(requestId, new(key, 1, receipt));
         waiting.Add(requestId, preview with { Change = preview.Change with { RequestId = requestId } });
         previews.Remove(previewId);
-        ApprovalRequested?.Invoke();
+        if (preview.Preauthorized) PreauthorizedRequested?.Invoke();
+        else ApprovalRequested?.Invoke();
         return Status(requestId);
     }
 
@@ -348,11 +428,16 @@ public sealed class AutomationRequests
                 DispatchState.Cancelled => "cancelled", DispatchState.Conflict => "conflict",
                 DispatchState.Queued => "queued", DispatchState.Sending => "checking",
                 DispatchState.NeedsReview => "needsReview", DispatchState.LocalOnly => "localSaved",
+                DispatchState.Confirmed when operation.Change.Delete =>
+                    operation.Change.Data.When == null ? "outlookDeleted" : "icloudDeleted",
                 DispatchState.Confirmed => operation.Change.Data.When == null ? "outlookSaved" : "icloudConfirmed",
                 _ => "failed"
             };
-        if (checking.Contains(receipt.RequestId)) return "checking";
-        return receipt.State == "awaitingApproval" && !waiting.ContainsKey(receipt.RequestId) ? "cancelled" : receipt.State;
+        if (undoWindow.ContainsKey(receipt.RequestId) && waiting.ContainsKey(receipt.RequestId)) return "queued";
+        if (checking.Contains(receipt.RequestId) && waiting.ContainsKey(receipt.RequestId)) return "checking";
+        if (receipt.State != "awaitingApproval") return receipt.State;
+        if (!waiting.TryGetValue(receipt.RequestId, out var approval)) return "cancelled";
+        return approval.Preauthorized ? "checking" : "awaitingApproval";
     }
 
     private object Status(Guid requestId)
@@ -364,6 +449,15 @@ public sealed class AutomationRequests
         if (operation != null)
         {
             var change = operation.Change;
+            if (change.Delete && scope != null)
+                return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
+                    detail = result switch
+                    {
+                        "outlookDeleted" => "已核对原 Outlook 清单中的待办已删除。",
+                        "icloudDeleted" => "已核对原 iCloud 日历中的日程已删除。",
+                        "checking" or "needsReview" => "删除结果待核对，请勿重复提交。",
+                        _ => "删除未完成，请重新读取原来源。"
+                    } };
             return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
                 version = $"v{change.ExpectedRevision + (operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
                 detail = result switch

@@ -1,7 +1,8 @@
 namespace WindowsCalendar.Desktop;
 
-internal sealed record ActivityRow(string Action, string Status, string Detail, string Ink, string Tint)
+internal sealed record ActivityRow(string Action, string Status, string Detail, string Ink, string Tint, Guid? UndoId)
 {
+    public Visibility UndoVisibility => UndoId.HasValue ? Visibility.Visible : Visibility.Collapsed;
     internal static ActivityRow From(LocalActivity entry)
     {
         var action = entry.Action switch
@@ -19,23 +20,31 @@ internal sealed record ActivityRow(string Action, string Status, string Detail, 
         {
             "awaitingApproval" => "待批准", "checking" => "正在核对", "queued" => "等待提交",
             "localSaved" => "本机已保存", "outlookSaved" => "Outlook 已读回", "icloudConfirmed" => "iCloud 已读回",
+            "outlookDeleted" => "Outlook 已删除", "icloudDeleted" => "iCloud 已删除",
             "cancelled" => "已取消", "rejected" => "已拒绝", "conflict" => "版本冲突", "expired" => "已过期",
             "failed" => "未完成", _ => "结果待核对"
         };
         var (ink, tint) = entry.State switch
         {
-            "localSaved" or "outlookSaved" or "icloudConfirmed" => ("#147642", "#E6F7EC"),
+            "localSaved" or "outlookSaved" or "icloudConfirmed" or "outlookDeleted" or "icloudDeleted" => ("#147642", "#E6F7EC"),
             "awaitingApproval" or "checking" or "queued" => ("#045FC8", "#EAF4FF"),
             "expired" or "cancelled" or "rejected" => ("#585861", "#F1F1F4"),
             _ => ("#B32232", "#FFF0F0")
         };
         var time = entry.RequestedAt?.ToLocalTime().ToString("yyyy/M/d HH:mm") ?? "时间未知";
-        return new(action, status, $"{time}   ·   {provider}   ·   #{entry.ShortId}", ink, tint);
+        return new(action, status, $"{time}   ·   {provider}   ·   #{entry.ShortId}", ink, tint, entry.UndoId);
     }
 }
 
 internal partial class ActivityWindow : Window
 {
+    internal event Action<Guid>? UndoRequested;
+
+    private void UndoClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ActivityRow { UndoId: { } id } }) UndoRequested?.Invoke(id);
+    }
+
     internal ActivityWindow()
     {
         InitializeComponent();

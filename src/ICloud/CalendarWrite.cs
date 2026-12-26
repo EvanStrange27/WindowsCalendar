@@ -17,12 +17,12 @@ public sealed partial class ICloudClient
     }
 
     private async Task<RemoteItem> ReadOriginalAsync(CloudCalendar calendar, string source, string path,
-        string uid, CancellationToken ct)
+        string uid, CancellationToken ct, bool deleting = false)
     {
         using var response = await transport.ResourceAsync(calendar.Address, path, ct);
         if ((int)response.StatusCode is 408 or 429 or >= 500)
             throw new CalDavException("暂时无法核对原日程。", true, DavTransport.RetryDelay(response));
-        if (response.StatusCode != HttpStatusCode.OK ||
+        if (response.StatusCode != HttpStatusCode.OK || deleting && response.Headers.Contains("Schedule-Tag") ||
             response.Headers.ETag is not { IsWeak: false, Tag: not "*" } tag)
             throw new ChangeRejected("CONFLICT");
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
@@ -31,6 +31,33 @@ public sealed partial class ICloudClient
         var item = EventDocument.Read(calendar, source, path, tag.ToString(), original);
         if (item.UniqueId != uid || !item.Editable) throw new ChangeRejected("CONFLICT");
         return item;
+    }
+
+    private async Task<DeliveryReceipt> DeleteVerifiedAsync(CloudCalendar target, RemoteItem latest, CancellationToken ct)
+    {
+        cache.Remove(DavTransport.Child(target.Address, latest.Id));
+        try
+        {
+            using var response = await transport.DeleteAsync(target.Address, latest.Id, latest.Version, ct);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                return new(Delivery.NotSent, RetryAfter: DavTransport.RetryDelay(response));
+            if ((int)response.StatusCode is >= 300 and < 500 and not 408) return new(Delivery.Conflict);
+            if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.NoContent))
+                return new(Delivery.Uncertain);
+
+            // A missing resource alone could mean a different writer or a vanished collection.
+            // Require an acknowledged conditional DELETE and the same accessible calendar.
+            using var read = await transport.ResourceAsync(target.Address, latest.Id, ct);
+            if (read.StatusCode != HttpStatusCode.NotFound) return new(Delivery.Uncertain);
+            var fresh = await DiscoverAsync(ct);
+            if (fresh.Any(c => c.Id == target.Id && c.Name == target.Name && c.CanDelete))
+                return new(Delivery.Verified);
+        }
+        catch (Exception)
+        {
+            // Never retry a possibly delivered deletion, including when the response was lost.
+        }
+        return new(Delivery.Uncertain);
     }
 
     public async Task<DeliveryReceipt> SaveAsync(CalendarSelection selection, DeliveryAttempt attempt,
@@ -43,7 +70,9 @@ public sealed partial class ICloudClient
         var prior = attempt.Remote;
         if (source.Kind != SourceKind.ICloud || operation.State != DispatchState.Sending ||
             operation.Id == Guid.Empty || change.ItemId == Guid.Empty || change.RequestId == Guid.Empty ||
-            change.Data.SourceId != source.Id || change.Data.When == null || change.Delete ||
+            change.Data.SourceId != source.Id || change.Data.When == null ||
+            change.Delete && (prior == null || !change.StrictVersion || change.Baseline != prior.Data ||
+                desired != prior.Data || !EventDocument.CanDelete(prior)) ||
             change.ExpectedRevision < 0 || (change.ExpectedRevision == 0) != (prior == null))
             return new(Delivery.Conflict);
         CloudCalendar target;
@@ -58,6 +87,7 @@ public sealed partial class ICloudClient
             // Existing events stay on their bound calendar even if another one has the same name.
             // Rebind separately checks the confirmed default for new events.
             if (calendar == null || calendar.Name != source.Name || !calendar.CanWrite ||
+                change.Delete && !calendar.CanDelete ||
                 (prior == null && bound.ConfirmedDefault?.Id != calendar.Id))
                 return new(Delivery.Conflict);
             target = calendar;
@@ -74,9 +104,16 @@ public sealed partial class ICloudClient
                 path = DavTransport.Child(target.Address, prior.Id).AbsolutePath;
                 if (path != prior.Id) return new(Delivery.Conflict);
                 uid = prior.UniqueId;
-                var latest = await ReadOriginalAsync(target, source.Id, path, uid, ct);
+                var latest = await ReadOriginalAsync(target, source.Id, path, uid, ct, change.Delete);
                 if (change.StrictVersion && (latest.Version != prior.Version || latest.Data != prior.Data))
                     return new(Delivery.Conflict, latest);
+                if (change.Delete)
+                {
+                    if (latest.Original != prior.Original || !EventDocument.CanDelete(latest))
+                        return new(Delivery.Conflict, latest);
+                    ct.ThrowIfCancellationRequested();
+                    return await DeleteVerifiedAsync(target, latest, ct);
+                }
                 var comparison = ItemMerge.Compare(change.Baseline ?? prior.Data, desired, latest.Data);
                 if (comparison.HasConflict) return new(Delivery.Conflict, latest);
                 desired = comparison.Resolve()!;

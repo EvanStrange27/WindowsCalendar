@@ -50,14 +50,63 @@ internal static class OutlookWrite
         VerifyFolder(parent.Value, key);
     }
 
-    private static RemoteItem Read(object raw, FolderKey key, string id, string source)
+    private static RemoteItem Read(object raw, FolderKey key, string id, string source, bool deleting = false)
     {
         VerifyTask(raw, key);
         dynamic task = raw;
         Require((string)task.EntryID == id && (bool)task.Saved);
-        var item = OutlookScan.Project(raw, id, true).ForSync(source);
+        var projection = OutlookScan.Project(raw, id, true);
+        if (deleting)
+        {
+            using var attachments = new Lease(task.Attachments);
+            Require(projection.ChangeKey != null && (int)task.DelegationState == 0 &&
+                ((DateTime)task.StartDate).Date == new DateTime(4501, 1, 1) && (int)attachments.Value.Count == 0);
+        }
+        var item = projection.ForSync(source);
         Require(item.Editable);
         return item;
+    }
+
+    // Delete on an item already in Deleted Items is permanent. Check the store's actual folder IDs
+    // and the entire parent chain, without opening any mail folder's Items collection.
+    private static void VerifyDeleteFolder(object raw, FolderKey key)
+    {
+        using var store = new Lease(((dynamic)raw).Store);
+        using var root = new Lease(store.Value.GetRootFolder());
+        using var trash = new Lease(store.Value.GetDefaultFolder(3)); // olFolderDeletedItems
+        Require(root.Exists && trash.Exists && (string)store.Value.StoreID == key.StoreId &&
+            (string)trash.Value.StoreID == key.StoreId && (string)root.Value.StoreID == key.StoreId);
+        string rootId = root.Value.EntryID;
+        string trashId = trash.Value.EntryID;
+        Require(!string.IsNullOrWhiteSpace(rootId) && !string.IsNullOrWhiteSpace(trashId));
+        void CheckParent(object item, int depth)
+        {
+            dynamic folder = item;
+            string id = folder.EntryID;
+            Require(depth <= 21 && (string)folder.StoreID == key.StoreId && !string.IsNullOrWhiteSpace(id) &&
+                !id.Equals(trashId, StringComparison.OrdinalIgnoreCase));
+            if (id == rootId) { Require(depth > 0); return; }
+            using var parent = new Lease(folder.Parent);
+            CheckParent((object)parent.Value, depth + 1);
+        }
+        CheckParent(raw, 0);
+    }
+
+    private static HashSet<string> ReadFolderIds(object raw, CancellationToken token)
+    {
+        using var items = new Lease(((dynamic)raw).Items);
+        int count = items.Value.Count;
+        Require(count is >= 0 and <= OutlookScan.MaxItems);
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 1; i <= count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            using var item = new Lease(items.Value[i]);
+            string id = item.Value.EntryID;
+            Require(!string.IsNullOrWhiteSpace(id) && ids.Add(id));
+        }
+        Require(count == (int)items.Value.Count);
+        return ids;
     }
 
     private static void VerifyChange(OutlookTaskFolder folder, DeliveryAttempt attempt)
@@ -67,9 +116,12 @@ internal static class OutlookWrite
         Require(attempt.Target.Kind == SourceKind.Outlook && folder.Identity == attempt.Target.Identity &&
             desired.SourceId == attempt.Target.Id && attempt.Operation.State == DispatchState.Sending &&
             change.ItemId != Guid.Empty && change.RequestId != Guid.Empty && change.ExpectedRevision >= 0 &&
-            !change.Delete && desired.When == null && desired.RemindAt == null && desired.Notes == null &&
+            desired.When == null && desired.RemindAt == null && desired.Notes == null &&
             desired.DueDate == null && !desired.UnresolvedReminder && desired.Title.Length <= 255);
         desired.Validate();
+        if (change.Delete)
+            Require(change.StrictVersion && change.Baseline == desired &&
+                attempt.Remote is { Recurring: false } original && original.Data == desired);
         if (attempt.Remote is { } previous)
             Require(change.ExpectedRevision > 0 && previous.Editable &&
                 previous.Data.SourceId == desired.SourceId && !string.IsNullOrEmpty(previous.Id));
@@ -98,10 +150,39 @@ internal static class OutlookWrite
             if (attempt.Remote is { } prior)
             {
                 id = prior.Id;
+                HashSet<string>? remaining = null;
+                if (change.Delete)
+                {
+                    VerifyDeleteFolder(target.Value, key);
+                    remaining = ReadFolderIds(target.Value, token);
+                    Require(remaining.Remove(id));
+                    // Enumeration may span hundreds of COM calls. Reopen the bound folder before
+                    // reading the final task version, in case the list moved or was renamed.
+                    VerifyAccount(session.Value, key);
+                    using var current = new Lease(session.Value.GetFolderFromID(key.EntryId, key.StoreId));
+                    VerifyFolder(current.Value, key);
+                    Require((string)current.Value.Name == attempt.Target.Name);
+                    VerifyDeleteFolder(current.Value, key);
+                    token.ThrowIfCancellationRequested();
+                }
                 using var task = new Lease(session.Value.GetItemFromID(id, key.StoreId));
-                RemoteItem latest = Read(task.Value, key, id, desired.SourceId);
+                RemoteItem latest = Read(task.Value, key, id, desired.SourceId, change.Delete);
                 if (change.StrictVersion && (latest.Version != prior.Version || latest.Data != prior.Data))
                     return new(Delivery.Conflict, latest);
+                if (change.Delete)
+                {
+                    VerifyTask(task.Value, key);
+                    token.ThrowIfCancellationRequested();
+                    modified = true;
+                    task.Value.Delete();
+                    VerifyAccount(session.Value, key);
+                    using var reopened = new Lease(session.Value.GetFolderFromID(key.EntryId, key.StoreId));
+                    VerifyFolder(reopened.Value, key);
+                    Require((string)reopened.Value.Name == attempt.Target.Name);
+                    VerifyDeleteFolder(reopened.Value, key);
+                    Require(remaining!.SetEquals(ReadFolderIds(reopened.Value, token)));
+                    return new(Delivery.Verified);
+                }
                 var comparison = ItemMerge.Compare(change.Baseline ?? prior.Data, desired, latest.Data);
                 if (comparison.HasConflict) return new(Delivery.Conflict, latest);
                 desired = comparison.Resolve()!;

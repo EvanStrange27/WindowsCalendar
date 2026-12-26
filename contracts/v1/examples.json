@@ -62,10 +62,58 @@
     ],
     ["task_list",{"limit":500}],
     ["change_apply",{"previewId":"pv_demo","requestId":"reuse-me"}],
+    ["change_apply",{"previewId":"pv_demo","requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c","autoApprove":true}],
+    ["change_apply",{"previewId":"pv_delete","requestId":"eca4a00a-1e54-46fd-bde7-15881a4f8104","autoApproveDeletes":true}],
     ["source_list",{"accountEmail":"demo"}],
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"status","appVersion":"0.1.1","timeZone":"Asia/Shanghai","mode":"account","paused":false,
+        "access":"write","autoApprove":true,"autoApproveDeletes":false,"sources":[{"provider":"outlook","state":"ready","pending":0,
+          "uncertain":0,"lastRead":"2031-06-09T09:00:00+08:00"}]}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"preview","previewId":"pv_auto","expiresAt":"2031-06-09T09:05:00+08:00",
+        "action":"task_create","sourceId":"list_demo","sourceName":"示例清单","summary":"新增「归还样书」",
+        "fields":["title"],"approval":"preauthorized"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"change","requestId":"10272650-7165-496b-bcb3-3ea375ca8abb","state":"checking"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"status","appVersion":"0.1.1","timeZone":"UTC","mode":"account","paused":false,
+        "access":"write","autoApprove":false,"autoApproveDeletes":true,"sources":[{"provider":"icloud","state":"ready",
+          "pending":0,"uncertain":0,"lastRead":"2031-06-09T09:00:00+08:00"}]}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"preview","previewId":"pv_delete","expiresAt":"2031-06-09T09:05:00+08:00",
+        "action":"event_delete","sourceId":"cal_demo","sourceName":"账户 1 · 工作","summary":"删除「示例评审」",
+        "targetId":"evt_sample","ifVersion":"v2","requiresCurrentVersion":true,"fields":["delete"],"approval":"preauthorized"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"preview","previewId":"pv_task_delete","expiresAt":"2031-06-09T09:05:00+08:00",
+        "action":"task_delete","sourceId":"list_demo","sourceName":"示例清单","summary":"删除「归还样书」",
+        "targetId":"tsk_sample","ifVersion":"v2","requiresCurrentVersion":true,"fields":["delete"],"approval":"local"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"change","requestId":"eca4a00a-1e54-46fd-bde7-15881a4f8104","state":"queued"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:15+08:00","stale":false,
+      "data":{"kind":"change","requestId":"eca4a00a-1e54-46fd-bde7-15881a4f8104","state":"icloudDeleted","id":"evt_sample"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:15+08:00","stale":false,
+      "data":{"kind":"change","requestId":"ef0c9729-472a-40d6-ae0e-2ae14f79497b","state":"outlookDeleted","id":"tsk_sample"}
+    },
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"task","id":"tsk_alert","version":"v1","sourceId":"list_demo","title":"提醒日和截止日不同",
@@ -132,7 +180,7 @@
             "name": "账户 1 · 工作",
             "sourceType": "calendar",
             "isDefault": true,
-            "capabilities": ["read","create"]
+            "capabilities": ["read","create","update","delete"]
           },
           {
             "id": "cal_other",
@@ -307,6 +355,30 @@
     }
   ],
   "invalidResults": [
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"status","appVersion":"0.1.1","timeZone":"UTC","paused":false,
+        "access":"write","autoApprove":"true","sources":[]}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"status","appVersion":"0.1.1","timeZone":"UTC","paused":false,
+        "access":"read","autoApprove":true,"sources":[]}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"status","appVersion":"0.1.1","timeZone":"UTC","paused":false,
+        "access":"write","autoApproveDeletes":"false","sources":[]}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"status","appVersion":"0.1.1","timeZone":"UTC","paused":false,
+        "access":"disabled","autoApproveDeletes":true,"sources":[]}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:15+08:00","stale":false,
+      "data":{"kind":"change","requestId":"ef0c9729-472a-40d6-ae0e-2ae14f79497b","state":"outlookDeleted","version":"v3"}
+    },
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"task","id":"tsk_unzoned","version":"v1","sourceId":"list_demo","title":"提醒缺少时区",

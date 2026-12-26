@@ -86,7 +86,8 @@ internal static class SubscriptionChecks
                 Pump(manager);
                 Layout(window);
             }
-            check(!window.Add.IsEnabled && !window.RefreshAll.IsEnabled && feeds.Calls == 0,
+            check(!window.Add.IsEnabled && !window.RefreshAll.IsEnabled && !window.SelectAllSubscriptions.IsEnabled &&
+                feeds.Calls == 0,
                 "Empty subscription list does not make requests");
             Add("Gallery", "http://fixture.example/fixture-secret");
             check(manager.Rows.Count == 0 && feeds.Calls == 0 && !window.Notice.Text.Contains("fixture-secret"),
@@ -98,6 +99,8 @@ internal static class SubscriptionChecks
             Add("Duplicate", first.Replace("webcal:", "https:"));
             check(feeds.Calls == 1 && manager.Rows.Count == 1, "The same feed cannot be added through another scheme");
             Add("Studio", second);
+            check(window.SelectAllSubscriptions.IsEnabled && window.SelectAllSubscriptions.IsChecked == true,
+                "The group reflects all newly enabled subscriptions");
             check(manager.Rows.Count == 2 && book.Events.Select(e => e.SourceId).Distinct().Count() == 2 &&
                 window.Scroll.ScrollableHeight > 0 && window.RefreshAll.ActualHeight > 20 &&
                 window.FeedAddress.ActualWidth > 120, "Distinct feeds fit a small window with scrolling");
@@ -121,6 +124,7 @@ internal static class SubscriptionChecks
             Pump(manager);
             check(!saved.LoadSubscriptions()[0].Enabled && !book.SubscriptionsPartial && book.Events.Count == 3 &&
                 book.Events.All(e => e.Title != "Gallery"), "Hide only the chosen feed without a network request");
+            check(window.SelectAllSubscriptions.IsChecked == null, "Individual changes update the mixed state");
             window.Close();
             check(book.Events.Count == 3 && feeds.Calls == 4, "Closing the subscriptions window keeps visible feeds");
         }
@@ -132,16 +136,53 @@ internal static class SubscriptionChecks
         Layout(picker);
         check(feeds.Calls == 5 && book.Events.Count == 3 && !restored.Rows[0].Enabled,
             "Restart skips hidden feeds and restores enabled ones");
+        check(picker.SelectAllSubscriptions.IsChecked == null, "Mixed subscription selection survives restart");
         feeds.Title = "Revised";
-        var show = WidgetChecks.Children(picker.Feeds).OfType<CheckBox>().First();
-        show.IsChecked = true;
-        Click(show);
-        Pump(restored);
-        Layout(picker);
-        check(feeds.Calls == 6 && book.Events.Count(e => e.Title == "Revised") == 2,
-            "Showing a hidden feed pulls the current version");
+        void ToggleAll()
+        {
+            picker.SelectAllSubscriptions.ToggleSelection();
+            Pump(restored);
+            Layout(picker);
+        }
+        var initial = saved.LoadSubscriptions();
+        using (File.Open(Directory.GetFiles(directory, "subscriptions.*").Single(), FileMode.Open, FileAccess.Read, FileShare.None))
+            ToggleAll();
+        check(feeds.Calls == 5 && picker.SelectAllSubscriptions.IsChecked == null &&
+            saved.LoadSubscriptions().SequenceEqual(initial) && book.Events.Count == 3 && picker.Notice.Text.Contains("保存"),
+            "A blocked batch save leaves the live selection, saved settings and caches untouched");
+        int busyCount = 0;
+        restored.Changed += () =>
+        {
+            if (restored.Busy && !picker.SelectAllSubscriptions.IsEnabled) busyCount++;
+        };
+        picker.FeedName.Text = "Draft";
+        ToggleAll();
+        check(feeds.Calls == 6 && busyCount == 1 && book.Events.Count(e => e.Title == "Revised") == 2 &&
+            saved.LoadSubscriptions().SequenceEqual(initial.Select(x => x with { Enabled = true })) &&
+            picker.SelectAllSubscriptions.IsChecked == true, "Select all reads only newly visible feeds in one batch");
+        ToggleAll();
+        check(feeds.Calls == 6 && busyCount == 2 && picker.SelectAllSubscriptions.IsChecked == false &&
+            !picker.RefreshAll.IsEnabled && saved.LoadSubscriptions().All(s => !s.Enabled) &&
+            book.Events.Single().Title == "Cloud", "Clear all pauses every feed without affecting iCloud or making requests");
+        ToggleAll();
+        check(feeds.Calls == 8 && busyCount == 3 && book.Events.Count == 5 && picker.FeedName.Text == "Draft" &&
+            picker.SelectAllSubscriptions.IsChecked == true, "One batch restores all feeds and preserves form inputs");
+        void ToggleFirst(bool enabled)
+        {
+            var box = WidgetChecks.Children(picker.Feeds).OfType<CheckBox>().First();
+            box.IsChecked = enabled;
+            Click(box);
+            Pump(restored);
+            Layout(picker);
+        }
+        ToggleFirst(false);
+        feeds.Title = "Latest";
+        ToggleFirst(true);
+        check(feeds.Calls == 9 && book.Events.Count(e => e.Title == "Latest") == 2 &&
+            picker.SelectAllSubscriptions.IsChecked == true, "Showing a single hidden feed pulls the current version");
         void Remove() => Click(WidgetChecks.Children(picker.Feeds).OfType<Button>().First());
         Remove();
+        check(!picker.SelectAllSubscriptions.IsEnabled, "Pending removal disables batch changes");
         Click(picker.Keep);
         Layout(picker);
         check(restored.Rows.Count == 2 && picker.Confirmation.Visibility == Visibility.Collapsed,
@@ -153,7 +194,8 @@ internal static class SubscriptionChecks
             "Removing a single subscription drops only its projection");
         Remove();
         Click(picker.Confirm);
-        check(saved.LoadSubscriptions().Length == 0 && book.Events.Single().Title == "Cloud" && feeds.Calls == 6,
+        check(saved.LoadSubscriptions().Length == 0 && book.Events.Single().Title == "Cloud" && feeds.Calls == 9 &&
+            !picker.SelectAllSubscriptions.IsEnabled,
             "Removing all subscriptions leaves iCloud intact and never contacts providers");
         picker.Close();
     }

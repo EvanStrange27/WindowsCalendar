@@ -55,18 +55,18 @@ internal sealed partial class AccountWorkspace : IDisposable
     {
         if (queue == null) return [];
         var choices = new List<AccessSource>();
-        void Add(SourceBinding source, bool standard, bool canWrite, string? label = null)
+        void Add(SourceBinding source, bool standard, bool canWrite, bool supportsDelete, string? label = null)
         {
             if (!Queue.IsCurrent(source)) return;
             var status = StatusFor([source]);
             choices.Add(new(source.Id, source.Name, source.Kind, standard, status.ReadAt, status.Pending,
-                status.Uncertain, canWrite, Label: label));
+                status.Uncertain, canWrite, Label: label, SupportsDelete: supportsDelete));
         }
         if (selection != null)
             foreach (var calendar in selection.Visible)
                 Add(visible[calendar.Id], calendar.Id == selection.ConfirmedDefault?.Id, calendar.CanWrite,
-                    calendar.DisplayName);
-        foreach (var list in taskSources.Values) Add(list, list == TaskSource, true);
+                    calendar.CanDelete, calendar.DisplayName);
+        foreach (var list in taskSources.Values) Add(list, list == TaskSource, true, true);
         return choices;
     }
 
@@ -94,14 +94,28 @@ internal sealed partial class AccountWorkspace : IDisposable
         }));
 
     internal AutomationRequests CreateRequests(UseSource use) => new(Queue, Access,
-        (source, change, check) => use(source, async (session, token) =>
+        (source, change, check, expiresAt) => use(source, async (session, token) =>
         {
             if (!session.Visible(source.Id) || !session.CanEdit(change)) throw new ChangeRejected("FORBIDDEN");
             await session.RefreshAsync(token, retainSnapshot: true);
             token.ThrowIfCancellationRequested();
             check();
-            var operation = session.Apply(change, DateTimeOffset.UtcNow);
-            await session.DeliverAsync(operation, token);
+            // A grant can change while a provider is fetching the final original.
+            using var authorized = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var remaining = expiresAt - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero) throw new ChangeRejected("PREVIEW_EXPIRED");
+            authorized.CancelAfter(remaining);
+            Access.PermissionsChanged += authorized.Cancel;
+            try
+            {
+                if (change.Delete) await session.DeleteVerifiedAsync(change, authorized.Token);
+                else
+                {
+                    var operation = session.Apply(change, DateTimeOffset.UtcNow);
+                    await session.DeliverAsync(operation, authorized.Token);
+                }
+            }
+            finally { Access.PermissionsChanged -= authorized.Cancel; }
             Backup();
         }));
 

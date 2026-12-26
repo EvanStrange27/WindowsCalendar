@@ -28,9 +28,37 @@ internal sealed partial class App
     private void EnsureRequests()
     {
         if (automation != null || accounts == null) return;
-        automation = accounts.CreateRequests(UseAccount);
-        automation.ApprovalRequested += () => Dispatcher.BeginInvoke(() => ShowApproval());
-        service.Actions = automation;
+        BindRequests(accounts.CreateRequests(UseAccount));
+    }
+
+    private void BindRequests(AutomationRequests requests)
+    {
+        automation = service.Actions = requests;
+        requests.ApprovalRequested += () => Dispatcher.BeginInvoke(() => ShowApproval());
+        requests.PreauthorizedRequested += () => Dispatcher.BeginInvoke(ProcessPreauthorized);
+        requests.UndoWindowChanged += RefreshActivity;
+    }
+
+    // Return the request receipt to the caller before starting any provider work.
+    private async void ProcessPreauthorized()
+    {
+        if (exiting || state.Privacy || state.Paused || automation?.HasAutomaticApprovals != true) return;
+        try
+        {
+            var work = automation.DrainPreauthorizedAsync();
+            RefreshActivity();
+            await work;
+            if (exiting) return;
+            if (workspace != null) store!.CreateRecoveryPoint();
+            SyncApprovals();
+        }
+        catch (Exception e) when (IsStorageError(e)) { StopAfterStorageError(); }
+    }
+
+    private void StopAfterStorageError()
+    {
+        SetPermission(false);
+        MessageBox.Show("本机存储出现问题，申请权限已关闭。请核对原请求，避免重复操作。", "WindowsCalendar");
     }
 
     private void OpenActivity()
@@ -45,6 +73,16 @@ internal sealed partial class App
             {
                 activityWindow = new ActivityWindow();
                 activityWindow.Review.Click += (_, _) => ShowApproval(true);
+                activityWindow.UndoRequested += id =>
+                {
+                    if (exiting || state.Privacy || state.Paused || automation == null) return;
+                    try
+                    {
+                        if (automation.UndoDeletion(id)) store?.CreateRecoveryPoint();
+                        RefreshActivity();
+                    }
+                    catch (Exception e) when (IsStorageError(e)) { StopAfterStorageError(); }
+                };
                 activityWindow.Closed += (_, _) => activityWindow = null;
             }
             RefreshActivity();
@@ -86,15 +124,15 @@ internal sealed partial class App
         SyncApprovals();
     }
 
-    private void SetPermission(bool enabled)
+    private void SetPermission(bool enabled, bool autoApprove = false, bool autoApproveDeletes = false)
     {
         if (accounts != null)
         {
             if (!enabled) accounts.Access.Revoke();
         }
-        else automation?.SetWriteEnabled(enabled && !state.Privacy && !state.Paused && !exiting);
+        else automation?.SetWriteEnabled(enabled && !state.Privacy && !state.Paused && !exiting, autoApprove, autoApproveDeletes);
         if (automation == null) return;
-        if (!automation.WriteEnabled) confirmation?.Close();
+        if (showing != null && !automation.Pending.Any(p => p.Change.RequestId == showing)) confirmation?.Close();
         service.ClearCursors();
         SyncApprovals();
     }
@@ -109,8 +147,9 @@ internal sealed partial class App
             accessWindow.Approvals.IsEnabled = requests.Count > 0;
             accessWindow.Approvals.Content = requests.Count > 0 ? $"查看待批准的请求（{requests.Count}）" : "暂无待批准的请求";
         }
-        if (settings == null || automation == null || !book.Demo) return;
-        settings.SetAccess(automation.WriteEnabled);
+        if (settings == null || automation == null) return;
+        settings.SetAccess(automation.WriteEnabled, automation.AutoApprove, automation.AutoApproveDeletes);
+        if (!book.Demo) return;
         settings.Requests.IsEnabled = requests.Count > 0;
         settings.Requests.Content = requests.Count > 0 ? $"查看待批准的请求（{requests.Count}）" : "暂无待批准的请求";
     }
@@ -174,11 +213,7 @@ internal sealed partial class App
                     }
                     SyncApprovals();
                 }
-                catch (Exception e) when (IsStorageError(e))
-                {
-                    SetPermission(false);
-                    MessageBox.Show("本机存储出现问题，申请权限已关闭。请核对原请求，避免重复操作。", "WindowsCalendar");
-                }
+                catch (Exception e) when (IsStorageError(e)) { StopAfterStorageError(); }
             };
             dialog.Show();
         }

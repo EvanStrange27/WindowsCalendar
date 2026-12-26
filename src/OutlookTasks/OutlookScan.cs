@@ -6,6 +6,7 @@ namespace WindowsCalendar.OutlookTasks;
 // before touching Items. An identically named replacement is never a fallback.
 internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToken token, bool versions = false)
 {
+    internal const int MaxItems = 500;
     private const int OlFolderTasks = 13, OlTaskItem = 3, OlTask = 48;
     private const string FolderType = "http://schemas.microsoft.com/mapi/proptag/0x36010003";
     private readonly List<OutlookTaskFolder> _folders = [];
@@ -123,12 +124,11 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
 
     private void ReadItems(Lease folder)
     {
-        const int maxItems = 500;
         using var items = new Lease(folder.Value.Items);
         int count = items.Value.Count;
         _read = true;
-        _partial |= count > maxItems;
-        _scannedItems = Math.Min(count, maxItems);
+        _partial |= count > MaxItems;
+        _scannedItems = Math.Min(count, MaxItems);
         var ids = new HashSet<string>();
         for (int i = 1; i <= _scannedItems; i++)
         {
@@ -168,6 +168,18 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
         }
     }
 
+    // PR_CHANGE_KEY is opaque. Some stores do not expose it; a timestamp alone cannot authorize deletion.
+    private static string? ReadChangeKey(object value)
+    {
+        try
+        {
+            using var accessor = new Lease(((dynamic)value).PropertyAccessor);
+            object key = accessor.Value.GetProperty("http://schemas.microsoft.com/mapi/proptag/0x65E20102");
+            return key is byte[] { Length: >= 17 and <= 24 } bytes ? Convert.ToHexString(bytes) : null;
+        }
+        catch (COMException) { return null; }
+    }
+
     internal static OutlookTask Project(object value, string id, bool readVersion, TimeZoneInfo? zone = null)
     {
         dynamic task = value;
@@ -185,6 +197,7 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
         {
             RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved,
             Modified = ((DateTime)task.LastModificationTime).Ticks,
+            ChangeKey = ordinary ? ReadChangeKey(value) : null,
             Editable = ordinary && subject.Length <= 255
         };
     }

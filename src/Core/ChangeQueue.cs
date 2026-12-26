@@ -41,7 +41,7 @@ public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevisi
     bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false);
 public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
 public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null);
-public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly }
+public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly, Failed }
 public enum Delivery { Verified, NotSent, Uncertain, Conflict }
 public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
     DateTimeOffset NotBefore, int Attempts = 0);
@@ -75,8 +75,8 @@ public sealed partial class ChangeQueue
     }
 
     public IReadOnlyList<Operation> Outstanding => requests.Values.Select(row => row.Value)
-        .Where(op => op.State is DispatchState.Queued or DispatchState.Sending or DispatchState.NeedsReview or
-            DispatchState.Conflict).ToArray();
+        .Where(op => op.State is DispatchState.Queued or DispatchState.Sending or DispatchState.NeedsReview ||
+            op.State == DispatchState.Conflict && !op.Change.Delete).ToArray();
 
     private Operation Update(Operation next)
     {

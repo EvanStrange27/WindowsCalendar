@@ -16,7 +16,7 @@ internal partial class SettingsWindow : Window
     internal event Action? OutlookRequested;
     internal event Action? ICloudRequested;
     internal event Action? EditorRequested;
-    internal event Action<bool>? PermissionChanged;
+    internal event Action<bool, bool, bool>? PermissionChanged;
     internal event Action? RequestsOpened;
     private readonly string version = typeof(App).Assembly.GetName().Version!.ToString(3);
 
@@ -33,7 +33,7 @@ internal partial class SettingsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         RestoreHeadline(desktop);
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
-            "默认后台刷新日历和待办，iCloud 每 2 分钟，Outlook 每 1 分钟。关闭来源窗口后继续读取并保留已授权的共享。写入需逐条确认。";
+            "默认后台刷新日历和待办，iCloud 每 2 分钟，Outlook 每 1 分钟。关闭窗口后继续读取并保留共享。可在「自动化权限」中设置 MCP 和 CLI 自动批准。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Automation.Visibility = Connections.Visibility;
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
@@ -53,8 +53,19 @@ internal partial class SettingsWindow : Window
             ShowStartup(startup.Apply());
         }
         if (demo) Pause.Content = "暂停读取 · 停止接受修改申请";
-        AllowChanges.Checked += (_, _) => { if (!syncing) PermissionChanged?.Invoke(true); };
-        AllowChanges.Unchecked += (_, _) => { if (!syncing) PermissionChanged?.Invoke(false); };
+        void ChangeDemoAccess(object sender, RoutedEventArgs args)
+        {
+            if (!syncing) PermissionChanged?.Invoke(AllowChanges.IsChecked == true, AutoApprove.IsChecked == true,
+                AutoApproveDeletes.IsChecked == true);
+        }
+        AllowChanges.Checked += ChangeDemoAccess;
+        AllowChanges.Unchecked += ChangeDemoAccess;
+        AutoApprove.Checked += ChangeDemoAccess;
+        AutoApprove.Unchecked += ChangeDemoAccess;
+        AutoApproveDeletes.Checked += ChangeDemoAccess;
+        AutoApproveDeletes.Unchecked += ChangeDemoAccess;
+        SelectAllApprovals.SelectionRequested += selected =>
+            PermissionChanged?.Invoke(AllowChanges.IsChecked == true, selected, selected);
         Requests.Click += (_, _) => RequestsOpened?.Invoke();
         OutlookButton.Click += (_, _) => OutlookRequested?.Invoke();
         ICloudButton.Click += (_, _) => ICloudRequested?.Invoke();
@@ -152,10 +163,26 @@ internal partial class SettingsWindow : Window
         Sync();
     }
 
-    internal void SetAccess(bool enabled)
+    internal void SetAccess(bool enabled, bool autoApprove, bool autoApproveDeletes)
     {
+        if (!demo)
+        {
+            Automation.Content = (autoApprove, autoApproveDeletes) switch
+            {
+                (true, true) => "自动化权限 · 自动批准修改和删除…",
+                (false, true) => "自动化权限 · 自动批准删除…",
+                (true, false) => "自动化权限 · 自动批准修改…",
+                _ => "自动化权限 · CLI 与 MCP…"
+            };
+            return;
+        }
         syncing = true;
         AllowChanges.IsChecked = enabled;
+        AutoApprove.IsEnabled = enabled;
+        AutoApprove.IsChecked = autoApprove;
+        AutoApproveDeletes.IsEnabled = enabled;
+        AutoApproveDeletes.IsChecked = autoApproveDeletes;
+        SelectAllApprovals.UpdateSelection((autoApprove ? 1 : 0) + (autoApproveDeletes ? 1 : 0), enabled ? 2 : 0);
         syncing = false;
     }
 

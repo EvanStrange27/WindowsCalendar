@@ -88,6 +88,115 @@ internal static class DeliveryChecks
                 "Uncertain state cannot be resent");
             Check(!queue.ConfirmObserved(source, uncertain.RequestId, now), "Do not infer a physical ID by title");
         }
+
+        SourceBinding calendar;
+        ItemChange removed, interrupted;
+        Guid replacementId;
+        using (var db = new WorkspaceStore(path))
+        {
+            var queue = new ChangeQueue(db);
+            calendar = queue.Bind(SourceKind.ICloud, "delete-scope", "calendar");
+            var data = new ItemData(calendar.Id, marker, When: new EventSpan(now, now.AddHours(1), "UTC"));
+            RemoteItem Event(string id) => new(id, "1", data, true, UniqueId: id);
+            RemoteItem[] items = [Event("remove"), Event("unknown"), Event("changed"), Event("interrupted")];
+            void Pull() => queue.Refresh(calendar, calendar.Identity, items, now);
+            ItemChange Delete(string id)
+            {
+                var row = queue.Items.Single(x => x.Value.Link?.Base.Id == id);
+                return new(Guid.NewGuid(), row.Id, row.Revision, row.Value.Data, true, row.Value.Data, true);
+            }
+            bool Blocked(ItemChange change, SourceBinding? target = null)
+            {
+                try { queue.BeginDeletion(target ?? calendar, change, now); return false; }
+                catch (ChangeRejected error) when (error.Code == "CONFLICT") { return true; }
+            }
+
+            Pull();
+            var stale = Delete("remove");
+            items[0] = items[0] with { Version = "2" };
+            Pull();
+            Check(Blocked(stale) && queue.Find(stale.RequestId) == null, "A version-only change invalidates deletion");
+            var original = Delete("remove");
+            Check(Blocked(original with { StrictVersion = false }) && Blocked(original with { Baseline = null }) &&
+                Blocked(original with { Data = data with { Title = "other" } }) &&
+                Blocked(original, calendar with { Identity = "wrong" }), "Deletion requires an exact current baseline and source");
+            queue.SaveDraft(original with { Delete = false, RequestId = Guid.NewGuid() });
+            Check(Blocked(original), "Keep a pending local draft safe");
+            queue.DiscardDraft(original.ItemId);
+            var conflict = queue.BeginDeletion(calendar, original, now);
+            Check(conflict.Operation.State == DispatchState.Sending && conflict.Remote == items[0] &&
+                !queue.Item(original.ItemId)!.Value.Deleted && Blocked(original) && Blocked(Delete("unknown")),
+                "A single delete is durably in flight, without hiding the original");
+            Check(queue.FinishDelivery(conflict, new(Delivery.Conflict), now).State == DispatchState.Conflict &&
+                !queue.Item(original.ItemId)!.Value.Deleted && Blocked(original),
+                "A conflicting delete keeps the original and cannot replay");
+            var unsent = queue.BeginDeletion(calendar, Delete("remove"), now);
+            Check(queue.FinishDelivery(unsent, new(Delivery.NotSent), now).State == DispatchState.Failed &&
+                !queue.Item(original.ItemId)!.Value.Deleted && queue.BeginNext(calendar.Id, now.AddDays(1)) == null,
+                "An unsent deletion must not enter the retry queue");
+            removed = Delete("remove");
+            var sent = queue.BeginDeletion(calendar, removed, now);
+            Check(queue.FinishDelivery(sent, new(Delivery.Verified), now).State == DispatchState.Confirmed &&
+                queue.Item(removed.ItemId)!.Value is { Deleted: true, Link.Missing: true } &&
+                queue.Item(removed.ItemId)!.Revision == removed.ExpectedRevision + 1,
+                "Only confirmed removal writes the tombstone");
+            var unknown = Delete("unknown");
+            var uncertain = queue.BeginDeletion(calendar, unknown, now);
+            Check(queue.FinishDelivery(uncertain, new(Delivery.Uncertain), now).State == DispatchState.NeedsReview &&
+                !queue.Item(unknown.ItemId)!.Value.Deleted && Blocked(Delete("unknown")) &&
+                !queue.ConfirmObserved(calendar, unknown.RequestId, now),
+                "Lost deletion responses cannot be inferred or resent");
+            var changed = Delete("changed");
+            var racing = queue.BeginDeletion(calendar, changed, now);
+            items[2] = items[2] with { Version = "2" };
+            Pull();
+            Check(queue.FinishDelivery(racing, new(Delivery.Verified), now).State == DispatchState.NeedsReview &&
+                !queue.Item(changed.ItemId)!.Value.Deleted, "A concurrent revision blocks a stale deletion receipt");
+            Check(queue.Item(removed.ItemId)!.Value.Deleted &&
+                queue.Items.Count(r => r.Value.Link?.Base.Id == "remove") == 1,
+                "A stale copy with the deleted UID cannot resurrect the item");
+            items[0] = items[0] with { UniqueId = "replacement" };
+            Pull();
+            replacementId = queue.Items.Single(r => r.Value.Link?.Base.Id == "remove").Id;
+            Check(replacementId != removed.ItemId && queue.Item(removed.ItemId)!.Value.Deleted &&
+                !queue.Item(replacementId)!.Value.Deleted && Blocked(removed),
+                "A new UID reusing the path of a confirmed deletion gets a separate local ID");
+            items[0] = items[0] with { Version = "3" };
+            Pull();
+            Check(queue.Items.Single(r => r.Value.Link?.Base.Id == "remove").Id == replacementId &&
+                queue.Item(replacementId)!.Value.Link!.Base == items[0],
+                "A retired tombstone cannot claim the new resource on later scans");
+            interrupted = Delete("interrupted");
+            queue.BeginDeletion(calendar, interrupted, now);
+        }
+        using (var db = new WorkspaceStore(path))
+        {
+            var queue = new ChangeQueue(db);
+            Check(queue.Item(removed.ItemId)!.Value.Deleted && queue.Find(removed.RequestId)!.State == DispatchState.Confirmed,
+                "Confirmed removal and receipt survive a restart");
+            Check(queue.Find(interrupted.RequestId)!.State == DispatchState.NeedsReview &&
+                !queue.Item(interrupted.ItemId)!.Value.Deleted, "Restart never replays interrupted deletion");
+            var fresh = queue.Item(replacementId)!.Value.Link!.Base with { Version = "4" };
+            queue.Refresh(calendar, calendar.Identity, [fresh], now);
+            Check(queue.Items.Single(r => r.Value.Link?.Base.Id == "remove").Id == replacementId &&
+                queue.Item(replacementId)!.Value.Link!.Base == fresh && queue.Item(removed.ItemId)!.Value.Deleted,
+                "A reused path still maps to the new item after reopening the store");
+            bool conflict = false;
+            try { queue.Refresh(calendar, calendar.Identity, [fresh with { UniqueId = "foreign" }], now); }
+            catch (ChangeRejected error) when (error.Code == "CONFLICT") { conflict = true; }
+            Check(conflict, "A live binding still rejects a different UID at the same path");
+            queue.Refresh(calendar, calendar.Identity, [fresh], now);
+            var row = queue.Item(replacementId)!;
+            var deleting = new ItemChange(Guid.NewGuid(), row.Id, row.Revision, row.Value.Data, true, row.Value.Data, true);
+            var attempt = queue.BeginDeletion(calendar, deleting, now);
+            queue.FinishDelivery(attempt, new(Delivery.Verified), now);
+            var restored = fresh with { Version = "5" };
+            queue.Refresh(calendar, calendar.Identity, [restored], now);
+            Check(queue.Item(replacementId)!.Value is { Deleted: true, Link: null } &&
+                queue.Items.Single(r => r.Value.Link?.Base.Id == "remove").Value is { Deleted: false } visible &&
+                visible.Link!.Base == restored && queue.Find(deleting.RequestId)!.State == DispatchState.Confirmed,
+                "An external restore at the same path and UID with a different version is visible as a new item");
+        }
         return passed;
     }
 }

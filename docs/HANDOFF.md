@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.17 已通过隔离验证。** 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
+
 **本机 Codex 已接入账户模式的 `windowscalendar`。** WindowsCalendar 重启前后，新会话均发现 16 项工具并成功调用 `system_status`。仅验证连接和已有授权的恢复，未查询个人记录。接入步骤见[自动化手册](automation.md)。
 
 **本机已原位更新并重启到 P6.16 独立预览包 `878682f`。** iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
@@ -27,7 +29,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
 | iCloud | 已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示 | 复杂例外仍需单独验证。区分服务端读回与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
-| MCP 与 CLI | 56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
+| MCP 与 CLI | 72 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -445,5 +447,12 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 用 `codex mcp list --json` 确认没有同名服务，执行 `codex mcp add windowscalendar -- $cli mcp serve --stdio`，其中 `$cli` 为已安装的 `wcal.exe` 绝对路径。用 `codex mcp get windowscalendar --json` 核对启用状态、路径和参数。注册保留在本机，仓库不保存个人配置。
 - 更新[账户模式接入示例](automation.md)，在隔离的 `CODEX_HOME` 中首次注册并重复运行，另用已有注册验证跳过添加。两次复测均确认重复运行后配置文件摘要不变。
 - 经 Windows UI Automation 核对窗口及待审批状态，从设置选择「重启应用」。重启前后均用 `codex app-server --listen stdio://` 新建临时会话，核对工具发现和 `system_status`，与 `wcal.exe system status --json` 一致。详见[验收](acceptance.md)。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。后续按本人请求验证指定来源查询，Dot 和撤权仍待实测。
+
+### P6.17 · 自动批准、删除撤销与分组全选
+
+- 从已推送的 `5544770` 继续。先更新 v1 契约、结果和样例。运行 `pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1`，18 项工具的 72 份样例均符合预期。更新[助手手册](automation.md)与[同步约定](sync-contracts.md)。
+- 账户按来源授予删除权限，普通修改和删除的自动批准默认关闭且互相独立。预览后仍须提交，权限变化使旧预览失效。账户删除在 10 秒撤销期后重新核对原目标和版本，结果不明时不自动重发。已确认删除的 CalDAV 路径被复用或以不同版本恢复时分配新本机标识。
+- iCloud 日历、经典 Outlook 清单、ICS 订阅、演示审批和账户授权各组增加全选、半选数量和取消全选。只计入可选项。账户授权需应用后生效。默认目标确认、登录启动、隐私与暂停等独立设置仍单独控制。
+- 运行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，共 1,475 项通过，零警告、零错误。分别运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 与 `-ExerciseDemoApprovals`，模拟账户双端回执、演示审批、全选与撤销通过。使用隔离的 marked 17.0.5 和 Node.js 24 运行 `node scripts/Build-Docs.cjs`。下一步从干净提交构建独立包并核对原授权。真实账户未做写入或删除。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

@@ -33,10 +33,11 @@ internal static class MultiCloudChecks
         }
         using var first = Server("left", "Left entry");
         using var second = Server("right", "Right entry");
+        int clears = 0;
         ICloudWindow Open()
         {
             var window = new ICloudWindow((_, _, _) => throw new Exception("Expected tracked selection"),
-                owner.DetachCalendars, (user, password, mainland) => new ICloudClient(user, password, mainland,
+                () => { clears++; owner.DetachCalendars(); }, (user, password, mainland) => new ICloudClient(user, password, mainland,
                     user switch { "left" => first, "right" => second, _ => throw new Exception("Unexpected login") }), saved);
             window.TrackedRead += owner.ReadCalendars;
             window.TrackingEnded += () => owner.StopSharing(SourceKind.ICloud);
@@ -57,6 +58,7 @@ internal static class MultiCloudChecks
             picker.Secret.Password = "mock-" + account;
             Click(picker.Proceed);
         }
+        check(!picker.SelectAllBooks.IsEnabled, "An empty calendar selection cannot be toggled");
         Login("left");
         Choice(1).IsChecked = true;
         Click(picker.AddAccount);
@@ -65,6 +67,19 @@ internal static class MultiCloudChecks
         Login("right");
         check(picker.Accounts.Items.Count == 2 && picker.Books.Children.Count == 6 &&
             Choice(1).IsChecked == true && Choice(4).IsChecked == false, "A second login keeps prior checkboxes");
+        var sent = first.Sent + second.Sent;
+        var invalidations = clears;
+        check(picker.SelectAllBooks.IsChecked == null, "A rebuilt catalog shows its partial selection");
+        picker.SelectAllBooks.ToggleSelection();
+        check(picker.SelectAllBooks.IsChecked == true && picker.Books.Children.OfType<CheckBox>().All(b => b.IsChecked == true) &&
+            picker.Confirm.IsChecked == false && !saved.LoadAccounts().Any(l => l.Visible.Length > 0) &&
+            clears == invalidations + 1 && first.Sent + second.Sent == sent,
+            "Select all calendars including read-only books without saving, reading or confirming a default");
+        picker.SelectAllBooks.ToggleSelection();
+        check(picker.SelectAllBooks.IsChecked == false && clears == invalidations + 2 &&
+            picker.Books.Children.OfType<CheckBox>().All(b => b.IsChecked == false),
+            "Clearing the calendar selection invalidates the snapshot once");
+        Choice(1).IsChecked = true;
         var left = (CloudCalendar)Choice(1).Tag;
         var right = (CloudCalendar)Choice(4).Tag;
         check(left.Name == "工作" && right.Name == left.Name && left.Id != right.Id &&
@@ -173,6 +188,15 @@ internal static class MultiCloudChecks
             owner.Access.Granted.Single(s => s.Id == a.SourceId).DisplayName == right.DisplayName,
             "Reversing account order swaps labels without moving authorization or write access");
         owner.Permissions.Apply([owner.Access.Available.Single(s => s.Id == b.SourceId)], false, false, []);
+        sent = first.Sent + second.Sent;
+        invalidations = clears;
+        picker.SelectAllBooks.ToggleSelection();
+        picker.SelectAllBooks.ToggleSelection();
+        var cleared = saved.LoadAccounts();
+        check(picker.Confirm.IsChecked == true && (picker.DefaultBook.SelectedItem as CloudCalendar)?.Id == right.Id &&
+            cleared.All(l => l.Visible.Length == 0) && cleared.Single(l => l.Account == "right").DefaultId == right.Id &&
+            first.Sent + second.Sent == sent && clears == invalidations + 2 && !owner.CanOpenCalendars,
+            "Clearing restored calendars revokes only visibility and keeps the original confirmed default");
         picker.Close();
         saved.SaveAccounts(logins);
         var auth = second.Override;

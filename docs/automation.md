@@ -47,7 +47,9 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 演示初始开放七项只读查询。数据为虚构样例，`mode=demo` 时 ready 表示演示数据可读。隐私模式及未授权账户只提供状态诊断。关闭演示后运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable` 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。当前用内置 JSON 和 stdio 实现工具协议，支持 2025-06-18 与 2025-11-25。
 
-**演示审批**　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」。重新发现工具后可见全部 18 项。静态 `wcal describe --json` 总是列出本机契约，实际权限见 `system_status.availableTools`。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。点「稍后处理」可从托盘重新打开。在本机逐条批准后，`localSaved` 只表示已保存到演示区。删除后可以在编辑器中撤销，限十秒。撤权、隐私、暂停和退出取消未批准申请。重启不恢复写权限。演示刷新只重新读取本机数据。
+**演示审批**　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」，重新发现工具后可见全部 18 项，含删除。默认逐条批准，点「稍后处理」可从托盘重新打开。开发预览版可分别勾选「自动批准 MCP 和 CLI 修改请求」与「自动批准删除请求」。演示删除保存后十秒内可在编辑器中撤销。撤权、隐私、暂停和退出取消未批准申请。演示区的写权限和两项自动批准都不会在重启后恢复。
+
+静态 `wcal describe --json` 总是列出本机契约，实际权限见 `system_status` 返回的 `data.availableTools`。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。`localSaved` 只表示已保存到演示区。演示刷新只重新读取本机数据。
 
 要在独立的新演示实例中执行双端回归，运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseDemoApprovals`。脚本仅控制它自己启动的演示窗口，逐条核对两端预览、审批、拒绝、撤权、冲突、重试、删除和重读。加 `-ExerciseCodex` 可另测隔离的本机 Codex 客户端。需要 Node.js 和 Codex CLI，不调用模型。
 
@@ -71,6 +73,17 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 **首次授权**　勾选加密保存并完成读取后，在设置或托盘打开「自动化权限」。选择可查询的日历和清单，按需勾选地点、备注和允许申请修改的来源。点「应用选择」后立即生效，应用会为当前 Windows 用户在本机加密保存这些选择。CLI 和 MCP 共用授权，同一 Windows 用户的其他程序也能使用，内容可能进入助手的对话。
 
+**自动批准（开发预览版）**　普通修改和删除的开关彼此独立，默认均关闭。开启后，**同一 Windows 用户下的其他程序也可以通过 MCP 和 CLI 修改或删除获准的记录**。WindowsCalendar 不会再为这些请求弹出确认窗口。该选项不改变助手客户端自身的确认设置。
+
+1. 打开「设置与布局 → 自动化权限」，先勾选允许查询的来源，再在「允许申请修改」下勾选可修改的来源。
+2. 如需自动批准新增、修改、完成和恢复，勾选「自动批准 MCP 和 CLI 修改请求」。这一步不会授权删除。
+3. 如需允许删除，在「允许删除」下单独勾选已获修改权限的来源。需要免去删除确认时，再勾选「自动批准删除请求」。
+4. 点「应用选择」。设置随授权加密保存，重启后核对原来源再恢复。用 `wcal.exe system status --json` 或 MCP 的 `system_status` 核对 `data.autoApprove` 和 `data.autoApproveDeletes`。如需恢复逐条批准，取消相应勾选并重新应用。切换审批方式会使旧预览和未提交的申请失效。
+
+**分组全选**　查询、修改、删除、自动批准和可见字段可分别全选。横线表示部分已选，数字只统计可勾选项。「全选」跳过灰色项，「取消全选」会清空本组。撤回上游权限也会取消依赖它的勾选。账户模式点「应用选择」后才保存。演示模式下的自动批准勾选仅对当前会话生效。
+
+**账户删除与撤销**　删除授权仅适用于可编辑的普通记录。默认逐条批准，自动批准也保留 10 秒撤销期。批准后 `queued` 表示本机排队，只有本人可在电脑上打开「最近操作」，找到对应请求并点「撤销删除」。撤销期结束后桌面会重读来源、核对原目标与版本，再尝试删除。删除可能同步至其他设备。真实账户删除尚未实测。
+
 **多账户与多清单**　桌面勾选范围和助手权限分别保存。用 `source_list` 核对已授权来源及默认目标，再用 `sourceId` 限定查询或拉取范围。只有默认新增清单获得修改授权后才开放 `task_create`。重名 Outlook 清单仍需先区分。ICS 订阅仅供桌面查看。重复日程只在两种桌面列表中合并，助手查询保留时间窗内的各次发生。
 
 **重名 iCloud 日历（开发预览）**　可只授权其中一本，也可以逐本勾选查询和申请修改。CLI 和 MCP 共用授权。`source_list` 中的 `name` 与修改预览的 `sourceName` 使用本机显示名，例如「账户 1 · 工作」和「账户 2 · 工作」。同账户内重名时会加日历编号。编号可变，不会写回 iCloud。使用返回的 `id` 作为 `sourceId` 查询、刷新或指定新增目标。修改已有日程时使用原记录 ID 与版本，审批窗口显示其所属日历。若用户只说了重名的日历名称，请先让用户选定目标。
@@ -87,9 +100,9 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 查询权限还包含 `sync_refresh`。指定 `sourceId` 只请求该来源，省略则按授权范围逐个刷新。返回 `requested` 表示已受理，`inProgress` 表示已有同一范围的刷新。检查 `system_status` 的来源状态、`lastRead` 与 `warnings` 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 `refreshFailed`。来源失效时会停止共享。十秒内反复刷新同一来源可返回 `BUSY`。刷新永远不提交积压的修改。
 
-若希望让助手申请修改，再勾选「允许申请修改」中的具体来源。写权限以查询权限为前提。默认日历和默认清单都已授权修改时共可用 16 项。以 `availableTools` 及来源的 `capabilities` 为准。界面未启用删除、邀请和批量批准。Outlook 仅处理无日期无提醒的普通任务，支持新增、改名、完成和恢复。iCloud 支持普通日程新增和原日历内修改，新增必须使用已确认的默认日历。修改备注、地点还需对应字段的授权。
+写权限以查询权限为前提。默认日历和默认清单都已授权修改时共可用 16 项。日历和清单分别授权删除后，对应开放 `event_delete` 和 `task_delete`，最多 18 项。以 `availableTools` 及来源的 `capabilities` 为准。Outlook 仅处理无日期无提醒的普通任务，支持新增、改名、完成和恢复。iCloud 支持普通日程新增和原日历内修改，新增必须使用已确认的默认日历。修改备注、地点还需对应字段的授权。
 
-修改现有记录的预览包含 `requiresCurrentVersion=true`。提交 `change_apply` 只登记申请。本人在电脑核对来源与字段并批准后，桌面先重读该来源，再次校验授权、有效期和版本。字段或版本变化会停止写入。查看原 `requestId` 的状态，冲突后重新获取详情并生成预览。撤权取消尚未提交的申请，重启不会补发。已向来源发出的操作可能仍有结果要核对。任何时候都不要用新请求编号重试结果不明的操作。
+修改现有记录的预览包含 `requiresCurrentVersion=true`。无论手动还是自动批准，桌面都会在写入前重读该来源，再次校验授权、有效期和版本。字段或版本变化会停止写入。查看原 `requestId` 的状态，冲突后重新获取详情并生成预览。撤权取消尚未提交的申请，重启不会补发。任何时候都不要用新请求编号重试结果不明的操作。
 
 使用 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 在隔离管道执行虚构账户授权及审批测试，无需运行真实账户窗口。测试程序通过自身的测试接口做出本地决策，正式程序不提供对应接口。当前尚未通过 Dot 实际发起任务。
 
@@ -134,7 +147,7 @@ codex mcp get windowscalendar
 
 | MCP 工具 | CLI 子命令 | 输入和成功结果 |
 |---|---|---|
-| `system_status` | `system status` | 无参数。返回 `status`，包括版本、时区、授权级别、暂停、连接状态、最后读取及队列计数 |
+| `system_status` | `system status` | 无参数。返回 `status`，包括版本、时区、授权级别、普通修改与删除的自动批准状态 `autoApprove` 和 `autoApproveDeletes`、暂停、连接状态、最后读取及队列计数 |
 | `source_list` | `source list` | 可按 `calendar` 或 `taskList` 筛选。返回授权来源、默认标志和操作能力 |
 | `agenda_list` | `agenda list` | `from`、`toExclusive` 为日期，另传 `timeZone`。返回相交日程与范围内的未完成到期待办 |
 | `event_list` / `event_get` | `event list` / `event get` | 查询起止为含偏移量的时间。详情按本地 `id` 获取当前 `version` |
@@ -142,7 +155,7 @@ codex mcp get windowscalendar
 | `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可显式指定 `sourceId`。返回实际目标的 `preview` |
 | `event_update` / `task_update` | `event update` / `task update` | `id`、`ifVersion`、非空 `patch`。只预览传入字段 |
 | `task_complete` / `task_reopen` | `task complete` / `task reopen` | 需要 `id` 及 `ifVersion`。分别预览完成与恢复 |
-| `event_delete` / `task_delete` | `event delete` / `task delete` | `id` 和 `ifVersion`。单条删除预览，必须在本机逐条确认 |
+| `event_delete` / `task_delete` | `event delete` / `task delete` | `id` 和 `ifVersion`。账户模式需来源具有 `delete` 能力，且原记录可编辑。只预览单条删除 |
 | `change_apply` | `change apply` | `previewId` 和调用方生成的 UUID `requestId`。唯一能提交内容变更的入口 |
 | `change_status` | `change status` | 按 `requestId` 获取 `change`。超时后首先调用它 |
 | `sync_refresh` | `sync refresh` | 可选 `sourceId`。仅请求刷新授权范围，返回 `refresh`。不能解除暂停或提交积压的写操作 |
@@ -159,10 +172,10 @@ codex mcp get windowscalendar
 
 1. **默认关闭。** 托盘中可以启用只读，限定来源及返回字段。写权限单独开启。授权对两个本地入口共同生效。显示「本机同一用户下有权限的程序可能使用这些接口」。不能仅凭客户端自报的名字识别 Codex 或 Dot。
 2. **只预览。** 调用任一创建、编辑、完成、恢复或删除工具只会创建短期预览。服务端解析目标，保存原始版本、实际来源、规范化差异、授权范围和过期时间，返回摘要与随机 `previewId`，有效期建议 5 分钟。不同 CLI 进程能在同一授权范围内继续使用它。
-3. **提交请求。** `change_apply` 先登记 `requestId` 与不可变预览摘要。默认在本机弹出审批，托盘可再次打开。客户收到 `awaitingApproval` 后只需查状态。本机批准会触发提交，拒绝、超时或撤销授权都不写入。不得把 `--yes` 或模型声称「已经确认」当作批准。
-4. **逐条批准。** 保存修改申请权限后，每笔操作仍需本人在电脑上批准，包括普通待办的完成与恢复。账户区不支持删除。演示区删除需逐条批准，进入与桌面编辑相同的撤销期。
+3. **提交请求。** 两种审批方式都要调用 `change_apply`，登记 `requestId` 与预览号。审批方式由桌面决定，客户端无法通过参数改变。
+4. **检查审批方式。** 预览的 `approval=local` 表示提交后需本人在电脑上确认。收到 `awaitingApproval` 时可从托盘打开审批。`approval=preauthorized` 表示提交后由桌面自动批准。收到 `queued` 或 `checking` 时用原 `requestId` 调用 `change_status` 查询结果。
 5. **核对后写入。** 二次检查权限、来源、当前版本和字段可写性。变化则终止旧预览，重新查询。操作流水与本地修改同事务落盘，沿用同一个 `operationId`。相同请求和内容重试返回已知状态，不生成第二条。一个预览只允许一次提交。相同请求号换内容报 `IDEMPOTENCY_MISMATCH`。
-6. **结果分级。** `queued` 表示本机已排队。`outlookSaved` 只表示 Outlook 读回成功，`icloudConfirmed` 表示 iCloud 读回成功。`checking` 或 `needsReview` 时只查询，不重复新建。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。
+6. **结果分级。** `outlookSaved` 和 `icloudConfirmed` 分别表示 Outlook 和 iCloud 保存后读回成功。`outlookDeleted` 或 `icloudDeleted` 表示已核对对应来源的删除结果，不返回 `version`。演示删除仍返回 `localSaved`。`checking` 或 `needsReview` 时只查询，不重复提交。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。
 
 宿主使用当前用户及当前会话受限的命名管道，拒绝远程调用，限制请求体、频率与等待时间。服务端强制校验，工具注解只作提示。自动化端不提供任意代码执行、文件路径读写、导出全部数据、任意 URL、改设置、安装更新或结束进程等工具。日志只记动作、时间、结果与脱敏追踪号。
 
@@ -219,7 +232,7 @@ MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输
 pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 ```
 
-检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、14 份正常结果和 6 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 [验收清单](acceptance.md)。
+检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、13 份错误输入、28 份正常结果和 13 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 [验收清单](acceptance.md)。
 
 ## 📚 接入依据
 

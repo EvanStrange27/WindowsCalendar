@@ -29,6 +29,7 @@ internal partial class OutlookWindow : Window
     private OutlookSelection? selection;
     private OutlookSelection? verified;
     private bool updatingDefault;
+    private bool selectingAll;
     internal event Action<OutlookTaskReader, OutlookSelection, EditorRequest>? EditorRequested;
     internal event Action<string?>? RestoreHint;
 
@@ -40,6 +41,8 @@ internal partial class OutlookWindow : Window
         this.clear = clear;
         this.saved = saved;
         InitializeComponent();
+        SelectAllFolders.SelectionRequested += SelectFolders;
+        SelectAllFolders.UpdateSelection(0, 0);
         if (saved == null) Reconnect.Visibility = Visibility.Collapsed;
         else if (saved.HasOutlook) Forget.Visibility = Visibility.Visible;
         Remember.Checked += (_, _) => Status.Text = "下次读取成功后将记住所选清单。";
@@ -213,13 +216,50 @@ internal partial class OutlookWindow : Window
         Status.Text = "已忘记清单。保留原有本机副本。";
     }
 
+    // A duplicate display name cannot pass OutlookSelection.Ambiguous. Do not add it in bulk.
+    private OutlookTaskFolder[] SelectableFolders() => Folders.Items.Cast<OutlookTaskFolder>()
+        .GroupBy(f => f.DisplayName).Where(g => g.Count() == 1).Select(g => g.Single()).ToArray();
+
+    private void SyncFolderSelection()
+    {
+        var available = SelectableFolders();
+        SelectAllFolders.UpdateSelection(Folders.SelectedItems.Cast<OutlookTaskFolder>().Intersect(available).Count(),
+            available.Length);
+    }
+
+    private void SelectFolders(bool selected)
+    {
+        if (closed || busy || editing || !Folders.IsEnabled) return;
+        var available = SelectableFolders();
+        var previous = Folders.SelectedItems.Cast<OutlookTaskFolder>().ToArray();
+        selectingAll = true;
+        try
+        {
+            if (!selected) Folders.UnselectAll();
+            else if (available.Length == Folders.Items.Count) Folders.SelectAll();
+            else
+            {
+                Folders.UnselectAll();
+                foreach (var folder in available) Folders.SelectedItems.Add(folder);
+            }
+        }
+        finally { selectingAll = false; }
+        ApplyFolderSelection(selected, selected ? previous.Except(available) : previous, bulk: true);
+    }
+
     private void SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (closed || busy) return;
+        if (closed || busy || selectingAll) return;
+        ApplyFolderSelection(e.AddedItems.Count > 0, e.RemovedItems.Cast<OutlookTaskFolder>());
+    }
+
+    private void ApplyFolderSelection(bool added, IEnumerable<OutlookTaskFolder> removed, bool bulk = false)
+    {
+        SyncFolderSelection();
         ResetEditor();
         clear();
         Track.IsEnabled = false;
-        if (e.AddedItems.Count > 0 || Folders.SelectedItems.Count == 0) Track.IsChecked = false;
+        if (added || Folders.SelectedItems.Count == 0) Track.IsChecked = false;
         ReadButton.IsEnabled = false;
         ReadButton.Content = "读取待办";
         var folders = Folders.SelectedItems.Cast<OutlookTaskFolder>().ToArray();
@@ -237,15 +277,15 @@ internal partial class OutlookWindow : Window
         else
         {
             string? target = null;
-            if (folders.Length == 1 && e.AddedItems.Count == 1) target = folders[0].Identity;
+            if (!bulk && folders.Length == 1 && added) target = folders[0].Identity;
             else if (previous?.DefaultIdentity is { } prior && folders.Any(f => f.Identity == prior) &&
-                (previous.Folders.Length > 1 || remembered != null && previous.SameLists(remembered)))
+                (bulk || previous.Folders.Length > 1 || remembered != null && previous.SameLists(remembered)))
                 target = prior;
             SetSelection(new(folders, target));
             Track.IsEnabled = ReadButton.IsEnabled = true;
             Status.Text = $"已勾选 {folders.Length} 个清单。点「读取待办」后，桌面将显示所选清单。";
         }
-        RestrictSelection(e.RemovedItems.Cast<OutlookTaskFolder>());
+        RestrictSelection(removed);
     }
 
     private void SetSelection(OutlookSelection? value)
@@ -402,6 +442,7 @@ internal partial class OutlookWindow : Window
                 Editor.Visibility = verified == null ? Visibility.Collapsed : Visibility.Visible;
                 Editor.IsEnabled = RefreshButton.IsEnabled = Folders.IsEnabled = Reconnect.IsEnabled = NewList.IsEnabled = true;
                 Track.IsEnabled = ReadButton.IsEnabled = selection != null;
+                SyncFolderSelection();
             }
         }
         return null;

@@ -15,6 +15,10 @@ internal partial class SubscriptionsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height;
         FeedName.TextChanged += (_, _) => UpdateAdd();
         FeedAddress.PasswordChanged += (_, _) => UpdateAdd();
+        SelectAllSubscriptions.SelectionRequested += async selected =>
+        {
+            if (manager.CanModify && removing == null) await manager.SetAllEnabledAsync(selected);
+        };
         Loaded += (_, _) => FeedName.Focus();
         Closed += (_, _) =>
         {
@@ -31,7 +35,9 @@ internal partial class SubscriptionsWindow : Window
         if (!manager.Busy) Feeds.ItemsSource = rows;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Inputs.IsEnabled = manager.CanModify && removing == null;
-        RefreshAll.IsEnabled = manager.CanModify && rows.Any(row => row.Enabled);
+        int selected = rows.Count(row => row.Enabled);
+        SelectAllSubscriptions.UpdateSelection(selected, rows.Count);
+        RefreshAll.IsEnabled = manager.CanModify && selected > 0;
         Confirm.IsEnabled = manager.CanModify;
         Notice.Text = manager.Busy ? "正在读取订阅…" : manager.Message;
         Notice.Visibility = Notice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

@@ -2,13 +2,13 @@
   "tools": [
     {
       "name": "system_status",
-      "description": "检查桌面宿主、演示或账户模式、授权工具、时区、两路连接、待核对数量及快照时间。",
+      "description": "检查桌面宿主、运行模式、授权工具、时区、连接和快照。autoApprove 用于非删除请求，autoApproveDeletes 单独控制删除请求。每条操作以预览的 approval 为准。",
       "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
       "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
     },
     {
       "name": "source_list",
-      "description": "列出本机授权的日历或待办清单、默认标志与可用操作。重名日历可分别授权。按返回的 id 指定 sourceId，勿用名称或账户编号定位。只有 readNotes 允许按需返回备注，readLocation 允许返回地点。",
+      "description": "列出本机授权的日历或待办清单、默认标志与可用操作。重名日历可分别授权。按返回的 id 指定 sourceId，勿用名称或账户编号定位。readNotes 允许按需返回备注，readLocation 允许返回地点，delete 允许申请删除该来源的可编辑记录。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -127,7 +127,7 @@
     },
     {
       "name": "event_create",
-      "description": "预览新增日程及实际目标。iCloud 仅支持已选中且获写入授权的默认日历，需本机批准。提醒设置仅限演示区。未提交。",
+      "description": "预览新增日程及实际目标。iCloud 仅支持已选中且获写入授权的默认日历。提醒设置仅限演示区。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -263,7 +263,7 @@
     },
     {
       "name": "event_delete",
-      "description": "预览删除一条日程。需要本机逐条确认。未提交。",
+      "description": "预览删除一条日程。账户模式要求来源有 delete 权限，只支持可编辑的普通日程，须匹配原版本。自动批准删除由用户单独设置。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -291,7 +291,7 @@
     },
     {
       "name": "task_create",
-      "description": "预览新增待办及实际目标。Outlook 仅支持无日期、无提醒的普通任务，需本机批准。未提交。",
+      "description": "预览新增待办及实际目标。Outlook 仅支持无日期、无提醒的普通任务。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -405,7 +405,7 @@
     },
     {
       "name": "task_delete",
-      "description": "预览删除一条待办。需要本机逐条确认。未提交。",
+      "description": "预览删除一条待办。账户模式要求来源有 delete 权限，只支持可编辑的普通待办，须匹配原版本。自动批准删除由用户单独设置。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -419,7 +419,7 @@
     },
     {
       "name": "change_apply",
-      "description": "登记已预览的变更。awaitingApproval 表示等待电脑上的用户批准，不能代为确认。重复调用必须保留原请求号和预览号。",
+      "description": "登记已预览的变更。预览 approval=preauthorized 时由桌面自动批准，local 时等待用户在电脑上逐条批准。awaitingApproval 不能代为确认。账户删除批准后有 10 秒本机撤销期。queued 或 checking 时用原 requestId 查询 change_status。重试必须保留原请求号和预览号。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -437,7 +437,7 @@
     },
     {
       "name": "change_status",
-      "description": "按 requestId 查看审批、提交、冲突或待核对状态。localSaved 仅表示已保存到本机演示区。所有状态均不能证明手机已同步。",
+      "description": "按 requestId 查看审批、提交、冲突或待核对状态。localSaved 仅表示已保存到本机演示区，outlookDeleted 和 icloudDeleted 表示相应来源的删除已核对。所有状态均不能证明手机已同步。",
       "inputSchema": {
         "type": "object",
         "properties": {

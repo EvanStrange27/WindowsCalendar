@@ -3,7 +3,7 @@ namespace WindowsCalendar.Core;
 // Local IDs and display labels only. Never include a provider key, prior target or credential.
 public sealed record AccessSource(string Id, string Name, SourceKind Kind, bool IsDefault, DateTimeOffset LastRead,
     int Pending = 0, int Uncertain = 0, bool CanWrite = false, bool Refreshing = false,
-    bool RefreshFailed = false, bool HasDuplicateName = false, string? Label = null)
+    bool RefreshFailed = false, bool HasDuplicateName = false, string? Label = null, bool SupportsDelete = false)
 {
     // Only Name and the local binding are persisted. Labels can change as accounts reconnect.
     public string DisplayName => Label ?? Name;
@@ -13,8 +13,12 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
 {
     private readonly Dictionary<string, AccessSource> grants = [];
     private readonly HashSet<string> writable = [];
+    private readonly HashSet<string> deletable = [];
     public event Action? PermissionsChanged;
     public bool HasWrite => writable.Count > 0;
+    public bool AutoApprove { get; private set; }
+    public bool AutoApproveDeletes { get; private set; }
+    public bool CanDelete(string id) => deletable.Contains(id) && CanWrite(id);
     public bool CanWrite(string id) => writable.Contains(id) && grants.TryGetValue(id, out var grant) && grant.CanWrite;
     public bool Notes { get; private set; }
     public bool Locations { get; private set; }
@@ -40,21 +44,36 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         }
     }
 
-    public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations, IReadOnlyList<string>? write = null)
+    public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations,
+        IReadOnlyList<string>? write = null, bool autoApprove = false,
+        IReadOnlyList<string>? delete = null, bool autoApproveDeletes = false)
     {
         var live = Grantable;
         if (chosen.Count == 0 || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
             chosen.Any(s => !live.TryGetValue(s.Id, out var item) || !SameTarget(s, item) || s.DisplayName != item.DisplayName) ||
             write?.Any(id => !chosen.Any(s => s.Id == id && s.CanWrite && live[id].CanWrite &&
-                s.IsDefault == live[id].IsDefault)) == true)
+                s.IsDefault == live[id].IsDefault)) == true ||
+            delete?.Any(id => write?.Contains(id) != true || !live[id].SupportsDelete ||
+                !chosen.Any(s => s.Id == id && s.SupportsDelete)) == true)
             throw new ChangeRejected("TARGET_REQUIRED");
         Revoke();
         foreach (var item in chosen) grants.Add(item.Id, live[item.Id]);
         Notes = notes;
         Locations = locations;
         if (write != null) writable.UnionWith(write);
+        AutoApprove = autoApprove && HasWrite;
+        if (delete != null) deletable.UnionWith(delete);
+        AutoApproveDeletes = autoApproveDeletes && deletable.Count > 0;
         Generation++;
         PermissionsChanged?.Invoke();
+    }
+
+    private void RemoveWrite(string id)
+    {
+        writable.Remove(id);
+        deletable.Remove(id);
+        if (!HasWrite) AutoApprove = false;
+        if (deletable.Count == 0) AutoApproveDeletes = false;
     }
 
     public void Revoke(SourceKind? kind = null)
@@ -62,7 +81,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         long before = Generation;
         foreach (var source in grants.Values.Where(s => kind == null || s.Kind == kind).ToArray())
         {
-            writable.Remove(source.Id);
+            RemoveWrite(source.Id);
             if (grants.Remove(source.Id)) Generation++;
         }
         if (grants.Count == 0) Notes = Locations = false;
@@ -79,7 +98,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             if (!live.TryGetValue(prior.Id, out var item) || !SameTarget(prior, item))
             {
                 grants.Remove(prior.Id);
-                writable.Remove(prior.Id);
+                RemoveWrite(prior.Id);
                 changed = true;
                 Generation++;
             }
@@ -87,9 +106,14 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             {
                 // An outstanding approval must not show an obsolete account number.
                 if (prior.DisplayName != item.DisplayName) changed = true;
+                if (!item.SupportsDelete && deletable.Remove(item.Id))
+                {
+                    if (deletable.Count == 0) AutoApproveDeletes = false;
+                    changed = true;
+                }
                 if (prior.IsDefault != item.IsDefault || prior.CanWrite != item.CanWrite)
                 {
-                    writable.Remove(item.Id);
+                    RemoveWrite(item.Id);
                     changed = true;
                 }
                 grants[item.Id] = item;
@@ -117,6 +141,8 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             "task_update" or "task_complete" or "task_reopen" =>
                 grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanWrite(s.Id)),
             "event_update" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
+            "event_delete" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanDelete(s.Id)),
+            "task_delete" => grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanDelete(s.Id)),
             "event_create" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id) && s.IsDefault),
             "change_apply" or "change_status" => HasWrite,
             _ => false
@@ -131,6 +157,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         if (!CanWrite(source.Id)) yield break;
         if (source.IsDefault) yield return "create";
         yield return "update";
+        if (CanDelete(source.Id)) yield return "delete";
         if (source.Kind == SourceKind.Outlook) { yield return "complete"; yield return "reopen"; }
     }
 }

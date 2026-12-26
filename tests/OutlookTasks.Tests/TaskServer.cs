@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using WindowsCalendar.OutlookTasks;
 
-// A late-bound fixture. No mail, body, network, send, delete or application-exit members exist.
+// A late-bound fixture. No mail, body, network, send or application-exit members exist.
 internal sealed class TaskServer
 {
     public sealed class Collection(params object[] items)
@@ -14,14 +14,25 @@ internal sealed class TaskServer
     {
         public string EntryID => id;
         public string StoreID => "store";
-        public string Name => name;
+        public TaskServer Store => server;
+        public object Parent => server.InTrash ? server.GetDefaultFolder(3) : server.GetRootFolder();
+        public string Name { get; set; } = name;
         public int DefaultItemType => 3;
         public TaskFolder PropertyAccessor => this;
         public int GetProperty(string key) => key.EndsWith("0x36010003") ? 1 : throw new Exception();
         public TaskFolder Items => this;
         public Collection Folders => new();
-        public int Count => server.Item == null ? 0 : 1;
-        public TaskObject this[int i] => i == 1 ? server.Item! : throw new Exception();
+        public int Count => server.Item == null && server.LoseDeleteRead ? throw new COMException("fixture") :
+            server.Item == null ? 0 : 1;
+        public TaskObject this[int i]
+        {
+            get
+            {
+                if (i != 1) throw new Exception();
+                server.DuringEnumeration?.Invoke();
+                return server.Item!;
+            }
+        }
         public TaskObject Add(int kind)
         {
             if (kind != 3) throw new Exception("Unexpected request");
@@ -35,7 +46,14 @@ internal sealed class TaskServer
         public TaskFolder Parent { get; set; } = server.Folder;
         public int Class => 48;
         public string MessageClass => "IPM.Task";
-        public int Ownership => 0;
+        public int Ownership { get; set; }
+        public int DelegationState { get; set; }
+        public Collection Attachments { get; set; } = new();
+        public DateTime StartDate { get; set; } = new(4501, 1, 1);
+        public TaskObject PropertyAccessor => this;
+        public byte[]? ChangeKey { get; set; } = new byte[22];
+        public byte[] GetProperty(string key) => key.EndsWith("0x65E20102") && ChangeKey != null
+            ? ChangeKey : throw new COMException("Missing change key");
         public bool IsRecurring { get; set; }
         public string? EntryID { get; private set; }
         public DateTime DueDate { get; set; } = new(4501, 1, 1);
@@ -64,6 +82,14 @@ internal sealed class TaskServer
             EntryID = server.Folder.EntryID == "folder" ? "fixture-entry" : "fixture-entry-" + server.Folder.EntryID;
             server.Item = this;
             LastModificationTime = LastModificationTime.AddSeconds(1);
+            if (ChangeKey != null) ChangeKey[^1]++;
+            if (server.LoseReply) throw new COMException("fixture", unchecked((int)0x8001010A));
+        }
+        public void Delete()
+        {
+            server.Deletes++;
+            if (server.Item != this) throw new COMException("Wrong object");
+            if (!server.IgnoreDelete) server.Item = null;
             if (server.LoseReply) throw new COMException("fixture", unchecked((int)0x8001010A));
         }
     }
@@ -74,7 +100,12 @@ internal sealed class TaskServer
     private IEnumerable<TaskServer> Lists => Siblings.Prepend(this);
     public TaskObject? Item { get; set; }
     public OutlookTaskFolder Selection => new(new("fixture", "store", Folder.EntryID), "", Folder.Name, true);
-    public int Saves, Added, Mode = 700;
+    public int Saves, Added, Deletes, Mode = 700;
+    public bool InTrash { get; set; }
+    public Action? DuringEnumeration { get; set; }
+    public bool LoseDeleteRead { get; set; }
+    public bool IgnoreDelete { get; set; }
+    public string TrashId { get; set; } = "trash";
     public bool LoseReply, LoseRead, Sta = true;
     public string Account = "fixture";
     public TaskServer Session => this;
@@ -87,8 +118,12 @@ internal sealed class TaskServer
         DeliveryStore = this });
     public string StoreID => "store";
     public int ExchangeStoreType => 0;
-    public TaskFolder GetDefaultFolder(int kind) => kind == 13 ? Folder : throw new Exception();
-    public object GetRootFolder() => new { Folders = new Collection(Lists.Select(list => (object)list.Folder).ToArray()) };
+    public TaskFolder GetDefaultFolder(int kind) => kind switch
+    {
+        13 => Folder, 3 => new TaskFolder(this, TrashId), _ => throw new Exception()
+    };
+    public object GetRootFolder() => new { StoreID, EntryID = "root",
+        Folders = new Collection(Lists.Select(list => (object)list.Folder).ToArray()) };
     public TaskFolder GetFolderFromID(string id, string store) =>
         Lists.Single(list => list.Folder.EntryID == id && store == StoreID).Folder;
     public TaskObject GetItemFromID(string id, string store) =>

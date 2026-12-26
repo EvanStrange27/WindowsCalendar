@@ -191,7 +191,126 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'source_list' @{} 3 'FORBIDDEN'
     $null = Test-ReadCall 'event_get' @{id=$instance.id} 3 'FORBIDDEN'
     $null = Test-ReadCall 'event_get' @{id=$entry.id} 3 'FORBIDDEN'
-    'Passed scoped projection, same-name calendars, recurrence, pull, permission restore, approvals and durable revocation on both adapters without an account'
+    Test-ScopedAutoApproval
+    'Passed scoped projection, same-name calendars, recurrence, pull, permission restore, independent automatic changes and deletions, and durable revocation on both adapters without an account'
+}
+
+function Test-ScopedAutoApproval {
+    Set-FixtureScope auto-tests 16
+    Set-FixtureScope empty 16
+    Set-FixtureScope pair 16
+    if ((Test-ReadCall 'system_status' @{}).autoApprove -ne $false) { throw 'Auto-approval must be opt-in' }
+    $manual = Test-ReadCall 'task_create' @{title='Before opt-in'}
+    $pending = @{requestId=[guid]::NewGuid().ToString(); previewId=$manual.previewId}
+    if ($manual.approval -ne 'local' -or (Test-ReadCall 'change_apply' $pending).state -ne 'awaitingApproval') {
+        throw 'Expected a manual request before opt-in'
+    }
+    Set-FixtureScope automatic 16
+    if (!(Test-ReadCall 'system_status' @{}).autoApprove -or
+        (Test-ReadCall 'change_status' @{requestId=$pending.requestId}).state -ne 'cancelled') {
+        throw 'Changing approval mode must not approve prior requests'
+    }
+    $day = [DateTime]::Today
+    $when = @{startDate=$day.ToString('yyyy-MM-dd'); endDateExclusive=$day.AddDays(1).ToString('yyyy-MM-dd')}
+    $peer = (Test-ReadCall 'source_list' @{kind='calendar'}).items | Where-Object { !$_.isDefault }
+    if (!$peer.id -or $peer.capabilities -contains 'update') { throw 'Unexpected write scope after opt-in' }
+    $null = Test-ReadCall 'event_create' @{sourceId=$peer.id; title='Wrong calendar'; when=$when} 4 'TARGET_REQUIRED'
+    $null = Test-ReadCall 'event_create' @{title='Unshared field'; when=$when; notes='Private'} 3 'FORBIDDEN'
+    $null = Test-ReadCall 'task_delete' @{id='anything'; ifVersion='v1'} 3 'FORBIDDEN'
+
+    # Test-ReadCall sends the CLI request first and replays the same request through MCP.
+    $task = Test-ReadCall 'task_create' @{title='Automatic task'}
+    $cliRequest = @{requestId=[guid]::NewGuid().ToString(); previewId=$task.previewId}
+    if ($task.approval -ne 'preauthorized' -or (Test-ReadCall 'change_apply' $cliRequest).state -ne 'outlookSaved' -or
+        (Test-ReadCall 'change_status' @{requestId=$cliRequest.requestId}).state -ne 'outlookSaved') {
+        throw 'Automatic CLI request or MCP replay failed'
+    }
+    # Reverse the order for the calendar and require the identical receipt on both transports.
+    $calendarPreview = Test-ReadCall 'event_create' @{title='Automatic event'; when=$when}
+    $mcpRequest = @{requestId=[guid]::NewGuid().ToString(); previewId=$calendarPreview.previewId}
+    $reply = (Invoke-WcalRpc 'tools/call' @{name='change_apply'; arguments=$mcpRequest}).result
+    if ($calendarPreview.approval -ne 'preauthorized' -or $reply.isError -or $reply.structuredContent.data.state -ne 'icloudConfirmed') {
+        throw 'Automatic MCP request failed'
+    }
+    Assert-EquivalentJson 'Automatic MCP request and CLI replay' (ConvertTo-WcalJson $reply.structuredContent.data) `
+        (ConvertTo-WcalJson (Test-ReadCall 'change_apply' $mcpRequest))
+
+    $stale = Test-ReadCall 'task_create' @{title='Before opt-out'}
+    Set-FixtureScope pair 16
+    $null = Test-ReadCall 'change_apply' @{requestId=[guid]::NewGuid().ToString(); previewId=$stale.previewId} 5 'PREVIEW_EXPIRED'
+    $manual = Test-ReadCall 'task_create' @{title='After opt-out'}
+    $pending = @{requestId=[guid]::NewGuid().ToString(); previewId=$manual.previewId}
+    if ((Test-ReadCall 'system_status' @{}).autoApprove -ne $false -or $manual.approval -ne 'local' -or
+        (Test-ReadCall 'change_apply' $pending).state -ne 'awaitingApproval') { throw 'Manual approval was not restored' }
+    Set-FixtureScope check-auto 16
+    Test-ScopedDeletion $cliRequest.requestId $mcpRequest.requestId
+}
+
+function Test-ScopedDeletion([string]$TaskCreation, [string]$EventCreation) {
+    # Each real undo interval takes ten seconds. Only the synthetic fixture control channel waits.
+    $timeout = [TimeSpan]::FromSeconds(30)
+    $task = Test-ReadCall 'change_status' @{requestId=$TaskCreation}
+    $appointment = Test-ReadCall 'change_status' @{requestId=$EventCreation}
+    $taskArgs = @{id=$task.id; ifVersion=$task.version}
+    $eventArgs = @{id=$appointment.id; ifVersion=$appointment.version}
+    $null = Test-ReadCall 'task_delete' $taskArgs 3 'FORBIDDEN'
+    $null = Test-ReadCall 'event_delete' $eventArgs 3 'FORBIDDEN'
+
+    Set-FixtureScope manual-delete 18
+    $status = Test-ReadCall 'system_status' @{}
+    $manual = Test-ReadCall 'task_delete' $taskArgs
+    $pending = @{requestId=[guid]::NewGuid().ToString(); previewId=$manual.previewId}
+    if (!$status.autoApprove -or $status.autoApproveDeletes -ne $false -or $manual.approval -ne 'local' -or
+        (Test-ReadCall 'change_apply' $pending).state -ne 'awaitingApproval') {
+        throw 'Automatic changes must not imply automatic deletion'
+    }
+
+    Set-FixtureScope auto-delete 18
+    $status = Test-ReadCall 'system_status' @{}
+    if ($status.autoApprove -ne $false -or !$status.autoApproveDeletes -or
+        (Test-ReadCall 'task_create' @{title='Still manual'}).approval -ne 'local' -or
+        (Test-ReadCall 'change_status' @{requestId=$pending.requestId}).state -ne 'cancelled') {
+        throw 'Automatic deletion must not affect ordinary changes or approve a prior request'
+    }
+    $peer = (Test-ReadCall 'source_list' @{kind='calendar'}).items | Where-Object { !$_.isDefault }
+    if ($peer.capabilities -notcontains 'update' -or $peer.capabilities -contains 'delete') {
+        throw 'Deletion authority leaked to another writable calendar'
+    }
+    $day = [DateTime]::UtcNow.Date
+    $entry = (Test-ReadCall 'event_list' @{
+        sourceId=$peer.id; from=$day.ToString('o'); toExclusive=$day.AddDays(1).ToString('o')
+    }).items[0]
+    $null = Test-ReadCall 'event_delete' @{id=$entry.id; ifVersion=$entry.version} 3 'FORBIDDEN'
+    $null = Test-ReadCall 'task_delete' @{id=$task.id; ifVersion='v999'} 5 'CONFLICT'
+    foreach ($kind in 'task','event') {
+        $deletion = if ($kind -eq 'task') { $taskArgs } else { $eventArgs }
+        $preview = Test-ReadCall "${kind}_delete" $deletion
+        if ($preview.approval -ne 'preauthorized' -or $preview.targetId -ne $deletion.id) {
+            throw "Wrong automatic deletion preview for $kind"
+        }
+        $request = @{requestId=[guid]::NewGuid().ToString(); previewId=$preview.previewId}
+        if ($kind -eq 'event') {
+            $reply = (Invoke-WcalRpc 'tools/call' @{name='change_apply'; arguments=$request}).result
+            if ($reply.isError -or $reply.structuredContent.data.state -notin 'checking','queued') {
+                throw 'MCP deletion was not scheduled'
+            }
+        }
+        if ((Test-ReadCall 'change_apply' $request).state -notin 'checking','queued') {
+            throw 'Unverified deletion reported as final'
+        }
+        Set-FixtureScope run-delete 18
+        $expected = if ($kind -eq 'task') { 'outlookDeleted' } else { 'icloudDeleted' }
+        $receipt = Test-ReadCall 'change_status' @{requestId=$request.requestId}
+        if ($receipt.state -ne $expected -or $receipt.id -ne $deletion.id -or $receipt.PSObject.Properties['version']) {
+            throw "Incorrect verified deletion receipt for $kind"
+        }
+        Assert-EquivalentJson 'Deletion replay' (ConvertTo-WcalJson $receipt) `
+            (ConvertTo-WcalJson (Test-ReadCall 'change_apply' $request))
+        $null = Test-ReadCall "${kind}_get" @{id=$deletion.id} 4 'NOT_FOUND'
+    }
+    Set-FixtureScope check-deletes 18
+    Set-FixtureScope pair 16
+    $null = Test-ReadCall 'event_delete' $eventArgs 3 'FORBIDDEN'
 }
 
 function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve', $ExpectedSource=$null) {

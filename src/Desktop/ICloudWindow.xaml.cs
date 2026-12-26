@@ -39,6 +39,8 @@ internal partial class ICloudWindow : Window
         this.openSession = openSession ?? ((account, password, region) => new ICloudClient(account, password, region));
         this.saved = saved;
         InitializeComponent();
+        SelectAllBooks.SelectionRequested += SelectCalendars;
+        SelectAllBooks.UpdateSelection(0, 0);
         if (saved != null) Remember.Visibility = Visibility.Visible;
         MaxHeight = SystemParameters.WorkArea.Height;
         Track.Checked += (_, _) =>
@@ -201,7 +203,11 @@ internal partial class ICloudWindow : Window
         }
         finally
         {
-            if (!ct.IsCancellationRequested) Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = true;
+            if (!ct.IsCancellationRequested)
+            {
+                Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = true;
+                SyncBookSelection();
+            }
         }
     }
 
@@ -455,6 +461,7 @@ internal partial class ICloudWindow : Window
         managed = [];
         Accounts.ItemsSource = null;
         Books.Children.Clear();
+        SyncBookSelection();
         DefaultBook.ItemsSource = null;
         boundDefault = null;
         Track.IsChecked = false;
@@ -515,6 +522,7 @@ internal partial class ICloudWindow : Window
             : previous.ConfirmedDefault;
         Confirm.IsChecked = previous?.ConfirmedDefault is not null;
         rebuilding = false;
+        SyncBookSelection();
         if (previous is not null) return;
         Notice.Text = DefaultBook.SelectedItem is null
             ? "请勾选要读取的日历。只读或同一账户内重名的日历不能设为默认。"
@@ -530,6 +538,24 @@ internal partial class ICloudWindow : Window
 
     private CloudCalendar[] VisibleBooks() => Books.Children.OfType<CheckBox>().Where(b => b.IsChecked == true)
         .Select(b => (CloudCalendar)b.Tag).ToArray();
+
+    private void SyncBookSelection()
+    {
+        if (!Inputs.IsEnabled) return; // Refresh again when the read finishes.
+        var available = Books.Children.OfType<CheckBox>().Where(b => b.IsEnabled).ToArray();
+        SelectAllBooks.UpdateSelection(available.Count(b => b.IsChecked == true), available.Length);
+    }
+
+    private void SelectCalendars(bool selected)
+    {
+        if (rebuilding || editing || !Inputs.IsEnabled || lifetime.IsCancellationRequested) return;
+        var changes = Books.Children.OfType<CheckBox>().Where(b => b.IsEnabled && b.IsChecked != selected).ToArray();
+        if (changes.Length == 0) return;
+        rebuilding = true;
+        try { foreach (var box in changes) box.IsChecked = selected; }
+        finally { rebuilding = false; }
+        ApplyVisibilityChange(true, selected ? [] : changes.Select(b => ((CloudCalendar)b.Tag).Id).ToHashSet());
+    }
 
     private void ConfirmChanged(object sender, RoutedEventArgs e)
     {
@@ -552,10 +578,18 @@ internal partial class ICloudWindow : Window
 
     private void VisibilityChanged(object sender, RoutedEventArgs e)
     {
-        if (!rebuilding) InvalidateSelection();
-        bool changed = sender is CheckBox { Tag: CloudCalendar };
+        if (rebuilding) return;
+        if (sender is CheckBox { Tag: CloudCalendar book } choice)
+            ApplyVisibilityChange(true, choice.IsChecked == true ? [] : [book.Id]);
+        else ApplyVisibilityChange(false, []);
+    }
+
+    private void ApplyVisibilityChange(bool changed, HashSet<string> hidden)
+    {
+        InvalidateSelection();
         if (changed)
         {
+            SyncBookSelection();
             ClearSkipDetails();
             clearRead();
         }
@@ -567,9 +601,9 @@ internal partial class ICloudWindow : Window
                 : "已确认默认日历。";
         Notice.Text = visible.Length == 0 ? "未选择日历，桌面不显示日程。" : status + (changed ? "请读取所选日程。" : "");
         // Revocations take effect even if the window closes before the next successful read.
-        if (sender is CheckBox { IsChecked: false, Tag: CloudCalendar hidden })
-            UpdateSelection(s => s with { Visible = s.Visible.Where(id => id != hidden.Id).ToArray() }, revoking: true);
-        else if (sender == Confirm && boundDefault == null)
+        if (hidden.Count > 0)
+            UpdateSelection(s => s with { Visible = s.Visible.Where(id => !hidden.Contains(id)).ToArray() }, revoking: true);
+        else if (!changed && boundDefault == null)
             UpdateSelection(s => s with { DefaultId = null }, revoking: true);
     }
 

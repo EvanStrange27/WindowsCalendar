@@ -17,8 +17,9 @@ internal sealed record SavedOutlook(string Identity, bool Track, string[]? Addit
     public override string ToString() => nameof(SavedOutlook);
 }
 
-internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool IsDefault, bool Write);
-internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locations);
+internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool IsDefault, bool Write, bool Delete = false);
+internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locations,
+    bool AutoApprove = false, bool AutoApproveDeletes = false);
 internal sealed record SavedSubscription(string Name, string Url, bool Enabled)
 {
     public override string ToString() => nameof(SavedSubscription);
@@ -67,7 +68,9 @@ internal sealed class SavedConnections(string directory)
     {
         if (value is SavedAccess { Sources.Length: > 0 } rule &&
             rule.Sources.All(s => s != null && Guid.TryParseExact(s.Id, "N", out _) && Enum.IsDefined(s.Kind) &&
-                s.Name is { Length: > 0 and <= 256 } && !s.Name.Any(char.IsControl)) &&
+                s.Name is { Length: > 0 and <= 256 } && !s.Name.Any(char.IsControl) && (!s.Delete || s.Write)) &&
+            (!rule.AutoApprove || rule.Sources.Any(s => s.Write)) &&
+            (!rule.AutoApproveDeletes || rule.Sources.Any(s => s.Delete)) &&
             rule.Sources.DistinctBy(s => s.Id).Count() == rule.Sources.Length &&
             rule.Sources.Where(s => s.Kind == SourceKind.Outlook).GroupBy(s => s.Name).All(g => g.Count() == 1)) return;
         if (value is SavedOutlook o)

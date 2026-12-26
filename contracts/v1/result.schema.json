@@ -45,7 +45,8 @@
         "name": {"type":"string","minLength":1,"maxLength":256,"description":"本机显示名，可含账户或同名日历编号。请使用 id 定位来源。"},
         "sourceType": {"enum":["calendar","taskList"]},
         "isDefault": {"type":"boolean"},
-        "capabilities": {"type":"array","items":{"type":"string","minLength":1,"maxLength":48}}
+        "capabilities": {"type":"array","items":{"type":"string","minLength":1,"maxLength":48},
+          "description":"delete 表示该来源允许申请删除，仍须逐条核对可写性和版本。"}
       },
       "additionalProperties": false,
       "required": ["id","name","sourceType","isDefault","capabilities"]
@@ -177,6 +178,8 @@
         "timeZone": {"type":"string","minLength":1,"maxLength":100},
         "paused": {"type":"boolean"},
         "access": {"enum":["disabled","read","write"]},
+        "autoApprove": {"type":"boolean","default":false,"description":"仅对已授权的非删除修改生效，仍须先预览再调用 change_apply。"},
+        "autoApproveDeletes": {"type":"boolean","default":false,"description":"独立的删除自动批准设置。仅对已获删除权限的来源生效，仍须先预览再调用 change_apply。"},
         "mode": {"enum":["demo","account"]},
         "availableTools": {
           "type": "array",
@@ -214,7 +217,9 @@
         }
       },
       "additionalProperties": false,
-      "required": ["kind","appVersion","timeZone","paused","access","sources"]
+      "required": ["kind","appVersion","timeZone","paused","access","sources"],
+      "if": {"properties":{"access":{"enum":["disabled","read"]}}},
+      "then": {"properties":{"autoApprove":{"const":false},"autoApproveDeletes":{"const":false}}}
     },
     "preview": {
       "type": "object",
@@ -244,7 +249,7 @@
         "sourceName": {"type":"string","minLength":1,"maxLength":256,"description":"用于核对申请的本机来源显示名，目标由 sourceId 确定。"},
         "summary": {"type":"string","minLength":1,"maxLength":1200},
         "fields": {"type":"array","items":{"type":"string","minLength":1,"maxLength":64}},
-        "approval": {"enum":["local","preauthorized"]},
+        "approval": {"enum":["local","preauthorized"],"description":"local 需用户在本机逐条批准。preauthorized 由桌面自动批准。两者均未提交。"},
         "requiresCurrentVersion": {"type":"boolean"},
         "targetId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
         "ifVersion": {"type":"string","minLength":1,"maxLength":180}
@@ -279,6 +284,8 @@
             "checking",
             "outlookSaved",
             "icloudConfirmed",
+            "outlookDeleted",
+            "icloudDeleted",
             "needsReview",
             "conflict",
             "rejected",
@@ -292,7 +299,9 @@
         "detail": {"type":"string","minLength":1,"maxLength":512}
       },
       "additionalProperties": false,
-      "required": ["kind","requestId","state"]
+      "required": ["kind","requestId","state"],
+      "if": {"properties":{"state":{"enum":["outlookDeleted","icloudDeleted"]}}},
+      "then": {"not":{"required":["version"]}}
     },
     "refresh": {
       "type": "object",

@@ -20,21 +20,30 @@ internal static class MultiListChecks
         var book = new CalendarBook(false, new DateOnly(2031, 10, 1));
         using var owner = new AccountWorkspace(book, () => new WorkspaceStore(Path.Combine(path, "cache.sqlite")), saved);
         using var reader = new OutlookTaskReader(first.Connect);
-        int batches = 0;
+        int batches = 0, clears = 0;
         OutlookWindow Picker()
         {
             var picker = new OutlookWindow(reader, (batch, track) =>
             {
                 batches++;
                 owner.ReadOutlook(batch, track);
-            }, owner.DetachOutlook, saved);
+            }, () => { clears++; owner.DetachOutlook(); }, saved);
             picker.Closed += (_, _) => owner.StopSharing(SourceKind.Outlook);
             return picker;
         }
 
         var view = Picker();
+        check(!view.SelectAllFolders.IsEnabled, "No bulk action before discovering task lists");
         check(Pump(view.RestoreAsync()) == OutlookState.FoldersFound && view.Folders.Items.Count == 3,
             "Discover multiple Outlook folders without reading tasks");
+        var invalidations = clears;
+        view.SelectAllFolders.ToggleSelection();
+        check(view.SelectAllFolders.IsChecked == true && view.Folders.SelectedItems.Count == 3 &&
+            view.NewList.SelectedIndex == 0 && clears == invalidations + 1 && batches == 0 && !saved.HasOutlook,
+            "Select all lists with no implied default, read or saved connection");
+        view.SelectAllFolders.ToggleSelection();
+        check(view.SelectAllFolders.IsChecked == false && view.Folders.SelectedItems.Count == 0 &&
+            !view.ReadButton.IsEnabled && clears == invalidations + 2, "Clear selected lists once");
         var content = (FrameworkElement)view.Content;
         var size = new Size(view.Width - 20, view.Height - 50);
         content.Measure(size);
@@ -183,6 +192,12 @@ internal static class MultiListChecks
         check(view.NewList.SelectedItem == view.Folders.Items[0] && view.Track.IsChecked == false &&
             saved.LoadOutlook() == new SavedOutlook(first.Selection.Identity, true),
             "A pending extension retains a verified default without tracking any new list");
+        var reads = batches;
+        check(view.SelectAllFolders.IsChecked == null, "Restored partial list selection");
+        view.SelectAllFolders.ToggleSelection();
+        check(view.Folders.SelectedItems.Count == 3 && view.NewList.SelectedItem == view.Folders.Items[0] &&
+            batches == reads && saved.LoadOutlook() == new SavedOutlook(first.Selection.Identity, true),
+            "Bulk extension preserves the verified default and does not persist new lists");
         view.Close();
         view = Picker();
         Pump(view.RestoreAsync());
@@ -192,7 +207,8 @@ internal static class MultiListChecks
         Pump(view.RestoreAsync());
         check(owner.TaskSource == null && owner.CanOpenTasks && view.NewList.SelectedIndex == 0,
             "An explicit single-list no-default differs from a legacy connection");
-        view.Folders.UnselectAll();
+        view.SelectAllFolders.ToggleSelection();
+        view.SelectAllFolders.ToggleSelection();
         check(!view.ReadButton.IsEnabled && !owner.CanOpenTasks && !saved.HasOutlook &&
             view.NewTaskTarget.Visibility == Visibility.Collapsed,
             "Unchecking the last list clears the panel, editor and stored selection");
@@ -201,6 +217,12 @@ internal static class MultiListChecks
         check(Pump(view.RestoreAsync()) == OutlookState.FoldersFound && !saved.HasOutlook &&
             first.Saves == 2 && second.Saves == 1 && hidden.Saves == 1,
             "After clearing the last list, restart discovers folders only and never modifies items");
+        first.Siblings = [second, new TaskServer("other-house", "House")];
+        Pump(view.RestoreAsync());
+        view.SelectAllFolders.ToggleSelection();
+        check(view.Folders.SelectedItems.Count == 1 && view.Folders.SelectedItem == view.Folders.Items[0] &&
+            view.SelectAllFolders.IsChecked == true && view.NewList.SelectedIndex == 0 && !saved.HasOutlook,
+            "Bulk selection skips ambiguous task lists without confirming the sole remaining target");
         view.Close();
         foreach (var invalid in new[] { new SavedOutlook("one", false, ["one"]),
             new SavedOutlook("one", true, ["two"], "other") })

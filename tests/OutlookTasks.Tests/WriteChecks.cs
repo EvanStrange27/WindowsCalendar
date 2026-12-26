@@ -91,5 +91,85 @@ internal static class WriteChecks
         server.Mode = 800;
         server.Account = "changed";
         check((await Write(create)).Result == Delivery.Conflict && server.Added == 2, "Account changed");
+        server.Account = "fixture";
+        async Task<DeliveryAttempt> DeleteAttempt()
+        {
+            var row = (await reader.ReadForSyncAsync(folder)).ForSync(source).Single();
+            var attempt = Attempt(row.Data, row, true);
+            return attempt with { Operation = attempt.Operation with {
+                Change = attempt.Operation.Change with { StrictVersion = true } } };
+        }
+
+        var delete = await DeleteAttempt();
+        var task = server.Item!;
+        server.TrashId = folder.Key.EntryId;
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete from Deleted Items");
+        server.TrashId = "trash";
+        server.InTrash = true;
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete from a folder moved to Deleted Items");
+        server.InTrash = false;
+        server.DuringEnumeration = () => server.InTrash = true;
+        check((await Write(delete)).Result == Delivery.Conflict && server.Deletes == 0,
+            "Recheck a list moved to Deleted Items during enumeration");
+        server.InTrash = false;
+        server.DuringEnumeration = () => server.Folder.Name = "Renamed";
+        check((await Write(delete)).Result == Delivery.Conflict && server.Deletes == 0,
+            "Recheck a list renamed during enumeration");
+        server.Folder.Name = source.Name;
+        server.DuringEnumeration = () => server.Account = "changed";
+        check((await Write(delete)).Result == Delivery.Conflict && server.Deletes == 0,
+            "Recheck the account after enumerating task IDs");
+        server.Account = "fixture";
+        server.DuringEnumeration = null;
+        task.Parent = new TaskServer.TaskFolder(server, "moved");
+        check((await Write(delete)).Result == Delivery.Conflict, "Deletion requires the original folder");
+        task.Parent = server.Folder;
+        task.Ownership = 1;
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete an assigned task");
+        task.Ownership = 0;
+        task.DelegationState = 1;
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete a delegated task");
+        task.DelegationState = 0;
+        task.Recipients = new TaskServer.Collection(new object());
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete a task with recipients");
+        task.Recipients = new TaskServer.Collection();
+        task.IsRecurring = true;
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete a series");
+        task.IsRecurring = false;
+        task.ReminderSet = true;
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete a task with an alarm");
+        task.ReminderSet = false;
+        task.StartDate = new DateTime(2030, 1, 1);
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete a task with a start date");
+        task.StartDate = new DateTime(4501, 1, 1);
+        task.Attachments = new TaskServer.Collection(new object());
+        check((await Write(delete)).Result == Delivery.Conflict, "Never delete a task with attachments");
+        task.Attachments = new TaskServer.Collection();
+        task.ChangeKey![0]++;
+        check((await Write(delete)).Result == Delivery.Conflict, "A same-second change key mismatch blocks deletion");
+        task.ChangeKey = null;
+        check((await Write(await DeleteAttempt())).Result == Delivery.Conflict && server.Deletes == 0,
+            "A timestamp without an Exchange change key cannot authorize deletion");
+        task.ChangeKey = new byte[22];
+        delete = await DeleteAttempt();
+        var other = new TaskServer("second");
+        new TaskServer.TaskObject(other) { Subject = task.Subject }.Save();
+        server.Siblings = [other];
+        check(await Write(delete) is { Result: Delivery.Verified, Item: null } &&
+            server.Item == null && server.Deletes == 1 && other.Item != null && other.Deletes == 0 && server.Sta,
+            "Verified disappearance only in the selected list, with no extra writes");
+        check((await Write(delete)).Result == Delivery.Conflict && server.Deletes == 1, "Missing task is never deleted again");
+        foreach (string fault in new[] { "ignored", "reply", "read" })
+        {
+            new TaskServer.TaskObject(server) { Subject = "delete fixture" }.Save();
+            var request = await DeleteAttempt();
+            int count = server.Deletes;
+            server.IgnoreDelete = fault == "ignored";
+            server.LoseReply = fault == "reply";
+            server.LoseDeleteRead = fault == "read";
+            check((await Write(request)).Result == Delivery.Uncertain && server.Deletes == count + 1,
+                "Deletion without a reliable read-back is never retried: " + fault);
+            server.IgnoreDelete = server.LoseReply = server.LoseDeleteRead = false;
+        }
     }
 }

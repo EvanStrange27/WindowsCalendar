@@ -120,18 +120,28 @@ internal sealed class SubscriptionManager : IDisposable
         Message = "已添加订阅，每小时自动刷新。";
     });
 
-    internal Task SetEnabledAsync(string id, bool enabled) => RunAsync(async ct =>
+    internal Task SetEnabledAsync(string id, bool enabled) => ChangeEnabledAsync(f => f.Id == id, enabled);
+
+    internal Task SetAllEnabledAsync(bool enabled) => ChangeEnabledAsync(_ => true, enabled);
+
+    private Task ChangeEnabledAsync(Func<Feed, bool> applies, bool enabled) => RunAsync(async ct =>
     {
-        if (!feeds.TryGetValue(id, out var feed) || feed.Setting.Enabled == enabled) return;
-        var next = feed.Setting with { Enabled = enabled };
-        Persist(feeds.Values.Select(f => f == feed ? next : f.Setting));
-        feed.Setting = next;
-        if (enabled) await TryReadAsync(feed, ct);
-        else
+        var changes = feeds.Values.Where(f => f.Setting.Enabled != enabled && applies(f))
+            .ToDictionary(f => f, f => f.Setting with { Enabled = enabled });
+        if (changes.Count == 0) return;
+        // Commit the whole selection before touching the live rows or their cached events.
+        Persist(feeds.Values.Select(f => changes.GetValueOrDefault(f, f.Setting)));
+        foreach (var (feed, setting) in changes) feed.Setting = setting;
+        foreach (var feed in changes.Keys)
         {
-            feed.Events = [];
-            feed.ReadAt = null;
-            feed.Error = null;
+            ct.ThrowIfCancellationRequested();
+            if (enabled) await TryReadAsync(feed, ct);
+            else
+            {
+                feed.Events = [];
+                feed.ReadAt = null;
+                feed.Error = null;
+            }
         }
     });
 

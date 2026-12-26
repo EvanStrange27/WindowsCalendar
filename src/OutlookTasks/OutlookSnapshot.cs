@@ -50,6 +50,7 @@ public sealed class OutlookTask
     public DateTimeOffset? RemindAt { get; internal init; }
     public bool UnresolvedReminder { get; internal init; }
     internal long? Modified { get; init; }
+    internal string? ChangeKey { get; init; }
     internal bool Editable { get; init; }
 
     internal RemoteItem ForSync(string source)
@@ -59,8 +60,8 @@ public sealed class OutlookTask
         var editable = Editable && RemindAt == null && !UnresolvedReminder;
         try { data.Validate(); }
         catch (ChangeRejected) { editable = false; }
-        return new RemoteItem(EntryId, Modified?.ToString(CultureInfo.InvariantCulture)
-            ?? throw new ChangeRejected("SOURCE_UNAVAILABLE"), data, editable);
+        string stamp = Modified?.ToString(CultureInfo.InvariantCulture) ?? throw new ChangeRejected("SOURCE_UNAVAILABLE");
+        return new RemoteItem(EntryId, ChangeKey == null ? stamp : $"{stamp}:{ChangeKey}", data, editable);
     }
 }
 

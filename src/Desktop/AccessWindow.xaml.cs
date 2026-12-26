@@ -5,6 +5,7 @@ namespace WindowsCalendar.Desktop;
 internal partial class AccessWindow : Window
 {
     private readonly AccountPermissions permissions;
+    private bool updating;
     internal bool Suspended { get; }
     internal event Action? Changed;
 
@@ -22,7 +23,31 @@ internal partial class AccessWindow : Window
         }
         MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height);
         MaxWidth = SystemParameters.WorkArea.Width;
+        SelectAllSources.SelectionRequested += value => SetAll(Choices, value);
+        SelectAllWrites.SelectionRequested += value => SetAll(WriteChoices, value);
+        SelectAllDeletes.SelectionRequested += value => SetAll(DeleteChoices, value);
+        SelectAllFields.SelectionRequested += value => SetAll(FieldChoices, value);
+        SelectAllApprovals.SelectionRequested += value => SetAll(ApprovalChoices, value);
+        Options.AddHandler(CheckBox.CheckedEvent, new RoutedEventHandler(ChoiceChanged));
+        Options.AddHandler(CheckBox.UncheckedEvent, new RoutedEventHandler(ChoiceChanged));
         Reload();
+    }
+
+    private void ChoiceChanged(object sender, RoutedEventArgs e)
+    {
+        if (!updating && e.OriginalSource is not SelectAllBox) UpdateChoices();
+    }
+
+    private void SetAll(StackPanel panel, bool selected)
+    {
+        updating = true;
+        try
+        {
+            foreach (CheckBox box in panel.Children)
+                if (box.IsEnabled) box.IsChecked = selected;
+        }
+        finally { updating = false; }
+        UpdateChoices();
     }
 
     // A second provider can finish connecting while the dialog is open. Keep
@@ -30,7 +55,8 @@ internal partial class AccessWindow : Window
     internal void RefreshSources()
     {
         if (Suspended) return;
-        static object Target(AccessSource s) => (s.Id, s.Kind, s.Name, s.DisplayName, s.IsDefault, s.CanWrite, s.HasDuplicateName);
+        static object Target(AccessSource s) => (s.Id, s.Kind, s.Name, s.DisplayName, s.IsDefault, s.CanWrite,
+            s.HasDuplicateName, s.SupportsDelete);
         var shown = Choices.Children.OfType<CheckBox>().Select(box => Target((AccessSource)box.Tag));
         if (!shown.SequenceEqual(permissions.Scope.Available.Select(Target))) Reload();
     }
@@ -43,10 +69,19 @@ internal partial class AccessWindow : Window
             Status.Text = permissions.Problem ?? (Revoke.IsEnabled ? "共享已暂停" : "当前未授权");
             return;
         }
+        updating = true;
+        try { Populate(); }
+        finally { updating = false; }
+        UpdateChoices();
+    }
+
+    private void Populate()
+    {
         var scope = permissions.Scope;
         scope.Reconcile();
         Choices.Children.Clear();
         WriteChoices.Children.Clear();
+        DeleteChoices.Children.Clear();
         var choices = scope.Available;
         var grantable = scope.Grantable;
         var granted = scope.Granted.Select(s => s.Id).ToHashSet();
@@ -69,8 +104,21 @@ internal partial class AccessWindow : Window
             };
             box.Checked += (_, _) => write.IsEnabled = true;
             box.Unchecked += (_, _) => { write.IsChecked = false; write.IsEnabled = false; };
+            var delete = new CheckBox
+            {
+                Tag = source.Id, IsEnabled = source.SupportsDelete && write.IsChecked == true,
+                IsChecked = unique && scope.CanDelete(source.Id),
+                Margin = new Thickness(0, 10, 0, 0),
+                Content = new TextBlock { Text = source.SupportsDelete ? name : name + "（来源未提供删除权限）",
+                    TextWrapping = TextWrapping.Wrap }
+            };
+            write.Checked += (_, _) => delete.IsEnabled = source.SupportsDelete;
+            write.Unchecked += (_, _) => { delete.IsChecked = false; delete.IsEnabled = false; };
             WriteChoices.Children.Add(write);
+            DeleteChoices.Children.Add(delete);
         }
+        AutoApprove.IsChecked = scope.AutoApprove;
+        AutoApproveDeletes.IsChecked = scope.AutoApproveDeletes;
         Notes.IsChecked = scope.Notes;
         Location.IsChecked = scope.Locations;
         Apply.IsEnabled = grantable.Count > 0;
@@ -81,6 +129,9 @@ internal partial class AccessWindow : Window
         Status.Text = permissions.Problem ?? active switch
         {
             0 => inactive > 0 ? "当前未共享" : "当前未授权",
+            _ when scope.AutoApproveDeletes => $"已授权 {active} 个来源 · 已开启自动批准" +
+                (scope.AutoApprove ? "修改和删除" : "删除，修改需逐条批准"),
+            _ when scope.AutoApprove => $"已授权 {active} 个来源 · 已开启自动批准修改（不含删除）",
             _ when scope.HasWrite => $"已授权 {active} 个来源 · 修改需逐条批准",
             _ => $"已授权只读查询 · {active} 个来源"
         };
@@ -89,16 +140,45 @@ internal partial class AccessWindow : Window
                 (Apply.IsEnabled ? "应用选择会替换全部授权。" : "");
     }
 
+    private void UpdateChoices()
+    {
+        static bool UpdateGroup(StackPanel panel, SelectAllBox header)
+        {
+            int total = 0, selected = 0;
+            foreach (CheckBox box in panel.Children)
+            {
+                if (!box.IsEnabled) continue;
+                total++;
+                if (box.IsChecked == true) selected++;
+            }
+            header.UpdateSelection(selected, total);
+            return selected > 0;
+        }
+        updating = true;
+        try
+        {
+            UpdateGroup(Choices, SelectAllSources);
+            AutoApprove.IsEnabled = UpdateGroup(WriteChoices, SelectAllWrites);
+            AutoApproveDeletes.IsEnabled = UpdateGroup(DeleteChoices, SelectAllDeletes);
+            if (!AutoApprove.IsEnabled) AutoApprove.IsChecked = false;
+            if (!AutoApproveDeletes.IsEnabled) AutoApproveDeletes.IsChecked = false;
+            UpdateGroup(ApprovalChoices, SelectAllApprovals);
+            UpdateGroup(FieldChoices, SelectAllFields);
+        }
+        finally { updating = false; }
+    }
+
     private void ApplyClick(object sender, RoutedEventArgs e)
     {
         if (Suspended || !Apply.IsEnabled) return;
         var chosen = Choices.Children.OfType<CheckBox>().Where(c => c.IsEnabled && c.IsChecked == true)
             .Select(c => (AccessSource)c.Tag).ToArray();
-        var writable = WriteChoices.Children.OfType<CheckBox>().Where(c => c.IsEnabled && c.IsChecked == true)
+        static string[] Selected(StackPanel panel) => panel.Children.OfType<CheckBox>().Where(c => c.IsEnabled && c.IsChecked == true)
             .Select(c => (string)c.Tag).ToArray();
         try
         {
-            permissions.Apply(chosen, Notes.IsChecked == true, Location.IsChecked == true, writable);
+            permissions.Apply(chosen, Notes.IsChecked == true, Location.IsChecked == true,
+                Selected(WriteChoices), AutoApprove.IsChecked == true, Selected(DeleteChoices), AutoApproveDeletes.IsChecked == true);
             Reload();
             Changed?.Invoke();
         }

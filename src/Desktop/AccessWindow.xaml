@@ -1,6 +1,7 @@
 <Window x:Class="WindowsCalendar.Desktop.AccessWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:WindowsCalendar.Desktop"
         Title="WindowsCalendar · 自动化权限" WindowStartupLocation="CenterOwner"
         Width="474" SizeToContent="Height" MaxHeight="690" Background="#F4F4F7" FontSize="14"
         FontFamily="{DynamicResource CalendarTextFont}" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -36,7 +37,10 @@
       <StackPanel>
         <Border Background="White" CornerRadius="14" Padding="16,13">
           <StackPanel>
-            <TextBlock Text="允许查询的来源" FontWeight="SemiBold"/>
+            <DockPanel>
+              <local:SelectAllBox x:Name="SelectAllSources" DockPanel.Dock="Right" AutomationProperties.Name="全选可查询的来源"/>
+              <TextBlock Text="允许查询的来源" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
             <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
                        Text="同名日历可分别勾选，编号只用于区分，不会更改 iCloud 名称。查询授权包含只读刷新。"/>
             <TextBlock x:Name="Guide" Margin="0,7,0,1" Foreground="#626268" FontSize="13"
@@ -46,18 +50,55 @@
         </Border>
         <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">
           <StackPanel>
-            <TextBlock Text="允许申请修改" FontWeight="SemiBold"/>
+            <DockPanel>
+              <local:SelectAllBox x:Name="SelectAllWrites" DockPanel.Dock="Right" AutomationProperties.Name="全选可修改的来源"/>
+              <TextBlock Text="允许申请修改" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
             <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
-                       Text="先选择查询来源，再单独勾选。每条都要在本机批准。仅支持普通记录，暂不允许删除。"/>
+                       Text="先选择查询来源，再勾选允许修改的来源。仅支持普通记录。"/>
             <StackPanel x:Name="WriteChoices"/>
           </StackPanel>
         </Border>
         <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">
           <StackPanel>
-            <TextBlock Text="可见字段" FontWeight="SemiBold"/>
+            <DockPanel>
+              <local:SelectAllBox x:Name="SelectAllDeletes" DockPanel.Dock="Right" AutomationProperties.Name="全选可删除的来源"/>
+              <TextBlock Text="允许删除" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
+                       Text="仅限上方已允许修改的来源。删除会同步到其他设备。默认逐条确认。"/>
+            <StackPanel x:Name="DeleteChoices"/>
+          </StackPanel>
+        </Border>
+        <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">
+          <StackPanel>
+            <DockPanel>
+              <local:SelectAllBox x:Name="SelectAllApprovals" DockPanel.Dock="Right" AutomationProperties.Name="全选可用的自动批准选项"/>
+              <TextBlock Text="自动批准" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <TextBlock x:Name="ApprovalHint" Margin="0,5,0,0" Foreground="#626268" FontSize="13"
+                       Text="开启后，同一 Windows 用户下的程序可直接操作获准来源，WindowsCalendar 不再逐条确认。"/>
+            <StackPanel x:Name="ApprovalChoices">
+              <CheckBox x:Name="AutoApprove" Content="自动批准 MCP 和 CLI 修改请求" Margin="0,10,0,0"
+                        IsEnabled="False" AutomationProperties.HelpText="{Binding Text, ElementName=ApprovalHint}"/>
+              <CheckBox x:Name="AutoApproveDeletes" Content="自动批准删除请求" Margin="0,10,0,0"
+                        IsEnabled="False" AutomationProperties.HelpText="{Binding Text, ElementName=DeleteHint}"/>
+            </StackPanel>
+            <TextBlock x:Name="DeleteHint" Margin="23,4,0,0" Foreground="#B32232" FontSize="13"
+                       Text="删除单独授权，批准后仅有 10 秒可在「最近操作」撤销。"/>
+          </StackPanel>
+        </Border>
+        <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">
+          <StackPanel>
+            <DockPanel>
+              <local:SelectAllBox x:Name="SelectAllFields" DockPanel.Dock="Right" AutomationProperties.Name="全选可选字段"/>
+              <TextBlock Text="可见字段" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
             <TextBlock Margin="0,5,0,10" Text="默认提供标题、时间、完成状态和所选来源名称。" Foreground="#626268" FontSize="13"/>
-            <CheckBox x:Name="Location" Content="返回日程地点"/>
-            <CheckBox x:Name="Notes" Content="允许单条查询请求备注" Margin="0,10,0,0"/>
+            <StackPanel x:Name="FieldChoices">
+              <CheckBox x:Name="Location" Content="返回日程地点"/>
+              <CheckBox x:Name="Notes" Content="允许单条查询请求备注" Margin="0,10,0,0"/>
+            </StackPanel>
           </StackPanel>
         </Border>
       </StackPanel>

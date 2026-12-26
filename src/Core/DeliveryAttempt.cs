@@ -5,6 +5,25 @@ public sealed record DeliveryReceipt(Delivery Result, RemoteItem? Item = null, T
 
 public sealed partial class ChangeQueue
 {
+    // Account deletion waits for undo before this call. Keep the original visible until the provider
+    // verifies removal. Store the sending marker first, so a crash never causes an automatic retry.
+    public DeliveryAttempt BeginDeletion(SourceBinding target, ItemChange change, DateTimeOffset now)
+    {
+        if (!change.Delete || !change.StrictVersion || change.RequestId == Guid.Empty ||
+            Find(change.RequestId) != null || !IsCurrent(target) || change.Data.SourceId != target.Id ||
+            drafts.ContainsKey(change.ItemId) || Outstanding.Any(o => o.Change.ItemId == change.ItemId ||
+                o.Change.Data.SourceId == target.Id && o.State == DispatchState.Sending) ||
+            Item(change.ItemId) is not { Value.Deleted: false, Value.Link: { Missing: false, Observed: null,
+                Base: { Editable: true, Recurring: false } remote } } row ||
+            row.Revision != change.ExpectedRevision || row.Value.Data != change.Data ||
+            change.Data != change.Baseline || remote.Data != change.Data)
+            throw new ChangeRejected("CONFLICT");
+        var operation = new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
+        store.Commit(new StoreEdit(Section.Operation, operation.Id, 0, operation));
+        requests.Add(change.RequestId, new(operation.Id, 1, operation));
+        return new(target, operation, remote);
+    }
+
     // The interactive user authorized one exact request, not the next available operation.
     public DeliveryAttempt? BeginDelivery(SourceBinding target, Guid requestId, DateTimeOffset now, bool paused = false)
     {
@@ -31,6 +50,21 @@ public sealed partial class ChangeQueue
             row.Value.Link?.Base != attempt.Remote)
             throw new ChangeRejected("CONFLICT");
 
+        if (change.Delete)
+        {
+            // A failed condition or an unsent request leaves no local edit to rebase.
+            var state = receipt.Result switch
+            {
+                Delivery.Verified when receipt.Item == null && attempt.Remote != null &&
+                    row.Revision == change.ExpectedRevision && change.StrictVersion => DispatchState.Confirmed,
+                Delivery.Conflict => DispatchState.Conflict,
+                Delivery.NotSent => DispatchState.Failed,
+                _ => DispatchState.NeedsReview
+            };
+            if (state != DispatchState.Confirmed) return Update(operation with { State = state });
+            return SaveDelivery(operation with { State = state }, row,
+                row.Value with { Deleted = true, Link = new RemoteLink(attempt.Remote!, Missing: true) });
+        }
         if (receipt.Result is Delivery.Uncertain or Delivery.NotSent || receipt.Item == null)
             return Complete(operation, receipt.Result == Delivery.Verified ? Delivery.Uncertain : receipt.Result,
                 now, receipt.RetryAfter);
@@ -55,11 +89,15 @@ public sealed partial class ChangeQueue
         }
         else if (remote != null)
             next = next with { Link = new RemoteLink(remote, item) };
-        var result = operation with { State = status };
-        var original = requests[change.RequestId];
+        return SaveDelivery(operation with { State = status }, row, next);
+    }
+
+    private Operation SaveDelivery(Operation result, Stored<LocalItem> row, LocalItem next)
+    {
+        var original = requests[result.Change.RequestId];
         store.Commit(new(Section.Operation, original.Id, original.Revision, result),
             new(Section.Entry, row.Id, row.Revision, next));
-        requests[change.RequestId] = new(original.Id, original.Revision + 1, result);
+        requests[result.Change.RequestId] = new(original.Id, original.Revision + 1, result);
         entries[row.Id] = new(row.Id, row.Revision + 1, next);
         return result;
     }

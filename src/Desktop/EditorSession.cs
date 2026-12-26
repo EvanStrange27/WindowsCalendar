@@ -102,8 +102,20 @@ internal sealed class EditorSession
             throw new ChangeRejected("FORBIDDEN");
         var attempt = Queue.BeginDelivery(target, operation.Change.RequestId, DateTimeOffset.UtcNow);
         if (attempt == null) return Queue.Find(operation.Change.RequestId) ?? throw new ChangeRejected("CONFLICT");
+        return await SendAsync(attempt, ct);
+    }
+
+    internal Task<Operation> DeleteVerifiedAsync(ItemChange change, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (send == null || !CanEdit(change)) throw new ChangeRejected("FORBIDDEN");
+        return SendAsync(Queue.BeginDeletion(targets[change.Data.SourceId], change, DateTimeOffset.UtcNow), ct);
+    }
+
+    private async Task<Operation> SendAsync(DeliveryAttempt attempt, CancellationToken ct)
+    {
         DeliveryReceipt result;
-        try { result = await send(attempt, ct); }
+        try { result = await send!(attempt, ct); }
         catch (Exception) { result = new(Delivery.Uncertain); }
         var final = Queue.FinishDelivery(attempt, result, DateTimeOffset.UtcNow);
         if (active()) changed();

@@ -63,7 +63,16 @@ public sealed partial class ChangeQueue
             var link = row.Value.Link;
             if (link == null) continue;
             LocalItem next;
-            if (!incoming.Remove(link.Base.Id, out var update))
+            // The same CalDAV path may be reused or restored with a different version.
+            // Keep the confirmed deletion receipt and assign the new resource a fresh local ID.
+            if (row.Value.Deleted && binding.Kind == SourceKind.ICloud && !pending.Contains(row.Id) &&
+                incoming.TryGetValue(link.Base.Id, out var replacement) &&
+                !string.IsNullOrWhiteSpace(link.Base.UniqueId) && !string.IsNullOrWhiteSpace(replacement.UniqueId) &&
+                (link.Base.UniqueId != replacement.UniqueId || link.Base.Version != replacement.Version) &&
+                requests.Values.Any(r =>
+                    r.Value.State == DispatchState.Confirmed && r.Value.Change.Delete && r.Value.Change.ItemId == row.Id))
+                next = row.Value with { Link = null };
+            else if (!incoming.Remove(link.Base.Id, out var update))
                 next = row.Value with { Link = link with { Missing = true } };
             else
             {

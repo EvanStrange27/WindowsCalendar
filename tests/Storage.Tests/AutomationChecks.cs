@@ -112,16 +112,50 @@ internal static class AutomationChecks
             check(Call("sync_refresh", new { }, paused: true).GetProperty("data").GetProperty("state").ValueEquals("paused"),
                 "Refresh cannot resume the host");
             check(Error("sync_refresh", new { sourceId = "missing" }, "NOT_FOUND"), "Refresh only enabled sources");
+            void Drain() => access.DrainPreauthorizedAsync().GetAwaiter().GetResult();
+            var remove = new { id = appointment.Id, ifVersion = "v1" };
+            var manualPreview = Preview("task_create", new { title = "Before opt-in" });
+            access.SetWriteEnabled(true, autoApprove: true);
+            check(Error("change_apply", new { previewId = manualPreview, requestId = Guid.NewGuid() }, "PREVIEW_EXPIRED") &&
+                Data("system_status", new { }).GetProperty("autoApprove").GetBoolean(),
+                "Changing policy invalidates old previews");
+            var protectedDelete = Data("event_delete", remove);
+            var deleteId = Guid.NewGuid();
+            check(protectedDelete.GetProperty("approval").ValueEquals("local") &&
+                Apply(protectedDelete.GetProperty("previewId").GetString()!, deleteId) == "awaitingApproval",
+                "Deletion always requires a local decision");
+            var automatic = Guid.NewGuid();
+            var autoPreview = Preview("task_create", new { title = "Once only" });
+            check(Apply(autoPreview, automatic) == "checking" && Apply(autoPreview, automatic) == "checking" &&
+                !book.Tasks.Any(t => t.Title == "Once only"), "Receipt precedes automatic delivery");
+            Drain();
+            Drain();
+            check(book.Tasks.Count(t => t.Title == "Once only") == 1 && State(automatic) == "localSaved" &&
+                State(deleteId) == "awaitingApproval" && access.Pending.Single().Change.RequestId == deleteId,
+                "Only the preauthorized change runs, even with a deferred manual deletion");
+            var late = Guid.NewGuid();
+            Apply(Preview("task_create", new { title = "Expired" }), late);
+            now = now.AddMinutes(5);
+            Drain();
+            check(State(late) == "expired" && !book.Tasks.Any(t => t.Title == "Expired"),
+                "Automatic decisions honor the preview deadline");
+            var cancelled = Guid.NewGuid();
+            Apply(Preview("task_create", new { title = "Before privacy" }), cancelled);
             check(Call("task_list", new { }, privacy: true).GetProperty("error").GetProperty("code").ValueEquals("FORBIDDEN"),
                 "Privacy overrides access");
+            Drain();
             access.SetWriteEnabled(true);
-            Apply(Preview("event_delete", new { id = appointment.Id, ifVersion = "v1" }), interrupted);
+            check(!access.AutoApprove && State(cancelled) == "cancelled" && !book.Tasks.Any(t => t.Title == "Before privacy"),
+                "Privacy cancels scheduled automatic approvals");
+            access.SetWriteEnabled(true, autoApprove: true);
+            Apply(Preview("task_create", new { title = "Do not replay" }), interrupted);
         }
         using var restored = new WorkspaceStore(path);
         var nextBook = new CalendarBook(true, today);
         var restarted = new AutomationRequests(new DemoWorkspace(nextBook, restored), () => now);
         service = new ReadService(nextBook, restarted);
-        check(!restarted.WriteEnabled, "Write access is never restored");
+        check(!restarted.WriteEnabled && !restarted.AutoApprove && !nextBook.Tasks.Any(t => t.Title == "Do not replay"),
+            "Demo restart restores neither approval setting nor uncommitted changes");
         check(restarted.Recent.Any(r => r.ShortId == interrupted.ToString("N")[..8] && r.State == "cancelled") &&
             restarted.Recent.Any(r => r.Action == "task_create" && r.State == "localSaved") &&
             !restarted.WriteEnabled, "Local history is available after restart without granting write access");

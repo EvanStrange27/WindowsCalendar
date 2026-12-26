@@ -114,6 +114,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 {
                     kind = "status", appVersion = Version, timeZone = Zone, paused, mode = book.Demo ? "demo" : "account",
                     access = !enabled ? "disabled" : Writable ? "write" : "read",
+                    autoApprove = enabled && !paused && Writable && Actions!.AutoApprove,
+                    autoApproveDeletes = enabled && !paused && Writable && Actions!.AutoApproveDeletes,
                     availableTools = (Writable || !book.Demo ? ReadTools.All : ReadTools.Definitions)
                         .Select(t => t.GetProperty("name").GetString()).Where(Allowed),
                     sources = Providers()

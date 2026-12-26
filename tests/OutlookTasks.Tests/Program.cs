@@ -36,7 +36,7 @@ static object Ordinary(string id, bool complete, DateTime due) =>
     new { Class = 48, MessageClass = "IPM.Task", Ownership = 0, IsRecurring = false, EntryID = id,
         Subject = "归还样书", Complete = complete, DueDate = due, ReminderSet = false,
         Status = complete ? 2 : 0, PercentComplete = complete ? 100 : 0,
-        LastModificationTime = new DateTime(2030, 1, 1), Recipients = new Rows() };
+        LastModificationTime = new DateTime(2030, 1, 1), Recipients = new Rows(), PropertyAccessor = new MissingKey() };
 
 var selected = new Folder("选定", "任务清单")
 {
@@ -204,6 +204,11 @@ internal sealed class Rows(params object[] values)
 {
     public int Count => values.Length;
     public object this[int i] => values[i - 1];
+}
+
+internal sealed class MissingKey
+{
+    public byte[] GetProperty(string property) => throw new COMException("Missing change key");
 }
 
 internal sealed class Denied

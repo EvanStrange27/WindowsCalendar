@@ -48,7 +48,11 @@
                       </Border>
                       <TextBlock Text="{Binding Action}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     </DockPanel>
-                    <TextBlock Text="{Binding Detail}" Margin="0,4,0,0" Foreground="#636368" FontSize="12"/>
+                    <DockPanel Margin="0,4,0,0">
+                      <Button DockPanel.Dock="Right" Content="撤销删除" Click="UndoClick" Margin="8,0,0,0"
+                              Visibility="{Binding UndoVisibility}" Background="#F2F2F7"/>
+                      <TextBlock Text="{Binding Detail}" VerticalAlignment="Center" Foreground="#636368" FontSize="12"/>
+                    </DockPanel>
                   </StackPanel>
                 </Border>
               </DataTemplate>

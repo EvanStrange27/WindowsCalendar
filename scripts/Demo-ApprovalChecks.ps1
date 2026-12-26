@@ -67,7 +67,9 @@ function Test-DemoApprovals {
     if ($initial.mode -ne 'demo' -or $initial.access -ne 'read') { throw 'Expected a read-only demo' }
     Switch-FixturePermission
     $status = Test-ReadCall 'system_status' @{}
-    if ($status.access -ne 'write' -or $status.mode -ne 'demo') { throw 'Missing local authorization' }
+    if ($status.access -ne 'write' -or $status.mode -ne 'demo' -or $status.autoApprove -ne $false) {
+        throw 'Expected manual approval after enabling writes'
+    }
     $all = (Invoke-WcalRpc 'tools/list' @{}).result.tools
     Assert-EquivalentJson 'MCP approved discovery' (ConvertTo-WcalJson $definitions) (ConvertTo-WcalJson $all)
     $null = Test-ReadCall 'sync_refresh' @{}
@@ -98,6 +100,45 @@ function Test-DemoApprovals {
         [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
     if ($text -notcontains '本机已保存' -or $text -notcontains '已拒绝' -or $text -notcontains '已取消' -or
         ($text -join ' ') -match '演示核对|Studio|Untrusted fixture') { throw 'Activity labels or redaction mismatch' }
+    # Exercise the real dispatcher. The first reply is a receipt, then the same request becomes localSaved.
+    $automatic = (Get-FixtureControl $settings AutoApprove).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    $automatic.Toggle()
+    if (!(Test-ReadCall 'system_status' @{}).autoApprove) { throw 'Missing demo automatic approval' }
+    $proposal = Test-ReadCall 'task_create' @{title=$title}
+    $request = @{previewId=$proposal.previewId; requestId=[guid]::NewGuid().ToString()}
+    $submitted = (Invoke-WcalRpc 'tools/call' @{name='change_apply';arguments=$request}).result.structuredContent
+    if ($proposal.approval -ne 'preauthorized' -or !$submitted.ok -or $submitted.data.state -ne 'checking') {
+        throw 'Expected a preauthorized preview and a pending verification receipt'
+    }
+    $saved = Test-ReadCall 'change_status' @{requestId=$request.requestId}
+    if ($saved.state -ne 'localSaved' -or (Test-ReadCall 'change_apply' $request).id -ne $saved.id -or
+        (Test-ReadCall 'task_list' @{query=$title}).items.Count -ne 1) { throw 'Automatic demo change failed or replayed twice' }
+    $null = Submit-FixtureChange 'task_delete' @{id=$saved.id; ifVersion=$saved.version} 'Refuse'
+    $autoDelete = (Get-FixtureControl $settings AutoApproveDeletes).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    $automatic.Toggle()
+    $autoDelete.Toggle()
+    $status = Test-ReadCall 'system_status' @{}
+    if ($status.autoApprove -or !$status.autoApproveDeletes) { throw 'Deletion opt-in must be independent' }
+    $deletePreview = Test-ReadCall 'task_delete' @{id=$saved.id; ifVersion=$saved.version}
+    $deleteRequest = @{previewId=$deletePreview.previewId; requestId=[guid]::NewGuid().ToString()}
+    $response = (Invoke-WcalRpc 'tools/call' @{name='change_apply'; arguments=$deleteRequest}).result.structuredContent
+    if ($deletePreview.approval -ne 'preauthorized' -or !$response.ok -or $response.data.state -ne 'checking' -or
+        (Test-ReadCall 'change_status' @{requestId=$deleteRequest.requestId}).state -ne 'localSaved') {
+        throw 'Demo automatic deletion did not complete'
+    }
+    $undoButton = (Get-FixtureControl $activity Rows).FindFirst([Windows.Automation.TreeScope]::Descendants,
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,'撤销删除'))
+    if (!$undoButton) { throw 'Missing deletion undo action' }
+    $undoButton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    if ((Test-ReadCall 'change_status' @{requestId=$deleteRequest.requestId}).state -ne 'cancelled' -or
+        (Test-ReadCall 'task_get' @{id=$saved.id}).title -ne $title) { throw 'Demo automatic deletion was not undone' }
+    $all = (Get-FixtureControl $settings SelectAllApprovals).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    if ($all.Current.ToggleState -ne 'Indeterminate') { throw 'Missing mixed automatic approval selection' }
+    $all.Toggle()
+    $status = Test-ReadCall 'system_status' @{}
+    if (!$status.autoApprove -or !$status.autoApproveDeletes -or $all.Current.ToggleState -ne 'On') {
+        throw 'Select all did not enable both demo approvals'
+    }
     $privacy = (Get-FixtureControl $settings Private).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
     $privacy.Toggle()
     Start-Sleep -Milliseconds 200
@@ -114,7 +155,12 @@ function Test-DemoApprovals {
     Start-Sleep -Milliseconds 200
     if ((Test-ReadCall 'system_status' @{}).access -ne 'read') { throw 'Privacy restored write access' }
     Switch-FixturePermission
-    'Passed 18 CLI and MCP tools, desktop approvals, redacted history, privacy, conflicts and replay in an isolated demo'
+    $restored = Test-ReadCall 'system_status' @{}
+    if ($restored.autoApprove -or $restored.autoApproveDeletes -or $automatic.Current.ToggleState -ne 'Off' -or
+        $autoDelete.Current.ToggleState -ne 'Off') {
+        throw 'Privacy restored automatic approval'
+    }
+    'Passed 18 CLI and MCP tools, manual and automatic approvals, deletion safeguards, history, privacy, conflicts and replay in an isolated demo'
 }
 
 function Test-CodexDemoApproval {
