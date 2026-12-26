@@ -16,7 +16,7 @@ internal sealed class FakeServer : HttpMessageHandler
     internal Uri? Address;
     internal string Tag = "\"1\"";
     internal HashSet<string> Queried { get; } = [];
-    internal Func<HttpRequestMessage, HttpResponseMessage?>? Override;
+    internal Func<HttpRequestMessage, HttpResponseMessage?>? Override { get; set; }
     internal string? RegionHost { get; set; }
     internal string Principal = "/test/";
     internal string CalendarHome = Home;

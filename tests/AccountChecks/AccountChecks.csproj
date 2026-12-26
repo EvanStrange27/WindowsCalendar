@@ -6,5 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/OutlookTasks/OutlookTasks.csproj" />
+    <ProjectReference Include="../../src/ICloud/ICloud.csproj" />
+    <Compile Include="../ICloud.Tests/FakeServer.cs" Link="FakeServer.cs" />
   </ItemGroup>
 </Project>

@@ -6,5 +6,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ICloud.Tests" />
     <InternalsVisibleTo Include="Desktop.Tests" />
+    <InternalsVisibleTo Include="AccountChecks" />
   </ItemGroup>
 </Project>

@@ -380,6 +380,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，无警告或错误，共 269 项通过。独立 <code>tests/AccountChecks</code> 无参数仅使用临时目录和虚构数据。已在本机执行 <code>AccountChecks.exe --outlook prepare</code>，将本机返回的编号依次用于 <code>--outlook create|rename|complete|reopen|inspect &lt;编号&gt;</code>，各阶段均核对原条目成功。详情见 <a href="#tests">验收</a>。</li>
 <li>只用 <code>--outlook inspect &lt;编号&gt;</code> 继续观察手机完成状态。旧版 iCloud 窗口仅能读，不能把登录凭据搬到新程序。待通过本机专用窗口验证原生 CalDAV 写入。</li>
 </ul>
+<h4>P0.9 · iCloud 单条往返验证窗口</h4>
+<ul>
+<li>从 <code>47f2309</code> 继续。在 <code>tests/AccountChecks</code> 增加独立 WPF 窗口与受限原生 CalDAV 验证。运行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，零警告和错误，294 项隔离检查通过，其中 38 项覆盖两路受限验收程序。没有改变已发布的接口，测试程序不打入预览包。</li>
+<li>在本机用独立构建运行 <code>AccountChecks.exe --icloud</code>，等待本人在新窗口输入凭据。旧版只读窗口没有可移交的登录。外部日历连接的发现结果也不完整，未借用该连接写入。当前已部署窗口和提交代码的区别仅在测试注入与隔离用例。</li>
+<li>核对唯一「工作」后只创建一条，等待手机改期并按原路径和 UID 检查，再基于最新服务器版本补测试地点。任何不确定提交都先只读核对。授权只覆盖既定两条，禁止删除、重建或改用同名目标。此步骤与 P1 可分开推进。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -738,6 +744,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>日期范围从本地今天前 30 天到未来第 180 天，包含首尾两天。每个跳过的资源只按遇到的首个原因计一次，分为重复或多实例、已取消、时间或时区、其他格式。数量按资源统计，不能推断影响哪一天或多少次重复。日期详情区分超范围与本次有跳过项。</li>
 <li>勾选范围改变、开始新连接或读取失败时清除旧快照，不影响 Outlook。隐藏的默认日历失效时撤销默认确认，仍可读取其他有效日历。已勾选的日历消失时停止本次读取并提示重新选择，不自动改选同名日历。</li>
 </ul>
+<p><strong>P0.9 验收工具。</strong> 桌面仍然只读。独立验证窗口每次先按账户和集合重新发现唯一可写的「工作」，没有可输入任意标识或内容的写入口。固定一个随机 UID 和资源地址，创建用 If-None-Match，改地点前核对已展示的强 ETag 与原始时间，提交用 If-Match。遇到邀请、提醒、不同标题、重复、未知状态或其他地点即停止。只读核对不发起写入。位置和版本使用受保护的本机回执，重复启动不会生成新目标。详见 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2">CalDAV 资源创建与修改</a>。</p>
 <p>下表是后续目标。</p>
 <p><strong>认证和发现。</strong> 独立客户端先验证启用双重认证的 Apple 账户和 App 专用密码。密码仅在本机设置输入。通过 HTTPS 做 CalDAV 发现，读取 principal、calendar-home-set、日历 URL、显示名、颜色、资源类型和权限。支持地区差异，只允许受信任的 Apple 日历域名及标准 HTTPS 端口，跨域跳转必须先验证，拒绝明文降级。关闭 XML 外部实体，限制响应大小。<sup><a href="#sync-ref-2">[2]</a></sup><sup><a href="#sync-ref-3">[3]</a></sup></p>
 <div class="table-box" tabindex="0"><table>
@@ -1638,6 +1645,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P0.9 · iCloud 条件写入与模拟往返</h4>
+<ul>
+<li>对独立窗口和实际提交代码注入内存服务。验证连接只发现、固定操作标识、条件创建、重启不重发、响应丢失后读回、拒绝账户或日历替换、拒绝参与人和版本冲突。模拟手机改期后旧版本提交被拒绝，再核对并添加地点能保留新时间和未知属性。已完成的按钮不可再次提交。</li>
+<li>用 <code>--icloud</code> 打开独立窗口。凭据只在本机输入，测试回执不记录密码或正文。该阶段不计为 C01 真机写入成功。</li>
 </ul>
 <h3>⏱️ 发布判断与记录模板</h3>
 <p>建议先以 1,000 条虚构日程和 1,000 条待办测量，记录机器类别、构建版本、样本量及中位数和 P95。目标为热缓存打开面板 300 毫秒内、本地勾选反馈 150 毫秒内、冷启动 3 秒内显示缓存。持续运行 8 小时检查 UI 卡顿、句柄、内存增长和队列重复。网络用时、Outlook 缓存可见时间与手机可见时间分别测量。它们没有共同的固定时延保证。</p>

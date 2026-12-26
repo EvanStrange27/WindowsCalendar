@@ -9,6 +9,15 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args.Length == 0) return Offline.Run();
+        if (args is ["--icloud"])
+        {
+            try
+            {
+                using var file = Receipt<EventRecord>.Local("icloud");
+                return new System.Windows.Application().Run(new CloudWindow(file));
+            }
+            catch (Exception ex) { Console.WriteLine($"Stopped={ex.GetType().Name}"); return 1; }
+        }
         if (args is ["--outlook", "prepare"] or ["--outlook", "create" or "rename" or "complete" or "reopen" or "inspect", _])
         {
             try

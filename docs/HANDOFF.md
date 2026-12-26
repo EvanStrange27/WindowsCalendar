@@ -116,4 +116,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，无警告或错误，共 269 项通过。独立 `tests/AccountChecks` 无参数仅使用临时目录和虚构数据。已在本机执行 `AccountChecks.exe --outlook prepare`，将本机返回的编号依次用于 `--outlook create|rename|complete|reopen|inspect <编号>`，各阶段均核对原条目成功。详情见 [验收](acceptance.md)。
 - 只用 `--outlook inspect <编号>` 继续观察手机完成状态。旧版 iCloud 窗口仅能读，不能把登录凭据搬到新程序。待通过本机专用窗口验证原生 CalDAV 写入。
 
+### P0.9 · iCloud 单条往返验证窗口
+
+- 从 `47f2309` 继续。在 `tests/AccountChecks` 增加独立 WPF 窗口与受限原生 CalDAV 验证。运行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，零警告和错误，294 项隔离检查通过，其中 38 项覆盖两路受限验收程序。没有改变已发布的接口，测试程序不打入预览包。
+- 在本机用独立构建运行 `AccountChecks.exe --icloud`，等待本人在新窗口输入凭据。旧版只读窗口没有可移交的登录。外部日历连接的发现结果也不完整，未借用该连接写入。当前已部署窗口和提交代码的区别仅在测试注入与隔离用例。
+- 核对唯一「工作」后只创建一条，等待手机改期并按原路径和 UID 检查，再基于最新服务器版本补测试地点。任何不确定提交都先只读核对。授权只覆盖既定两条，禁止删除、重建或改用同名目标。此步骤与 P1 可分开推进。
+
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

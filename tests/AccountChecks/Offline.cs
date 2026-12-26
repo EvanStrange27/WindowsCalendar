@@ -39,10 +39,99 @@ internal static class Offline
             Check(folder.EnumerateFiles().All(f => !Encoding.UTF8.GetString(File.ReadAllBytes(f.FullName))
                 .Contains(secret)), "No plaintext receipt");
             CheckTasks(folder.FullName);
+            CheckCloud(folder.FullName).GetAwaiter().GetResult();
+            CheckWindow(folder.FullName);
         }
         finally { folder.Delete(true); }
         Console.WriteLine($"Passed {passed} offline account checks");
         return 0;
+    }
+
+    private static void CheckWindow(string folder)
+    {
+        var server = new FakeServer();
+        using var receipt = new Receipt<EventRecord>(folder, "window");
+        var window = new CloudWindow(receipt, server);
+        window.Account.Text = "fixture";
+        window.Password.Password = "fictional";
+        void Press(System.Windows.Controls.Button button)
+        {
+            Check(button.IsEnabled, "Command enabled");
+            button.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            var timeout = DateTime.UtcNow.AddSeconds(5);
+            while (!window.Form.IsEnabled && DateTime.UtcNow < timeout)
+                window.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { }));
+            if (!window.Form.IsEnabled) throw new TimeoutException("Incomplete WPF operation");
+        }
+
+        Press(window.Connect);
+        Check(window.Account.Text.Length == 0 && window.Password.Password.Length == 0 && server.PutCount == 0,
+            "Clear credentials and wait at verified calendar");
+        Press(window.Create);
+        Check(!window.Create.IsEnabled && window.Change.IsEnabled && server.PutCount == 1, "Disable creation");
+        Press(window.Change);
+        Check(!window.Change.IsEnabled && window.Inspect.IsEnabled && server.PutCount == 2, "Disable editing");
+        Press(window.Inspect);
+        Check(window.Notice.Text.Contains("测试地点") && server.PutCount == 2, "Inspect only");
+        window.Close();
+    }
+
+    private static async Task CheckCloud(string folder)
+    {
+        var server = new FakeServer();
+        using var file = new Receipt<EventRecord>(folder, "cloud");
+        using var live = new CalendarCheck(file, "fixture", "fictional", false, server);
+        var bound = await live.PrepareAsync(default);
+        Check(server.PutCount == 0, "Discovery does not create a resource");
+        var created = await live.CreateAsync(default);
+        Check(created.Record.Operation == bound.Operation && created.Record.Stage == EventStage.Created &&
+            server.PutCount == 1, "Conditional create and read-back from the bound calendar");
+        Check(server.Stored!.Contains("TRANSP:TRANSPARENT") && !server.Stored.Contains("ATTENDEE") &&
+            !server.Stored.Contains("VALARM"), "No invitation or alarm");
+        using var restart = new CalendarCheck(file, "fixture", "fictional", false, server);
+        await restart.PrepareAsync(default);
+        try { await restart.CreateAsync(default); throw new Exception("Unexpected second event"); }
+        catch (GuardFailure) { passed++; }
+        Check(server.PutCount == 1, "A second process cannot issue the same creation");
+        var start = bound.Start.ToUniversalTime();
+        var moved = start.AddMinutes(15);
+        server.Stored = server.Stored.Replace(WindowsCalendar.ICloud.SimpleEvent.Utc(start.AddMinutes(15)),
+            WindowsCalendar.ICloud.SimpleEvent.Utc(moved.AddMinutes(15))).Replace(
+            WindowsCalendar.ICloud.SimpleEvent.Utc(start), WindowsCalendar.ICloud.SimpleEvent.Utc(moved))
+            .Replace("SUMMARY:", "X-FIXTURE:keep\r\nSUMMARY:");
+        server.Tag = "\"moved\"";
+        await StopCloud(() => live.AddLocationAsync(created, default));
+        var changed = await live.InspectAsync(default);
+        Check(changed.Start == moved && server.PutCount == 1, "Stale version after remote reschedule");
+        var updated = await live.AddLocationAsync(changed, default);
+        Check(updated.Record.Stage == EventStage.Updated && updated.Start == moved && updated.HasLocation &&
+            server.Stored.Contains("X-FIXTURE:keep") && server.PutCount == 2, "Preserve remote time and unknown fields");
+        await StopCloud(() => live.AddLocationAsync(updated, default));
+        server.Stored = server.Stored.Replace("SUMMARY:", "ATTENDEE:fixture\r\nSUMMARY:");
+        await StopCloud(() => live.InspectAsync(default));
+        server.WorkId = "replacement";
+        await StopCloud(() => live.PrepareAsync(default));
+        Check(server.PutCount == 2, "No replacement or repeated update");
+
+        var lost = new FakeServer { LoseResponse = true };
+        using var second = new Receipt<EventRecord>(folder, "cloud-loss");
+        using var missing = new CalendarCheck(second, "fixture", "fictional", false, lost);
+        await missing.PrepareAsync(default);
+        try { await missing.CreateAsync(default); throw new Exception("Expected lost response"); }
+        catch (OperationCanceledException) { passed++; }
+        await StopCloud(() => missing.CreateAsync(default));
+        var saved = await missing.InspectAsync(default);
+        Check(saved.Record.Stage == EventStage.Created && lost.PutCount == 1, "Reconcile by resource and UID");
+        lost.Conflict = true;
+        await StopCloud(() => missing.AddLocationAsync(saved, default));
+        Check(!lost.Stored!.Contains("LOCATION") && lost.PutCount == 2, "Preserve conflicting copy");
+    }
+
+    private static async Task StopCloud(Func<Task> run)
+    {
+        try { await run(); }
+        catch (GuardFailure) { passed++; return; }
+        throw new Exception("Unsafe calendar operation");
     }
 
     private static void CheckTasks(string folder)
