@@ -113,7 +113,7 @@ public sealed partial class CalendarCard
         TravelDisplayMode travelMode = TravelDisplayMode.TodayOnly,
         double opacity = 1.0,
         bool showMonthDots = false,
-        bool showLunar = true, string? emptyDay = null)
+        bool showLunar = true, string? emptyDay = null, UIElement? connection = null)
     {
         this.now = now;
         this.emptyDay = emptyDay;
@@ -158,7 +158,18 @@ public sealed partial class CalendarCard
         TextOptions.SetTextFormattingMode(Root, TextFormattingMode.Ideal);
         TextOptions.SetTextRenderingMode(Root, TextRenderingMode.ClearType);
 
-        switch (variant)
+        if (connection != null)
+        {
+            var header = new StackPanel { Orientation = Orientation.Horizontal };
+            header.Children.Add(Text("日程", 16, red, FontWeights.SemiBold));
+            header.Children.Add(new Border { Width = 1, Height = 14, Background = rule, Margin = new Thickness(8, 0, 8, 0) });
+            var status = Text("尚未连接", 13, muted);
+            status.VerticalAlignment = VerticalAlignment.Center;
+            header.Children.Add(status);
+            Dock(body, header, System.Windows.Controls.Dock.Top);
+            body.Children.Add(connection);
+        }
+        else switch (variant)
         {
             case Variant.Month: Month(month, effectiveDetailedLunar); break;
             case Variant.Date: BigDate(); break;

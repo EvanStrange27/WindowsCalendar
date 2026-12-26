@@ -23,6 +23,7 @@ internal sealed class PanelWindow : Window
     public event Action? Changed;
     public event Action<EditorRequest>? Edit;
     public event Action<Todo>? ToggleTask;
+    internal event Action<SourceKind>? Connect;
 
     public PanelWindow(CalendarBook book, PanelState state, Action menu, bool allowDesktop, AccountWorkspace? accounts = null)
     {
@@ -40,6 +41,7 @@ internal sealed class PanelWindow : Window
         tasks = new TaskCard(book, state, menu, accounts);
         tasks.Edit += request => Edit?.Invoke(request);
         tasks.ToggleTask += item => ToggleTask?.Invoke(item);
+        tasks.ConnectRequested += () => RequestConnection(SourceKind.Outlook);
         SourceInitialized += (_, _) =>
         {
             OnDesktop = allowDesktop && !state.Compatibility && DesktopLayer.Attach(this);
@@ -58,6 +60,13 @@ internal sealed class PanelWindow : Window
         };
         state.Position(this);
         new WindowInteropHelper(this).EnsureHandle();
+    }
+
+    private void RequestConnection(SourceKind kind)
+    {
+        if (book.Demo || state.Privacy || state.Paused) return;
+        if (kind == SourceKind.ICloud ? book.EventsReadAt == null : book.TaskList == null)
+            Connect?.Invoke(kind);
     }
 
     private void DragPanel(object sender, MouseButtonEventArgs e)
@@ -102,7 +111,7 @@ internal sealed class PanelWindow : Window
         dark = Palette.ResolveDark(state.Theme);
         var emptyMessage = book.CoverageOn(DateOnly.FromDateTime(rendered)) switch
         {
-            CalendarCoverage.NotRead => "iCloud 未读取",
+            CalendarCoverage.NotRead => state.Privacy ? "已隐藏内容" : state.Paused ? "已暂停读取" : "iCloud 未读取",
             CalendarCoverage.OutsideRange => "今天未读取",
             CalendarCoverage.Partial => "本次有日程未显示",
             _ => null
@@ -122,6 +131,8 @@ internal sealed class PanelWindow : Window
         }
         void Add(Variant variant, double x = 0, double y = 0)
         {
+            var connect = !book.Demo && !state.Privacy && !state.Paused && book.EventsReadAt == null &&
+                variant is Variant.Summary or Variant.Agenda or Variant.ShortTimeline or Variant.Week;
             var widget = new CalendarCard(variant, month, rendered, entries,
                 day => DayDetails(day, entries), item =>
                 {
@@ -129,7 +140,8 @@ internal sealed class PanelWindow : Window
                     else DayDetails(item.Start.Date, [item]);
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
-                opacity: state.Opacity, emptyDay: emptyMessage);
+                opacity: state.Opacity, emptyDay: emptyMessage,
+                connection: connect ? new SourcePrompt(SourceKind.ICloud, dark, () => RequestConnection(SourceKind.ICloud)) : null);
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
             widget.Root.Height = size.Height;
@@ -168,7 +180,8 @@ internal sealed class PanelWindow : Window
         }
         if (coverage == CalendarCoverage.NotRead) { menu(); return; }
         var lines = entries.Where(e => e.On(day)).OrderBy(e => e.Start)
-            .Select(e => $"{e.TimeRange}    {e.Title}  ·  {e.Source.Name}").ToList();
+            .Select(e => $"{e.TimeRange}    {e.Title}  ·  {e.Source.Name}" +
+                (e.Reminder.Length > 0 ? $"  ·  {e.Reminder}" : "")).ToList();
         if (coverage == CalendarCoverage.OutsideRange)
             lines.Add("此日期超出上次读取的范围。");
         else if (coverage == CalendarCoverage.Partial)

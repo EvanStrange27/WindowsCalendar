@@ -96,6 +96,73 @@ internal static class WidgetChecks
             check(paths == 4 && translucent.Opacity == 1, "Background opacity preserves text and event color");
         }
         finally { translucent.Close(); }
+        InitialView(check, path, fixture);
+    }
+
+    private static void InitialView(Action<bool, string> check, string? path, DateTime fixture)
+    {
+        var day = DateOnly.FromDateTime(fixture);
+        var book = new CalendarBook(false, day);
+        var state = new PanelState();
+        var calls = new List<SourceKind>();
+        var panel = new PanelWindow(book, state, () => { }, false);
+        panel.Connect += calls.Add;
+        try
+        {
+            (Viewbox View, SourcePrompt[] Prompts) Render()
+            {
+                panel.RenderAt(fixture);
+                var view = (Viewbox)panel.Content;
+                panel.Content = null;
+                view.Measure(panel.LogicalSize);
+                view.Arrange(new Rect(panel.LogicalSize));
+                view.UpdateLayout();
+                return (view, Children(view).OfType<SourcePrompt>().ToArray());
+            }
+            foreach (var theme in new[] { ThemePreference.Light, ThemePreference.Dark })
+            foreach (int layout in Enumerable.Range(0, Names.Length))
+            {
+                state.Theme = theme;
+                state.Layout = layout;
+                var (view, prompts) = Render();
+                check(prompts.Length == 2 && prompts.Select(p => p.Kind).Distinct().Count() == 2 &&
+                    prompts.All(p => p.ConnectButton.ActualWidth > 100 && p.ConnectButton.ActualHeight > 32 &&
+                        p.ActualWidth <= 356 && p.ActualHeight <= 120),
+                    "Exactly two discoverable source actions in layout " + layout);
+                if (path != null && layout == 0)
+                {
+                    var image = new RenderTargetBitmap(790, 1214, 192, 192, PixelFormats.Pbgra32);
+                    image.Render(view);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(image));
+                    using var output = File.Create(Path.Combine(path, $"welcome-{theme.ToString().ToLowerInvariant()}.png"));
+                    encoder.Save(output);
+                }
+            }
+            state.Layout = 0;
+            var (_, actions) = Render();
+            check(calls.Count == 0, "Displaying the account panel never accesses a provider");
+            void Click(SourceKind kind) => actions.Single(p => p.Kind == kind).ConnectButton
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Click(SourceKind.ICloud);
+            Click(SourceKind.Outlook);
+            check(calls.SequenceEqual([SourceKind.ICloud, SourceKind.Outlook]), "Open only the requested provider");
+            state.Privacy = true;
+            Click(SourceKind.ICloud);
+            check(Render().Prompts.Length == 0 && calls.Count == 2, "No setup action while private");
+            state.Privacy = false;
+            state.Paused = true;
+            Click(SourceKind.Outlook);
+            check(Render().Prompts.Length == 0 && calls.Count == 2, "No setup action while paused");
+            state.Paused = false;
+            book.DisplayCalendarSnapshot([], 0, day, day.AddDays(1));
+            check(Render().Prompts.Single().Kind == SourceKind.Outlook, "An empty calendar can still be connected");
+            book.DisplayOutlookSnapshot("Fixture", []);
+            check(Render().Prompts.Length == 0, "An empty list can still be connected");
+            book.ClearCalendarSnapshot();
+            check(Render().Prompts.Single().Kind == SourceKind.ICloud, "Revoked display offers only the missing source");
+        }
+        finally { panel.Close(); }
     }
 
     private static IEnumerable<DependencyObject> Children(DependencyObject parent)

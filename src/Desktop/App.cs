@@ -141,6 +141,11 @@ internal sealed partial class App : Application
         if (!book.Demo)
         {
             panel.Edit += OpenFromPanel;
+            panel.Connect += kind =>
+            {
+                if (kind == SourceKind.ICloud) OpenICloud();
+                if (kind == SourceKind.Outlook) OpenOutlook();
+            };
             tray.AddItem("新建日程…", () => OpenFromPanel(new(NewEvent: true)));
             tray.AddItem("新建待办…", () => OpenFromPanel(new(NewTask: true)));
             tray.AddItem("自动化权限…", OpenAccess);

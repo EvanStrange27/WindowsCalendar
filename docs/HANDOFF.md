@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P5.4 已在 Windows 本机验证自带 .NET 的预览包，保留精简包和默认离线测试。下一步改善未连接账户时的两个桌面入口，再从干净提交复验。物理多屏、Dot 端、正式签名与稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.5 已将两路来源的连接入口放到桌面卡片。下一步核对 Outlook 截止日与提醒时刻的只读显示，再从干净提交复验本机预览。物理换屏、Dot 实机和稳定升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -292,5 +292,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `643b0ad` 继续。`dotnet restore` 用虚构项目确定 win-x64 需要的运行时包，在隔离目录以 `dotnet nuget verify --all` 核对 3 个微软包签名，固定 SHA-512。`scripts/Prepare-Packages.ps1 -Runtime` 仅校验额外包源。首次 `scripts/New-Preview.ps1 -SelfContained` 未识别此选项。两次 `dotnet publish -r win-x64 --self-contained true` 实验发现独立发布的 CLI 和桌面有三个同名文件不一致，统一框架后 469 个公共文件全部相同。
 - 从两份运行时清单复核 468 个文件和 3 份许可、声明。对 `Assert-PublishedRuntime` 在内存故意变更摘要和版本均被拒绝。`pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 通过工作树制包测试。913 项离线检查，494 个文件，228 项包内 WPF，7 项更新演练，演示和模拟账户双端、重启和隔离 Codex 通过。`node scripts/Build-Docs.cjs` 重建离线版。
 - 通过上次提交的工作树测试包验证发布流程。未上传、打标签或替换用户应用。交接前须从新提交重建本机包。
+
+### P6.5 · 首次打开时的日历和任务清单入口
+
+- 从 `e6414d6` 继续。新增两种原生矢量图形及连接提示，按读取状态分别切换。用户点击后才转到对应选择窗口。隐私或暂停时隐藏，失效入口同样拒绝触发。修正只读详情中遗漏的日程提醒。
+- `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 从缺少入口开始，修正布局方法重名后通过 245 项。`dotnet run -c Release --no-build --project tests/Desktop.Tests -- --render-widgets` 离屏渲染虚构数据面板和未连接的浅色、深色界面。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 930 项通过，零警告零错误。`node scripts/Build-Docs.cjs` 刷新离线版。
+- 不保存截图到仓库，不使用真实连接或附件。下一步核对 Outlook 提醒时刻在桌面和授权接口的显示。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

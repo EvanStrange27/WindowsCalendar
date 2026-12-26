@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P5.4 已在 Windows 本机验证自带 .NET 的预览包，保留精简包和默认离线测试。下一步改善未连接账户时的两个桌面入口，再从干净提交复验。物理多屏、Dot 端、正式签名与稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.5 已将两路来源的连接入口放到桌面卡片。下一步核对 Outlook 截止日与提醒时刻的只读显示，再从干净提交复验本机预览。物理换屏、Dot 实机和稳定升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -557,6 +557,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从两份运行时清单复核 468 个文件和 3 份许可、声明。对 <code>Assert-PublishedRuntime</code> 在内存故意变更摘要和版本均被拒绝。<code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code> 通过工作树制包测试。913 项离线检查，494 个文件，228 项包内 WPF，7 项更新演练，演示和模拟账户双端、重启和隔离 Codex 通过。<code>node scripts/Build-Docs.cjs</code> 重建离线版。</li>
 <li>通过上次提交的工作树测试包验证发布流程。未上传、打标签或替换用户应用。交接前须从新提交重建本机包。</li>
 </ul>
+<h4>P6.5 · 首次打开时的日历和任务清单入口</h4>
+<ul>
+<li>从 <code>e6414d6</code> 继续。新增两种原生矢量图形及连接提示，按读取状态分别切换。用户点击后才转到对应选择窗口。隐私或暂停时隐藏，失效入口同样拒绝触发。修正只读详情中遗漏的日程提醒。</li>
+<li><code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 从缺少入口开始，修正布局方法重名后通过 245 项。<code>dotnet run -c Release --no-build --project tests/Desktop.Tests -- --render-widgets</code> 离屏渲染虚构数据面板和未连接的浅色、深色界面。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 930 项通过，零警告零错误。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。</li>
+<li>不保存截图到仓库，不使用真实连接或附件。下一步核对 Outlook 提醒时刻在桌面和授权接口的显示。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -655,6 +661,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><strong>分别验证。</strong> 展示读取、试写、手机核验三种结果。只连接一路也能使用另一路。显示过滤独立于默认目标。隐藏目标时保存前提示，可以「保存并显示」。</li>
 <li><strong>保存位置。</strong> 坐标按显示器工作区与 DPI 记录。显示器断开或分辨率变化后把窗口移回有效区域。开机启动默认关闭，可从设置修改。</li>
 </ol>
+<p><strong>P6.5 账户初始面板。</strong> 日程与待办卡片在尚未读取时各自显示连接入口。只打开用户所选的连接窗口，互不触发。已读取的空日历或空清单保留已连接状态。未连接、暂停和隐私状态不将未知待办数显示为零。首次打开不自动连接、读取或申请权限。</p>
 <h3>🔔 托盘与进程管理</h3>
 <p>托盘在主窗口和账户连接之前初始化。WPF 使用显式退出模式。主面板关闭按钮和 Alt+F4 默认隐藏面板，第一次隐藏时说明如何找回。设置窗口关闭只关闭设置。应用退出不调用 Outlook 的 <code>Quit</code>，不结束 Explorer，也不终止其他实例所属的进程。</p>
 <div class="table-box" tabindex="0"><table>
@@ -1907,6 +1914,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P6.5 · 首次打开时的日历和任务清单入口</h4>
+<ul>
+<li>五种布局与两种主题均检查各有一个 iCloud 入口、一个 Outlook 入口。在隔离夹具拦截按钮事件，核对单独触发、空清单与未连接的差别、撤权、暂停与隐私。首次显示没有主动查询。</li>
+<li>看过实际离屏渲染效果，未对用户的现有账户窗口进行操作。</li>
 </ul>
 <h4>P5.4 · 自带运行时的 Windows x64 预览</h4>
 <ul>
