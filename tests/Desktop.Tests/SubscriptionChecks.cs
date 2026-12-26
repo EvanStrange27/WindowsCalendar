@@ -1,0 +1,160 @@
+using System.IO;
+using System.Net;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+using WindowsCalendar.Core;
+using WindowsCalendar.Desktop;
+using WindowsCalendar.ICloud;
+
+internal static class SubscriptionChecks
+{
+    private sealed class Feeds : HttpMessageHandler
+    {
+        internal int Calls;
+        internal bool FailFirst;
+        internal string Title = "Gallery";
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.Method != HttpMethod.Get || request.RequestUri?.Scheme != "https")
+                throw new InvalidOperationException("Expected a read-only HTTPS request");
+            Calls++;
+            var first = request.RequestUri.AbsolutePath == "/a.ics";
+            if (FailFirst && first) throw new HttpRequestException(request.RequestUri.AbsoluteUri);
+            var start = DateTimeOffset.UtcNow.Date.AddDays(1).AddHours(9);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"""
+                    BEGIN:VCALENDAR
+                    VERSION:2.0
+                    BEGIN:VEVENT
+                    UID:rotation
+                    SUMMARY:{(first ? Title : "Studio")}
+                    DTSTART:{SimpleEvent.Utc(start)}
+                    DTEND:{SimpleEvent.Utc(start.AddHours(1))}
+                    RRULE:FREQ=DAILY;COUNT=2
+                    END:VEVENT
+                    END:VCALENDAR
+                    """)
+            });
+        }
+    }
+
+    internal static void Run(string directory, Action<bool, string> check)
+    {
+        const string first = "webcal://fixture.example/a.ics?key=fixture-secret";
+        const string second = "https://fixture.example/b.ics";
+        var saved = new SavedConnections(directory);
+        var day = DateOnly.FromDateTime(DateTime.Today);
+        var book = new CalendarBook(false, day);
+        using var feeds = new Feeds();
+        SubscriptionManager Start()
+        {
+            var manager = new SubscriptionManager(saved, book, (name, url) => new IcsSubscription(name, url, feeds));
+            var startup = manager.SetActiveAsync(true);
+            Pump(manager);
+            startup.GetAwaiter().GetResult();
+            return manager;
+        }
+        static void Pump(SubscriptionManager manager)
+        {
+            var limit = DateTime.UtcNow.AddSeconds(5);
+            while (manager.Busy && DateTime.UtcNow < limit)
+                Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            if (manager.Busy) throw new TimeoutException("Subscription fixture");
+        }
+        static void Layout(SubscriptionsWindow window)
+        {
+            var content = (FrameworkElement)window.Content;
+            var size = new Size(338, 318);
+            content.Measure(size);
+            content.Arrange(new Rect(size));
+            content.UpdateLayout();
+        }
+        static void Click(ButtonBase control) => control.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        using (var manager = Start())
+        {
+            var window = new SubscriptionsWindow(manager);
+            void Add(string name, string address)
+            {
+                window.FeedName.Text = name;
+                window.FeedAddress.Password = address;
+                Click(window.Add);
+                check(window.FeedAddress.Password == "", "Clear the private URL immediately");
+                Pump(manager);
+                Layout(window);
+            }
+            check(!window.Add.IsEnabled && !window.RefreshAll.IsEnabled && feeds.Calls == 0,
+                "Empty subscription list does not make requests");
+            Add("Gallery", "http://fixture.example/fixture-secret");
+            check(manager.Rows.Count == 0 && feeds.Calls == 0 && !window.Notice.Text.Contains("fixture-secret"),
+                "Invalid link is rejected without disclosing it");
+            Add("Gallery", first);
+            check(book.Events.Count == 2 && book.Events.All(e => e.Recurring && e.SeriesId == "rotation") &&
+                book.CoverageOn(day) == CalendarCoverage.Complete && window.FeedName.Text == "",
+                "An ICS feed contributes occurrences without an iCloud connection");
+            Add("Duplicate", first.Replace("webcal:", "https:"));
+            check(feeds.Calls == 1 && manager.Rows.Count == 1, "The same feed cannot be added through another scheme");
+            Add("Studio", second);
+            check(manager.Rows.Count == 2 && book.Events.Select(e => e.SourceId).Distinct().Count() == 2 &&
+                window.Scroll.ScrollableHeight > 0 && window.RefreshAll.ActualHeight > 20 &&
+                window.FeedAddress.ActualWidth > 120, "Distinct feeds fit a small window with scrolling");
+            check(File.ReadAllBytes(Directory.GetFiles(directory, "subscriptions.*").Single()).AsSpan()
+                .IndexOf("fixture-secret"u8) < 0 && saved.LoadSubscriptions().Length == 2, "Encrypted subscription links");
+            var start = DateTimeOffset.Now;
+            book.DisplayCalendarSnapshot([new("id", "Cloud", start, start.AddHours(1), "cloud", "Work")], 0,
+                day, day.AddDays(3));
+            feeds.FailFirst = true;
+            Click(window.RefreshAll);
+            Pump(manager);
+            Layout(window);
+            check(feeds.Calls == 4 && book.Events.Count == 5 && book.SubscriptionsPartial &&
+                manager.Rows[0].Status.Contains("副本") && !manager.Rows[1].Status.Contains("副本") &&
+                !WidgetChecks.Children((FrameworkElement)window.Content).OfType<TextBlock>()
+                    .Any(t => t.Text.Contains("fixture-secret")),
+                "One failed feed retains its snapshot and keeps the secret out of error messages");
+            var box = WidgetChecks.Children(window.Feeds).OfType<CheckBox>().First();
+            box.IsChecked = false;
+            Click(box);
+            Pump(manager);
+            check(!saved.LoadSubscriptions()[0].Enabled && !book.SubscriptionsPartial && book.Events.Count == 3 &&
+                book.Events.All(e => e.Title != "Gallery"), "Hide only the chosen feed without a network request");
+            window.Close();
+            check(book.Events.Count == 3 && feeds.Calls == 4, "Closing the subscriptions window keeps visible feeds");
+        }
+        check(book.Events.Single().Title == "Cloud" && book.SubscriptionsReadAt == null,
+            "Suspending subscriptions keeps iCloud independent");
+        feeds.FailFirst = false;
+        using var restored = Start();
+        var picker = new SubscriptionsWindow(restored);
+        Layout(picker);
+        check(feeds.Calls == 5 && book.Events.Count == 3 && !restored.Rows[0].Enabled,
+            "Restart skips hidden feeds and restores enabled ones");
+        feeds.Title = "Revised";
+        var show = WidgetChecks.Children(picker.Feeds).OfType<CheckBox>().First();
+        show.IsChecked = true;
+        Click(show);
+        Pump(restored);
+        Layout(picker);
+        check(feeds.Calls == 6 && book.Events.Count(e => e.Title == "Revised") == 2,
+            "Showing a hidden feed pulls the current version");
+        void Remove() => Click(WidgetChecks.Children(picker.Feeds).OfType<Button>().First());
+        Remove();
+        Click(picker.Keep);
+        Layout(picker);
+        check(restored.Rows.Count == 2 && picker.Confirmation.Visibility == Visibility.Collapsed,
+            "Cancel removal without changing the selection");
+        Remove();
+        Click(picker.Confirm);
+        Layout(picker);
+        check(saved.LoadSubscriptions().Single().Url == second && book.Events.Count == 3,
+            "Removing a single subscription drops only its projection");
+        Remove();
+        Click(picker.Confirm);
+        check(saved.LoadSubscriptions().Length == 0 && book.Events.Single().Title == "Cloud" && feeds.Calls == 6,
+            "Removing all subscriptions leaves iCloud intact and never contacts providers");
+        picker.Close();
+    }
+}

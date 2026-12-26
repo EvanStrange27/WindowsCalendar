@@ -71,6 +71,7 @@ internal static class AccountWorkspaceChecks
                 CheckReminder(Path.Combine(folder.FullName, "reminder.sqlite"), check);
                 CheckSelection(check);
                 CheckReconnect(Path.Combine(folder.FullName, "connections"), check);
+                MultiListChecks.Run(Path.Combine(folder.FullName, "lists"), check);
                 ConnectionChecks.Run(Path.Combine(folder.FullName, "restore"), check);
                 PermissionChecks.Run(Path.Combine(folder.FullName, "permissions"), check);
                 CalendarEditorChecks.Run(Path.Combine(folder.FullName, "calendar.sqlite"), check);
@@ -95,9 +96,10 @@ internal static class AccountWorkspaceChecks
         using var reader = new OutlookTaskReader(server.Connect);
         int pulls = 0;
         bool tracked = false;
-        var picker = new OutlookWindow(reader, (folder, snapshot, enabled) =>
+        var picker = new OutlookWindow(reader, (batch, enabled) =>
         {
-            if (enabled && snapshot.VerifiedIdentity != folder.Identity) throw new Exception("Wrong proof");
+            if (enabled && batch.Snapshots.Single().VerifiedIdentity != batch.Selection.Folders.Single().Identity)
+                throw new Exception("Wrong proof");
             pulls++;
             tracked = enabled;
         }, () => { });
@@ -115,9 +117,10 @@ internal static class AccountWorkspaceChecks
             "Enable interactive editor only after a verified selection");
         bool opened = false;
         EditorRequest? forwarded = null;
-        picker.EditorRequested += (channel, folder, request) =>
+        picker.EditorRequested += (channel, selection, request) =>
         {
-            opened = channel == reader && folder.Identity == server.Selection.Identity;
+            opened = channel == reader && selection.Folders.Single().Identity == server.Selection.Identity &&
+                selection.DefaultIdentity == server.Selection.Identity;
             forwarded = request;
         };
         Click(picker.Editor);
@@ -148,9 +151,10 @@ internal static class AccountWorkspaceChecks
             return server.Connect();
         });
         var saved = new SavedConnections(path);
-        OutlookWindow Open() => new(reader, (folder, data, track) =>
+        OutlookWindow Open() => new(reader, (batch, track) =>
         {
-            if (folder.Identity != server.Selection.Identity || data.State != OutlookState.Empty)
+            if (batch.Selection.Folders.Single().Identity != server.Selection.Identity ||
+                batch.Snapshots.Single().State != OutlookState.Empty)
                 throw new Exception("Unexpected folder");
             reads++;
             tracked = track;
@@ -219,7 +223,7 @@ internal static class AccountWorkspaceChecks
             if (!gate.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
             return server.Connect();
         });
-        var closing = new OutlookWindow(delayed, (_, _, _) => reads++, () => { }, saved);
+        var closing = new OutlookWindow(delayed, (_, _) => reads++, () => { }, saved);
         var pending = closing.RestoreAsync();
         closing.Close();
         gate.Set();

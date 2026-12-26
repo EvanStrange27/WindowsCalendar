@@ -3,7 +3,8 @@ namespace WindowsCalendar.Core;
 public sealed record Appointment(string Id, string Title, DateTimeOffset Start, DateTimeOffset End,
     string SourceId, string SourceName, bool AllDay = false, string? Accent = null,
     int Revision = 1, string? Location = null, string? Notes = null, int? ReminderMinutes = null, string? Zone = null,
-    bool UnresolvedReminder = false, bool Recurring = false);
+    bool UnresolvedReminder = false, bool Recurring = false,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? SeriesId = null);
 
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
     int Revision = 1, string List = "个人任务", string? Notes = null, DateTimeOffset? RemindAt = null,
@@ -21,20 +22,36 @@ public sealed class CalendarBook
     public bool Demo { get; }
     public DateTimeOffset AsOf { get; private set; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<Appointment> Events { get; private set; } = [];
+    internal IReadOnlyList<Appointment> CloudEvents { get; private set; } = [];
+    private IReadOnlyList<Appointment> subscriptionEvents = [];
+    public DateTimeOffset? SubscriptionsReadAt { get; private set; }
+    public bool SubscriptionsPartial { get; private set; }
+    private DateOnly subscriptionsFrom, subscriptionsUntil;
     public IReadOnlyList<Todo> Tasks { get; private set; } = [];
     public string? TaskList { get; private set; }
+    public IReadOnlyDictionary<string, string> TaskLists { get; private set; } = new Dictionary<string, string>();
     public SnapshotStatus? TaskStatus { get; private set; }
     public SnapshotStatus? CalendarStatus { get; private set; }
     public DateTimeOffset? TasksReadAt => TaskStatus?.ReadAt.ToLocalTime();
-    public DateTimeOffset? EventsReadAt => CalendarStatus?.ReadAt.ToLocalTime();
+    public DateTimeOffset? EventsReadAt => CalendarStatus?.ReadAt.ToLocalTime() ?? SubscriptionsReadAt;
     public int UnsupportedEvents { get; private set; }
 
     private DateOnly eventsFrom, eventsUntil;
 
     public CalendarCoverage CoverageOn(DateOnly day)
     {
+        var cloud = CloudCoverage(day);
+        if (SubscriptionsReadAt == null) return cloud;
+        var feeds = day < subscriptionsFrom || day >= subscriptionsUntil ? CalendarCoverage.OutsideRange :
+            SubscriptionsPartial ? CalendarCoverage.Partial : CalendarCoverage.Complete;
+        if (cloud == CalendarCoverage.NotRead || feeds == cloud) return feeds;
+        return CalendarCoverage.Partial;
+    }
+
+    internal CalendarCoverage CloudCoverage(DateOnly day)
+    {
         if (Demo) return CalendarCoverage.Complete;
-        if (EventsReadAt == null) return CalendarCoverage.NotRead;
+        if (CalendarStatus == null) return CalendarCoverage.NotRead;
         if (day < eventsFrom || day >= eventsUntil) return CalendarCoverage.OutsideRange;
         return UnsupportedEvents > 0 ? CalendarCoverage.Partial : CalendarCoverage.Complete;
     }
@@ -42,7 +59,8 @@ public sealed class CalendarBook
     public void ClearCalendarSnapshot()
     {
         if (Demo) throw new InvalidOperationException("Demo cannot clear account data.");
-        Events = [];
+        CloudEvents = [];
+        Events = subscriptionEvents;
         CalendarStatus = null;
         UnsupportedEvents = 0;
         eventsFrom = eventsUntil = default;
@@ -54,18 +72,34 @@ public sealed class CalendarBook
         if (Demo) throw new InvalidOperationException("Demo cannot display account data.");
         if (from >= untilExclusive) throw new ArgumentOutOfRangeException(nameof(untilExclusive));
         ArgumentOutOfRangeException.ThrowIfNegative(unsupported);
-        Events = events.ToArray();
+        CloudEvents = events.ToArray();
+        CombineEvents();
         eventsFrom = from;
         eventsUntil = untilExclusive;
         CalendarStatus = status ?? new(DateTimeOffset.UtcNow);
         UnsupportedEvents = unsupported;
     }
 
-    public void DisplayOutlookSnapshot(string list, IEnumerable<Todo> tasks, SnapshotStatus? status = null)
+    // Subscriptions are transient and never enter the editor, change queue or automation scope.
+    public void DisplaySubscriptions(IReadOnlyList<Appointment> events, DateOnly from, DateOnly until,
+        DateTimeOffset? readAt, bool partial)
+    {
+        if (Demo || (readAt != null && from >= until)) throw new InvalidOperationException();
+        (subscriptionEvents, subscriptionsFrom, subscriptionsUntil, SubscriptionsReadAt, SubscriptionsPartial) =
+            (events, from, until, readAt?.ToLocalTime(), partial);
+        CombineEvents();
+    }
+
+    private void CombineEvents() => Events = subscriptionEvents.Count == 0 ? CloudEvents :
+        CloudEvents.Concat(subscriptionEvents).OrderBy(e => e.Start).ToArray();
+
+    public void DisplayOutlookSnapshot(string list, IEnumerable<Todo> tasks, SnapshotStatus? status = null,
+        Dictionary<string, string>? lists = null)
     {
         if (Demo) throw new InvalidOperationException("Demo cannot display account data.");
         Tasks = tasks.ToArray();
         TaskList = list;
+        TaskLists = lists ?? [];
         TaskStatus = status ?? new(DateTimeOffset.UtcNow);
     }
 
@@ -74,6 +108,7 @@ public sealed class CalendarBook
         if (Demo) throw new InvalidOperationException("Demo cannot clear account data.");
         Tasks = [];
         TaskList = null;
+        TaskLists = new Dictionary<string, string>();
         TaskStatus = null;
     }
 

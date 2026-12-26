@@ -104,6 +104,50 @@ internal static class WidgetChecks
         }
         finally { translucent.Close(); }
         InitialView(check, path, fixture);
+        SeriesLists(check);
+    }
+
+    private static void SeriesLists(Action<bool, string> check)
+    {
+        var now = new DateTime(2031, 1, 1, 8, 0, 0);
+        var source = new Source("one", "Studio", "#2244CC");
+        var next = new Entry("Moved", now.AddDays(1), now.AddDays(1).AddHours(1), false, source, SeriesId: "series");
+        var later = next with { Title = "Later", Start = now.AddDays(11), End = now.AddDays(11).AddHours(1) };
+        var current = next with { Title = "Current", Start = now.AddMinutes(-30), End = now.AddHours(1) };
+        string[] Labels(Variant variant, DateTime at, params Entry[] entries)
+        {
+            var root = new CalendarCard(variant, at, at, entries, _ => { }, _ => { }, _ => { }, () => { },
+                dark: false).Root;
+            var size = CalendarCard.Sizes[(int)variant];
+            root.Measure(size);
+            root.Arrange(new Rect(size));
+            root.UpdateLayout();
+            return Children(root).OfType<TextBlock>().Select(t => t.Text).ToArray();
+        }
+        foreach (var variant in new[] { Variant.Summary, Variant.Agenda })
+        {
+            var labels = Labels(variant, now, later, next, current);
+            check(labels.Contains("Current") && !labels.Contains("Moved") && !labels.Contains("Later"),
+                "An ongoing occurrence takes priority in " + variant);
+            labels = Labels(variant, current.End, later, current, next);
+            check(labels.Contains("Moved") && !labels.Contains("Current") && !labels.Contains("Later") &&
+                !labels.Any(t => t.Contains("1月12日")), "Advance at the exclusive end without empty days in " + variant);
+            var span = current with { Start = now.Date.AddDays(-1), End = now.Date.AddDays(2), AllDay = true };
+            labels = Labels(variant, now, span, later);
+            check(labels.Count(t => t == "Current") == 1 && !labels.Contains("Later"),
+                "A recurring all-day span occupies a single row in " + variant);
+        }
+        var same = next with { SeriesId = null };
+        var combined = Labels(Variant.Agenda, now, next, next with { Source = source with { Scope = "two" } },
+            next with { SeriesId = "another" }, same, same, later);
+        check(combined.Count(t => t == "Moved") == 5 && !combined.Contains("Later"),
+            "Calendar and UID isolate series and same-title one-offs");
+        var second = next with { Start = now.AddHours(2), End = now.AddHours(3) };
+        foreach (var variant in new[] { Variant.Compact, Variant.ShortTimeline, Variant.Week })
+        {
+            var labels = Labels(variant, now, current, second);
+            check(labels.Contains("Current") && labels.Contains("Moved"), "Other views retain each instance in " + variant);
+        }
     }
 
     private static void DateOutlines(Action<bool, string> check)
@@ -219,14 +263,19 @@ internal static class WidgetChecks
             var eventTime = new DateTimeOffset(fixture.AddHours(1));
             book.DisplayCalendarSnapshot([
                 new("fixture", "Series", eventTime, eventTime.AddHours(1), "source", "Studio",
-                    Accent: "#2244CC", UnresolvedReminder: true, Recurring: true)
+                    Accent: "#2244CC", UnresolvedReminder: true, Recurring: true, SeriesId: "rotation"),
+                new("another", "Series", eventTime.AddHours(2), eventTime.AddHours(3), "source", "Studio",
+                    Accent: "#2244CC", UnresolvedReminder: true, Recurring: true, SeriesId: "rotation")
             ], 0, day, day.AddDays(1));
             foreach (var layout in Enumerable.Range(0, Names.Length))
             {
                 state.Layout = layout;
                 var tiles = Children(Render().View).ToArray();
-                check(tiles.OfType<TextBlock>().Any(t => t.Text == "↻ Series") &&
-                    book.Events.Single().Title == "Series", "Repeat marker stays in the view in layout " + layout);
+                // Layout 1 contains both a compact card with two rows and a wide list with one.
+                int rows = layout switch { 0 or 2 => 1, 1 => 3, _ => 2 };
+                check(tiles.OfType<TextBlock>().Count(t => t.Text == "↻ Series") == rows &&
+                    book.Events.Count == 2 && book.Events.All(e => e.Title == "Series"),
+                    "Grouping and the repeat marker stay in the view in layout " + layout);
                 if (layout is 0 or 1 or 4)
                     check(tiles.OfType<System.Windows.Shapes.Ellipse>().Count(e =>
                         e.Width == 2.6 && e.Fill == Palette.Color("#2244CC")) == 1,

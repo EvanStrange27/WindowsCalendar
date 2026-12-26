@@ -6,18 +6,23 @@ using System.Text.Json;
 namespace WindowsCalendar.Desktop;
 
 internal sealed record SavedICloud(string Account, string Password, bool Mainland,
-    string[] Visible, string? DefaultId, bool Track)
+    string[] Visible, string? DefaultId, bool Track, SavedICloud[]? Additional = null)
 {
     public override string ToString() => nameof(SavedICloud);
 }
 
-internal sealed record SavedOutlook(string Identity, bool Track)
+internal sealed record SavedOutlook(string Identity, bool Track, string[]? Additional = null,
+    string? DefaultIdentity = null)
 {
     public override string ToString() => nameof(SavedOutlook);
 }
 
 internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool IsDefault, bool Write);
 internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locations);
+internal sealed record SavedSubscription(string Name, string Url, bool Enabled)
+{
+    public override string ToString() => nameof(SavedSubscription);
+}
 
 // Keep secrets out of panel preferences, workspace snapshots and their recovery copies.
 // Each provider can be replaced, forgotten or repaired independently.
@@ -26,12 +31,26 @@ internal sealed class SavedConnections(string directory)
     private readonly string cloud = Path.Combine(directory, "icloud.secrets.dpapi");
     private readonly string outlook = Path.Combine(directory, "outlook.secrets.dpapi");
     private readonly string access = Path.Combine(directory, "automation.secrets.dpapi");
+    private readonly string subscriptions = Path.Combine(directory, "subscriptions.secrets.dpapi");
     private const int MaxBytes = 1024 * 1024;
 
     internal bool HasICloud => File.Exists(cloud);
     internal bool HasOutlook => File.Exists(outlook);
 
     internal SavedICloud? LoadICloud() => Load<SavedICloud>(cloud);
+    internal SavedICloud[] LoadAccounts() => LoadICloud() is { } first
+        ? [first with { Additional = null }, .. first.Additional ?? []] : [];
+    internal void SaveAccounts(SavedICloud[] accounts)
+    {
+        if (accounts.Length == 0) ForgetICloud();
+        else SaveICloud(accounts[0] with { Additional = accounts.Length == 1 ? null : accounts[1..] });
+    }
+    internal SavedSubscription[] LoadSubscriptions() => Load<SavedSubscription[]>(subscriptions) ?? [];
+    internal void SaveSubscriptions(SavedSubscription[] values)
+    {
+        if (values.Length == 0) Forget(subscriptions);
+        else Save(subscriptions, values);
+    }
     internal SavedOutlook? LoadOutlook() => Load<SavedOutlook>(outlook);
     internal void SaveICloud(SavedICloud value) => Save(cloud, value);
     internal void SaveOutlook(SavedOutlook value) => Save(outlook, value);
@@ -51,11 +70,25 @@ internal sealed class SavedConnections(string directory)
                 s.Name is { Length: > 0 and <= 256 } && !s.Name.Any(char.IsControl)) &&
             rule.Sources.DistinctBy(s => s.Id).Count() == rule.Sources.Length &&
             rule.Sources.DistinctBy(s => (s.Kind, s.Name)).Count() == rule.Sources.Length) return;
-        if (value is SavedOutlook o && !string.IsNullOrWhiteSpace(o.Identity)) return;
-        if (value is SavedICloud c && !string.IsNullOrWhiteSpace(c.Account) &&
+        if (value is SavedOutlook o)
+        {
+            string[] ids = [o.Identity, .. o.Additional ?? []];
+            if (!ids.Any(string.IsNullOrWhiteSpace) && ids.Distinct().Count() == ids.Length &&
+                (o.DefaultIdentity == null || ids.Contains(o.DefaultIdentity))) return;
+        }
+        if (value is SavedSubscription[] feeds && feeds.All(f => f != null &&
+            !string.IsNullOrWhiteSpace(f.Name) && !string.IsNullOrWhiteSpace(f.Url))) return;
+        static bool ValidLogin(SavedICloud c) => c != null && !string.IsNullOrWhiteSpace(c.Account) &&
             !string.IsNullOrWhiteSpace(c.Password) && c.Visible != null &&
             !c.Visible.Any(string.IsNullOrWhiteSpace) && c.Visible.Distinct().Count() == c.Visible.Length &&
-            (c.DefaultId == null || !string.IsNullOrWhiteSpace(c.DefaultId))) return;
+            (c.DefaultId == null || !string.IsNullOrWhiteSpace(c.DefaultId));
+        if (value is SavedICloud first)
+        {
+            SavedICloud[] accounts = [first, .. first.Additional ?? []];
+            if (accounts.All(ValidLogin) && accounts.Skip(1).All(a => a.Additional == null) &&
+                accounts.Select(a => a.Account.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() == accounts.Length &&
+                accounts.Count(a => a.DefaultId != null) <= 1) return;
+        }
         throw new InvalidDataException("Invalid connection settings");
     }
 

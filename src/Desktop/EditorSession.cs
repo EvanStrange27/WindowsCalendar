@@ -17,9 +17,11 @@ internal sealed class EditorSession
     internal string? Calendar { get; }
     internal IReadOnlyDictionary<string, string>? CalendarColors { get; init; }
     internal string? TaskList { get; }
+    internal string[] TaskLists => targets.Values.Where(t => t.Kind == SourceKind.Outlook).Select(t => t.Id).ToArray();
+    internal IReadOnlyDictionary<string, string>? DisplayNames { get; init; }
     internal string[] Calendars => targets.Values.Where(t => t.Kind == SourceKind.ICloud).Select(t => t.Id).ToArray();
-    internal string Provider => Local ? "离线演示" : TaskList != null ? "Outlook" : "iCloud";
-    internal string Name(string id) => targets.TryGetValue(id, out var value) ? value.Name :
+    internal string Provider => Local ? "离线演示" : TaskLists.Length > 0 ? "Outlook" : "iCloud";
+    internal string Name(string id) => targets.TryGetValue(id, out var value) ? DisplayNames?.GetValueOrDefault(id) ?? value.Name :
         throw new ChangeRejected("TARGET_REQUIRED");
     internal bool Visible(string id) => targets.ContainsKey(id);
 
@@ -37,11 +39,12 @@ internal sealed class EditorSession
 
     internal EditorSession(ChangeQueue queue, IEnumerable<SourceBinding> sources, string? calendar,
         Func<bool> active, Action changed, Func<DeliveryAttempt, CancellationToken, Task<DeliveryReceipt>> send,
-        Func<CancellationToken, Task> refresh)
+        Func<CancellationToken, Task> refresh, string? defaultTask = null)
     {
         Queue = queue;
         targets = sources.ToDictionary(t => t.Id);
-        TaskList = targets.Values.SingleOrDefault(t => t.Kind == SourceKind.Outlook)?.Id;
+        if (defaultTask != null && !TaskLists.Contains(defaultTask)) throw new ChangeRejected("TARGET_REQUIRED");
+        TaskList = defaultTask;
         if (calendar != null && !Calendars.Contains(calendar)) throw new ChangeRejected("TARGET_REQUIRED");
         Calendar = calendar;
         this.active = active;
@@ -75,9 +78,10 @@ internal sealed class EditorSession
     {
         if (!CanEdit(edit)) throw new ChangeRejected("FORBIDDEN");
         if (demo != null) return demo.Apply(edit, now);
-        if (edit.Delete || (edit.Data.When == null) != (edit.Data.SourceId == TaskList))
+        bool task = targets[edit.Data.SourceId].Kind == SourceKind.Outlook;
+        if (edit.Delete || (edit.Data.When == null) != task)
             throw new ChangeRejected("FORBIDDEN");
-        if (TaskList != null && (edit.Data is not { Notes: null, DueDate: null, RemindAt: null } ||
+        if (task && (edit.Data is not { Notes: null, DueDate: null, RemindAt: null } ||
             edit.Data.Title.Length > 255 || edit.ExpectedRevision == 0 && edit.Data.Completed))
             throw new ChangeRejected("INVALID_INPUT");
         var op = Queue.Submit(edit, now);

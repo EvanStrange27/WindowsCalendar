@@ -6,7 +6,7 @@ namespace WindowsCalendar.ICloud;
 // RFC 4791 §9.6.5. Prefer server expansion. No occurrence is a writable resource.
 internal static partial class EventDocument
 {
-    private static List<List<Line>>? Components(string text)
+    private static List<List<Line>>? Components(string text, bool subscription = false)
     {
         var events = new List<List<Line>>();
         var stack = new Stack<string>();
@@ -24,12 +24,10 @@ internal static partial class EventDocument
                 }
                 else if (type == "VEVENT" && parent == "VCALENDAR")
                 {
-                    if (events.Count == 512) return null;
+                    if (events.Count == (subscription ? 8192 : 512)) return null;
                     events.Add([]);
                 }
-                else if (!(type == "VALARM" && parent == "VEVENT") &&
-                    !(type == "VTIMEZONE" && parent == "VCALENDAR" ||
-                    parent == "VTIMEZONE" && type is "STANDARD" or "DAYLIGHT")) return null;
+                else if (!IgnoredComponent(parent, type, subscription)) return null;
                 stack.Push(type);
             }
             else if (line.Name == "END")
@@ -41,9 +39,20 @@ internal static partial class EventDocument
                 if (line.Raw.Length != 0) return null;
             }
             else if (parent == "VEVENT") events[^1].Add(line);
+            else if (subscription && parent == "VCALENDAR" && line.Name == "METHOD" &&
+                line.Value.Equals("CANCEL", StringComparison.OrdinalIgnoreCase)) return null;
         }
         return stack.Count == 0 && started ? events : null;
     }
+
+    // Feeds can mix events with tasks and journal entries. Skip their contents
+    // without allowing extra components in CalDAV resources.
+    private static bool IgnoredComponent(string parent, string type, bool subscription) => (parent, type) switch
+    {
+        ("VEVENT", "VALARM") or ("VCALENDAR", "VTIMEZONE") or ("VTIMEZONE", "STANDARD" or "DAYLIGHT") => true,
+        ("VCALENDAR", "VTODO" or "VJOURNAL" or "VFREEBUSY") or ("VTODO", "VALARM") => subscription,
+        _ => false
+    };
 
     private static string? One(List<Line> lines, string name)
         => lines.Where(l => l.Name == name).Take(2).ToArray() is [var entry] ? entry.Value : null;
@@ -53,7 +62,12 @@ internal static partial class EventDocument
         // Never take a SUMMARY out of an alarm or another nested component.
         if (text.Length > 128 * 1024 || Components(text) is not { Count: > 0 } events) return null;
         var master = events.FirstOrDefault(e => e.All(l => l.Name != "RECURRENCE-ID")) ?? events[0];
-        var title = Decode(One(master, "SUMMARY"))?.ReplaceLineEndings(" ").Trim();
+        return SkipTitle(master);
+    }
+
+    private static string? SkipTitle(List<Line> fields)
+    {
+        var title = Decode(One(fields, "SUMMARY"))?.ReplaceLineEndings(" ").Trim();
         if (string.IsNullOrEmpty(title) || title.Any(char.IsControl)) return null;
         if (title.Length <= 128) return title;
         return title[..(char.IsHighSurrogate(title[127]) ? 127 : 128)] + "…";

@@ -21,7 +21,7 @@ public sealed class OutlookTaskFolder
         Key = key;
         Name = name;
         IsDefault = isDefault;
-        DisplayName = $"{key.Account} · {parentPath}{name}" + (isDefault ? "（默认）" : "");
+        DisplayName = $"{key.Account} · {parentPath}{name}" + (isDefault ? "（Outlook 默认）" : "");
     }
 
     internal FolderKey Key { get; }

@@ -90,6 +90,8 @@ internal static class LocalSeriesChecks
             changed.Events.All(e => e.Title == "温室轮值"), "COUNT, exclusions, additions, move and cancellation");
         check(changed.ForSync(source).Single(i => i.Id == initial[1].Id).Data.When!.Start.Day == 8,
             "Moving one occurrence preserves the original key");
+        check(changed.Events.All(e => e.SeriesId == "sample-rotation"),
+            "Local exceptions and generated dates share a series identity");
         var within = new DateTimeOffset(2031, 1, 8, 1, 15, 0, TimeSpan.Zero);
         server.ExpectedStart = SimpleEvent.Utc(within);
         check((await client.ReadAsync(selected, within, within.AddDays(1))).Events.Single().Start == within.AddMinutes(-15),

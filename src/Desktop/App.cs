@@ -35,6 +35,8 @@ internal sealed partial class App : Application
     private AccessWindow? accessWindow;
     private OutlookTaskReader? outlook;
     private readonly AccountConnections? connections;
+    private readonly SubscriptionManager? subscriptions;
+    private SubscriptionsWindow? subscriptionWindow;
     private bool exiting;
     private bool restarting;
 
@@ -95,6 +97,8 @@ internal sealed partial class App : Application
             accounts = new AccountWorkspace(book, () =>
                 new WorkspaceStore(Path.Combine(directory, "workspace.sqlite")), saved);
             connections = new AccountConnections(saved, CreateICloud, CreateOutlook, UpdateConnectionHint);
+            subscriptions = new SubscriptionManager(saved, book);
+            subscriptions.Changed += RefreshAccount;
         }
         if (workspace != null) automation = new AutomationRequests(workspace);
         accounts?.EnableRefresh(UseAccount);
@@ -146,7 +150,7 @@ internal sealed partial class App : Application
         tray.AddItem("暂停读取", () => { state.Paused = !state.Paused; Refresh(); }, () => state.Paused);
         if (!book.Demo)
         {
-            Startup += (_, _) => connections!.SetActive(AccountActive());
+            Startup += (_, _) => SetConnectionsActive();
             panel.Edit += OpenFromPanel;
             panel.Connect += kind =>
             {
@@ -313,7 +317,7 @@ internal sealed partial class App : Application
             accountEditor?.HidePrivate();
             accountEditor?.Close();
         }
-        connections?.SetActive(AccountActive());
+        SetConnectionsActive();
         if (state.Privacy) agenda?.HidePrivate();
         panel.RefreshView();
         ApplyPanelSettings();
@@ -340,7 +344,8 @@ internal sealed partial class App : Application
         if (!AccountActive() || accountEditor != null || accounts == null) return;
         if (request.NewTask || request.Id != null && book.Tasks.Any(task => task.Id == request.Id))
         {
-            if (!accounts.CanOpenTasks || connections?.Outlook?.TryOpenEditor(request) != true) OpenOutlook();
+            if (!accounts.CanOpenTasks || request.NewTask && accounts.TaskSource == null ||
+                connections?.Outlook?.TryOpenEditor(request) != true) OpenOutlook();
         }
         else if (request.NewEvent || request.Day != null ||
             request.Id != null && book.Events.Any(item => item.Id == request.Id))
@@ -373,9 +378,9 @@ internal sealed partial class App : Application
     private OutlookWindow CreateOutlook(SavedConnections saved)
     {
         outlook ??= new OutlookTaskReader();
-        var window = new OutlookWindow(outlook, (folder, result, track) =>
+        var window = new OutlookWindow(outlook, (batch, track) =>
         {
-            try { accounts!.ReadOutlook(folder, result, track); }
+            try { accounts!.ReadOutlook(batch, track); }
             finally { RefreshAccount(); }
         }, () =>
         {
@@ -395,6 +400,27 @@ internal sealed partial class App : Application
     }
 
     private bool AccountActive() => !book.Demo && !exiting && !state.Privacy && !state.Paused;
+
+    private void SetConnectionsActive()
+    {
+        var active = AccountActive();
+        if (!active) subscriptionWindow?.Close();
+        connections?.SetActive(active);
+        if (subscriptions != null) _ = subscriptions.SetActiveAsync(active);
+    }
+
+    private void OpenSubscriptions()
+    {
+        if (!AccountActive() || subscriptions == null) return;
+        if (subscriptionWindow == null)
+        {
+            subscriptionWindow = new SubscriptionsWindow(subscriptions) { Owner = settings };
+            subscriptionWindow.Closed += (_, _) => subscriptionWindow = null;
+        }
+        subscriptionWindow.Show();
+        subscriptionWindow.WindowState = WindowState.Normal;
+        subscriptionWindow.Activate();
+    }
 
     private void RefreshAccount()
     {
@@ -424,8 +450,9 @@ internal sealed partial class App : Application
         {
             accounts!.DetachCalendars();
             var events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
-                e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.Name, e.AllDay, e.Calendar.DisplayColor,
-                ReminderMinutes: e.ReminderMinutes, UnresolvedReminder: e.UnresolvedReminder, Recurring: e.Recurring));
+                e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.DisplayName, e.AllDay, e.Calendar.DisplayColor,
+                ReminderMinutes: e.ReminderMinutes, UnresolvedReminder: e.UnresolvedReminder, Recurring: e.Recurring,
+                SeriesId: e.SeriesId));
             book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount, from, until);
             RefreshAccount();
         }, () =>
@@ -485,6 +512,7 @@ internal sealed partial class App : Application
             settings.Closed += (_, _) => settings = null;
             settings.OutlookRequested += OpenOutlook;
             settings.ICloudRequested += OpenICloud;
+            settings.SubscriptionsButton.Click += (_, _) => OpenSubscriptions();
             settings.EditorRequested += () => OpenAgenda(new());
             settings.Automation.Click += (_, _) => OpenAccess();
             settings.Activity.Click += (_, _) => OpenActivity();
@@ -527,6 +555,7 @@ internal sealed partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         stopping.Cancel();
+        subscriptions?.Dispose();
         updates.Dispose();
         outlook?.Dispose();
         accounts?.Dispose();

@@ -224,4 +224,5 @@ await DeliveryChecks.Run(Check);
 await SeriesChecks.Run(Check);
 RecurrenceRuleChecks.Run(Check);
 await LocalSeriesChecks.Run(Check);
+await SubscriptionChecks.Run(Check);
 Console.WriteLine($"Passed {passed} isolated iCloud checks");

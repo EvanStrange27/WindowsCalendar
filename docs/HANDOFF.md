@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.14 开发预览**　双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。主机、CLI 和 MCP 已用隔离数据联测。此轮没有替换用户安装或更新公开 Release。界面入口见[使用说明](../README.md)，限制与下一步见文末。
+
 **本机已安装 P6.13 独立预览包 `d8c207a`。** 真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。两路已记住的连接均可在本次 Windows 会话内自动恢复。尚未实测手机界面、真实系列的单次改期和取消，详见[验收](acceptance.md)。后续测试仍优先用虚构数据，勿修改已有真实记录。
 
 **[v0.1.1 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1)**。标签与发布时的 main 指向 `f97fffe`，已核对匿名 Latest 和下载内容。设置页同样显示 0.1.1 的本机预览版包含更新的重复日程逻辑。核对时请查看可执行文件的完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。
@@ -390,5 +392,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `59f261f` 继续。用 `Get-FileHash` 核对两版 ZIP，按压缩包逐文件核对原安装和待安装目录。用 `wcal.exe system status --json` 核对账户模式和自动化权限。确认没有活动编辑窗口后，从 WindowsCalendar 设置正常退出。仅在本机备份将替换的 16 个程序和说明文件，用 `Copy-Item` 更新原位置，再核对全部 494 个文件。旧版完整独立包及替换前的文件仍可回退。未复制账户数据。
 - 使用 `Start-Process` 传入 `--restart --settings`，通过日历窗口查看启动统计并只读刷新。核对列表、首末详情和重启后的相同时间范围，对照 iCloud 的分段只读查询。用 `Get-Process`、`wcal.exe system status --json` 及两处快捷方式的目标复核当前实例。保留桌面和托盘运行。未改变授权、写入远端、退出经典 Outlook、打标签或发布。
 - 运行 `node scripts/Build-Docs.cjs` 更新离线版。后续真实例外验证需要另选获准的测试系列。尚未核对下一次 Windows 登录、手机界面或 Dot。本次没有记录日历原件及请求响应，不能仅凭结果判断服务端和本地哪条展开路径生效。
+
+### P6.14 · 多来源日历、待办和列表
+
+- 从已推送的 `7b75313` 继续。用仓库内 SDK 执行 `dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 和 `dotnet run --project tests/ICloud.Tests -c Release --no-restore`。先在隔离副本重现列表重复，加入按来源和系列分组的测试。恢复旧设置时又发现同名替代日历被建议为默认，修正后复测通过。检查了离屏绘制的虚构列表、月历、清单和账户窗口，未保存真实内容。
+- `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 1,268 项，零警告和错误，包含 56 项 v1 契约检查。无工具输入输出结构变化。运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 核对 CLI 和 MCP，跨清单筛选、订阅隔离、完整系列查询、逐项审批与撤权均通过。[验收记录](acceptance.md)列出覆盖范围。
+- 使用 Node.js 24 和隔离目录内的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。下一步本机复验 Windows x64 独立预览包。真实多账户、多清单、外部订阅和手机显示待验。本轮不使用真实来源、修改系统代理、打标签或发布。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

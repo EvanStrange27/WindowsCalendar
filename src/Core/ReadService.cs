@@ -14,14 +14,14 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     private readonly List<Cursor> cursors = [];
     private DateTimeOffset snapshot = book.AsOf;
     private IReadOnlyList<Todo> tasks = book.Tasks;
-    private IReadOnlyList<Appointment> events = book.Events;
+    private IReadOnlyList<Appointment> events = book.Demo ? book.Events : book.CloudEvents;
     private long generation;
     private long permission;
     public AutomationRequests? Actions { get; set; } = automation;
     private bool Writable => Actions?.WriteEnabled == true && (book.Demo || scope?.HasWrite == true);
     private bool CanModify(string id) => Writable && (book.Demo || Actions!.CanModify(id));
     private IEnumerable<Appointment> Events => book.Demo ? book.Events :
-        book.Events.Where(e => scope!.Allows(SourceKind.ICloud, e.SourceId));
+        book.CloudEvents.Where(e => scope!.Allows(SourceKind.ICloud, e.SourceId));
     private IEnumerable<Todo> Todos => book.Demo ? book.Tasks :
         book.Tasks.Where(t => scope!.Allows(SourceKind.Outlook, t.SourceId));
 
@@ -35,13 +35,13 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         bool enabled = (book.Demo || grants.Count > 0) && !privacy;
         if (!enabled && book.Demo) Actions?.SetWriteEnabled(false);
         if (!enabled || snapshot != book.AsOf || !ReferenceEquals(tasks, book.Tasks) ||
-            !ReferenceEquals(events, book.Events) || permission != (scope?.Generation ?? 0) ||
+            !ReferenceEquals(events, book.Demo ? book.Events : book.CloudEvents) || permission != (scope?.Generation ?? 0) ||
             generation != (Actions?.Generation ?? 0))
         {
             ClearCursors();
             snapshot = book.AsOf;
             tasks = book.Tasks;
-            events = book.Events;
+            events = book.Demo ? book.Events : book.CloudEvents;
             permission = scope?.Generation ?? 0;
             generation = Actions?.Generation ?? 0;
         }
@@ -83,8 +83,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             }
             void Coverage(DateOnly first, DateOnly last)
             {
-                if (usesCalendar && (book.CoverageOn(first) is CalendarCoverage.NotRead or CalendarCoverage.OutsideRange ||
-                    book.CoverageOn(last) is CalendarCoverage.NotRead or CalendarCoverage.OutsideRange))
+                if (usesCalendar && (book.CloudCoverage(first) is CalendarCoverage.NotRead or CalendarCoverage.OutsideRange ||
+                    book.CloudCoverage(last) is CalendarCoverage.NotRead or CalendarCoverage.OutsideRange))
                     if (!warnings.Contains("outsideWindow")) warnings.Add("outsideWindow");
             }
             string Success(object data) => JsonSerializer.Serialize(new

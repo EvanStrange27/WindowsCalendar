@@ -11,7 +11,7 @@ namespace WindowsCalendar.Desktop;
 
 internal partial class OutlookWindow : Window
 {
-    private readonly Action<OutlookTaskFolder, OutlookSnapshot, bool> onRead;
+    private readonly Action<OutlookBatch, bool> onRead;
     private readonly Action clear;
     private readonly OutlookTaskReader reader;
     private readonly SavedConnections? saved;
@@ -23,11 +23,13 @@ internal partial class OutlookWindow : Window
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly DispatcherTimer retry = new();
     private int startupRetries;
-    private OutlookTaskReader? verified;
-    internal event Action<OutlookTaskReader, OutlookTaskFolder, EditorRequest>? EditorRequested;
+    private OutlookSelection? selection;
+    private OutlookSelection? verified;
+    private bool updatingDefault;
+    internal event Action<OutlookTaskReader, OutlookSelection, EditorRequest>? EditorRequested;
     internal event Action<string?>? RestoreHint;
 
-    public OutlookWindow(OutlookTaskReader reader, Action<OutlookTaskFolder, OutlookSnapshot, bool> onRead,
+    public OutlookWindow(OutlookTaskReader reader, Action<OutlookBatch, bool> onRead,
         Action clear, SavedConnections? saved = null, TimeSpan? retryInterval = null)
     {
         this.reader = reader;
@@ -44,8 +46,8 @@ internal partial class OutlookWindow : Window
         {
             ResetEditor();
             Status.Text = "后续读取仅保留在内存中。原有本机副本不会被删除。";
-            if (!busy && Folders.SelectedItem is OutlookTaskFolder folder && remembered?.Identity == folder.Identity)
-                SaveSelection(folder, false);
+            if (!busy && Track.IsEnabled && remembered?.Track == true && selection?.SameLists(remembered) == true)
+                SaveSelection(remembered with { Track = false });
         };
         Watch.Checked += (_, _) => poll.Start();
         Watch.Unchecked += (_, _) => poll.Stop();
@@ -61,18 +63,16 @@ internal partial class OutlookWindow : Window
 
     internal async void Poll()
     {
-        if (closed || busy || editing || verified == null || Watch.IsChecked != true || Track.IsChecked != true ||
-            Folders.SelectedItem is not OutlookTaskFolder folder) return;
-        await QueryAsync(folder);
+        if (closed || busy || editing || verified == null || Watch.IsChecked != true || Track.IsChecked != true) return;
+        await QueryAsync(verified);
     }
 
-    internal async Task UseVerified(Func<OutlookTaskReader, OutlookTaskFolder, CancellationToken, Task> action)
+    internal async Task UseVerified(Func<OutlookTaskReader, OutlookSelection, CancellationToken, Task> action)
     {
-        if (closed || busy || editing || verified == null || Track.IsChecked != true ||
-            Folders.SelectedItem is not OutlookTaskFolder folder) throw new ChangeRejected("BUSY");
+        if (closed || busy || editing || verified == null || Track.IsChecked != true) throw new ChangeRejected("BUSY");
         editing = true;
         IsEnabled = false;
-        try { await action(verified, folder, lifetime.Token); }
+        try { await action(reader, verified, lifetime.Token); }
         finally
         {
             editing = false;
@@ -92,11 +92,10 @@ internal partial class OutlookWindow : Window
 
     internal bool TryOpenEditor(EditorRequest request)
     {
-        if (closed || busy || editing || verified == null || Track.IsChecked != true || EditorRequested == null ||
-            Folders.SelectedItem is not OutlookTaskFolder folder) return false;
-        var verifiedReader = verified;
+        if (closed || busy || editing || verified == null || Track.IsChecked != true || EditorRequested == null)
+            return false;
         editing = true;
-        try { EditorRequested(verifiedReader, folder, request); return true; }
+        try { EditorRequested(reader, verified, request); return true; }
         catch (ChangeRejected)
         {
             ResetEditor();
@@ -139,11 +138,12 @@ internal partial class OutlookWindow : Window
         return result;
     }
 
-    private void SaveSelection(OutlookTaskFolder folder, bool track)
+    private void SaveSelection(SavedOutlook choice, bool restricting = false)
     {
         if (saved == null || Remember.IsChecked != true) return;
-        var choice = new SavedOutlook(folder.Identity, track);
-        if (choice == remembered) return;
+        if (remembered != null && choice.Identity == remembered.Identity && choice.Track == remembered.Track &&
+            choice.DefaultIdentity == remembered.DefaultIdentity && (choice.Additional == null) == (remembered.Additional == null) &&
+            (choice.Additional ?? []).SequenceEqual(remembered.Additional ?? [])) return;
         try
         {
             saved.SaveOutlook(choice);
@@ -152,15 +152,23 @@ internal partial class OutlookWindow : Window
         }
         catch (Exception error) when (App.IsStorageError(error))
         {
-            if (!track && remembered?.Track == true)
+            if (restricting || !choice.Track && remembered?.Track == true)
             {
-                // A failed preference change must not silently opt back into task storage.
+                // A failed reduction must not silently restore the old scope.
                 Remember.IsChecked = false;
                 if (Remember.IsChecked == false) Status.Text = "无法更新清单设置，已关闭自动连接。";
                 return;
             }
             Status.Text += "无法更新自动连接设置，请检查目录权限和磁盘空间。";
         }
+    }
+
+    private void RestrictSelection(IEnumerable<OutlookTaskFolder> removed)
+    {
+        if (remembered == null || Remember.IsChecked != true) return;
+        var remaining = OutlookSelection.Restrict(remembered, removed, selection?.DefaultIdentity);
+        if (remaining != null) SaveSelection(remaining, restricting: true);
+        else ForgetSelection();
     }
 
     private void ForgetSelection()
@@ -172,12 +180,14 @@ internal partial class OutlookWindow : Window
             retry.Stop();
             remembered = null;
             Forget.Visibility = Visibility.Collapsed;
-            Status.Text = "已关闭自动连接。保留原有本机副本。";
+            Status.Text = Remember.IsChecked != true ? "已关闭自动连接。保留原有本机副本。" :
+                selection == null ? "已清空选择，下次启动不会自动读取待办。" :
+                "已移除上次记住的清单。点「读取待办」应用新选择。";
         }
         catch (Exception error) when (App.IsStorageError(error))
         {
             Remember.IsChecked = true;
-            Status.Text = "无法移除自动连接设置，请检查目录权限后重试。";
+            Status.Text = "无法移除自动连接设置，重启后旧选择可能恢复。请检查目录权限后重试。";
         }
     }
 
@@ -185,49 +195,97 @@ internal partial class OutlookWindow : Window
     {
         Remember.IsChecked = false;
         if (Remember.IsChecked == true) return;
-        if (Folders.SelectedItem == null) clear();
-        else Folders.SelectedItem = null;
+        if (Folders.SelectedItems.Count == 0) clear();
+        else Folders.UnselectAll();
         Status.Text = "已忘记清单。保留原有本机副本。";
     }
 
     private void SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (closed) return;
+        if (closed || busy) return;
         ResetEditor();
         clear();
         Track.IsEnabled = false;
-        Track.IsChecked = false;
+        if (e.AddedItems.Count > 0 || Folders.SelectedItems.Count == 0) Track.IsChecked = false;
         ReadButton.IsEnabled = false;
         ReadButton.Content = "读取待办";
-        if (busy || Folders.SelectedItem is not OutlookTaskFolder folder) return;
-        if (Folders.Items.Cast<OutlookTaskFolder>().Count(f => f.DisplayName == folder.DisplayName) > 1)
+        var folders = Folders.SelectedItems.Cast<OutlookTaskFolder>().ToArray();
+        var previous = selection;
+        if (folders.Length == 0)
         {
-            Status.Text = "有多个账户和清单显示为同一名称，请先在 Outlook 中区分后再刷新。";
-            return;
+            SetSelection(null);
+            Status.Text = "请勾选要显示的个人任务清单。";
         }
-        ReadButton.IsEnabled = true;
-        Track.IsEnabled = true;
-        Status.Text = "点击「读取待办」后，桌面将显示所选清单。内容只保留在本次运行的内存中。";
+        else if (OutlookSelection.Ambiguous(Folders.Items.Cast<OutlookTaskFolder>(), folders))
+        {
+            SetSelection(null);
+            Status.Text = "有多个账户和清单显示为同一名称，请先在 Outlook 中区分后再刷新。";
+        }
+        else
+        {
+            string? target = null;
+            if (folders.Length == 1 && e.AddedItems.Count == 1) target = folders[0].Identity;
+            else if (previous?.DefaultIdentity is { } prior && folders.Any(f => f.Identity == prior) &&
+                (previous.Folders.Length > 1 || remembered != null && previous.SameLists(remembered)))
+                target = prior;
+            SetSelection(new(folders, target));
+            Track.IsEnabled = ReadButton.IsEnabled = true;
+            Status.Text = $"已勾选 {folders.Length} 个清单。点「读取待办」后，桌面将显示所选清单。";
+        }
+        RestrictSelection(e.RemovedItems.Cast<OutlookTaskFolder>());
+    }
+
+    private void SetSelection(OutlookSelection? value)
+    {
+        selection = value;
+        updatingDefault = true;
+        try
+        {
+            NewList.Items.Clear();
+            NewTaskTarget.Visibility = Visibility.Collapsed;
+            if (value == null) return;
+            NewList.Items.Add("未指定");
+            NewList.SelectedIndex = 0;
+            foreach (var folder in value.Folders)
+            {
+                NewList.Items.Add(folder);
+                if (folder.Identity == value.DefaultIdentity) NewList.SelectedItem = folder;
+            }
+            NewTaskTarget.Visibility = Visibility.Visible;
+        }
+        finally { updatingDefault = false; }
+    }
+
+    private void DefaultChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (closed || busy || updatingDefault || selection == null) return;
+        selection = selection with { DefaultIdentity = (NewList.SelectedItem as OutlookTaskFolder)?.Identity };
+        ResetEditor();
+        clear();
+        Status.Text = "点「读取待办」应用默认清单。已有待办的修改将写回原清单。";
+        RestrictSelection([]);
     }
 
     private async void Read(object sender, RoutedEventArgs e)
     {
-        if (Folders.SelectedItem is OutlookTaskFolder folder && ReadButton.IsEnabled)
-            await QueryAsync(folder);
+        if (selection != null && ReadButton.IsEnabled) await QueryAsync(selection);
     }
 
-    private async Task<OutlookState?> QueryAsync(OutlookTaskFolder? folder)
+    private async Task<OutlookState?> QueryAsync(OutlookSelection? selected)
     {
         if (closed || busy || editing) return null;
-        ResetEditor(folder == null);
+        ResetEditor(selected == null);
         busy = true;
-        RefreshButton.IsEnabled = Folders.IsEnabled = ReadButton.IsEnabled = Track.IsEnabled = Reconnect.IsEnabled = false;
+        RefreshButton.IsEnabled = Folders.IsEnabled = ReadButton.IsEnabled = Track.IsEnabled =
+            Reconnect.IsEnabled = NewList.IsEnabled = false;
         try
         {
-            if (folder == null)
+            if (selected == null)
             {
                 // A previous window's snapshot is not proof of the current account.
-                if (Folders.SelectedItem == null) clear();
+                clear();
+                SetSelection(null);
+                Track.IsChecked = false;
                 Folders.ItemsSource = null;
                 Status.Text = "正在查找经典 Outlook 的任务清单…";
                 var catalog = await reader.DiscoverAsync(lifetime.Token);
@@ -245,41 +303,63 @@ internal partial class OutlookWindow : Window
                     return null;
                 }
                 if (remembered == null) return catalog.State;
-                var matches = catalog.Folders.Where(f => f.Identity == remembered.Identity).ToArray();
-                if (matches is not [var selected] || catalog.Folders.Count(f => f.DisplayName == selected.DisplayName) != 1)
+                selected = OutlookSelection.Restore(catalog.Folders, remembered);
+                if (selected == null)
                 {
                     Status.Text = "无法唯一核对原账户和清单，请在 Outlook 中确认后重新选择。";
                     return OutlookState.FolderChanged;
                 }
-                Folders.SelectedItem = folder = selected;
+                foreach (var folder in selected.Folders) Folders.SelectedItems.Add(folder);
+                SetSelection(selected);
                 Track.IsChecked = remembered.Track;
             }
 
-            Status.Text = "正在读取所选清单…";
             bool track = Track.IsChecked == true;
-            var result = await (track ? reader.ReadForSyncAsync(folder, lifetime.Token) :
-                reader.ReadAsync(folder, lifetime.Token));
-            if (closed) return null;
-            Status.Text = result.Message;
-            if (result.State is OutlookState.TasksFound or OutlookState.Empty)
+            var results = new OutlookSnapshot[selected.Folders.Length];
+            for (int i = 0; i < selected.Folders.Length; i++)
             {
-                onRead(folder, result, track);
-                if (track)
+                var folder = selected.Folders[i];
+                Status.Text = $"正在读取清单 {i + 1}/{results.Length}…";
+                var result = await (track ? reader.ReadForSyncAsync(folder, lifetime.Token) :
+                    reader.ReadAsync(folder, lifetime.Token));
+                if (closed) return null;
+                if (result.State is not (OutlookState.TasksFound or OutlookState.Empty))
                 {
-                    verified = reader;
-                    Editor.Visibility = Watch.Visibility = Visibility.Visible;
-                    Status.Text = $"已加密保存 {result.Tasks.Count} 项普通待办。可在编辑窗口逐条确认更改。";
+                    clear();
+                    Status.Text = result.Message;
+                    if (result.State == OutlookState.FolderChanged)
+                    {
+                        SetSelection(null);
+                        Folders.ItemsSource = null;
+                        Track.IsChecked = false;
+                        Status.Text = "原清单已变化，请刷新清单后重新选择。";
+                    }
+                    return result.State;
                 }
-                SaveSelection(folder, track);
-                ReadButton.Content = "重新读取";
+                if (track && (result.IsOffline || result.IsPartial)) throw new ChangeRejected("SOURCE_UNAVAILABLE");
+                results[i] = result;
             }
-            else if (result.State == OutlookState.FolderChanged)
+
+            // Publish only once, after every folder has been checked. Never turn a
+            // failed second request into a smaller selection or a new default.
+            onRead(new(selected, results), track);
+            int count = results.Sum(r => r.Tasks.Count);
+            Status.Text = $"已读取 {results.Length} 个清单，共 {count} 项普通待办。";
+            if (track)
             {
-                Folders.ItemsSource = null;
-                Status.Text = "原清单已变化，请刷新清单后重新选择。";
+                verified = selected;
+                Editor.Visibility = Watch.Visibility = Visibility.Visible;
+                Status.Text += "已加密保存，写入需逐项确认。";
             }
-            else clear();
-            return result.State;
+            else if (results.Length == 1) Status.Text = results[0].Message;
+            else
+            {
+                if (results.Any(r => r.IsOffline)) Status.Text += "离线清单仅显示缓存。";
+                if (results.Any(r => r.IsPartial)) Status.Text += "部分内容未读取。";
+            }
+            SaveSelection(selected.Remember(track));
+            ReadButton.Content = "重新读取";
+            return count > 0 ? OutlookState.TasksFound : OutlookState.Empty;
         }
         catch (OperationCanceledException) when (closed) { }
         catch (ChangeRejected)
@@ -298,8 +378,8 @@ internal partial class OutlookWindow : Window
             if (!closed)
             {
                 if (verified == null) ResetEditor();
-                RefreshButton.IsEnabled = Folders.IsEnabled = Reconnect.IsEnabled = true;
-                Track.IsEnabled = ReadButton.IsEnabled = Folders.SelectedItem != null;
+                RefreshButton.IsEnabled = Folders.IsEnabled = Reconnect.IsEnabled = NewList.IsEnabled = true;
+                Track.IsEnabled = ReadButton.IsEnabled = selection != null;
             }
         }
         return null;

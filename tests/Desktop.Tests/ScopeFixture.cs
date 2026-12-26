@@ -19,7 +19,8 @@ internal static class ScopeFixture
         var sources = new[] {
             new AccessSource("work", "Work", SourceKind.ICloud, true, now),
             new AccessSource("private", "Private", SourceKind.ICloud, false, now),
-            new AccessSource("tasks", "Tasks", SourceKind.Outlook, true, now)
+            new AccessSource("tasks", "Tasks", SourceKind.Outlook, true, now),
+            new AccessSource("other", "Another list", SourceKind.Outlook, false, now)
         };
         var scope = new AccountScope(() => sources);
         var pull = new TaskCompletionSource();
@@ -38,10 +39,13 @@ internal static class ScopeFixture
             new("none", "No alarm", start.AddHours(2), start.AddHours(3), "work", "Work", Zone: "UTC"),
             new("second", "Another event", start, start.AddHours(2), "private", "Private", Zone: "UTC")
         ], 0, day, day.AddDays(2));
+        book.DisplaySubscriptions([new("feed", "Private subscription", start, start.AddHours(1),
+            "ics:fixture", "Feed")], day, day.AddDays(2), now, false);
         book.DisplayOutlookSnapshot("Tasks", [
             new("todo", "Fixture task", day, RemindAt: start.AddDays(-1), SourceId: "tasks"),
             new("uncertain", "Unknown time", null, SourceId: "tasks", UnresolvedReminder: true),
-            new("disabled", "Disabled reminder", null, SourceId: "tasks")]);
+            new("disabled", "Disabled reminder", null, SourceId: "tasks"),
+            new("sibling", "Other task", day, SourceId: "other")]);
         var service = new ReadService(book, scope: scope);
         var temporary = Directory.CreateTempSubdirectory("WindowsCalendar-Scoped-");
         WritableSource? authorized = null;
@@ -74,11 +78,12 @@ internal static class ScopeFixture
                         scope.PendingRefresh.GetAwaiter().GetResult();
                     }
                     else if (step == "off") Click(window.Revoke);
-                    else if (step is not ("work" or "details")) throw new InvalidOperationException();
+                    else if (step is not ("work" or "details" or "lists")) throw new InvalidOperationException();
                     else
                     {
                         ((CheckBox)window.Choices.Children[0]).IsChecked = true;
-                        ((CheckBox)window.Choices.Children[2]).IsChecked = step == "details";
+                        ((CheckBox)window.Choices.Children[2]).IsChecked = step != "work";
+                        ((CheckBox)window.Choices.Children[3]).IsChecked = step == "lists";
                         window.Notes.IsChecked = window.Location.IsChecked = step == "details";
                         Click(window.Apply);
                     }

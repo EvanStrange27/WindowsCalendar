@@ -10,11 +10,11 @@ internal sealed class TaskServer
         public object this[int index] => items[index - 1];
     }
 
-    public sealed class TaskFolder(TaskServer server, string id)
+    public sealed class TaskFolder(TaskServer server, string id, string name = "Tasks")
     {
         public string EntryID => id;
         public string StoreID => "store";
-        public string Name => "Tasks";
+        public string Name => name;
         public int DefaultItemType => 3;
         public TaskFolder PropertyAccessor => this;
         public int GetProperty(string key) => key.EndsWith("0x36010003") ? 1 : throw new Exception();
@@ -61,17 +61,19 @@ internal sealed class TaskServer
         public void Save()
         {
             server.Saves++;
-            EntryID = "fixture-entry";
+            EntryID = server.Folder.EntryID == "folder" ? "fixture-entry" : "fixture-entry-" + server.Folder.EntryID;
             server.Item = this;
             LastModificationTime = LastModificationTime.AddSeconds(1);
             if (server.LoseReply) throw new COMException("fixture", unchecked((int)0x8001010A));
         }
     }
 
-    public TaskServer() { Folder = new TaskFolder(this, "folder"); }
+    public TaskServer(string id = "folder", string name = "Tasks") { Folder = new TaskFolder(this, id, name); }
     public TaskFolder Folder { get; }
+    public TaskServer[] Siblings { get; set; } = [];
+    private IEnumerable<TaskServer> Lists => Siblings.Prepend(this);
     public TaskObject? Item { get; set; }
-    public OutlookTaskFolder Selection => new(new("fixture", "store", "folder"), "", "Tasks", true);
+    public OutlookTaskFolder Selection => new(new("fixture", "store", Folder.EntryID), "", Folder.Name, true);
     public int Saves, Added, Mode = 700;
     public bool LoseReply, LoseRead, Sta = true;
     public string Account = "fixture";
@@ -86,9 +88,10 @@ internal sealed class TaskServer
     public string StoreID => "store";
     public int ExchangeStoreType => 0;
     public TaskFolder GetDefaultFolder(int kind) => kind == 13 ? Folder : throw new Exception();
-    public object GetRootFolder() => new { Folders = new Collection(Folder) };
+    public object GetRootFolder() => new { Folders = new Collection(Lists.Select(list => (object)list.Folder).ToArray()) };
     public TaskFolder GetFolderFromID(string id, string store) =>
-        id == "folder" && store == StoreID ? Folder : throw new Exception();
-    public TaskObject GetItemFromID(string id, string store) => id == Item?.EntryID && store == StoreID && !LoseRead
-        ? Item : throw new COMException("unavailable");
+        Lists.Single(list => list.Folder.EntryID == id && store == StoreID).Folder;
+    public TaskObject GetItemFromID(string id, string store) =>
+        Lists.SingleOrDefault(list => id == list.Item?.EntryID && store == StoreID && !list.LoseRead)?.Item
+            ?? throw new COMException("unavailable");
 }

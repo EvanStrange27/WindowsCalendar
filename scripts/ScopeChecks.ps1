@@ -66,6 +66,14 @@ function Test-ScopedOperations {
         throw 'Task deadline and reminder were not independently preserved'
     }
     $null = Test-ReadCall 'task_create' @{title='Fixture'} 3 'FORBIDDEN'
+    $null = Test-ReadCall 'event_get' @{id='feed'} 4 'NOT_FOUND'
+    $null = Test-ReadCall 'task_get' @{id='sibling'} 4 'NOT_FOUND'
+    Set-FixtureScope lists 8
+    $lists = @((Test-ReadCall 'source_list' @{}).items | Where-Object sourceType -eq 'taskList')
+    $subset = Test-ReadCall 'task_list' @{sourceId='other'}
+    if ($lists.Count -ne 2 -or ($lists | Where-Object isDefault).id -ne 'tasks' -or
+        (Test-ReadCall 'task_list' @{}).items.Count -ne 4 -or $subset.items.Count -ne 1 -or
+        $subset.items[0].id -ne 'sibling') { throw 'Multiple list scope or default mismatch' }
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
     Set-FixtureScope write 16

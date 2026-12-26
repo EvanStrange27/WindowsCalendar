@@ -18,7 +18,7 @@ internal sealed partial class App
         if (!AccountActive() || accountEditor != null) throw new ChangeRejected("BUSY");
         if (source.Kind == SourceKind.Outlook && connections?.Outlook is { } outlookWindow)
             return outlookWindow.UseVerified((reader, folder, token) =>
-                action(accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount), token));
+                action(accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount, source.Id), token));
         if (source.Kind == SourceKind.ICloud && connections?.Cloud is { } cloudWindow)
             return cloudWindow.UseVerified((client, selection, token) =>
                 action(accounts!.CalendarEditor(client, selection, AccountActive, RefreshAccount, source.Id), token));

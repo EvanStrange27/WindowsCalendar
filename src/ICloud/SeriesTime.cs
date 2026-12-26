@@ -91,14 +91,16 @@ internal static partial class EventDocument
             EventLength(fields, start, start.AllDay == inheritedAllDay ? inheritedLength : null) is not { } length)
             return null;
         var title = Decode(One(fields, "SUMMARY")) ?? inheritedTitle;
-        return Instance(calendar, start, length, title);
+        return Instance(calendar, start, length, title, One(fields, "UID"));
     }
 
-    private static CloudEvent? Instance(CloudCalendar calendar, SeriesDate start, Length length, string? title)
+    private static CloudEvent? Instance(CloudCalendar calendar, SeriesDate start, Length length, string? title,
+        string? uid)
     {
         if (title?.Length > 256 || length.End(start) is not { } end || end <= start.Value) return null;
         // An expanded instance cannot prove that the original has no alarms.
         return new CloudEvent(calendar, string.IsNullOrWhiteSpace(title) ? "无标题" : title,
-            start.Value, end, start.AllDay, UnresolvedReminder: true, Recurring: true) { SeriesZone = start.Zone.Id };
+            start.Value, end, start.AllDay, UnresolvedReminder: true, Recurring: true)
+            { SeriesZone = start.Zone.Id, SeriesId = uid };
     }
 }

@@ -57,6 +57,8 @@ internal static class SeriesChecks
         check(display.Events.Select(e => e.Title).SequenceEqual(["First", "Moved"]) &&
             display.Events[1].Start == from.AddDays(2).AddHours(10) && display.UnsupportedCount == 0,
             "Initial, moved, cancelled, exclusive end and alarm isolation");
+        check(display.Events.All(e => e.SeriesId == "meeting"),
+            "Server instances retain one series identity across title and time changes");
         var tracked = (await Read()).ForSync(source);
         check(tracked.Count == 2 && tracked.Select(e => e.Id).Distinct().Count() == 2 &&
             tracked.All(e => !e.Editable && e.Data.Notes == null && e.Original == null &&
@@ -100,6 +102,8 @@ internal static class SeriesChecks
             from, until);
         check(partial.Events.Count == 10 && partial.Events.Count(e => e.Recurring) == 9 &&
             partial.UnsupportedCount == 0, "501 expands locally alongside ordinary events");
+        check(partial.Events.All(e => e.SeriesId == (e.Recurring ? "meeting" : null)),
+            "Only recurring events carry a list grouping key after local expansion");
         server.ExpansionError = HttpStatusCode.TooManyRequests;
         try { await Read(); throw new Exception("Ignored rate limit"); }
         catch (CalDavException error) { check(error.Retryable, "Respect throttling"); }

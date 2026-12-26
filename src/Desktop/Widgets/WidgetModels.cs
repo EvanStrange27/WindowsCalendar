@@ -24,7 +24,7 @@ internal static class ReminderText
 }
 
 public sealed record Entry(string Title, DateTime Start, DateTime End, bool AllDay, Source Source,
-    string Id = "", string Location = "", string Reminder = "")
+    string Id = "", string Location = "", string Reminder = "", string? SeriesId = null)
 {
     public TimeSpan Travel => TimeSpan.Zero;
     public bool Holiday => false;

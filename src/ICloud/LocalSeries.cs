@@ -47,6 +47,7 @@ internal static partial class EventDocument
 
         issue = "无法核对单次改期、排除日期或取消记录。";
         var title = Decode(One(master, "SUMMARY"));
+        var uid = One(master, "UID");
         if (title?.Length > 256)
         {
             issue = "重复日程标题超过 256 个字符。";
@@ -78,7 +79,7 @@ internal static partial class EventDocument
         foreach (var (key, date) in starts)
         {
             if (excluded.Contains(key)) continue;
-            if (Instance(calendar, date, length, title) is not { } item) return null;
+            if (Instance(calendar, date, length, title, uid) is not { } item) return null;
             if (item.Start < until && item.End > from) results.Add((key, item));
         }
         issue = "重复系列超过 512 次显示上限。";

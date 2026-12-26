@@ -50,7 +50,7 @@ internal partial class AgendaWindow : Window
             NewTask.Visibility = workspace.TaskList == null ? Visibility.Collapsed : Visibility.Visible;
             NewEvent.Margin = new Thickness(8, 0, 0, 0);
             Save.Content = "核对并保存";
-            if (workspace.TaskList != null)
+            if (workspace.TaskLists.Length > 0)
             {
                 TaskHelp.Visibility = Visibility.Visible;
                 Subject.MaxLength = 255;
@@ -260,7 +260,7 @@ internal partial class AgendaWindow : Window
         var target = calendar ? workspace.Calendar : workspace.TaskList;
         if (target == null)
         {
-            Message.Text = calendar ? "请在 iCloud 窗口确认一个可见、可写的默认日历。" : "请先选择任务清单。";
+            Message.Text = calendar ? "请在 iCloud 窗口确认一个可见、可写的默认日历。" : "请先在 Outlook 清单窗口指定默认新增清单。";
             RefreshList();
             return;
         }
@@ -285,9 +285,10 @@ internal partial class AgendaWindow : Window
         bool calendar = data.When != null;
         bool newItem = item.ExpectedRevision == 0;
         Heading.Text = IsRecurring(item) ? "查看重复日程" : (newItem ? "新建" : "编辑") + (calendar ? "日程" : "待办");
-        Source.ItemsSource = calendar ? workspace.Calendars.Select(workspace.Name).ToArray() : [workspace.Name(data.SourceId)];
-        Source.SelectedIndex = calendar ? Array.IndexOf(workspace.Calendars, data.SourceId) : 0;
-        Source.IsEnabled = calendar && newItem && workspace.Local;
+        var choices = calendar ? workspace.Calendars : workspace.TaskLists;
+        Source.ItemsSource = choices.Select(workspace.Name).ToArray();
+        Source.SelectedIndex = Array.IndexOf(choices, data.SourceId);
+        Source.IsEnabled = newItem && (calendar ? workspace.Local : choices.Length > 1);
         var pending = workspace.Pending(item.ItemId);
         Fields.IsEnabled = workspace.CanEdit(item);
         Save.IsEnabled = Fields.IsEnabled || pending?.State == DispatchState.Queued;
@@ -381,7 +382,8 @@ internal partial class AgendaWindow : Window
         else
         {
             if (HasDue.IsChecked == true && Due.SelectedDate == null) throw new FormatException("请选择截止日期。");
-            data = data with { Completed = Done.IsChecked == true,
+            if (Source.SelectedIndex < 0) throw new ChangeRejected("TARGET_REQUIRED");
+            data = data with { SourceId = workspace.TaskLists[Source.SelectedIndex], Completed = Done.IsChecked == true,
                 DueDate = HasDue.IsChecked == true ? DateOnly.FromDateTime(Due.SelectedDate!.Value) : null };
         }
         return current with { Data = data };
@@ -488,7 +490,7 @@ internal partial class AgendaWindow : Window
             {
                 LoadForm(workspace.Edit(id.ToString("N")));
                 Message.Text = result.State == DispatchState.Confirmed
-                    ? workspace.TaskList != null ? "已写入 Outlook 并读回。手机同步状态请在手机核对。" : "iCloud 已确认。"
+                    ? workspace.TaskLists.Length > 0 ? "已写入 Outlook 并读回。手机同步状态请在手机核对。" : "iCloud 已确认。"
                     : StateText(result.State);
             }
         }

@@ -503,20 +503,24 @@ public sealed partial class CalendarCard
         return button;
     }
 
-    private IEnumerable<DateTime> FutureGroups()
+    // Only the two list cards group a series. Month dots, timelines and the
+    // full day opened from a card continue to use the original entries.
+    private SortedDictionary<DateTime, List<Entry>> ListDays()
     {
-        var start = now.Date.AddDays(1);
         var horizon = now.Date.AddDays(32);
-        var days = new SortedSet<DateTime>();
-        foreach (var ev in entries)
+        var days = new SortedDictionary<DateTime, List<Entry>> { [now.Date] = [] };
+        var seen = new HashSet<(string Source, string Series)>();
+        foreach (var ev in entries.Where(e => e.End > now && e.Start.Date <= horizon).OrderBy(e => e.Start))
         {
-            var last = ev.AllDay || (ev.End > ev.Start && ev.End.TimeOfDay == TimeSpan.Zero)
-                ? ev.End.Date.AddDays(-1)
-                : ev.End.Date;
-            if (last < ev.Start.Date) last = ev.Start.Date;
-            var from = ev.Start.Date > start ? ev.Start.Date : start;
-            var to = last < horizon ? last : horizon;
-            for (var d = from; d <= to; d = d.AddDays(1)) days.Add(d);
+            if (ev.SeriesId != null && !seen.Add((ev.Source.Scope, ev.SeriesId))) continue;
+            var first = ev.Start.Date > now.Date ? ev.Start.Date : now.Date;
+            for (var day = first; day < ev.End && day <= horizon; day = day.AddDays(1))
+            {
+                if (!days.TryGetValue(day, out var group)) days.Add(day, group = []);
+                group.Add(ev);
+                // An occurrence spanning several days still needs only one row.
+                if (ev.SeriesId != null) break;
+            }
         }
         return days;
     }
@@ -542,7 +546,8 @@ public sealed partial class CalendarCard
         Dock(left, Tap(DateMark(), "今天的全部日程", () => openDay(now.Date), radius: 6, horizontalAlignment: HorizontalAlignment.Left));
 
         var todayAll = Day(now.Date).ToList();
-        var remaining = todayAll.Where(e => e.AllDay || e.End > now).ToList();
+        var days = wide ? ListDays() : null;
+        var remaining = days?[now.Date] ?? todayAll.Where(e => e.AllDay || e.End > now).ToList();
         double contentHeight = Sizes[(int)(wide ? Variant.Summary : Variant.Compact)].Height - cardPadding.Top - cardPadding.Bottom;
         const double moreHeight = 18;
         var todayUnits = BuildDisplayUnits(remaining, collapseAllDayThreshold: 2);
@@ -674,10 +679,8 @@ public sealed partial class CalendarCard
             if (!todayOverflowedRight)
             {
                 bool firstFuture = right.Children.Count == 0;
-                foreach (var day in FutureGroups())
+                foreach (var (day, group) in days!.Skip(1))
                 {
-                    var group = Day(day).ToList();
-                    if (group.Count == 0) continue;
                     var units = BuildDisplayUnits(group, collapseAllDayThreshold: 2);
 
                     double labelTop = firstFuture ? 0 : 6.5;
@@ -813,14 +816,9 @@ public sealed partial class CalendarCard
         const double sectionGap = 15.25;
         const double moreHeight = 28;
 
-        foreach (var day in FutureGroups().Prepend(now.Date))
+        foreach (var (day, items) in ListDays())
         {
             bool today = day == now.Date;
-            // Match Apple Calendar Agenda: today only lists all-day + upcoming/ongoing events.
-            var todayAll = today ? Day(day).ToList() : null;
-            var items = today
-                ? todayAll!.Where(e => e.AllDay || e.End > now).ToList()
-                : Day(day).ToList();
             // Apple Agenda collapses 3+ all-day events into "N个全天日程", while 1–2 show individually.
             var units = BuildDisplayUnits(items, collapseAllDayThreshold: 3);
 
@@ -858,7 +856,7 @@ public sealed partial class CalendarCard
 
                 if (units.Count == 0)
                 {
-                    var empty = Text(EmptyMessage(todayAll is { Count: > 0 }), 16.75, muted);
+                    var empty = Text(EmptyMessage(Day(day).Any()), 16.75, muted);
                     empty.Height = emptyHeight - 12.5 - 4.75;
                     empty.Margin = new Thickness(0, 12.5, 0, 4.75);
                     firstPage.Children.Add(empty);

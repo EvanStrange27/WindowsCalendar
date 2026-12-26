@@ -76,19 +76,21 @@ internal sealed partial class AccountWorkspace
             var calendar = selected[item.SourceId];
             var when = item.When!;
             return new Appointment(row.Id.ToString("N"), item.Title, when.Start, when.End, item.SourceId,
-                calendar.Name, when.AllDay, calendar.DisplayColor, checked((int)row.Revision),
+                calendar.DisplayName, when.AllDay, calendar.DisplayColor, checked((int)row.Revision),
                 item.Location, item.Notes, item.ReminderMinutes, when.Zone, item.UnresolvedReminder,
-                row.Value.Link?.Base.Recurring == true);
+                row.Value.Link?.Base.Recurring == true,
+                row.Value.Link?.Base.Recurring == true ? row.Value.Link.Base.UniqueId : null);
         });
         book.DisplayCalendarSnapshot(local.OrderBy(e => e.Start), unsupported, from, until, StatusFor(visible.Values));
     }
 
-    internal EditorSession CalendarEditor(ICloudClient client, CalendarSelection selected, Func<bool> enabled,
+    internal EditorSession CalendarEditor(ICloudSession client, CalendarSelection selected, Func<bool> enabled,
         Action refreshPanel, string? onlySource = null)
     {
         var targets = visible.Values.Where(s => onlySource == null || s.Id == onlySource).ToArray();
         if (!ReferenceEquals(selection, selected) || targets.Length == 0 || !targets.All(Queue.IsCurrent))
             throw new ChangeRejected("TARGET_REQUIRED");
+        if (onlySource != null && client is ICloudAccounts group) client = group.ForCalendar(targets.Single().Identity);
         var scoped = onlySource == null ? selected : new CalendarSelection(
             selected.Visible.Where(c => visible[c.Id].Id == onlySource),
             selected.ConfirmedDefault is { } original && !selected.IsDefaultHidden && visible[original.Id].Id == onlySource
@@ -103,7 +105,8 @@ internal sealed partial class AccountWorkspace
             refreshPanel();
         }, (attempt, ct) => client.SaveAsync(scoped, attempt, ct), async ct =>
         {
-            var available = await client.DiscoverAsync(ct);
+            var available = client is ICloudAccounts accounts
+                ? await accounts.DiscoverAsync(scoped, ct) : await client.DiscoverAsync(ct);
             var fresh = scoped.Rebind(available);
             if (fresh.Visible.Any(c => c.Name != visible[c.Id].Name || onlySource != null &&
                     (scoped.Visible.Single(prior => prior.Id == c.Id).CanWrite != c.CanWrite ||
@@ -124,6 +127,10 @@ internal sealed partial class AccountWorkspace
                 if (previousFrom > from) from = previousFrom;
                 if (previousUntil < until) until = previousUntil;
             }
-        }) { CalendarColors = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayColor) };
+        })
+        {
+            CalendarColors = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayColor),
+            DisplayNames = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayName)
+        };
     }
 }

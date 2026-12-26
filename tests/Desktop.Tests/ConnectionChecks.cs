@@ -48,6 +48,8 @@ internal static class ConnectionChecks
         saved.ForgetOutlook();
         check(!Directory.EnumerateFileSystemEntries(path).Any(), "Forgetting both does not leave a recovery copy");
         CheckSessions(path, check);
+        SubscriptionChecks.Run(Path.Combine(path, "subscriptions"), check);
+        MultiCloudChecks.Run(Path.Combine(path, "cloud-accounts"), check);
     }
 
     private static void CheckSessions(string path, Action<bool, string> check)

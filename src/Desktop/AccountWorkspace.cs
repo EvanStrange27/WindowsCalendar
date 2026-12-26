@@ -12,12 +12,14 @@ internal sealed partial class AccountWorkspace : IDisposable
     private readonly Func<WorkspaceStore> open;
     private WorkspaceStore? database;
     private ChangeQueue? queue;
+    private readonly Dictionary<string, SourceBinding> taskSources = [];
+    private readonly Dictionary<string, string> taskNames = [];
     internal SourceBinding? TaskSource { get; private set; }
     internal string? CloudHint { get; set; }
     internal string? OutlookHint { get; set; }
     internal AccountPermissions Permissions { get; }
     internal AccountScope Access => Permissions.Scope;
-    internal bool CanOpenTasks => TaskSource != null && Queue.IsCurrent(TaskSource);
+    internal bool CanOpenTasks => taskSources.Count > 0 && taskSources.Values.All(Queue.IsCurrent);
     internal bool CanOpenCalendars => selection != null && visible.Count > 0 && visible.Values.All(Queue.IsCurrent);
 
     internal HashSet<string> TaskToggleTargets()
@@ -25,7 +27,7 @@ internal sealed partial class AccountWorkspace : IDisposable
         if (!CanOpenTasks) return [];
         var blocked = Queue.Outstanding.Select(op => op.Change.ItemId)
             .Concat(Queue.Drafts.Select(d => d.ItemId)).ToHashSet();
-        return Queue.Items.Where(row => row.Value.Data.SourceId == TaskSource!.Id &&
+        return Queue.Items.Where(row => taskNames.ContainsKey(row.Value.Data.SourceId) &&
             row.Value is { Deleted: false, Link: { Missing: false, Base.Editable: true } } &&
             !blocked.Contains(row.Id)).Select(row => row.Id.ToString("N")).ToHashSet();
     }
@@ -63,14 +65,15 @@ internal sealed partial class AccountWorkspace : IDisposable
             foreach (var calendar in selection.Visible)
                 Add(visible[calendar.Id], calendar.Id == selection.ConfirmedDefault?.Id, calendar.CanWrite,
                     calendar.HasDuplicateName);
-        if (TaskSource != null) Add(TaskSource, true, true);
+        foreach (var list in taskSources.Values) Add(list, list == TaskSource, true);
         return choices;
     }
 
     internal void StopSharing(SourceKind kind)
     {
         Access.Revoke(kind);
-        if (kind == SourceKind.Outlook && TaskSource != null) Queue.Suspend(TaskSource);
+        if (kind == SourceKind.Outlook)
+            foreach (var list in taskSources.Values) Queue.Suspend(list);
         if (kind == SourceKind.ICloud)
             foreach (var source in visible.Values) Queue.Suspend(source);
     }
@@ -102,24 +105,38 @@ internal sealed partial class AccountWorkspace : IDisposable
         }));
 
     internal EditorSession OutlookEditor(OutlookTaskReader reader, OutlookTaskFolder folder, Func<bool> enabled,
-        Action refreshPanel)
+        Action refreshPanel) => OutlookEditor(reader, new OutlookSelection([folder], folder.Identity), enabled, refreshPanel);
+
+    internal EditorSession OutlookEditor(OutlookTaskReader reader, OutlookSelection selected, Func<bool> enabled,
+        Action refreshPanel, string? onlySource = null)
     {
-        var source = TaskSource;
-        if (source == null || source.Identity != folder.Identity || !Queue.IsCurrent(source))
+        if (selected.Folders.Length != taskSources.Count || selected.Folders.DistinctBy(f => f.Identity).Count() != taskSources.Count ||
+            selected.DefaultIdentity != TaskSource?.Identity ||
+            selected.Folders.Any(f => !taskSources.TryGetValue(f.Identity, out var binding) || binding.Name != f.Name))
             throw new ChangeRejected("TARGET_REQUIRED");
-        bool Active() => TaskSource == source && enabled();
-        return new EditorSession(Queue, [source], null, Active, () =>
+        var targets = taskSources.Values.Where(f => onlySource == null || f.Id == onlySource).ToArray();
+        if (targets.Length == 0 || !targets.All(Queue.IsCurrent)) throw new ChangeRejected("TARGET_REQUIRED");
+        var folders = selected.Folders.ToDictionary(f => f.Identity);
+        bool Active() => enabled() && targets.All(f => ReferenceEquals(taskSources.GetValueOrDefault(f.Identity), f));
+        return new EditorSession(Queue, targets, null, Active, () =>
         {
-            if (TaskSource != source) return;
-            DisplayTasks(source);
+            if (!Active()) return;
+            DisplayTasks();
             refreshPanel();
-        }, (attempt, ct) => reader.SaveAsync(folder, attempt, ct), async ct =>
+        }, (attempt, ct) => reader.SaveAsync(folders[attempt.Target.Identity], attempt, ct), async ct =>
         {
-            var snapshot = await reader.ReadForSyncAsync(folder, ct);
-            ct.ThrowIfCancellationRequested();
-            if (!Active()) throw new ChangeRejected("FORBIDDEN");
-            Queue.Refresh(source, folder.Identity, snapshot.ForSync(source), DateTimeOffset.UtcNow);
-        });
+            var results = new List<(SourceBinding Source, IReadOnlyList<RemoteItem> Items)>();
+            foreach (var source in targets)
+            {
+                var snapshot = await reader.ReadForSyncAsync(folders[source.Identity], ct);
+                ct.ThrowIfCancellationRequested();
+                if (!Active()) throw new ChangeRejected("FORBIDDEN");
+                results.Add((source, snapshot.ForSync(source)));
+            }
+            foreach (var (source, items) in results)
+                Queue.Refresh(source, source.Identity, items, DateTimeOffset.UtcNow);
+        }, targets.SingleOrDefault(t => t == TaskSource)?.Id)
+        { DisplayNames = targets.ToDictionary(t => t.Id, t => taskNames[t.Id]) };
     }
 
     internal void DetachOutlook()
@@ -130,15 +147,20 @@ internal sealed partial class AccountWorkspace : IDisposable
 
     private void ClearOutlook()
     {
-        if (TaskSource != null) Queue.Suspend(TaskSource);
+        foreach (var list in taskSources.Values) Queue.Suspend(list);
+        taskSources.Clear();
+        taskNames.Clear();
         TaskSource = null;
         book.ClearOutlookSnapshot();
     }
 
-    internal void ReadOutlook(OutlookTaskFolder folder, OutlookSnapshot result, bool track)
+    internal void ReadOutlook(OutlookTaskFolder folder, OutlookSnapshot result, bool track) =>
+        ReadOutlook(new OutlookBatch(new OutlookSelection([folder], folder.Identity), [result]), track);
+
+    internal void ReadOutlook(OutlookBatch batch, bool track)
     {
         ClearOutlook();
-        try { ImportTasks(folder, result, track); }
+        try { ImportTasks(batch, track); }
         catch
         {
             DetachOutlook();
@@ -148,35 +170,60 @@ internal sealed partial class AccountWorkspace : IDisposable
         else Access.Revoke(SourceKind.Outlook);
     }
 
-    private void ImportTasks(OutlookTaskFolder folder, OutlookSnapshot result, bool track)
+    private void ImportTasks(OutlookBatch batch, bool track)
     {
-        if (result.State is not (OutlookState.TasksFound or OutlookState.Empty))
+        var folders = batch.Selection.Folders;
+        if (folders.Length == 0 || folders.Length != batch.Snapshots.Length ||
+            folders.DistinctBy(f => f.Identity).Count() != folders.Length ||
+            batch.Selection.DefaultIdentity is { } id && !folders.Any(f => f.Identity == id))
+            throw new ChangeRejected("TARGET_REQUIRED");
+        if (batch.Snapshots.Any(result => result.State is not (OutlookState.TasksFound or OutlookState.Empty) ||
+                track && (result.IsOffline || result.IsPartial)))
             throw new ChangeRejected("SOURCE_UNAVAILABLE");
+        string Label(OutlookTaskFolder f) => folders.Count(other => other.Name == f.Name) == 1 ? f.Name : f.DisplayName;
         if (!track)
         {
-            var label = folder.Name + (result.IsOffline ? "（离线）" : "") + (result.IsPartial ? "（部分）" : "");
-            book.DisplayOutlookSnapshot(label, result.Tasks.Select(item =>
-                new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: label,
-                    RemindAt: item.RemindAt, UnresolvedReminder: item.UnresolvedReminder)));
+            var names = new Dictionary<string, string>();
+            var tasks = new List<Todo>();
+            foreach (var (folder, result) in folders.Zip(batch.Snapshots))
+            {
+                var label = Label(folder) + (result.IsOffline ? "（离线）" : "") + (result.IsPartial ? "（部分）" : "");
+                var key = Guid.NewGuid().ToString("N");
+                names.Add(key, label);
+                tasks.AddRange(result.Tasks.Select(item =>
+                    new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: label,
+                        SourceId: key, RemindAt: item.RemindAt, UnresolvedReminder: item.UnresolvedReminder)));
+            }
+            book.DisplayOutlookSnapshot(Summary(names), tasks, lists: names);
             return;
         }
-        if (result.IsOffline || result.IsPartial) throw new ChangeRejected("SOURCE_UNAVAILABLE");
-        var source = Queue.Bind(SourceKind.Outlook, folder.Identity, folder.Name);
-        Queue.Refresh(source, folder.Identity, result.ForSync(source), DateTimeOffset.UtcNow);
-        TaskSource = source;
-        DisplayTasks(source);
+        var imports = folders.Zip(batch.Snapshots).Select(pair =>
+        {
+            var folder = pair.First;
+            var source = Queue.Bind(SourceKind.Outlook, folder.Identity, folder.Name);
+            taskSources.Add(folder.Identity, source);
+            taskNames.Add(source.Id, Label(folder));
+            if (folder.Identity == batch.Selection.DefaultIdentity) TaskSource = source;
+            return (source, items: pair.Second.ForSync(source));
+        }).ToArray();
+        foreach (var (source, items) in imports)
+            Queue.Refresh(source, source.Identity, items, DateTimeOffset.UtcNow);
+        DisplayTasks();
     }
 
-    private void DisplayTasks(SourceBinding source)
+    private static string Summary(Dictionary<string, string> names) =>
+        names.Count == 1 ? names.Values.Single() : $"{names.Count} 个清单";
+
+    private void DisplayTasks()
     {
-        var tasks = Queue.Items.Where(r => r.Value.Data.SourceId == source.Id &&
+        var tasks = Queue.Items.Where(r => taskNames.ContainsKey(r.Value.Data.SourceId) &&
             !r.Value.Deleted && r.Value.Link?.Missing != true).Select(row =>
         {
             var d = row.Value.Data;
             return new Todo(row.Id.ToString("N"), d.Title, d.DueDate, d.Completed, checked((int)row.Revision),
-                source.Name, d.Notes, d.RemindAt, source.Id, d.UnresolvedReminder);
+                taskNames[d.SourceId], d.Notes, d.RemindAt, d.SourceId, d.UnresolvedReminder);
         });
-        book.DisplayOutlookSnapshot(source.Name, tasks, StatusFor([source]));
+        book.DisplayOutlookSnapshot(Summary(taskNames), tasks, StatusFor(taskSources.Values), new(taskNames));
     }
 
     public void Dispose()

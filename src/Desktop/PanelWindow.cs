@@ -121,7 +121,8 @@ internal sealed class PanelWindow : Window
             e.AllDay, new Source(e.SourceId, state.Privacy ? "日历" : e.SourceName,
                 e.Accent ?? (e.SourceId == "cal_work" ? "#2489DC" : "#E12648")), e.Id,
                 state.Privacy ? "" : e.Location ?? "",
-                state.Privacy ? "" : ReminderText.Describe(e.ReminderMinutes, e.UnresolvedReminder, e.Recurring))).ToArray();
+                state.Privacy ? "" : ReminderText.Describe(e.ReminderMinutes, e.UnresolvedReminder, e.Recurring),
+                e.Recurring ? e.SeriesId : null)).ToArray();
         var canvas = new Canvas { Width = LogicalSize.Width, Height = LogicalSize.Height };
         void Place(FrameworkElement element, double x, double y)
         {
@@ -136,7 +137,7 @@ internal sealed class PanelWindow : Window
             var widget = new CalendarCard(variant, month, rendered, entries,
                 day => DayDetails(day, entries), item =>
                 {
-                    if (CanBrowseCalendar) Edit?.Invoke(new(Id: item.Id));
+                    if (CanBrowseCalendar && !IsSubscription(item)) Edit?.Invoke(new(Id: item.Id));
                     else DayDetails(item.Start.Date, [item]);
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
@@ -171,11 +172,14 @@ internal sealed class PanelWindow : Window
         state.Position(this);
     }
 
+    private static bool IsSubscription(Entry item) => item.Source.Scope.StartsWith("ics:", StringComparison.Ordinal);
+
     private void DayDetails(DateTime day, IReadOnlyList<Entry> entries)
     {
         if (state.Privacy) return;
         var coverage = book.CoverageOn(DateOnly.FromDateTime(day));
-        if (CanBrowseCalendar && (book.Demo || coverage is CalendarCoverage.Complete or CalendarCoverage.Partial))
+        if (CanBrowseCalendar && !entries.Any(item => IsSubscription(item) && item.On(day)) &&
+            (book.Demo || coverage is CalendarCoverage.Complete or CalendarCoverage.Partial))
         {
             Edit?.Invoke(new(Day: day, Partial: coverage == CalendarCoverage.Partial));
             return;
@@ -187,7 +191,7 @@ internal sealed class PanelWindow : Window
         if (coverage == CalendarCoverage.OutsideRange)
             lines.Add("此日期超出上次读取的范围。");
         else if (coverage == CalendarCoverage.Partial)
-            lines.Add("本次读取跳过了部分日程，详情请在 iCloud 中核对。");
+            lines.Add("部分日程未显示，请检查日历与订阅的读取状态。");
         MessageBox.Show(string.Join("\n", lines.DefaultIfEmpty("当日没有日程")), day.ToString("D", Dates.Chinese));
     }
 }

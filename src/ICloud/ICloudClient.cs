@@ -6,7 +6,7 @@ using WindowsCalendar.Core;
 namespace WindowsCalendar.ICloud;
 
 /// <summary>Session-scoped. The desktop host explicitly chooses the visible calendars.</summary>
-public sealed partial class ICloudClient : IDisposable
+public sealed partial class ICloudClient : ICloudSession, IDisposable
 {
     private static readonly XNamespace Dav = "DAV:";
     private static readonly XNamespace Cal = "urn:ietf:params:xml:ns:caldav";
@@ -80,7 +80,7 @@ public sealed partial class ICloudClient : IDisposable
             var writable = rights.Contains(Dav + "all") || rights.Contains(Dav + "write") ||
                 (rights.Contains(Dav + "bind") && rights.Contains(Dav + "write-content"));
             var calendar = new CloudCalendar(id, address, string.IsNullOrEmpty(name) ? "未命名日历" : name,
-                color, writable && types.Element(Apple + "subscribed") is null);
+                color, writable && types.Element(Apple + "subscribed") is null) { AccountKey = accountKey };
             if (!found.TryAdd(id, calendar))
                 throw new CalDavException("日历标识重复，请重新连接。");
         }
@@ -133,7 +133,7 @@ public sealed partial class ICloudClient : IDisposable
                     SkipReason.Time => "起止时间或时区无法确认。",
                     _ => "日程字段不完整或格式无法识别。"
                 };
-                details.Add(new(calendar.Name, EventDocument.SkipTitle(text), reason, cause));
+                details.Add(new(calendar.DisplayName, EventDocument.SkipTitle(text), reason, cause));
             }
             void Record(Uri address, string tag, string text)
             {

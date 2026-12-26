@@ -17,6 +17,7 @@ public sealed class CloudCalendar
         => (Id, Address, Name, Color, CanWrite) = (id, address, name, color, canWrite);
 
     internal Uri Address { get; }
+    internal string? AccountKey { get; init; }
     public string Id { get; }
     public string Name { get; }
     public string? Color { get; }
@@ -25,7 +26,9 @@ public sealed class CloudCalendar
         ? Color[..7] : "#007AFF";
     public bool CanWrite { get; }
     public bool HasDuplicateName { get; internal set; }
-    public override string ToString() => CanWrite ? Name : Name + "（只读）";
+    public string? AccountLabel { get; internal set; }
+    public string DisplayName => AccountLabel == null ? Name : $"{Name} · {AccountLabel}";
+    public override string ToString() => CanWrite ? DisplayName : DisplayName + "（只读）";
 }
 
 public sealed class CalendarSelection
@@ -54,7 +57,8 @@ public sealed class CalendarSelection
     {
         CloudCalendar? target = null;
         if (ConfirmedDefault is { } bound && (!current.TryGetValue(bound.Id, out target) ||
-            !target.CanWrite || current.Values.Count(c => c.Name == target.Name) != 1))
+            !target.CanWrite || target.HasDuplicateName ||
+            current.Values.Count(c => c.AccountKey == target.AccountKey && c.Name == target.Name) != 1))
             throw new CalDavException("默认日历已消失、不可写或存在重名，请重新选择。");
         return new CalendarSelection(Visible.Select(book => current.TryGetValue(book.Id, out var c) ? c :
             throw new CalDavException("所选日历已不可用，请重新选择。")), target);
@@ -91,5 +95,7 @@ public sealed record CloudEvent(CloudCalendar Calendar, string Title, DateTimeOf
     bool Recurring = false)
 {
     internal string? SeriesZone { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SeriesId { get; internal init; }
     public override string ToString() => Title;
 }

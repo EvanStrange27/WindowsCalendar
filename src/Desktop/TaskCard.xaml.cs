@@ -11,6 +11,7 @@ public partial class TaskCard : UserControl
     private readonly PanelState state;
     private readonly AccountWorkspace? accounts;
     private bool expanded;
+    private string? listFilter;
     internal event Action<EditorRequest>? Edit;
     internal event Action<Todo>? ToggleTask;
     internal event Action? ConnectRequested;
@@ -26,6 +27,21 @@ public partial class TaskCard : UserControl
         More.Click += (_, _) => menu();
         Add.Click += (_, _) => Edit?.Invoke(new(NewTask: true));
         Completed.Click += (_, _) => { expanded = !expanded; Render(); };
+        Filter.Click += (_, _) =>
+        {
+            if (state.Privacy) return;
+            var menu = new ContextMenu { PlacementTarget = Filter };
+            void Choice(string? id, string label)
+            {
+                var choice = new MenuItem { Header = label, IsChecked = id == listFilter };
+                choice.Click += (_, _) => { listFilter = id; Render(); };
+                menu.Items.Add(choice);
+            }
+            Choice(null, "全部清单");
+            foreach (var (id, label) in book.TaskLists) Choice(id, label);
+            Filter.ContextMenu = menu;
+            menu.IsOpen = true;
+        };
         Render();
     }
 
@@ -41,9 +57,16 @@ public partial class TaskCard : UserControl
         Resources["Line"] = Palette.Color(dark ? "#505054" : "#D7D7D7");
         Paper.Fill = Palette.Alpha(dark ? "#242426" : "#FFFFFF", (byte)Math.Round(Math.Clamp(state.Opacity, .55, 1) * 255));
         Paper.Stroke = Palette.Color(dark ? "#1CFFFFFF" : "#14000000");
-        var done = book.Tasks.Count(t => t.Completed);
+        if (Filter.ContextMenu is { } menu) { menu.IsOpen = false; Filter.ContextMenu = null; }
+        if (listFilter != null && !book.TaskLists.ContainsKey(listFilter)) listFilter = null;
+        bool multiple = book.TaskLists.Count > 1 && !state.Privacy;
+        Filter.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
+        Filter.Content = multiple ? new TextBlock { Text = (listFilter == null ? "全部" : book.TaskLists[listFilter]) + " ▾",
+            TextTrimming = TextTrimming.CharacterEllipsis } : null;
+        var tasks = book.Tasks.Where(t => listFilter == null || t.SourceId == listFilter).ToArray();
+        var done = tasks.Count(t => t.Completed);
         bool unconnected = !book.Demo && book.TaskList == null;
-        Caption.Text = unconnected || state.Privacy ? "待办" : $"待办 {book.Tasks.Count - done}";
+        Caption.Text = unconnected || state.Privacy ? "待办" : $"待办 {tasks.Length - done}";
         Caption.Foreground = red;
         bool tracked = !state.Privacy && !state.Paused && accounts?.CanOpenTasks == true;
         var toggleTargets = tracked ? accounts!.TaskToggleTargets() : null;
@@ -66,7 +89,7 @@ public partial class TaskCard : UserControl
         }
         if (!state.Privacy)
         {
-            foreach (var task in book.Tasks.Where(t => !t.Completed || expanded)
+            foreach (var task in tasks.Where(t => !t.Completed || expanded)
                          .OrderBy(t => t.Completed).ThenBy(t => t.DueDate ?? DateOnly.MaxValue))
             {
                 var row = new DockPanel();
@@ -91,7 +114,8 @@ public partial class TaskCard : UserControl
                 var today = DateOnly.FromDateTime(DateTime.Now);
                 var date = new TextBlock { Text = due == null ? "无日期" : due < today ? "逾期" :
                     due == today ? "今天" : due == today.AddDays(1) ? "明天" : $"{due:M/d}",
-                    FontSize = 13, Foreground = due < today && !task.Completed ? red : muted,
+                    FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = due < today && !task.Completed ? red : muted,
                     Margin = new Thickness(6,0,2,0), ToolTip = due?.ToString("D") };
                 var alarm = ReminderText.Task(task.RemindAt, task.UnresolvedReminder);
                 if (alarm.Length != 0)
@@ -104,7 +128,17 @@ public partial class TaskCard : UserControl
                 }
                 DockPanel.SetDock(date, Dock.Right);
                 row.Children.Add(date);
-                var label = new TextBlock { Text = task.Title, TextTrimming = TextTrimming.CharacterEllipsis,
+                if (multiple && listFilter == null)
+                {
+                    var source = new TextBlock { Text = task.List, ToolTip = task.List, Foreground = muted,
+                        MaxWidth = 82, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        Margin = new Thickness(5, 0, 2, 0) };
+                    DockPanel.SetDock(source, Dock.Right);
+                    row.Children.Add(source);
+                }
+                var label = new TextBlock { Text = task.Title, VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
                     ToolTip = task.List + " · " + task.Title + (alarm.Length == 0 ? "" : "\n" + alarm) };
                 if (task.Completed) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = muted; }
                 if (book.Demo || tracked)

@@ -97,7 +97,8 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             "sync_refresh" => pull != null,
             "task_list" or "task_get" => grants.Values.Any(s => s.Kind == SourceKind.Outlook),
             "event_list" or "event_get" => grants.Values.Any(s => s.Kind == SourceKind.ICloud),
-            "task_create" or "task_update" or "task_complete" or "task_reopen" =>
+            "task_create" => grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanWrite(s.Id) && s.IsDefault),
+            "task_update" or "task_complete" or "task_reopen" =>
                 grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanWrite(s.Id)),
             "event_update" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
             "event_create" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id) && s.IsDefault),
