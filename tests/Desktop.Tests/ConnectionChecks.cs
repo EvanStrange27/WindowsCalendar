@@ -2,6 +2,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using WindowsCalendar.Core;
 using WindowsCalendar.Desktop;
@@ -48,6 +51,7 @@ internal static class ConnectionChecks
         saved.ForgetOutlook();
         check(!Directory.EnumerateFileSystemEntries(path).Any(), "Forgetting both does not leave a recovery copy");
         CheckSessions(path, check);
+        CheckBackgroundPulls(Path.Combine(path, "background"), check);
         SubscriptionChecks.Run(Path.Combine(path, "subscriptions"), check);
         MultiCloudChecks.Run(Path.Combine(path, "cloud-accounts"), check);
     }
@@ -112,9 +116,38 @@ internal static class ConnectionChecks
             !account.Access.HasWrite, "Restoring both sources grants no assistant access");
         var source = account.Access.Available.Single(s => s.Kind == SourceKind.ICloud);
         account.Permissions.Apply(account.Access.Available.ToArray(), false, true, [source.Id]);
+        var cloud = sessions.Cloud!;
+        var outlook = sessions.Outlook!;
+        cloud.Close();
+        outlook.Close();
+        check(sessions.Cloud == cloud && sessions.Outlook == outlook && account.Access.Granted.Count == 2,
+            "Dismissing both pickers preserves the verified assistant grants");
+        var prior = account.Access.Granted.ToDictionary(s => s.Id, s => s.LastRead);
+        cloud.Poll();
+        outlook.Poll();
+        PumpUntil(() => account.Access.Granted.Count == 2 && account.Access.Granted.All(s => s.LastRead > prior[s.Id]));
+        account.EnableRefresh((target, run) => target.Kind == SourceKind.ICloud
+            ? cloud.UseVerified((channel, selection, token) => run(
+                account.CalendarEditor(channel, selection, () => true, () => { }, target.Id), token))
+            : outlook.UseVerified((channel, selection, token) => run(
+                account.OutlookEditor(channel, selection, () => true, () => { }, target.Id), token)));
+        var service = new ReadService(book, scope: account.Access);
+        JsonElement Query(string name) => JsonElement.Parse(service.Handle(
+            JsonSerializer.Serialize(new { name, arguments = new { } }), false, false));
+        check(Query("source_list").GetProperty("data").GetProperty("items").GetArrayLength() == 2 &&
+            account.Access.CanWrite(source.Id) && !account.Access.Notes && account.Access.Locations,
+            "CLI and MCP retain only the authorized sources, fields and approval scope across background polls");
+        prior = account.Access.Granted.ToDictionary(s => s.Id, s => s.LastRead);
+        check(Query("sync_refresh").GetProperty("data").GetProperty("state").ValueEquals("requested"),
+            "A background assistant request can still reach both verified readers");
+        PumpUntil(() => account.Access.PendingRefresh.IsCompleted);
+        check(account.Access.Granted.Count == 2 && account.Access.Granted.All(s =>
+            !s.RefreshFailed && s.LastRead > prior[s.Id]) && !cloud.IsVisible && !outlook.IsVisible,
+            "Assistant refresh completes without reopening a picker or changing the grant");
         sessions.SetActive(false);
         check(sessions.Cloud == null && sessions.Outlook == null && !account.CanOpenCalendars &&
-            !account.CanOpenTasks && account.Access.Granted.Count == 0 && !account.Access.Locations,
+            !account.CanOpenTasks && account.Access.Granted.Count == 0 && !account.Access.Locations &&
+            !Query("source_list").GetProperty("ok").GetBoolean(),
             "Pause closes both hidden windows and suspends sharing");
         sessions.SetActive(true);
         PumpUntil(() => account.CanOpenCalendars && account.CanOpenTasks);
@@ -136,6 +169,108 @@ internal static class ConnectionChecks
             account.Access.Granted.Count == 0, "Damaged login cannot send credentials or prevent Outlook restoration");
         sessions.SetActive(false);
         check(tasks.Added == 0 && tasks.Saves == 0 && calendar.PutCount == 0, "Reconnect never sends a change");
+    }
+
+    private static void CheckBackgroundPulls(string path, Action<bool, string> check)
+    {
+        var saved = new SavedConnections(path);
+        var start = new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(10)).ToUniversalTime();
+        using var calendar = new FakeServer
+        {
+            OnlyStored = true,
+            Address = new Uri("https://caldav.icloud.com/test/calendars/work/sample.ics"),
+            Stored = EventDocument.Create("sample", new("fixture", "before",
+                When: new(start, start.AddHours(1), "UTC")), start)
+        };
+        using var client = new ICloudClient("fixture", "fixture-only", false, calendar);
+        var discovery = client.DiscoverAsync();
+        PumpUntil(() => discovery.IsCompleted);
+        var work = CalendarSelection.SuggestDefault(discovery.GetAwaiter().GetResult())!;
+        var tasks = new TaskServer();
+        new TaskServer.TaskObject(tasks) { Subject = "before" }.Save();
+        saved.SaveICloud(new("fixture", "fixture-only", false, [work.Id], null, false));
+        saved.SaveOutlook(new(tasks.Selection.Identity, false));
+
+        string? appointment = null, task = null;
+        int cloudReads = 0, taskReads = 0;
+        using var reader = new OutlookTaskReader(tasks.Connect);
+        var sessions = new AccountConnections(saved,
+            store => new ICloudWindow((data, _, _) =>
+            {
+                appointment = data.Events.Single().Title;
+                cloudReads++;
+            }, () => { }, (login, secret, region) => new ICloudClient(login, secret, region, calendar), store),
+            store => new OutlookWindow(reader, (batch, tracked) =>
+            {
+                if (tracked) throw new InvalidOperationException("Unexpected Outlook storage");
+                task = batch.Snapshots.Single().Tasks.Single().Title;
+                taskReads++;
+            }, () => { }, store), (_, _) => { });
+        sessions.SetActive(true);
+        PumpUntil(() => appointment == "before" && task == "before");
+        var cloud = sessions.Cloud!;
+        var outlook = sessions.Outlook!;
+        check(cloud.PollInterval == TimeSpan.FromMinutes(2) && outlook.PollInterval == TimeSpan.FromMinutes(1) &&
+            cloud.Watch.IsChecked == true && outlook.Watch.IsChecked == true && !cloud.IsVisible && !outlook.IsVisible &&
+            cloud.Track.IsChecked == false && outlook.Track.IsChecked == false,
+            "Background reads start at two and one minute intervals without saving local copies");
+
+        // Exercise both ways the real picker HWNDs can close. Keep this fixture off screen and inactive.
+        var settings = new Window { ShowInTaskbar = false, ShowActivated = false };
+        _ = new WindowInteropHelper(settings).EnsureHandle();
+        foreach (var picker in new Window[] { cloud, outlook })
+        {
+            picker.ShowInTaskbar = picker.ShowActivated = false;
+            picker.WindowStartupLocation = WindowStartupLocation.Manual;
+            picker.Left = picker.Top = -32000;
+        }
+        sessions.Show(SourceKind.ICloud, settings);
+        sessions.Show(SourceKind.Outlook, settings);
+        check(cloud.IsVisible && outlook.IsVisible, "Show the existing connections in settings");
+        cloud.AddAccount.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        cloud.Account.Text = "unfinished";
+        cloud.Secret.Password = "fixture-only";
+        cloud.Close();
+        settings.Close();
+        check(!cloud.IsVisible && !outlook.IsVisible && sessions.Cloud == cloud && sessions.Outlook == outlook &&
+            cloudReads == 1 && taskReads == 1, "Closing a picker or its owner keeps one live connection per source");
+        check(cloud.Secret.Password.Length == 0 && cloud.Account.Text.Length == 0 &&
+            cloud.Choices.Visibility == Visibility.Visible, "Hiding an unfinished login clears the form and resumes the prior selection");
+
+        calendar.Stored = calendar.Stored.Replace("SUMMARY:before", "SUMMARY:after");
+        calendar.Tag = "\"after\"";
+        tasks.Item!.Subject = "after";
+        cloud.PollInterval = outlook.PollInterval = TimeSpan.FromMilliseconds(35);
+        PumpUntil(() => appointment == "after" && task == "after");
+        check(cloudReads >= 2 && taskReads >= 2 && !cloud.IsVisible && !outlook.IsVisible &&
+            saved.LoadICloud()?.Track == false && saved.LoadOutlook()?.Track == false,
+            "Real dispatcher timers refresh both hidden read-only views without enabling storage");
+
+        cloud.Watch.IsChecked = false;
+        PumpUntil(() => cloud.Proceed.IsEnabled);
+        int lastCloud = cloudReads, lastTasks = taskReads;
+        PumpUntil(() => taskReads >= lastTasks + 2);
+        check(cloudReads == lastCloud, "Turning off iCloud polling leaves Outlook running");
+        outlook.Watch.IsChecked = false;
+        PumpUntil(() => outlook.RefreshButton.IsEnabled);
+        lastTasks = taskReads;
+        cloud.Watch.IsChecked = true;
+        PumpUntil(() => cloudReads >= lastCloud + 2);
+        check(taskReads == lastTasks, "Turning off Outlook polling leaves iCloud running");
+        outlook.Watch.IsChecked = true;
+        sessions.SetActive(false);
+        lastCloud = cloudReads;
+        lastTasks = taskReads;
+        var delay = Task.Delay(120);
+        PumpUntil(() => delay.IsCompleted);
+        check(sessions.Cloud == null && sessions.Outlook == null && lastCloud == cloudReads && lastTasks == taskReads,
+            "Pause destroys both background connections and prevents subsequent ticks");
+        sessions.SetActive(true);
+        PumpUntil(() => cloudReads > lastCloud && taskReads > lastTasks);
+        check(sessions.Cloud != cloud && sessions.Outlook != outlook && sessions.Cloud!.Watch.IsChecked == true &&
+            sessions.Outlook!.Watch.IsChecked == true && calendar.PutCount == 0 && tasks.Saves == 1 && tasks.Added == 0,
+            "Resume creates fresh polling connections without remote writes");
+        sessions.SetActive(false);
     }
 
     private static void PumpUntil(Func<bool> ready)

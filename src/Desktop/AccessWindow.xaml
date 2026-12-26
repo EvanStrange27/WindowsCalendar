@@ -25,7 +25,7 @@
     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
       <Button x:Name="Approvals" Content="查看自动化审批…" Background="White" Margin="0,0,0,9"/>
       <TextBlock x:Name="Lifetime" Foreground="#616168" FontSize="13" Margin="0,0,0,12"
-                 Text="应用选择后，授权在本机加密保存，直到主动撤销。断开、暂停或进入隐私模式时停止共享，重连核对通过后自动恢复。"/>
+                 Text="授权在本机加密保存。关闭来源窗口后仍可访问。断开、暂停或进入隐私模式时停止共享，重连核对通过后自动恢复。"/>
       <DockPanel LastChildFill="False">
         <Button x:Name="Revoke" DockPanel.Dock="Left" Margin="0" Content="撤销全部" Foreground="#D42434" Click="RevokeClick"/>
         <Button x:Name="Apply" DockPanel.Dock="Right" Background="#087AFF" Foreground="White" Content="应用选择" Click="ApplyClick"/>

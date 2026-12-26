@@ -33,7 +33,7 @@ internal partial class SettingsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         RestoreHeadline(desktop);
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
-            "已记住的来源会在启动时自动连接。默认只读，编辑需逐条确认，自动化须另行授权。";
+            "默认后台刷新日历和待办，iCloud 每 2 分钟，Outlook 每 1 分钟。关闭来源窗口后继续读取并保留已授权的共享。写入需逐条确认。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Automation.Visibility = Connections.Visibility;
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;

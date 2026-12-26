@@ -199,6 +199,7 @@ internal sealed partial class App : Application
             agenda?.FlushChanges();
             accountEditor?.FlushChanges();
             SetPermission(false);
+            connections?.SetActive(false);
             Save();
         };
         var server = new PipeHost(book.Demo, (request, token) =>
@@ -548,6 +549,7 @@ internal sealed partial class App : Application
         if (accountEditor?.FlushChanges() == false || !Save()) return;
         exiting = true;
         SetPermission(false);
+        connections?.SetActive(false);
         restarting = restart;
         Shutdown();
     }

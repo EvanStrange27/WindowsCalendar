@@ -109,11 +109,16 @@ internal static class AccountWorkspaceChecks
         picker.Folders.SelectedIndex = 0;
         Click(picker.ReadButton);
         WaitForPicker(picker);
-        check(!tracked && pulls == 1 && picker.Editor.Visibility == Visibility.Collapsed, "Browse is read-only by default");
+        check(!tracked && pulls == 1 && picker.Editor.Visibility == Visibility.Collapsed &&
+            picker.Watch is { IsChecked: true, Visibility: Visibility.Visible }, "Read-only browsing starts background pulls");
         picker.Track.IsChecked = true;
+        picker.Poll();
+        WaitForPicker(picker);
+        check(!tracked && pulls == 2 && picker.Editor.Visibility == Visibility.Collapsed,
+            "A scheduled pull cannot enable storage");
         Click(picker.ReadButton);
         WaitForPicker(picker);
-        check(tracked && pulls == 2 && picker.Editor.Visibility == Visibility.Visible,
+        check(tracked && pulls == 3 && picker.Editor.Visibility == Visibility.Visible,
             "Enable interactive editor only after a verified selection");
         bool opened = false;
         EditorRequest? forwarded = null;
@@ -122,20 +127,22 @@ internal static class AccountWorkspaceChecks
             opened = channel == reader && selection.Folders.Single().Identity == server.Selection.Identity &&
                 selection.DefaultIdentity == server.Selection.Identity;
             forwarded = request;
+            picker.Poll();
+            check(picker.RefreshButton.IsEnabled, "No background Outlook query while editing");
         };
         Click(picker.Editor);
         check(opened && server.Saves == 0, "Opening an editor cannot send changes");
         check(picker.TryOpenEditor(new(NewTask: true)) && forwarded?.NewTask == true && server.Saves == 0,
             "Forward a panel request only to the verified Outlook session");
-        picker.Watch.IsChecked = true;
         picker.Poll();
         WaitForPicker(picker);
-        check(pulls == 3 && server.Saves == 0, "Opt-in polling only reads");
+        check(pulls == 4 && tracked && server.Saves == 0, "Scheduled Outlook reads never write");
         picker.Track.IsChecked = false;
         check(!picker.TryOpenEditor(new(NewTask: true)), "No forwarding after unchecking local storage");
         picker.Poll();
-        check(picker.Watch.IsChecked == false && picker.Editor.Visibility == Visibility.Collapsed && pulls == 3,
-            "Revoking a tracked selection disables refresh and editing");
+        WaitForPicker(picker);
+        check(picker.Watch.IsChecked == true && picker.Editor.Visibility == Visibility.Collapsed &&
+            pulls == 5 && !tracked, "Disabling local copies keeps only read-only polling");
         picker.Close();
     }
 
@@ -193,7 +200,7 @@ internal static class AccountWorkspaceChecks
         second.Track.IsChecked = true;
         Click(second.ReadButton);
         WaitForPicker(second);
-        second.Watch.IsChecked = true;
+        second.Watch.IsChecked = false;
         second.Close();
 
         var third = Open();
@@ -202,18 +209,31 @@ internal static class AccountWorkspaceChecks
         check(Restore(third) == OutlookState.FolderChanged && connects == prior + 1 && reads == 3 &&
             third.Folders.SelectedIndex == -1, "No task read from a replacement account with the same default list");
         server.Account = "fixture";
-        check(Restore(third) == OutlookState.Empty && tracked && reads == 4 && third.Watch.IsChecked == false &&
+        check(Restore(third) == OutlookState.Empty && tracked && reads == 4 && third.Watch.IsChecked == true &&
             third.Editor.Visibility == Visibility.Visible && server.Saves == 0,
-            "Restore local storage only after fresh verification without polling or writes");
+            "A new verified session resumes local copies and polling without writes");
         third.Track.IsChecked = false;
         check(saved.LoadOutlook()?.Track == false, "Disable future local task storage immediately");
         Click(third.Forget);
-        check(!saved.HasOutlook && third.Folders.SelectedIndex == -1 && third.Remember.IsChecked == false,
+        prior = connects;
+        third.Poll();
+        WaitForPicker(third);
+        check(connects == prior && !saved.HasOutlook && third.Folders.SelectedIndex == -1 && third.Remember.IsChecked == false,
             "Forget removes the selection and disconnects");
         third.Folders.SelectedIndex = 0;
         Click(third.ReadButton);
         WaitForPicker(third);
         check(reads == 5 && !saved.HasOutlook && !tracked, "Do not re-save while remembering is disabled");
+        running = false;
+        third.Poll();
+        WaitForPicker(third);
+        check(reads == 5 && third.Editor.Visibility == Visibility.Collapsed,
+            "A missing Outlook instance does not publish a snapshot");
+        running = true;
+        third.Poll();
+        WaitForPicker(third);
+        check(reads == 6 && !saved.HasOutlook && !tracked && server.Saves == 0,
+            "A session-only selection recovers on the next poll after Outlook returns");
         third.Close();
 
         saved.SaveOutlook(new(server.Selection.Identity, true));
@@ -230,7 +250,7 @@ internal static class AccountWorkspaceChecks
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (!pending.IsCompleted && DateTime.UtcNow < deadline)
             closing.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
-        check(pending.IsCompletedSuccessfully && pending.Result == null && reads == 5 && saved.HasOutlook,
+        check(pending.IsCompletedSuccessfully && pending.Result == null && reads == 6 && saved.HasOutlook,
             "Closing a hidden picker during discovery cancels restoration without losing the binding");
     }
 

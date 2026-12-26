@@ -21,6 +21,7 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
         internal IReadOnlyList<CloudCalendar> Books = books;
     }
     private readonly Dictionary<string, Member> members = new(StringComparer.OrdinalIgnoreCase);
+    public string? RejectedAccount { get; private set; }
     public IReadOnlyList<string> Accounts => members.Keys.ToArray();
     public IReadOnlyList<CloudCalendar> Calendars => members.Values.SelectMany(a => a.Books).ToArray();
 
@@ -50,6 +51,7 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
     public void Remove(string account)
     {
         if (members.Remove(account, out var member)) member.Client.Dispose();
+        if (StringComparer.OrdinalIgnoreCase.Equals(RejectedAccount, account)) RejectedAccount = null;
         Label();
     }
 
@@ -71,10 +73,11 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
     {
         var requested = selected?.Visible.Select(c => c.Id).ToHashSet();
         if (selected?.ConfirmedDefault is { } target) requested!.Add(target.Id);
-        foreach (var member in members.Values.ToArray())
+        foreach (var (account, member) in members.ToArray())
         {
             if (requested != null && !member.Books.Any(c => requested.Contains(c.Id))) continue;
-            member.Books = await member.Client.DiscoverAsync(ct);
+            try { member.Books = await member.Client.DiscoverAsync(ct); }
+            catch (CalDavException e) when (e.AuthenticationRequired) { RejectedAccount = account; throw; }
             ct.ThrowIfCancellationRequested();
         }
         Label();
@@ -97,12 +100,16 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
     {
         var current = selection.Rebind(Calendars);
         var pages = new List<CalendarSnapshot>();
-        foreach (var member in members.Values.ToArray())
+        foreach (var (account, member) in members.ToArray())
         {
             var scoped = Scope(member, current);
             if (scoped.Visible.Count == 0) continue;
-            pages.Add(await (track ? member.Client.ReadForSyncAsync(scoped, from, toExclusive, ct) :
-                member.Client.ReadAsync(scoped, from, toExclusive, ct)));
+            try
+            {
+                pages.Add(await (track ? member.Client.ReadForSyncAsync(scoped, from, toExclusive, ct) :
+                    member.Client.ReadAsync(scoped, from, toExclusive, ct)));
+            }
+            catch (CalDavException e) when (e.AuthenticationRequired) { RejectedAccount = account; throw; }
             ct.ThrowIfCancellationRequested();
         }
         return new CalendarSnapshot(pages.SelectMany(p => p.Events).OrderBy(e => e.Start).ToArray(),
@@ -123,6 +130,7 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
 
     public void Dispose()
     {
+        RejectedAccount = null;
         foreach (var member in members.Values) member.Client.Dispose();
         members.Clear();
     }

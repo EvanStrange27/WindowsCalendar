@@ -17,12 +17,16 @@ internal partial class ICloudWindow : Window
     private readonly CancellationTokenSource lifetime = new();
     private readonly ICloudAccounts client = new();
     private readonly HashSet<string> remembered = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> reconnect = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> regions = new(StringComparer.OrdinalIgnoreCase);
     private string[] managed = [];
     private IReadOnlyList<CloudCalendar> catalog = [];
     private CloudCalendar? boundDefault;
     private CalendarSelection? tracked;
-    private bool editing, rebuilding, initialized;
+    private bool editing, rebuilding, initialized, trackingPending;
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(2) };
+    private DateTimeOffset retryAfter;
+    internal TimeSpan PollInterval { get => poll.Interval; set => poll.Interval = value; }
     internal event Action<CalendarSelection, CalendarSnapshot, DateOnly, DateOnly>? TrackedRead;
     internal event Action<ICloudSession, CalendarSelection, EditorRequest>? EditorRequested;
     internal event Action? TrackingEnded;
@@ -37,14 +41,23 @@ internal partial class ICloudWindow : Window
         InitializeComponent();
         if (saved != null) Remember.Visibility = Visibility.Visible;
         MaxHeight = SystemParameters.WorkArea.Height;
-        Track.Checked += (_, _) => Notice.Text = "下一次读取会将所选日历的原件加密保存在本机。";
+        Track.Checked += (_, _) =>
+        {
+            // Only a manual read can opt an existing in-memory session into local storage.
+            trackingPending = Proceed.IsEnabled;
+            Notice.Text = "请点「读取所选日程」，将所选日历的原件加密保存在本机。";
+        };
         Track.Unchecked += (_, _) =>
         {
+            trackingPending = false;
             ResetEditor();
             Notice.Text = "后续只在内存中显示。已保存的本机副本不会自动删除。";
             UpdateSelection(s => s with { Track = false }, revoking: true);
         };
-        Watch.Checked += (_, _) => poll.Start();
+        Watch.Checked += (_, _) =>
+        {
+            if (Watch.Visibility == Visibility.Visible && !lifetime.IsCancellationRequested) poll.Start();
+        };
         Watch.Unchecked += (_, _) => poll.Stop();
         poll.Tick += (_, _) => Poll();
         Loaded += async (_, _) =>
@@ -58,15 +71,39 @@ internal partial class ICloudWindow : Window
     {
         bool wasTracking = tracked != null;
         tracked = null;
-        Editor.Visibility = Watch.Visibility = Visibility.Collapsed;
-        Watch.IsChecked = false;
+        Editor.Visibility = Visibility.Collapsed;
         if (wasTracking) TrackingEnded?.Invoke();
+    }
+
+    private void EnablePolling()
+    {
+        Watch.Visibility = Visibility.Visible;
+        if (Watch.IsChecked == true) poll.Start();
+    }
+
+    private void StopPolling()
+    {
+        poll.Stop();
+        Watch.Visibility = Visibility.Collapsed;
+        reconnect.Clear();
+        retryAfter = default;
+    }
+
+    private void InvalidateSelection()
+    {
+        StopPolling();
+        ResetEditor();
     }
 
     internal void Poll()
     {
-        if (Choices.Visibility == Visibility.Visible && !editing && tracked != null && Proceed.IsEnabled && Watch.IsChecked == true && Track.IsChecked == true)
-            ProceedClick(Proceed, new RoutedEventArgs());
+        if (!poll.IsEnabled || Watch.IsChecked != true || editing || !Proceed.IsEnabled ||
+            lifetime.IsCancellationRequested || DateTimeOffset.UtcNow < retryAfter) return;
+        // Do not submit the login form, replace a pending choice, or interrupt an open dropdown.
+        if (Credentials.Visibility == Visibility.Visible && (IsVisible || client.Accounts.Count > 0)) return;
+        if (DefaultBook.IsDropDownOpen || Accounts.IsDropDownOpen) return;
+        if (reconnect.Count > 0) _ = RunAsync(restore: true, retry: true);
+        else if (Choices.Visibility == Visibility.Visible) _ = RunAsync(restore: false);
     }
 
     internal async Task UseVerified(Func<ICloudSession, CalendarSelection, CancellationToken, Task> action)
@@ -93,7 +130,7 @@ internal partial class ICloudWindow : Window
         try { EditorRequested(client, tracked, request); return true; }
         catch (Exception ex) when (ex is ChangeRejected || App.IsStorageError(ex))
         {
-            ResetEditor();
+            InvalidateSelection();
             Notice.Text = "无法使用此副本，请重新读取所选日历。";
         }
         finally { editing = false; }
@@ -108,9 +145,13 @@ internal partial class ICloudWindow : Window
     }
 
     private async void RetryClick(object sender, RoutedEventArgs e) => await RunAsync(restore: true);
-    private async void ProceedClick(object sender, RoutedEventArgs e) => await RunAsync(restore: false);
+    private async void ProceedClick(object sender, RoutedEventArgs e)
+    {
+        if (Choices.Visibility == Visibility.Visible && Proceed.IsEnabled) trackingPending = false;
+        await RunAsync(restore: false);
+    }
 
-    private async Task RunAsync(bool restore)
+    private async Task RunAsync(bool restore, bool retry = false)
     {
         if (editing || !Proceed.IsEnabled || lifetime.IsCancellationRequested) return;
         initialized = true;
@@ -121,7 +162,7 @@ internal partial class ICloudWindow : Window
         bool adding = !restore && Credentials.Visibility == Visibility.Visible;
         try
         {
-            if (restore) await RestoreAccountsAsync(ct);
+            if (restore) await RestoreAccountsAsync(ct, retry);
             else if (!adding) await ReadAsync(client, ct);
             else
             {
@@ -140,7 +181,15 @@ internal partial class ICloudWindow : Window
                 ResetEditor();
                 ClearSkipDetails();
                 clearRead();
+                if (!adding && error is CalDavException { Retryable: true } transient)
+                {
+                    RespectRetryDelay(transient);
+                    EnablePolling();
+                }
+                else StopPolling();
             }
+            if (!adding && error is CalDavException { AuthenticationRequired: true } && client.RejectedAccount is { } rejected)
+                RequireLogin(rejected);
             if (client.Accounts.Count == 0)
             {
                 if (error is CalDavException { AuthenticationRequired: true }) Retry.Visibility = Visibility.Collapsed;
@@ -156,17 +205,53 @@ internal partial class ICloudWindow : Window
         }
     }
 
-    private async Task RestoreAccountsAsync(CancellationToken ct)
+    private void RequireLogin(string account)
+    {
+        // Keep the previous selection behind the login form, never the rejected transport.
+        client.Remove(account);
+        Accounts.SelectedIndex = Array.FindIndex(managed, a => Same(a, account));
+        Account.Text = account;
+        Secret.Clear();
+        Mainland.IsChecked = regions.GetValueOrDefault(account);
+        Remember.IsChecked = remembered.Contains(account);
+        Choices.Visibility = BackToBooks.Visibility = Retry.Visibility = Visibility.Collapsed;
+        Credentials.Visibility = Forget.Visibility = Visibility.Visible;
+        Intro.Text = "请为此账户重新输入 App 专用密码。原日历选择会按标识核对。";
+        Proceed.Content = "查找日历";
+    }
+
+    private void RespectRetryDelay(CalDavException error)
+    {
+        if (error.RetryAfter is { } delay && delay > TimeSpan.Zero)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var next = delay > DateTimeOffset.MaxValue - now ? DateTimeOffset.MaxValue : now + delay;
+            if (next > retryAfter) retryAfter = next;
+        }
+    }
+
+    private async Task RestoreAccountsAsync(CancellationToken ct, bool retry)
     {
         Forget.Visibility = Visibility.Visible;
         var logins = saved!.LoadAccounts();
-        if (logins.Length == 0) return;
+        if (logins.Length == 0) { StopPolling(); return; }
         remembered.UnionWith(logins.Select(l => l.Account));
         Notice.Text = "正在连接已保存的账户…";
         var connected = new List<SavedICloud>();
         CalDavException? failure = null;
+        if (retry && client.Accounts.Count > 0)
+            await client.DiscoverAsync(new CalendarSelection(VisibleBooks(), boundDefault), ct);
+        if (!retry) reconnect.Clear();
         foreach (var login in logins)
         {
+            regions[login.Account] = login.Mainland;
+            if (client.Accounts.Contains(login.Account, StringComparer.OrdinalIgnoreCase))
+            {
+                connected.Add(login);
+                continue;
+            }
+            // A transient failure on one account must never retry a sibling's rejected password.
+            if (retry && !reconnect.Remove(login.Account)) continue;
             Account.Text = login.Account;
             Mainland.IsChecked = login.Mainland;
             Secret.Clear();
@@ -175,10 +260,18 @@ internal partial class ICloudWindow : Window
                 await client.AddAsync(login.Account, openSession(login.Account, login.Password, login.Mainland), ct);
                 connected.Add(login);
             }
-            catch (CalDavException error) { failure = error; }
+            catch (CalDavException error)
+            {
+                if (error.Retryable)
+                {
+                    reconnect.Add(login.Account);
+                    RespectRetryDelay(error);
+                }
+                if (failure == null || error.Retryable) failure = error;
+            }
         }
         ct.ThrowIfCancellationRequested();
-        if (connected.Count == 0) throw failure!;
+        if (connected.Count == 0) throw failure ?? new CalDavException("请重新选择要读取的账户。");
         var calendars = client.Calendars;
         var visible = calendars.Where(c => connected.Any(login =>
             client.Owns(login.Account, c.Id) && login.Visible.Contains(c.Id))).ToArray();
@@ -190,24 +283,31 @@ internal partial class ICloudWindow : Window
             throw new CalDavException("部分已保存的日历不再可用，请重新选择。");
         if (visible.Length != 0)
         {
-            Track.IsChecked = connected.Where(l => l.Visible.Length != 0).All(l => l.Track);
+            if (!trackingPending) Track.IsChecked = connected.Where(l => l.Visible.Length != 0).All(l => l.Track);
             await ReadSelectionAsync(client, selection, defaultId != null && target == null, ct);
         }
+        else if (reconnect.Count > 0) EnablePolling();
+        else StopPolling();
         if (failure != null) Notice.Text += " 部分账户连接失败，可通过「添加账户」重新登录。";
     }
 
     private async Task ConnectAsync(SavedICloud login, CancellationToken ct)
     {
-        var previous = client.Accounts.Count == 0 ? null : new CalendarSelection(VisibleBooks(), boundDefault);
+        var previous = catalog.Count == 0 ? null : new CalendarSelection(VisibleBooks(), boundDefault);
+        SavedICloud? prior = null;
         Notice.Text = "正在查找日历…";
         await client.AddAsync(login.Account, openSession(login.Account, login.Password, login.Mainland), ct);
         try
         {
             if (saved != null)
             {
-                var other = saved.LoadAccounts().Where(a => !Same(a.Account, login.Account)).ToArray();
+                var accounts = saved.LoadAccounts();
+                prior = accounts.SingleOrDefault(a => Same(a.Account, login.Account));
+                var other = accounts.Where(a => !Same(a.Account, login.Account)).ToArray();
                 if (Remember.IsChecked == true)
                 {
+                    if (prior != null)
+                        login = login with { Visible = prior.Visible, DefaultId = prior.DefaultId, Track = prior.Track };
                     saved.SaveAccounts([.. other, login]);
                     remembered.Add(login.Account);
                 }
@@ -223,11 +323,21 @@ internal partial class ICloudWindow : Window
             client.Remove(login.Account);
             throw;
         }
-        ResetEditor();
+        regions[login.Account] = login.Mainland;
+        InvalidateSelection();
         clearRead();
+        if (previous != null || prior != null)
+        {
+            var ids = (previous?.Visible.Select(c => c.Id) ?? []).Concat(prior?.Visible ?? []).ToHashSet();
+            var target = previous?.ConfirmedDefault?.Id ?? prior?.DefaultId;
+            var calendars = client.Calendars;
+            if (prior != null && previous == null) Track.IsChecked = prior.Track;
+            previous = new CalendarSelection(calendars.Where(c => ids.Contains(c.Id)),
+                calendars.SingleOrDefault(c => c.Id == target && c.CanWrite && !c.HasDuplicateName));
+        }
         ShowCalendars(client.Calendars, previous);
         Accounts.SelectedIndex = Array.FindIndex(managed, a => Same(a, login.Account));
-        if (previous != null) Notice.Text = "已添加账户。请勾选要合并显示的日历，再读取所选日程。";
+        if (previous != null) Notice.Text = "账户已连接。请核对日历选择，再读取所选日程。";
     }
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -278,7 +388,10 @@ internal partial class ICloudWindow : Window
         Mainland.IsChecked = false;
         Remember.IsChecked = true;
         if (Accounts.SelectedIndex >= client.Accounts.Count)
+        {
             Account.Text = managed[Accounts.SelectedIndex];
+            Mainland.IsChecked = regions.GetValueOrDefault(Account.Text);
+        }
         BackToBooks.Visibility = Visibility.Visible;
         Credentials.Visibility = Visibility.Visible;
         Choices.Visibility = Retry.Visibility = Forget.Visibility = Visibility.Collapsed;
@@ -323,9 +436,10 @@ internal partial class ICloudWindow : Window
         if (account != null)
         {
             remembered.Remove(account);
+            regions.Remove(account);
             client.Remove(account);
         }
-        ResetEditor();
+        InvalidateSelection();
         ClearSkipDetails();
         clearRead();
         if (client.Accounts.Count > 0)
@@ -409,7 +523,7 @@ internal partial class ICloudWindow : Window
 
     private void DefaultChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!rebuilding) ResetEditor();
+        if (!rebuilding) InvalidateSelection();
         Confirm.IsChecked = false;
         Confirm.IsEnabled = DefaultBook.SelectedItem is CloudCalendar;
     }
@@ -438,7 +552,7 @@ internal partial class ICloudWindow : Window
 
     private void VisibilityChanged(object sender, RoutedEventArgs e)
     {
-        if (!rebuilding) ResetEditor();
+        if (!rebuilding) InvalidateSelection();
         bool changed = sender is CheckBox { Tag: CloudCalendar };
         if (changed)
         {
@@ -496,7 +610,7 @@ internal partial class ICloudWindow : Window
         Notice.Text = "正在读取所选日程…";
         var from = today.AddDays(-30);
         var until = today.AddDays(181);
-        bool track = Track.IsChecked == true && TrackedRead != null;
+        bool track = !trackingPending && Track.IsChecked == true && TrackedRead != null;
         var snapshot = await (track ? session.ReadForSyncAsync(selection, from, until, ct)
             : session.ReadAsync(selection, from, until, ct));
         ct.ThrowIfCancellationRequested();
@@ -504,13 +618,14 @@ internal partial class ICloudWindow : Window
         {
             TrackedRead!(selection, snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
             tracked = selection;
-            Watch.Visibility = Editor.Visibility = Visibility.Visible;
+            Editor.Visibility = Visibility.Visible;
         }
         else
         {
             ResetEditor();
             onRead(snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
         }
+        EnablePolling();
         var recurring = snapshot.Events.Count(e => e.Recurring);
         var status = selection.IsDefaultHidden ? "默认日历已隐藏。" : defaultLost ? "默认日历已失效，请重新确认。" : "";
         if (track)
@@ -518,6 +633,7 @@ internal partial class ICloudWindow : Window
             status += "已加密保存。";
             if (selection.ConfirmedDefault == null || selection.IsDefaultHidden) status += "新增需确认可见的默认日历。";
         }
+        else if (trackingPending) status += "请点「读取所选日程」启用本机保存。";
         Notice.Text = $"已读取 {snapshot.Events.Count} 条日程（普通日程 {snapshot.Events.Count - recurring} 条，重复日程 {recurring} 次）。\n" +
             SkippedSummary(snapshot) + (snapshot.UnsupportedCount > 0 && status.Length > 0 ? "\n" : "") + status;
         if (snapshot.SkipDetails.Count > 0)
@@ -560,6 +676,17 @@ internal partial class ICloudWindow : Window
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) => Close();
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel) return;
+        // The connection owner hides this window. Never leave credentials in the hidden form.
+        Secret.Clear();
+        ClearSkipDetails();
+        if (Credentials.Visibility == Visibility.Visible && BackToBooks.Visibility == Visibility.Visible)
+            BackClick(this, new RoutedEventArgs());
+    }
 
     protected override void OnClosed(EventArgs e)
     {

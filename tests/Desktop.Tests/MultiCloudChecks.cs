@@ -135,8 +135,23 @@ internal static class MultiCloudChecks
         check(owner.CanOpenCalendars && book.Events.Count == 1 && book.Events[0].Id == a.Id &&
             picker.Confirm.IsChecked == false && saved.LoadAccounts()[1].DefaultId == right.Id,
             "One unavailable login does not block its sibling or redirect the saved default");
+        before = second.Sent;
+        var prior = first.Sent;
+        picker.Poll();
+        Pump(() => picker.Proceed.IsEnabled);
+        check(first.Sent > prior && second.Sent == before && book.Events.Single().Id == a.Id &&
+            saved.LoadAccounts()[1].DefaultId == right.Id, "Poll the healthy account without retrying a rejected password");
         picker.Close();
+        second.Override = _ => new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
+        picker = Open();
+        check(book.Events.Single().Id == a.Id, "Partial startup keeps the verified account during transient failures");
         second.Override = auth;
+        picker.Poll();
+        Pump(() => picker.Proceed.IsEnabled);
+        check(book.Events.Count == 2 && book.Events.Any(e => e.Id == b.Id) && picker.Confirm.IsChecked == true &&
+            (picker.DefaultBook.SelectedItem as CloudCalendar)?.Id == right.Id,
+            "A transiently unavailable login rejoins the next poll with its original default");
+        picker.Close();
         picker = Open();
         check(picker.Accounts.Items.Count == 2 && Choice(0).IsChecked == true && Choice(1).IsChecked == true &&
             Choice(4).IsChecked == true && picker.Confirm.IsChecked == true &&

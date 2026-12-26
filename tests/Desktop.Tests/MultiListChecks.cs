@@ -56,6 +56,13 @@ internal static class MultiListChecks
         check(batches == 1 && book.Tasks.Single().Title == "first" && book.TaskLists.Count == 2 &&
             owner.Access.Available.Count == 0 && !owner.CanOpenTasks && saved.LoadOutlook()?.DefaultIdentity == null,
             "One memory snapshot includes empty selected lists and excludes hidden content");
+        var lists = book.TaskLists.ToArray();
+        view.Poll();
+        WaitUntil(() => view.RefreshButton.IsEnabled);
+        check(batches == 2 && book.TaskLists.Count == lists.Length &&
+            lists.All(pair => book.TaskLists.GetValueOrDefault(pair.Key) == pair.Value) &&
+            book.Tasks.Single().SourceId == lists.Single(p => p.Value == "Tasks").Key,
+            "Read-only polls keep both list filter keys, including the empty list");
         view.Track.IsChecked = true;
         Read();
         check(owner.CanOpenTasks && owner.TaskSource == null && owner.Access.Available.Count == 2 &&
@@ -122,10 +129,9 @@ internal static class MultiListChecks
         }));
         check(book.Tasks.Single(t => t.Id == original.Id).Title == "scoped" &&
             book.Tasks.All(t => t.Title != "wait for poll"), "Restricted refresh leaves the other list untouched");
-        view.Watch.IsChecked = true;
         view.Poll();
         WaitUntil(() => view.RefreshButton.IsEnabled);
-        check(book.Tasks.Any(t => t.Title == "wait for poll") && batches == 4 && view.Watch.IsChecked == true,
+        check(book.Tasks.Any(t => t.Title == "wait for poll") && batches == 5 && view.Watch.IsChecked == true,
             "One poll publishes one complete batch");
         view.Close();
 
@@ -133,16 +139,17 @@ internal static class MultiListChecks
         view = Picker();
         check(Pump(view.RestoreAsync()) == OutlookState.TasksFound && view.Folders.SelectedItems.Count == 2 &&
             view.NewList.SelectedItem is OutlookTaskFolder chosen && chosen.Identity == target.Identity &&
-            view.Watch.IsChecked == false && book.Tasks.Any(t => t.Id == original.Id),
-            "Restore all selected lists and the original default after reordering, without enabling polling");
+            view.Watch.IsChecked == true && book.Tasks.Any(t => t.Id == original.Id),
+            "Restore all selected lists, the original default and polling after reordering");
         first.Siblings = [hidden, new TaskServer("replacement", "House")];
-        view.Watch.IsChecked = true;
         view.Poll();
         WaitUntil(() => view.RefreshButton.IsEnabled);
-        check(batches == 5 && !owner.CanOpenTasks && book.Tasks.Count == 0 && view.Watch.IsChecked == false &&
+        view.Poll();
+        WaitUntil(() => view.RefreshButton.IsEnabled);
+        check(batches == 6 && !owner.CanOpenTasks && book.Tasks.Count == 0 && view.Watch.Visibility == Visibility.Collapsed &&
             saved.LoadOutlook()?.DefaultIdentity == target.Identity,
             "Second-list failure revokes the whole batch and preserves the saved selection");
-        check(Pump(view.RestoreAsync()) == OutlookState.FolderChanged && !view.ReadButton.IsEnabled && batches == 5,
+        check(Pump(view.RestoreAsync()) == OutlookState.FolderChanged && !view.ReadButton.IsEnabled && batches == 6,
             "Reject a same-name replacement instead of reducing the selection");
         first.Siblings = [second, hidden];
         Pump(view.RestoreAsync());

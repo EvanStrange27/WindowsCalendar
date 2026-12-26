@@ -21,8 +21,13 @@ internal static class CalendarEditorChecks
         EditorSession? editor = null;
         bool pendingShown = false;
         browser.EditorRequested += (session, selected, _) =>
+        {
+            int before = fake.Sent;
+            browser.Poll();
+            check(before == fake.Sent, "No background calendar query while editing");
             editor = owner.CalendarEditor(session, selected, () => true,
                 () => pendingShown |= book.CalendarStatus is { Pending: 1, Uncertain: 0 });
+        };
         void Wait(Func<bool> busy)
         {
             var timeout = DateTime.UtcNow.AddSeconds(5);
@@ -117,7 +122,7 @@ internal static class CalendarEditorChecks
         check(details.Form.Visibility != Visibility.Visible && details.Message.Text.Contains("部分"),
             "A partial day does not open a new event or imply that the day is free");
         details.Close();
-        browser.Watch.IsChecked = true;
+        check(browser.Watch is { IsChecked: true, Visibility: Visibility.Visible }, "Calendar polls default to enabled");
         var sent = fake.Sent;
         browser.Poll();
         Wait(() => !browser.Proceed.IsEnabled);
@@ -127,8 +132,10 @@ internal static class CalendarEditorChecks
         check(!owner.CanOpenCalendars && owner.Access.Granted.Count == 0 && !browser.TryOpenEditor(new(NewEvent: true)),
             "Changing a default invalidates panel and automation access");
         browser.Track.IsChecked = false;
-        check(browser.Watch.IsChecked == false && browser.Editor.Visibility == Visibility.Collapsed,
-            "Revocation stops scheduled reads");
+        sent = fake.Sent;
+        browser.Poll();
+        check(fake.Sent == sent && browser.Editor.Visibility == Visibility.Collapsed,
+            "A pending default change cannot be committed by background reads");
         browser.Close();
         Recovery(path + ".separate", check);
         Series(path + ".series", check);
@@ -157,6 +164,10 @@ internal static class CalendarEditorChecks
         static void Click(ICloudWindow window, Button button)
         {
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitForRead(window);
+        }
+        static void WaitForRead(ICloudWindow window)
+        {
             var stop = DateTime.UtcNow.AddSeconds(5);
             while (!window.Proceed.IsEnabled && DateTime.UtcNow < stop)
                 window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
@@ -181,7 +192,7 @@ internal static class CalendarEditorChecks
         Book(first, 0).IsChecked = Book(first, 1).IsChecked = true;
         first.Confirm.IsChecked = first.Track.IsChecked = true;
         Click(first, first.Proceed);
-        first.Watch.IsChecked = true;
+        first.Watch.IsChecked = false;
         first.Close();
         var saved = store.LoadICloud()!;
         check(saved.Visible.Length == 2 && saved.DefaultId == saved.Visible[1] && saved.Track,
@@ -195,43 +206,92 @@ internal static class CalendarEditorChecks
         check(opened == starts + 1 && tracked?.ConfirmedDefault?.Id == saved.DefaultId &&
             tracked?.Visible.Count == 2 && fake.Queried.SetEquals([FakeServer.Home + "private/", FakeServer.Home + "work/"]),
             "Restore once before showing the window and read only the selected calendars");
-        check(next.Watch.IsChecked == false && next.Secret.Password.Length == 0 && next.Account.Text.Length == 0 &&
-            next.Editor.Visibility == Visibility.Visible && fake.PutCount == 0, "No polling, credential echo or remote writes");
+        check(next.Watch.IsChecked == true && next.Secret.Password.Length == 0 && next.Account.Text.Length == 0 &&
+            next.Editor.Visibility == Visibility.Visible && fake.PutCount == 0,
+            "A new verified session resumes polling without credential echo or remote writes");
+        fake.Override = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        next.Poll();
+        WaitForRead(next);
+        var rejected = fake.Sent;
+        next.Poll();
+        check(fake.Sent == rejected && next.Credentials.Visibility == Visibility.Visible &&
+            next.Account.Text == "fixture" && next.Secret.Password.Length == 0 && tracked == null &&
+            store.LoadICloud() is { Track: true, Visible.Length: 2 } retained && retained.DefaultId == saved.DefaultId,
+            "An expired connection stops polling and keeps its saved selection for sign-in");
+        fake.Override = null;
+        next.Secret.Password = "fixture-replacement";
+        Click(next, next.Proceed);
+        check(Book(next, 0).IsChecked == true && Book(next, 1).IsChecked == true &&
+            next.Confirm.IsChecked == true && next.Track.IsChecked == true &&
+            (next.DefaultBook.SelectedItem as CloudCalendar)?.Id == saved.DefaultId,
+            "Reauthentication restores the exact saved calendars, storage choice and default");
+        Click(next, next.Proceed);
+        var reconnected = fake.Sent;
+        next.Poll();
+        WaitForRead(next);
+        check(fake.Sent > reconnected && tracked?.Visible.Count == 2 && tracked.ConfirmedDefault?.Id == saved.DefaultId &&
+            store.LoadICloud()?.Password == "fixture-replacement" && fake.PutCount == 0,
+            "A verified new credential resumes read-only polling of the original selection");
         next.Confirm.IsChecked = false;
         check(store.LoadICloud()!.DefaultId == null, "Revoking the default takes effect before the next read");
         next.Confirm.IsChecked = true;
         Click(next, next.Proceed);
         next.Track.IsChecked = false;
+        next.Poll();
+        WaitForRead(next);
+        check(reads == 1 && next.Editor.Visibility == Visibility.Collapsed && store.LoadICloud()?.Track == false,
+            "Disabling local copies keeps the current calendar session polling in memory");
         Book(next, 0).IsChecked = false;
         next.Close();
         check(store.LoadICloud() is { Track: false, Visible.Length: 1 }, "Persist revocations even without a new read");
 
         fake.Writable = false;
+        fake.Override = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
         next = Browser();
         Pump(next.RestoreAsync());
-        check(reads == 1 && next.DefaultBook.SelectedItem == null && next.Confirm.IsChecked == false &&
-            store.LoadICloud()!.DefaultId == null, "Read visible calendar after losing write access without redirecting");
+        check(store.HasICloud && next.Retry.Visibility == Visibility.Visible, "Transient errors keep the saved connection");
+        fake.Override = null;
+        next.Poll();
+        WaitForRead(next);
+        check(reads == 2 && next.DefaultBook.SelectedItem == null && next.Confirm.IsChecked == false &&
+            store.LoadICloud()!.DefaultId == null, "Recover a failed login on the next poll without redirecting the default");
+        next.Track.IsChecked = true;
+        next.Poll();
+        WaitForRead(next);
+        check(reads == 3 && next.Editor.Visibility == Visibility.Collapsed && store.LoadICloud()?.Track == false,
+            "Pending storage consent stays in memory until a manual read");
         next.Close();
         fake.WorkId = "replacement";
         fake.Writable = true;
         fake.Queried.Clear();
         next = Browser();
         Pump(next.RestoreAsync());
+        next.Poll();
         check(!fake.Queried.Any() && Book(next, 1).IsChecked == false && next.DefaultBook.SelectedItem == null,
             "A same-name replacement cannot inherit a saved selection");
         next.Close();
-        fake.Override = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        fake.Override = _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Headers = { RetryAfter = new(TimeSpan.FromMinutes(5)) }
+        };
         next = Browser();
         Pump(next.RestoreAsync());
-        check(store.HasICloud && next.Retry.Visibility == Visibility.Visible, "Transient errors keep the saved connection");
+        int sent = fake.Sent;
+        next.Poll();
+        check(fake.Sent == sent, "Scheduled retries honor Retry-After");
         fake.Override = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
         Click(next, next.Retry);
+        sent = fake.Sent;
+        next.Poll();
         check(next.Credentials.Visibility == Visibility.Visible && next.Account.Text == "fixture" &&
-            next.Secret.Password.Length == 0 && next.Retry.Visibility == Visibility.Collapsed,
-            "A rejected saved password returns to the login form without echoing secrets");
+            next.Secret.Password.Length == 0 && next.Retry.Visibility == Visibility.Collapsed && fake.Sent == sent,
+            "A rejected saved password returns to login without echoing secrets or retrying");
         Click(next, next.Forget);
+        sent = fake.Sent;
+        next.Poll();
         check(!store.HasICloud && next.Account.Text.Length == 0 && next.Books.Children.Count == 0,
             "Forgetting clears both credentials and selections");
+        check(fake.Sent == sent, "Forgetting prevents further calendar queries");
         fake.Override = null;
         next.Remember.IsChecked = false;
         next.Account.Text = "another";
@@ -239,7 +299,7 @@ internal static class CalendarEditorChecks
         Click(next, next.Proceed);
         Book(next, 0).IsChecked = true;
         Click(next, next.Proceed);
-        check(reads == 2 && !store.HasICloud && fake.PutCount == 0, "Session only never stores connection details");
+        check(reads == 4 && !store.HasICloud && fake.PutCount == 0, "Session only never stores connection details");
         next.Close();
     }
 

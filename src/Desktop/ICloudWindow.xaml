@@ -131,8 +131,9 @@
           <CheckBox x:Name="Confirm" Content="确认此默认日历" IsEnabled="False" Margin="0,8,0,0"
                     Checked="ConfirmChanged" Unchecked="ConfirmChanged"/>
           <CheckBox x:Name="Track" Content="将所选日历的日程原件加密保存在本机" Margin="0,10,0,0"/>
-          <CheckBox x:Name="Watch" Visibility="Collapsed" Margin="0,10,0,0"
-                    Content="每两分钟核对一次，编辑期间暂停"/>
+          <CheckBox x:Name="Watch" Visibility="Collapsed" IsChecked="True" Margin="0,10,0,0"
+                    Content="每 2 分钟后台刷新，关闭窗口后继续，编辑时暂停"
+                    ToolTip="此选项对本次连接有效。刷新只读取日程，不会提交更改。"/>
           <Button x:Name="Editor" Content="编辑普通日程…  每次写入前确认" Click="OpenEditor"
                   Visibility="Collapsed" Margin="0,11,0,0"/>
         </StackPanel>

@@ -21,7 +21,10 @@ internal partial class OutlookWindow : Window
     private bool busy;
     private bool editing;
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(1) };
+    internal TimeSpan PollInterval { get => poll.Interval; set => poll.Interval = value; }
+    private bool pollWithStorage;
     private readonly DispatcherTimer retry = new();
+    private readonly TimeSpan startupInterval;
     private int startupRetries;
     private OutlookSelection? selection;
     private OutlookSelection? verified;
@@ -41,18 +44,22 @@ internal partial class OutlookWindow : Window
         else if (saved.HasOutlook) Forget.Visibility = Visibility.Visible;
         Remember.Checked += (_, _) => Status.Text = "下次读取成功后将记住所选清单。";
         Remember.Unchecked += (_, _) => ForgetSelection();
-        Track.Checked += (_, _) => Status.Text = "下一次完整在线读取将加密保存所选清单。不会自动开启写入。";
+        Track.Checked += (_, _) => Status.Text = "点击读取按钮，完整在线读取后将加密保存所选清单。不会自动开启写入。";
         Track.Unchecked += (_, _) =>
         {
-            ResetEditor();
+            pollWithStorage = false;
+            ResetEditor(stopPolling: false);
             Status.Text = "后续读取仅保留在内存中。原有本机副本不会被删除。";
             if (!busy && Track.IsEnabled && remembered?.Track == true && selection?.SameLists(remembered) == true)
                 SaveSelection(remembered with { Track = false });
         };
-        Watch.Checked += (_, _) => poll.Start();
+        Watch.Checked += (_, _) =>
+        {
+            if (!closed && Watch.Visibility == Visibility.Visible) poll.Start();
+        };
         Watch.Unchecked += (_, _) => poll.Stop();
         poll.Tick += (_, _) => Poll();
-        retry.Interval = retryInterval ?? TimeSpan.FromSeconds(15);
+        startupInterval = retryInterval ?? TimeSpan.FromSeconds(15);
         retry.Tick += async (_, _) =>
         {
             retry.Stop();
@@ -63,8 +70,11 @@ internal partial class OutlookWindow : Window
 
     internal async void Poll()
     {
-        if (closed || busy || editing || verified == null || Watch.IsChecked != true || Track.IsChecked != true) return;
-        await QueryAsync(verified);
+        if (closed || busy || editing || !poll.IsEnabled || selection == null || NewList.IsDropDownOpen) return;
+        var result = await QueryAsync(selection, background: true);
+        if (!closed && !IsVisible)
+            RestoreHint?.Invoke(result is OutlookState.TasksFound or OutlookState.Empty
+                ? null : "点此检查连接或重新选择清单");
     }
 
     internal async Task UseVerified(Func<OutlookTaskReader, OutlookSelection, CancellationToken, Task> action)
@@ -80,12 +90,13 @@ internal partial class OutlookWindow : Window
         }
     }
 
-    private void ResetEditor(bool stop = true)
+    private void ResetEditor(bool stopPolling = true)
     {
         verified = null;
         Editor.Visibility = Visibility.Collapsed;
+        if (!stopPolling) return;
+        poll.Stop();
         Watch.Visibility = Visibility.Collapsed;
-        if (stop) Watch.IsChecked = false;
     }
 
     private void OpenEditor(object sender, RoutedEventArgs e) => TryOpenEditor(new());
@@ -98,12 +109,12 @@ internal partial class OutlookWindow : Window
         try { EditorRequested(reader, verified, request); return true; }
         catch (ChangeRejected)
         {
-            ResetEditor();
+            ResetEditor(stopPolling: false);
             Status.Text = "来源需要重新核对，请再次读取所选清单。";
         }
         catch (Exception error) when (App.IsStorageError(error))
         {
-            ResetEditor();
+            ResetEditor(stopPolling: false);
             Status.Text = "本机副本暂时不可用，请检查目录和磁盘空间。";
         }
         finally { editing = false; }
@@ -125,10 +136,12 @@ internal partial class OutlookWindow : Window
         bool starting = result is OutlookState.Busy or OutlookState.NotRegistered
             or OutlookState.NotConfigured or OutlookState.Unavailable;
         if (starting) startupRetries++;
-        if (!Folders.HasItems && (result == OutlookState.NotRunning || starting && startupRetries <= 3))
+        if (!Folders.HasItems && (result == OutlookState.NotRunning ||
+            starting && (startupRetries <= 3 || saved?.HasOutlook == true)))
         {
             if (result == OutlookState.NotRunning)
                 Status.Text = "等待已登录的经典 Outlook。请从开始菜单打开经典版，加载后会自动连接。新版 Outlook 不支持本地任务接口。";
+            retry.Interval = startupRetries > 3 ? PollInterval : startupInterval;
             retry.Start();
             if (!IsVisible) RestoreHint?.Invoke("等待经典 Outlook 就绪后自动连接");
         }
@@ -271,12 +284,13 @@ internal partial class OutlookWindow : Window
         if (selection != null && ReadButton.IsEnabled) await QueryAsync(selection);
     }
 
-    private async Task<OutlookState?> QueryAsync(OutlookSelection? selected)
+    private async Task<OutlookState?> QueryAsync(OutlookSelection? selected, bool background = false)
     {
         if (closed || busy || editing) return null;
-        ResetEditor(selected == null);
+        if (selected == null) ResetEditor();
+        else verified = null;
         busy = true;
-        RefreshButton.IsEnabled = Folders.IsEnabled = ReadButton.IsEnabled = Track.IsEnabled =
+        Editor.IsEnabled = RefreshButton.IsEnabled = Folders.IsEnabled = ReadButton.IsEnabled = Track.IsEnabled =
             Reconnect.IsEnabled = NewList.IsEnabled = false;
         try
         {
@@ -314,7 +328,15 @@ internal partial class OutlookWindow : Window
                 Track.IsChecked = remembered.Track;
             }
 
-            bool track = Track.IsChecked == true;
+            // Only an explicit read or a matched saved selection can set a new
+            // scope. An offline read may retry, but it cannot enable editing.
+            if (!background)
+            {
+                pollWithStorage = Track.IsChecked == true;
+                Watch.Visibility = Visibility.Visible;
+                if (Watch.IsChecked == true) poll.Start();
+            }
+            bool track = pollWithStorage;
             var results = new OutlookSnapshot[selected.Folders.Length];
             for (int i = 0; i < selected.Folders.Length; i++)
             {
@@ -329,6 +351,7 @@ internal partial class OutlookWindow : Window
                     Status.Text = result.Message;
                     if (result.State == OutlookState.FolderChanged)
                     {
+                        ResetEditor();
                         SetSelection(null);
                         Folders.ItemsSource = null;
                         Track.IsChecked = false;
@@ -348,7 +371,6 @@ internal partial class OutlookWindow : Window
             if (track)
             {
                 verified = selected;
-                Editor.Visibility = Watch.Visibility = Visibility.Visible;
                 Status.Text += "已加密保存，写入需逐项确认。";
             }
             else if (results.Length == 1) Status.Text = results[0].Message;
@@ -377,8 +399,8 @@ internal partial class OutlookWindow : Window
             busy = false;
             if (!closed)
             {
-                if (verified == null) ResetEditor();
-                RefreshButton.IsEnabled = Folders.IsEnabled = Reconnect.IsEnabled = NewList.IsEnabled = true;
+                Editor.Visibility = verified == null ? Visibility.Collapsed : Visibility.Visible;
+                Editor.IsEnabled = RefreshButton.IsEnabled = Folders.IsEnabled = Reconnect.IsEnabled = NewList.IsEnabled = true;
                 Track.IsEnabled = ReadButton.IsEnabled = selection != null;
             }
         }

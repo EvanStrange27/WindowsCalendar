@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Threading.Tasks;
 
 namespace WindowsCalendar.Desktop;
@@ -34,6 +35,7 @@ internal sealed class AccountConnections(SavedConnections saved,
     {
         if (Cloud != null) return Cloud;
         Cloud = createCloud(saved);
+        Cloud.Closing += HidePicker;
         Cloud.Closed += (_, _) =>
         {
             Cloud = null;
@@ -46,6 +48,7 @@ internal sealed class AccountConnections(SavedConnections saved,
     {
         if (Outlook != null) return Outlook;
         Outlook = createOutlook(saved);
+        Outlook.Closing += HidePicker;
         Outlook.RestoreHint += text => hint(SourceKind.Outlook, text);
         Outlook.Closed += (_, _) =>
         {
@@ -55,15 +58,46 @@ internal sealed class AccountConnections(SavedConnections saved,
         return Outlook;
     }
 
+    // The connection belongs to the desktop session. Only deactivation tears
+    // down the reader, timer and verified grants held by a managed picker.
+    private void HidePicker(object? sender, CancelEventArgs e)
+    {
+        if (!active || sender is not Window picker) return;
+        e.Cancel = true;
+        picker.Hide();
+    }
+
+    private void OwnerClosing(object? sender, CancelEventArgs e)
+    {
+        if (e.Cancel || sender is not Window owner) return;
+        owner.Closing -= OwnerClosing;
+        // WPF destroys owned windows without raising their Closing event.
+        // Detach even a previously hidden picker before settings goes away.
+        foreach (var picker in new Window?[] { Cloud, Outlook })
+        {
+            if (picker == null || picker.Owner != owner) continue;
+            picker.Owner = null;
+            if (picker.IsVisible) picker.Close();
+        }
+    }
+
     internal void Show(SourceKind kind, Window? owner)
     {
         if (!active) return;
         Window picker = kind == SourceKind.Outlook ? EnsureOutlook() : EnsureCloud();
         hint(kind, null);
-        if (!picker.IsVisible) picker.Owner = owner;
+        if (!picker.IsVisible)
+        {
+            picker.Owner = owner;
+            if (owner != null)
+            {
+                owner.Closing -= OwnerClosing;
+                owner.Closing += OwnerClosing;
+            }
+        }
         picker.Show();
         picker.WindowState = WindowState.Normal;
-        picker.Activate();
+        if (picker.ShowActivated) picker.Activate();
     }
 
     private async Task RestoreCloudAsync(ICloudWindow picker)

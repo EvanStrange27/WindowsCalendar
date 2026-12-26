@@ -63,8 +63,9 @@
     </DockPanel>
     <Button x:Name="Editor" DockPanel.Dock="Bottom" Margin="20,0,20,12" Visibility="Collapsed"
             Content="编辑普通任务…  每次写入前确认" Click="OpenEditor"/>
-    <CheckBox x:Name="Watch" DockPanel.Dock="Bottom" Margin="20,0,20,12" Visibility="Collapsed"
-        Content="窗口打开时每分钟核对清单，编辑期间暂停"/>
+    <CheckBox x:Name="Watch" DockPanel.Dock="Bottom" Margin="20,0,20,12" Visibility="Collapsed" IsChecked="True"
+        Content="每分钟在后台刷新待办，关闭此窗口后继续"
+        ToolTip="编辑期间暂停。取消勾选可停止本次连接的自动刷新。"/>
     <CheckBox x:Name="Track" DockPanel.Dock="Bottom" Margin="20,0,20,14"
         Content="将所选清单的普通任务和版本加密保存在本机" IsEnabled="False"
         ToolTip="完整在线读取后保留在当前 Windows 用户目录。已授权的清单会在核对通过后恢复自动化权限。"/>

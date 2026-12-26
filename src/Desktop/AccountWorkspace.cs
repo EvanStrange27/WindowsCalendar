@@ -14,6 +14,7 @@ internal sealed partial class AccountWorkspace : IDisposable
     private ChangeQueue? queue;
     private readonly Dictionary<string, SourceBinding> taskSources = [];
     private readonly Dictionary<string, string> taskNames = [];
+    private Dictionary<string, string> memoryListIds = [];
     internal SourceBinding? TaskSource { get; private set; }
     internal string? CloudHint { get; set; }
     internal string? OutlookHint { get; set; }
@@ -142,6 +143,7 @@ internal sealed partial class AccountWorkspace : IDisposable
     internal void DetachOutlook()
     {
         Access.Revoke(SourceKind.Outlook);
+        memoryListIds.Clear();
         ClearOutlook();
     }
 
@@ -183,12 +185,16 @@ internal sealed partial class AccountWorkspace : IDisposable
         string Label(OutlookTaskFolder f) => folders.Count(other => other.Name == f.Name) == 1 ? f.Name : f.DisplayName;
         if (!track)
         {
+            // Keep the desktop's selected list across polls without exposing
+            // provider identifiers or opening the persistent workspace.
+            memoryListIds = folders.ToDictionary(f => f.Identity, f =>
+                memoryListIds.TryGetValue(f.Identity, out var id) ? id : Guid.NewGuid().ToString("N"));
             var names = new Dictionary<string, string>();
             var tasks = new List<Todo>();
             foreach (var (folder, result) in folders.Zip(batch.Snapshots))
             {
                 var label = Label(folder) + (result.IsOffline ? "（离线）" : "") + (result.IsPartial ? "（部分）" : "");
-                var key = Guid.NewGuid().ToString("N");
+                var key = memoryListIds[folder.Identity];
                 names.Add(key, label);
                 tasks.AddRange(result.Tasks.Select(item =>
                     new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: label,
@@ -197,6 +203,7 @@ internal sealed partial class AccountWorkspace : IDisposable
             book.DisplayOutlookSnapshot(Summary(names), tasks, lists: names);
             return;
         }
+        memoryListIds.Clear();
         var imports = folders.Zip(batch.Snapshots).Select(pair =>
         {
             var folder = pair.First;
