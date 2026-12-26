@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
+    <!-- A shared self-contained directory must use the same framework assemblies as the desktop host. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" Condition="'$(WindowsCalendarBundleRuntime)' == 'true'" />
   </ItemGroup>
 </Project>

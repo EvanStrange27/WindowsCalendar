@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.4 改用每屏缩放和相对工作区边缘定位。本机窗口实际缩放模式与模拟工作区验证通过。下一项评估可选自带运行时的 Windows x64 预览。物理换屏、Dot、生产签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P5.4 已在 Windows 本机验证自带 .NET 的预览包，保留精简包和默认离线测试。下一步改善未连接账户时的两个桌面入口，再从干净提交复验。物理多屏、Dot 端、正式签名与稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -286,5 +286,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `1af3cbb` 干净提交运行 `scripts/New-Preview.ps1 -VerifyApps -VerifyCodex`。共 869 项检查，实际 ZIP 内 23 文件、184 项 WPF、7 项更新演练、演示与虚构来源双端、接入窗口、重启和隔离 Codex 全部通过。`dotnet run -c Release --no-build --project tests/Desktop.Tests -- --render-widgets` 复看虚构内容的浅色与深色组件。
 - 捕获拖动后的真实窗口矩形，按工作区内最大覆盖面积和逻辑间距保存位置。旧绝对坐标首次使用时迁移。显示变化、唤醒和解锁时重新适配。`dotnet run --project tests/Desktop.Tests -c Release --no-restore` 从缺少位置模型开始，按 WFO0003 将清单设置改为启动前的 Windows Forms API，最终 228 项通过。
 - `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle` 首次启动及重启后都实际核对窗口的 PerMonitorV2 模式。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 913 项通过，零警告零错误。`node scripts/Build-Docs.cjs` 更新离线版。没有切换显示器、锁屏、休眠或重启资源管理器。
+
+### P5.4 · 自带运行时的 Windows x64 预览
+
+- 从 `643b0ad` 继续。`dotnet restore` 用虚构项目确定 win-x64 需要的运行时包，在隔离目录以 `dotnet nuget verify --all` 核对 3 个微软包签名，固定 SHA-512。`scripts/Prepare-Packages.ps1 -Runtime` 仅校验额外包源。首次 `scripts/New-Preview.ps1 -SelfContained` 未识别此选项。两次 `dotnet publish -r win-x64 --self-contained true` 实验发现独立发布的 CLI 和桌面有三个同名文件不一致，统一框架后 469 个公共文件全部相同。
+- 从两份运行时清单复核 468 个文件和 3 份许可、声明。对 `Assert-PublishedRuntime` 在内存故意变更摘要和版本均被拒绝。`pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 通过工作树制包测试。913 项离线检查，494 个文件，228 项包内 WPF，7 项更新演练，演示和模拟账户双端、重启和隔离 Codex 通过。`node scripts/Build-Docs.cjs` 重建离线版。
+- 通过上次提交的工作树测试包验证发布流程。未上传、打标签或替换用户应用。交接前须从新提交重建本机包。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

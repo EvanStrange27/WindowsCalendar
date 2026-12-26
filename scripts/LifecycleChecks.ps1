@@ -21,6 +21,22 @@ namespace CalendarFixture {
     }
 }
 
+function Test-FixtureRuntime {
+    if (!$PreviewDirectory -or !(Test-Path -LiteralPath (Join-Path $PreviewDirectory 'coreclr.dll'))) { return }
+    foreach ($process in $desktop,$mcp) {
+        if (!$process -or $process.HasExited) { throw 'Test app was not running' }
+        $process.Refresh()
+        foreach ($library in 'coreclr.dll','hostpolicy.dll') {
+            $loaded = @($process.Modules | Where-Object ModuleName -EQ $library)
+            $expected = (Resolve-Path -LiteralPath (Join-Path $PreviewDirectory $library)).Path
+            if ($loaded.Count -ne 1 -or $loaded[0].FileName -ne $expected) {
+                throw "App did not load the extracted $library"
+            }
+        }
+    }
+    'Verified desktop and MCP processes use the bundled runtime'
+}
+
 function Switch-FixtureSetting([string]$Name) {
     (Get-FixtureControl $settings $Name).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     Start-Sleep -Milliseconds 200
@@ -70,6 +86,7 @@ function Restart-FixtureHost {
     if (!$answer.ok -or $answer.data.mode -ne 'demo') { throw 'No replacement demo host' }
     Test-FixtureForwarding
     Test-FixtureDpi
+    Test-FixtureRuntime
 }
 
 function Test-DemoLifecycle {
@@ -78,6 +95,7 @@ function Test-DemoLifecycle {
     }
     Test-FixtureForwarding
     Test-FixtureDpi
+    Test-FixtureRuntime
     $status = Test-ReadCall 'system_status' @{}
     if ($status.mode -ne 'demo' -or $status.paused) { throw 'Unexpected initial state' }
     if ($status.access -eq 'read') { Switch-FixturePermission }

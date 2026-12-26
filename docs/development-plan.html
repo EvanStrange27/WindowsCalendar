@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.4 改用每屏缩放和相对工作区边缘定位。本机窗口实际缩放模式与模拟工作区验证通过。下一项评估可选自带运行时的 Windows x64 预览。物理换屏、Dot、生产签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P5.4 已在 Windows 本机验证自带 .NET 的预览包，保留精简包和默认离线测试。下一步改善未连接账户时的两个桌面入口，再从干净提交复验。物理多屏、Dot 端、正式签名与稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -550,6 +550,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>1af3cbb</code> 干净提交运行 <code>scripts/New-Preview.ps1 -VerifyApps -VerifyCodex</code>。共 869 项检查，实际 ZIP 内 23 文件、184 项 WPF、7 项更新演练、演示与虚构来源双端、接入窗口、重启和隔离 Codex 全部通过。<code>dotnet run -c Release --no-build --project tests/Desktop.Tests -- --render-widgets</code> 复看虚构内容的浅色与深色组件。</li>
 <li>捕获拖动后的真实窗口矩形，按工作区内最大覆盖面积和逻辑间距保存位置。旧绝对坐标首次使用时迁移。显示变化、唤醒和解锁时重新适配。<code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 从缺少位置模型开始，按 WFO0003 将清单设置改为启动前的 Windows Forms API，最终 228 项通过。</li>
 <li><code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle</code> 首次启动及重启后都实际核对窗口的 PerMonitorV2 模式。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 913 项通过，零警告零错误。<code>node scripts/Build-Docs.cjs</code> 更新离线版。没有切换显示器、锁屏、休眠或重启资源管理器。</li>
+</ul>
+<h4>P5.4 · 自带运行时的 Windows x64 预览</h4>
+<ul>
+<li>从 <code>643b0ad</code> 继续。<code>dotnet restore</code> 用虚构项目确定 win-x64 需要的运行时包，在隔离目录以 <code>dotnet nuget verify --all</code> 核对 3 个微软包签名，固定 SHA-512。<code>scripts/Prepare-Packages.ps1 -Runtime</code> 仅校验额外包源。首次 <code>scripts/New-Preview.ps1 -SelfContained</code> 未识别此选项。两次 <code>dotnet publish -r win-x64 --self-contained true</code> 实验发现独立发布的 CLI 和桌面有三个同名文件不一致，统一框架后 469 个公共文件全部相同。</li>
+<li>从两份运行时清单复核 468 个文件和 3 份许可、声明。对 <code>Assert-PublishedRuntime</code> 在内存故意变更摘要和版本均被拒绝。<code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code> 通过工作树制包测试。913 项离线检查，494 个文件，228 项包内 WPF，7 项更新演练，演示和模拟账户双端、重启和隔离 Codex 通过。<code>node scripts/Build-Docs.cjs</code> 重建离线版。</li>
+<li>通过上次提交的工作树测试包验证发布流程。未上传、打标签或替换用户应用。交接前须从新提交重建本机包。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1432,6 +1438,17 @@ codex mcp get windowscalendar
 </code></pre>
 <p>脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用项目调试符号，按依赖白名单组装桌面与 CLI，复制 MPL、MIT 和 Apache 许可与声明。检查自建二进制的 x64 架构、版本、Core 程序集一致性和本机路径。来自第三方的三个托管程序集须逐一匹配固定版本源包中指定文件的 SHA-256。另逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 <code>Start-Demo.cmd</code>，使用 <a href="#automation">自动化手册</a> 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。</p>
 <p>预览包同时包含 <code>Assistants.txt</code>。在 <code>-VerifyApps</code> 模式下将程序解压到含中文、空格和标点的子目录，并检查设置里的程序路径、参数与状态命令。使用 <code>-VerifyCodex</code> 会在隔离的 <code>CODEX_HOME</code> 中读取、复核及移除本轮创建的临时注册。</p>
+<h4>P5.4 可选自带运行时的 Windows x64 预览</h4>
+<p>使用本机 Windows x64 SDK 10.0.405。在已有普通构建依赖的基础上，首次显式下载额外的固定版本包。之后打包时仅读隔离包源。默认构建和精简预览均不依赖这些额外包。</p>
+<pre><code class="language-powershell">pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Runtime -Download
+pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex
+</code></pre>
+<p>不需要 Codex 验证时可去掉 <code>-VerifyCodex</code>。脚本在 Windows 本机用 <a href="https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish">dotnet publish</a> 生成以 <code>win-x64-standalone.zip</code> 结尾的样品。解压后使用同样的入口，无需额外安装 .NET。应用及自带的运行时都需随新包一起维护。</p>
+<ul>
+<li><code>scripts/runtime-packages.json</code> 固定 10.0.16 的包名、版本和 SHA-512。初次引入时已用 <a href="https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-nuget-verify">dotnet nuget verify</a> 核对作者和仓库签名。仅在还原时使用 ASP.NET 包。桌面及 CLI 分发相同的 NETCore 和 Windows Desktop 运行时。三个同名的兼容程序集采用 Desktop 版本。</li>
+<li>从两份已核对包的 <code>RuntimeList.xml</code> 读取允许分发的文件，验证每个文件的 SHA-256，包含本地化资源。两端的依赖名称、运行时版本、打包副本及解压内容均需匹配。许可原件与第三方声明一并复制到 <code>third-party/Runtime</code>。</li>
+<li><code>-VerifyApps</code> 还在应用启动与重启后分别核对测试桌面进程和 MCP 进程实际加载的 <code>coreclr.dll</code>、<code>hostpolicy.dll</code> 来自解压目录。此项不替代无运行时的全新系统验收。没有上传 ZIP、启用自动更新或运行云端构建。</li>
+</ul>
 <h3>🏷️ 两种交付</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1890,6 +1907,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P5.4 · 自带运行时的 Windows x64 预览</h4>
+<ul>
+<li>Windows x64 测试程序从本机独立解压目录启动，实际核对桌面和 MCP 进程中加载的 coreclr 与 hostpolicy 位于解压目录。重启后再查一次仍匹配，CLI 与 MCP 正常访问同一个隔离演示区。</li>
+<li>该机同时安装了桌面运行时。没有对未安装 .NET 的全新系统、正式签名、在线下载或稳定升级做实际验收。</li>
 </ul>
 <h4>P6.4 · 桌面换屏与 DPI 恢复</h4>
 <ul>

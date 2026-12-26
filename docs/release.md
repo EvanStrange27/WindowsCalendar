@@ -24,6 +24,21 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -VerifyApps -VerifyCodex
 
 预览包同时包含 `Assistants.txt`。在 `-VerifyApps` 模式下将程序解压到含中文、空格和标点的子目录，并检查设置里的程序路径、参数与状态命令。使用 `-VerifyCodex` 会在隔离的 `CODEX_HOME` 中读取、复核及移除本轮创建的临时注册。
 
+### P5.4 可选自带运行时的 Windows x64 预览
+
+使用本机 Windows x64 SDK 10.0.405。在已有普通构建依赖的基础上，首次显式下载额外的固定版本包。之后打包时仅读隔离包源。默认构建和精简预览均不依赖这些额外包。
+
+```powershell
+pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Runtime -Download
+pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex
+```
+
+不需要 Codex 验证时可去掉 `-VerifyCodex`。脚本在 Windows 本机用 [dotnet publish](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish) 生成以 `win-x64-standalone.zip` 结尾的样品。解压后使用同样的入口，无需额外安装 .NET。应用及自带的运行时都需随新包一起维护。
+
+- `scripts/runtime-packages.json` 固定 10.0.16 的包名、版本和 SHA-512。初次引入时已用 [dotnet nuget verify](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-nuget-verify) 核对作者和仓库签名。仅在还原时使用 ASP.NET 包。桌面及 CLI 分发相同的 NETCore 和 Windows Desktop 运行时。三个同名的兼容程序集采用 Desktop 版本。
+- 从两份已核对包的 `RuntimeList.xml` 读取允许分发的文件，验证每个文件的 SHA-256，包含本地化资源。两端的依赖名称、运行时版本、打包副本及解压内容均需匹配。许可原件与第三方声明一并复制到 `third-party/Runtime`。
+- `-VerifyApps` 还在应用启动与重启后分别核对测试桌面进程和 MCP 进程实际加载的 `coreclr.dll`、`hostpolicy.dll` 来自解压目录。此项不替代无运行时的全新系统验收。没有上传 ZIP、启用自动更新或运行云端构建。
+
 ## 🏷️ 两种交付
 
 | 场景 | 本地动作 | GitHub 上应看到什么 |

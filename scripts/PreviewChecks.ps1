@@ -58,7 +58,11 @@ function Test-BuiltPreview {
     foreach ($name in 'Desktop.Tests.dll','Desktop.Tests.runtimeconfig.json','Desktop.Tests.deps.json') {
         Copy-Item -LiteralPath "tests/Desktop.Tests/bin/Release/net10.0-windows/$name" -Destination $test
     }
-    Get-ChildItem -LiteralPath $target -File -Filter '*.dll' | Copy-Item -Destination $test
+    # The test host itself uses the build SDK. Only copy the package's application and storage DLLs.
+    foreach ($name in 'WindowsCalendar.dll','Core.dll','Storage.dll','ICloud.dll','OutlookTasks.dll',
+        'Microsoft.Data.Sqlite.dll','SQLitePCLRaw.core.dll','SQLitePCLRaw.provider.winsqlite3.dll') {
+        Copy-Item -LiteralPath "$target/$name" -Destination $test
+    }
     $oldPath = $env:PATH
     $oldRoot = $env:DOTNET_ROOT
     try {

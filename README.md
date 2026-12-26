@@ -1,12 +1,14 @@
 # WindowsCalendar
 
-_Windows 11 桌面日程与待办小组件 · P4 本地预览 · [从这里接手开发](docs/HANDOFF.md)_
+_Windows 11 桌面日程与待办小组件 · Windows x64 本地预览 · [从这里接手开发](docs/HANDOFF.md)_
 
 ---
 
 希望按下 **Win+D** 就能看清下一场会议，在桌面勾掉一件待办，再回到 iPhone 查看同一条记录。日程保留在原来的 iCloud 日历，待办保留在个人 Outlook 清单。两个来源只在本机界面汇合。
 
-**已可在 Windows x64 运行演示面板。** 需要 .NET 10 SDK（10.0.405 或更高的同功能带补丁）和 PowerShell 7.5+。在仓库根目录执行下列命令。第一次启动带 `--demo`，只显示虚构内容。省略参数进入空账户模式。当前没有稳定版安装包。
+**已有预览包**　先退出托盘中正在使用的旧版 WindowsCalendar，解压整个文件夹，双击 `Start-Demo.cmd` 体验虚构数据。直接运行 `WindowsCalendar.exe` 进入账户模式。文件名带 `standalone` 的版本已含运行时，精简包需要 .NET 10 桌面运行时 x64。预览包仅在 Windows 本机构建，尚无稳定版发布。
+
+**从源码运行**　需要 .NET 10 SDK（10.0.405 或更高的同功能带补丁）和 PowerShell 7.5+。在仓库根目录执行下列命令。第一次启动带 `--demo`，只显示虚构内容。省略参数进入空账户模式。
 
 ```powershell
 pwsh -NoProfile -File .\scripts\Prepare-Packages.ps1 -Download
@@ -14,7 +16,7 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 .\src\Desktop\bin\Debug\net10.0-windows\WindowsCalendar.exe --demo
 ```
 
-首次联网准备依赖后即可跳过第一条命令。构建和默认测试仅使用隔离的本地包源及虚构数据。[存储依赖与许可](third-party/Storage/NOTICE.md)。
+首次联网准备依赖后即可跳过第一条命令。构建和默认测试仅使用隔离的本地包源及虚构数据。[存储依赖与许可](third-party/Storage/NOTICE.md) · [在 Windows 生成并复验自带运行时的预览包](docs/release.md)。
 
 按 **Win+D** 查看组件，点待办圆圈勾选，在「已完成」恢复。右键组件或点「⋯」可切换五种布局、深浅色与缩放。单击托盘图标隐藏或恢复，右键可重置位置、重启和退出。桌面层异常时，勾选设置里的「使用兼容窗口」并重启。
 

@@ -1,7 +1,7 @@
 #requires -Version 7.5
 # Windows-only local preview. No release, tag, upload, signing key or account access.
 [CmdletBinding()]
-param([switch]$VerifyApps, [switch]$VerifyCodex)
+param([switch]$VerifyApps, [switch]$VerifyCodex, [switch]$SelfContained)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
@@ -59,19 +59,44 @@ try {
     }
     $external = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $publish = @('--no-self-contained')
+    $runtime = $null
+    $platform = 'win-x64'
+    $requirement = '需要 Windows 11 x64 与 .NET 10 桌面运行时（x64）。'
+    if ($SelfContained) {
+        . "$PSScriptRoot/RuntimeFiles.ps1"
+        $runtime = Get-PreviewRuntime $stage
+        $publish = @('-r', 'win-x64', '--self-contained', 'true',
+            '--source', (Resolve-Path -LiteralPath '.tools/windows-feed').Path, '--source', $runtime.Feed,
+            "-p:RuntimeFrameworkVersion=$($runtime.Version)", '-p:WindowsCalendarBundleRuntime=true',
+            '-p:NuGetLockFilePath=obj/preview-rid.lock.json', "-p:RestorePackagesPath=$work/packages")
+        $platform = 'win-x64-standalone'
+        $requirement = "需要 Windows 11 x64。已内含 .NET 桌面运行时 $($runtime.Version)，无需另装 .NET。许可见 third-party/Runtime。"
+        foreach ($notice in $runtime.Notices.Keys) { [void]$allowed.Add($notice) }
+    }
     $apps = [ordered]@{Desktop='WindowsCalendar'; Automation='wcal'}
     foreach ($project in $apps.Keys) {
         $app = $apps[$project]
         $output = "$work/publish/$project"
         # Rebuild without symbols so CodeView cannot disclose a developer's absolute PDB path.
-        & $dotnet publish "src/$project/$project.csproj" -c Release --no-self-contained `
+        & $dotnet publish "src/$project/$project.csproj" -c Release @publish `
             --artifacts-path "$work/build" --output $output `
             -p:NuGetAudit=false -p:DebugType=None -p:DebugSymbols=false
 
         $deps = Get-Content "$output/$app.deps.json" -Raw | ConvertFrom-Json -AsHashtable
         $files = @("$app.exe","$app.runtimeconfig.json","$app.deps.json")
+        if ($SelfContained) {
+            Assert-PublishedRuntime $runtime $output $app $deps
+            foreach ($file in $runtime.Files.Keys) {
+                if (!$allowed.Add($file)) { continue }
+                $destination = Join-Path $stage $file
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
+                Copy-Item -LiteralPath (Join-Path $output $file) -Destination $destination
+            }
+        }
         foreach ($library in $deps.libraries.Keys) {
             $name = $library.Split('/')[0]
+            if ($SelfContained -and $library -cin $runtime.Libraries) { continue }
             if ($project -eq 'Desktop' -and $deps.libraries[$library].type -eq 'package' -and
                 $library -cin $reviewed.Keys) {
                 $entry = $reviewed[$library]
@@ -121,7 +146,7 @@ try {
     @"
 WindowsCalendar $version · Windows x64 本地预览
 
-需要 Windows 11 x64 与 .NET 10 桌面运行时（x64）。请先解压全部文件。
+$requirement 请先解压全部文件。
 双击 Start-Demo.cmd 打开离线演示，仅使用虚构数据。点待办的加号或从托盘新建，点标题编辑。
 演示记录与草稿保存在当前 Windows 用户的本机目录，关闭后仍保留。请勿录入私人内容。
 直接打开 WindowsCalendar.exe 进入账户预览模式。真实账户自动化默认关闭，需在「自动化权限」中另行选择来源。
@@ -153,7 +178,12 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
     foreach ($item in Get-ChildItem -LiteralPath $stage -File -Recurse -Force) {
         $name = [IO.Path]::GetRelativePath($stage, $item.FullName).Replace('\','/')
         if (!$allowed.Contains($name) -or !$item.Length -or $item.LinkType) { throw "Unexpected preview file $name" }
-        if ($external.Contains($name)) {
+        if ($SelfContained -and ($runtime.Files.ContainsKey($name) -or $runtime.Notices.ContainsKey($name))) {
+            $expected = if ($runtime.Files.ContainsKey($name)) { $runtime.Files[$name] } else { $runtime.Notices[$name] }
+            $hashes[$name] = (Get-FileHash -LiteralPath $item.FullName).Hash
+            if ($hashes[$name] -cne $expected) { throw "Changed runtime file $name" }
+            continue
+        } elseif ($external.Contains($name)) {
             $library = $reviewed.Keys | Where-Object { [IO.Path]::GetFileName($reviewed[$_]) -ceq $name }
             Assert-PackageBinary $library $reviewed[$library] $item.FullName
         } elseif ($item.Extension -in '.dll','.exe') { Assert-PreviewBinary $item.FullName }
@@ -166,7 +196,7 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
     if ($hashes.Count -ne $allowed.Count) { throw 'Incomplete preview' }
     if ((& "$stage/wcal.exe" --version) -ne $version) { throw 'CLI version mismatch' }
 
-    $zip = "$work/WindowsCalendar-$version-preview-win-x64.zip"
+    $zip = "$work/WindowsCalendar-$version-preview-$platform.zip"
     $expected = $hashes.Clone()
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
