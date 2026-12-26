@@ -1,10 +1,10 @@
 # Windows 本地打包与 GitHub 更新
 
-_本机预览已实现，稳定发布仍在开发 · [主方案](development-plan.md) · [更新故障演练](acceptance.md)_
+_Windows x64 自包含 ZIP · [主方案](development-plan.md) · [更新故障演练](acceptance.md)_
 
 ---
 
-**用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。** GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。现有匿名稳定版检查、本机预览复验及离线验签测试。正式签名、安装与发布尚未启用。
+**用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。** GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。首版提供签名更新清单和手动解压安装。应用只检查版本，不下载或替换正在运行的程序。可执行文件没有 Authenticode 签名。
 
 ## Windows 本机预览
 
@@ -52,40 +52,39 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 
 ### 构建和资产约定
 
-- 版本只有一个来源，计划在 `Directory.Build.props` 设置 `VersionPrefix=X.Y.Z`。同一构建把版本及提交写入程序集信息、CLI、设置页和发布清单。标签前缀固定为 `v`，按数字三段比较。
+- 在 `Directory.Build.props` 设置 `VersionPrefix=X.Y.Z`。同一构建把版本及提交写入程序集信息和发布清单。CLI 和设置页显示同一版本。标签前缀固定为 `v`，按数字三段比较。
 - 固定 .NET SDK、NuGet 依赖锁文件、目标 `win-x64` 和构建参数。候选包来自干净检出。WPF、COM 和 SQLite 优先采用自包含目录发布，禁用裁剪，不要求单文件。
-- 计划提供 `scripts/Build-WindowsCalendar.ps1`、`scripts/New-Release.ps1`、`scripts/Update-WindowsCalendar.ps1`。构建、制包与上传是分开的动作，默认只在本地生成文件。认证仅在维护者上传时需要。
+- `scripts/New-Release.ps1` 调用本地构建与运行测试，生成五件资产，不上传。用 `scripts/Test-Release.ps1` 复验本机、草稿和公开下载的文件。上传和公开是独立的 GitHub 操作。
 
 | 发行资产 | 作用 |
 |---|---|
-| `WindowsCalendar-win-x64.zip` | 固定名称。含稳定启动入口、桌面应用、CLI 与 MCP 入口、短时更新器、运行时、依赖、许可和说明 |
+| `WindowsCalendar-win-x64.zip` | 固定名称。含桌面应用、CLI 与 MCP 入口、运行时、依赖、许可和说明 |
 | `WindowsCalendar-Source.zip` | 与标签匹配、可重建的软件源码、脚本及第三方声明，使用跟踪文件白名单导出 |
 | `update.json` 和 `update.json.sig` | 版本、仓库、提交、架构、安装包名、字节数、SHA-256、兼容性和清单签名 |
 | `SHA256SUMS.txt` | 对包、源码和清单文件逐个给出 SHA-256，供独立核对。文件自身不纳入清单 |
 
-### 计划命令
+### 构建与复验
 
-以下示例只表示开发完成后的脚本接口。示例版本号不代表实际已发布版本。
-
-```powershell
-dotnet restore .\WindowsCalendar.slnx --locked-mode
-dotnet test .\WindowsCalendar.slnx -c Release --no-restore
-.\scripts\Build-WindowsCalendar.ps1 -Runtime win-x64 -OutputPath .\artifacts\candidate
-.\scripts\New-Release.ps1 -LocalOnly
-```
-
-稳定发布单独执行。以下各步需要先通过上一项的验收。脚本必须检查外部程序退出码，任何失败均停止后续步骤。
+准备好前述依赖和运行时，在干净的 main 核对版本，确认 GitHub 没有同名标签或版本。签名使用当前 Windows 用户的不可导出 CNG 密钥，维护者通过 `-KeyName` 指定已有密钥。签名密钥留在 Windows 密钥存储。首版公钥已固定在验签脚本中，SPKI 的 SHA-256 为 `11883F124E0B9CF83D519FC55361CCB7F372FC749AC1E4F62EF4092CE242CD1C`。轮换前需要安排信任迁移。
 
 ```powershell
-$tag = 'v0.1.0'
-git status --short
+dotnet restore .\WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false
+pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release
+git status -sb
 git push origin main
+$tag = 'v' + ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.VersionPrefix
 git tag -a $tag -m "WindowsCalendar $tag"
+pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName
 git push origin "refs/tags/$tag"
-.\scripts\New-Release.ps1 -Draft -Tag $tag
-.\scripts\New-Release.ps1 -VerifyDraft -Tag $tag
-.\scripts\New-Release.ps1 -Publish -Tag $tag
 ```
+
+每条命令通过后再继续。打包脚本使用 `New-Preview.ps1 -Stable -VerifyCodex` 生成自包含正式包，自动复验并写入独立的 `artifacts/stable-*/release` 目录。只上传该目录内五件资产。用 GitHub CLI 或 API 下载草稿到空目录，以下命令中的 `$download` 为该目录。
+
+```powershell
+pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -CheckSource
+```
+
+用户可从可信来源取得验签脚本并省略 `-CheckSource`，仅校验签名清单、运行包及四个文件摘要。发布者加该参数后还会对照本机 Git 标签重建源码 ZIP，用已编译的更新校验器逐项检查运行包，在隔离目录演练切换与重开。源码包通过标签比对，签名清单只覆盖运行包。以下为完整发布顺序。
 
 1. 在已合并的 `main` 核对工作区干净、源码版本、锁文件、版本说明和测试结果。对照远端 main SHA。若标签已存在，检查其解析后的提交，禁止覆盖标签或同版替换二进制。
 2. 从标签对应的干净检出在本机构建一次候选发布资产，记录 SDK、依赖版本、Git SHA 和摘要。若签署 EXE，先签署再压缩。包内不得有测试数据、凭据、真实日志、配置、私钥、调试转储或上游未授权资源。

@@ -1,22 +1,26 @@
 # WindowsCalendar
 
-_Windows 11 桌面日程与待办小组件 · Windows x64 本地预览 · [从这里接手开发](docs/HANDOFF.md)_
+_Windows 11 桌面日程与待办小组件 · 首个正式版 v0.1.1 · [开发交接](docs/HANDOFF.md)_
 
 ---
 
-希望按下 **Win+D** 就能看清下一场会议，在桌面勾掉一件待办，再回到 iPhone 查看同一条记录。日程保留在原来的 iCloud 日历，待办保留在个人 Outlook 清单。两个来源只在本机界面汇合。
+在 Windows 桌面查看 iCloud 日程和个人 Outlook 待办。日程保留在原来的日历，待办保留在原来的清单。两个来源只在本机界面汇合。
 
-**已有预览包**　先退出托盘中正在使用的旧版 WindowsCalendar，解压整个文件夹，双击 `Start-Demo.cmd` 体验虚构数据。直接运行 `WindowsCalendar.exe` 进入账户模式。文件名带 `standalone` 的版本已含运行时，精简包需要 .NET 10 桌面运行时 x64。预览包仅在 Windows 本机构建，尚无稳定版发布。
+**[下载 Windows x64 运行包](https://github.com/EvanStrange27/WindowsCalendar/releases/latest/download/WindowsCalendar-win-x64.zip)** · [GitHub Releases 最新正式版](https://github.com/EvanStrange27/WindowsCalendar/releases/latest)
 
-**从源码运行**　需要 .NET 10 SDK（10.0.405 或更高的同功能带补丁）和 PowerShell 7.5+。在仓库根目录执行下列命令。带 `--demo` 只显示虚构内容。省略参数进入账户模式，会尝试恢复本机已记住的连接。
+## 安装与更新
 
-```powershell
-pwsh -NoProfile -File .\scripts\Prepare-Packages.ps1 -Download
-pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
-.\src\Desktop\bin\Debug\net10.0-windows\WindowsCalendar.exe --demo
-```
+1. 下载 `WindowsCalendar-win-x64.zip`。运行包自带 .NET 10，无需单独安装运行时或 SDK。
+2. 在下载目录打开 PowerShell，运行 `Get-FileHash .\WindowsCalendar-win-x64.zip -Algorithm SHA256`，与同一版本的 `SHA256SUMS.txt` 中该文件的摘要比对。如果不一致，请停止安装。
+3. 将整个 ZIP 解压到一个空文件夹，保留所有子目录。双击 `Start-Demo.cmd` 可先体验虚构数据。双击 `WindowsCalendar.exe` 进入账户模式。
 
-首次联网准备依赖后即可跳过第一条命令。构建和默认测试仅使用隔离的本地包源及虚构数据。[存储依赖与许可](third-party/Storage/NOTICE.md) · [在 Windows 生成并复验自带运行时的预览包](docs/release.md)。
+发行页另附源码包 `WindowsCalendar-Source.zip`、发布清单 `update.json` 和对应签名 `update.json.sig`。签名用于核验发布清单。可执行文件未使用 Authenticode 签名，Windows 可能提示发布者未知。
+
+**从 0.1.0 预览版或其他旧版更新**　在账户模式从托盘或设置点「检查更新…」可查看正式版本。应用不会自动下载或安装。先保存编辑，从托盘退出旧版 WindowsCalendar 并断开使用旧程序的 MCP 客户端。保留旧程序文件夹，将新包按上述步骤解压到空目录。若要沿用快捷方式和 MCP 路径，可先将旧程序文件夹改名，再把新版放在原路径。用户数据单独保存在 `%LOCALAPPDATA%\WindowsCalendar`，更新时请保留此目录。
+
+**使用限制**　待办连接需要已登录的经典 Outlook。带提醒的账户记录只读，暂不支持删除账户中的日程或待办。手机同步、不同显示器的桌面表现和 Dot 连接仍有待验项目，详见[验收记录](docs/acceptance.md)。
+
+## 第一次启动
 
 按 **Win+D** 查看组件，点待办圆圈勾选，在「已完成」恢复。右键组件或点「⋯」可切换五种布局、深浅色与缩放。单击托盘图标隐藏或恢复，右键可重置位置、重启和退出。桌面层异常时，勾选设置里的「使用兼容窗口」并重启。
 
@@ -39,13 +43,13 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 
 日历视图改编自 [WinMacCalendar](third-party/WinMacCalendar/NOTICE.md)，保留原组件比例、连续圆角、农历和日历色。CLI 与 MCP 演示见 [接入手册](docs/automation.md)。
 
-**更换字体**　展开「设置与布局 → 字体」，分别选择中文、英文与数字、大号文字和大字日期。可选 Windows 已安装的字体，也可点「打开本地字体文件夹」，放入有权使用的 TTF 或 OTF，重启应用后选择带「本地」标记的字体。切换立即生效，「恢复默认字体」会恢复系统字体和自绘日期。程序不会下载字体或将字体安装到系统，源码与预览包均不附带字体文件。
+**更换字体**　展开「设置与布局 → 字体」，分别选择中文、英文与数字、大号文字和大字日期。可选 Windows 已安装的字体，也可点「打开本地字体文件夹」，放入有权使用的 TTF 或 OTF，重启应用后选择带「本地」标记的字体。切换立即生效，「恢复默认字体」会恢复系统字体和自绘日期。程序不会下载字体或将字体安装到系统，源码与运行包均不附带字体文件。
 
 设置里可调节布局、主题、缩放和背景不透明度。文字与日程颜色保持清晰。时间线提供双栏与四栏布局，今天的安排跨度较长时会占两栏。锁定位置只会禁止拖动。「点击穿透」会把鼠标操作交给下方窗口。右键托盘图标可解除穿透或「重置布局」，重新获得面板控制。托盘不可用时会关闭穿透并显示设置窗口。
 
 可在本机执行 `dotnet run --project tests/Desktop.Tests --no-restore -- --render-widgets`。程序用虚构数据离屏绘制五种布局的深浅色预览，输出到已忽略的 `artifacts` 目录。
 
-**连接 Codex 与 Dot**　预览包中打开「设置与布局 → 连接 Codex 与 Dot」，复制当前模式的服务名、程序路径和参数。先用窗口里的只读指令核对连接。桌面不会替你安装服务或授权。Dot 需要单独连接此电脑。[包内操作说明](docs/Assistants.txt)包含注册、检查和移除步骤。具体客户端实测见[验收记录](docs/acceptance.md)。
+**连接 Codex 与 Dot**　打开「设置与布局 → 连接 Codex 与 Dot」，复制当前模式的服务名、程序路径和参数。先用窗口里的只读指令核对连接。桌面不会替你安装服务或授权。Dot 需要单独连接此电脑。[包内操作说明](docs/Assistants.txt)包含注册、检查和移除步骤。具体客户端实测见[验收记录](docs/acceptance.md)。
 
 **用助手测试演示区**　在同一 Windows 会话使用 `wcal.exe mcp serve --stdio --demo` 或 `wcal.exe system status --demo --json`。默认七个只读工具。要测试全部 18 个工具，勾选设置里的「允许 CLI 和 MCP 申请修改演示区」，申请提交后到电脑上核对。可在托盘「自动化审批」找回稍后处理的申请。每条单独批准，重启恢复只读。
 
@@ -63,13 +67,25 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 
 **授权给本机助手**　账户模式首次使用时只允许查看状态。勾选加密保存并完成读取后，在设置或托盘点「自动化权限」。选择允许查询的日历与清单，按需勾选地点、备注和允许申请修改的来源。点「应用选择」后，CLI 和 MCP 共用这些权限，应用会为当前 Windows 用户在本机加密保存选择。可用 `wcal.exe system status --json` 核对。同一 Windows 用户下的其他程序也可使用授权，查询结果可能进入对话。
 
-关闭来源窗口或退出应用会暂时停止共享。重新连接并成功读取原来源后，已保存的权限自动恢复。新日历和清单不会自动获得授权。要停止共享并清除本机保存的权限，请点「自动化权限 → 撤销全部」，无需先连接来源。
+关闭来源窗口或退出应用会暂时停止共享。重新连接并成功读取原来源后，已保存的权限自动恢复。新日历和清单不会自动获得授权。再次点「应用选择」会替换全部授权，包括当前未连接的来源。要停止共享并清除本机保存的权限，请点「自动化权限 → 撤销全部」，无需先连接来源。
 
-账户每笔写入都要本人在电脑上核对和批准。批准时会重读来源，若手机已改动，需重新查看并发起预览。支持普通待办新增、改名、完成、恢复，以及普通日程新增和修改。账户删除仍然关闭。服务端读回结果和手机显示分开核对。详情见[接入手册](docs/automation.md)。
+账户每笔写入都要本人在电脑上核对和批准。批准时会重读来源，若手机已改动，需重新查看并发起预览。支持普通待办新增、改名、完成、恢复，以及普通日程新增和修改。服务端读回结果和手机显示分开核对。详情见[接入手册](docs/automation.md)。
 
 从托盘或设置打开「最近操作」，用请求号前八位核对本机收到的申请。查询授权允许助手请求刷新所选来源，刷新不会提交待处理修改。遇到「结果待核对」请先核对原请求，避免重复创建。
 
 **暂停与隐私**　「暂停读取」和「隐私模式」都会断开账户连接、隐藏连接入口并暂时停止共享。两项都关闭后，应用自动连接已记住的来源，核对通过后恢复已保存的授权。离线演示可以继续看和编辑虚构样例，暂停时助手只读。「隐私模式」隐藏内容，关闭审批与最近操作，工具仅可查询诊断。重启保留暂停、隐私和位置锁定。
+
+## 从源码运行与构建预览包
+
+需要 .NET 10 SDK（10.0.405 或更高的同功能带补丁）和 PowerShell 7.5+。在仓库根目录执行下列命令。带 `--demo` 只显示虚构内容。省略参数进入账户模式，会尝试恢复本机已记住的连接。
+
+```powershell
+pwsh -NoProfile -File .\scripts\Prepare-Packages.ps1 -Download
+pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
+.\src\Desktop\bin\Debug\net10.0-windows\WindowsCalendar.exe --demo
+```
+
+首次联网准备依赖后即可跳过第一条命令。构建和默认测试仅使用隔离的本地包源及虚构数据。[存储依赖与许可](third-party/Storage/NOTICE.md) · [在 Windows 生成并复验自带运行时的预览包](docs/release.md)。
 
 **本机预览包**　在仓库根目录运行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。默认的精简包需要 .NET 10 桌面运行时 x64。准备好[运行时依赖](docs/release.md)后加 `-SelfContained` 可生成自带运行时的版本。解压整个 ZIP，双击 `Start-Demo.cmd` 进入演示，或运行 `WindowsCalendar.exe` 进入账户模式。脚本不会创建标签或上传产物。
 
@@ -91,11 +107,11 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 
 ## 🎯 第一版的使用方式
 
-- 在桌面选择多本 iCloud 日历。新建时优先使用已绑定的「工作」日历，也可以临时改选。
+- 在桌面选择多本 iCloud 日历。新建时使用已确认的可写默认日历。
 - Windows 端通过经典 Outlook 的任务文件夹访问个人待办。iPhone 继续使用系统「提醒事项」中同一 Outlook 账户的清单。
 - 从托盘控制显示、暂停、同步、设置、检查更新、重启和退出。隐藏面板后仍能在托盘找回。
-- 通过本机 MCP 或 CLI 从 Codex 和 Dot 发起查询与修改。写入前先核对目标和权限，客户端共享同一份数据。
-- 开发进度保存在 GitHub。发布包由维护者在 Windows 本地构建，应用只从本仓库的稳定版 Release 匿名获取更新。
+- 通过本机 MCP 或 CLI 从 Codex 发起查询与修改申请。写入前先核对目标和权限，客户端共享同一份数据。Dot 需另行连接和验证。
+- 开发进度保存在 GitHub。发布包由维护者在 Windows 本地构建，应用从本仓库的正式版 Release 匿名查询版本。
 
 示例日历名和示意内容仅用于说明。仓库不提供任何个人数据、账户配置、签名私钥或授权令牌。
 

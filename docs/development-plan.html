@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.12 独立预览包 <code>a748d50</code> 已在本机更新并启动。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。真实账号授权重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>首个 Windows x64 正式版使用 <code>v0.1.1</code>，见<a href="#release">发布流程</a>和<a href="#tests">验收清单</a>。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。真实账号授权重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -251,7 +251,7 @@ article .refs{word-break:break-word}
 <tr>
 <td>桌面与发布</td>
 <td>WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新</td>
-<td>Windows x64 预览可自带 .NET 10 桌面运行时。预览未签名，无稳定版。普通应用的写入路径经虚构服务测试</td>
+<td>Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试</td>
 </tr>
 <tr>
 <td>MCP 与 CLI</td>
@@ -622,6 +622,11 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>从已推送的 <code>a748d50</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。1,051 项离线检查、包内 348 项 WPF、7 项更新演练、模拟授权、CLI、MCP、隔离 Codex、启动器和托盘复验通过。独立 ZIP 为 76,607,872 字节，SHA-256 为 <code>1A6DE2C3E6E80C822814145E4A5A8DBA5E8D145B07AB516DAC40EE81775FB682</code>。</li>
 <li>用 <code>Get-FileHash</code> 比对安装前后各 494 个文件，核对两个快捷方式。用 <code>wcal.exe system status --json</code> 核对权限级别，确认没有活动共享及打开的编辑窗口，从设置正常退出后原位更新 10 个文件。用 <code>Start-Process</code> 打开桌面快捷方式，核对进程版本和窗口，结果见<a href="#tests">验收</a>。<code>node scripts/Build-Docs.cjs</code> 更新离线版。未设置真实授权，未进行账户写入、发布或打标签。真实授权跨登录效果仍待本人验证。</li>
+</ul>
+<h4>v0.1.1 · 固定首版发布源码</h4>
+<ul>
+<li>从 <code>4ee9299</code> 继续。首次核对 GitHub 未发现标签、草稿或公开版本，默认分支 main 可快进。为区别 0.1.0 本机预览，使用 0.1.1。核对运行时、存储依赖与第三方声明，增加本机正式包、源码归档、清单签名及复验。发布密钥仅存于本机 Windows 密钥存储，验签脚本内置公钥。</li>
+<li><code>dotnet restore WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false</code> 和 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过，含 1,051 项离线检查，零警告与错误。<code>node scripts/Build-Docs.cjs</code> 同步阅读版。下一步从干净提交构建、下载草稿复验，发布后再匿名核对。勿替换用户正在运行的版本。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1532,9 +1537,9 @@ codex mcp get windowscalendar
 </section>
 <section id="release">
 <h2>Windows 本地打包与 GitHub 更新</h2>
-<p><em>本机预览已实现，稳定发布仍在开发 · <a href="#plan">主方案</a> · <a href="#tests">更新故障演练</a></em></p>
+<p><em>Windows x64 自包含 ZIP · <a href="#plan">主方案</a> · <a href="#tests">更新故障演练</a></em></p>
 <hr>
-<p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。现有匿名稳定版检查、本机预览复验及离线验签测试。正式签名、安装与发布尚未启用。</p>
+<p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。首版提供签名更新清单和手动解压安装。应用只检查版本，不下载或替换正在运行的程序。可执行文件没有 Authenticode 签名。</p>
 <h3>Windows 本机预览</h3>
 <p>首次在联网环境运行 <code>pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download</code>，按固定 SHA-512 校验三个源包并放入隔离目录。已有相同包源即可离线构建。默认脚本只复核文件，发现缺失或不匹配时停止。正式发版前另行检查依赖安全公告与第三方许可。</p>
 <pre><code class="language-powershell">pwsh -NoProfile -File scripts/New-Preview.ps1
@@ -1579,9 +1584,9 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 <p>首版建议使用自包含 Windows x64 ZIP，免管理员安装。默认程序目录为 <code>%LOCALAPPDATA%\Programs\WindowsCalendar\</code>，便携用户可选可写目录。配置、数据库和日志统一放在 <code>%LOCALAPPDATA%\WindowsCalendar\</code>。无须用户另外安装 SDK。经典 Outlook 仍是待办同步依赖。<sup><a href="#release-ref-1">[1]</a></sup></p>
 <h4>构建和资产约定</h4>
 <ul>
-<li>版本只有一个来源，计划在 <code>Directory.Build.props</code> 设置 <code>VersionPrefix=X.Y.Z</code>。同一构建把版本及提交写入程序集信息、CLI、设置页和发布清单。标签前缀固定为 <code>v</code>，按数字三段比较。</li>
+<li>在 <code>Directory.Build.props</code> 设置 <code>VersionPrefix=X.Y.Z</code>。同一构建把版本及提交写入程序集信息和发布清单。CLI 和设置页显示同一版本。标签前缀固定为 <code>v</code>，按数字三段比较。</li>
 <li>固定 .NET SDK、NuGet 依赖锁文件、目标 <code>win-x64</code> 和构建参数。候选包来自干净检出。WPF、COM 和 SQLite 优先采用自包含目录发布，禁用裁剪，不要求单文件。</li>
-<li>计划提供 <code>scripts/Build-WindowsCalendar.ps1</code>、<code>scripts/New-Release.ps1</code>、<code>scripts/Update-WindowsCalendar.ps1</code>。构建、制包与上传是分开的动作，默认只在本地生成文件。认证仅在维护者上传时需要。</li>
+<li><code>scripts/New-Release.ps1</code> 调用本地构建与运行测试，生成五件资产，不上传。用 <code>scripts/Test-Release.ps1</code> 复验本机、草稿和公开下载的文件。上传和公开是独立的 GitHub 操作。</li>
 </ul>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1592,7 +1597,7 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 </thead>
 <tbody><tr>
 <td><code>WindowsCalendar-win-x64.zip</code></td>
-<td>固定名称。含稳定启动入口、桌面应用、CLI 与 MCP 入口、短时更新器、运行时、依赖、许可和说明</td>
+<td>固定名称。含桌面应用、CLI 与 MCP 入口、运行时、依赖、许可和说明</td>
 </tr>
 <tr>
 <td><code>WindowsCalendar-Source.zip</code></td>
@@ -1607,23 +1612,21 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 <td>对包、源码和清单文件逐个给出 SHA-256，供独立核对。文件自身不纳入清单</td>
 </tr>
 </tbody></table></div>
-<h4>计划命令</h4>
-<p>以下示例只表示开发完成后的脚本接口。示例版本号不代表实际已发布版本。</p>
-<pre><code class="language-powershell">dotnet restore .\WindowsCalendar.slnx --locked-mode
-dotnet test .\WindowsCalendar.slnx -c Release --no-restore
-.\scripts\Build-WindowsCalendar.ps1 -Runtime win-x64 -OutputPath .\artifacts\candidate
-.\scripts\New-Release.ps1 -LocalOnly
-</code></pre>
-<p>稳定发布单独执行。以下各步需要先通过上一项的验收。脚本必须检查外部程序退出码，任何失败均停止后续步骤。</p>
-<pre><code class="language-powershell">$tag = &#39;v0.1.0&#39;
-git status --short
+<h4>构建与复验</h4>
+<p>准备好前述依赖和运行时，在干净的 main 核对版本，确认 GitHub 没有同名标签或版本。签名使用当前 Windows 用户的不可导出 CNG 密钥，维护者通过 <code>-KeyName</code> 指定已有密钥。签名密钥留在 Windows 密钥存储。首版公钥已固定在验签脚本中，SPKI 的 SHA-256 为 <code>11883F124E0B9CF83D519FC55361CCB7F372FC749AC1E4F62EF4092CE242CD1C</code>。轮换前需要安排信任迁移。</p>
+<pre><code class="language-powershell">dotnet restore .\WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false
+pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release
+git status -sb
 git push origin main
+$tag = &#39;v&#39; + ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.VersionPrefix
 git tag -a $tag -m &quot;WindowsCalendar $tag&quot;
+pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName
 git push origin &quot;refs/tags/$tag&quot;
-.\scripts\New-Release.ps1 -Draft -Tag $tag
-.\scripts\New-Release.ps1 -VerifyDraft -Tag $tag
-.\scripts\New-Release.ps1 -Publish -Tag $tag
 </code></pre>
+<p>每条命令通过后再继续。打包脚本使用 <code>New-Preview.ps1 -Stable -VerifyCodex</code> 生成自包含正式包，自动复验并写入独立的 <code>artifacts/stable-*/release</code> 目录。只上传该目录内五件资产。用 GitHub CLI 或 API 下载草稿到空目录，以下命令中的 <code>$download</code> 为该目录。</p>
+<pre><code class="language-powershell">pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -CheckSource
+</code></pre>
+<p>用户可从可信来源取得验签脚本并省略 <code>-CheckSource</code>，仅校验签名清单、运行包及四个文件摘要。发布者加该参数后还会对照本机 Git 标签重建源码 ZIP，用已编译的更新校验器逐项检查运行包，在隔离目录演练切换与重开。源码包通过标签比对，签名清单只覆盖运行包。以下为完整发布顺序。</p>
 <ol>
 <li>在已合并的 <code>main</code> 核对工作区干净、源码版本、锁文件、版本说明和测试结果。对照远端 main SHA。若标签已存在，检查其解析后的提交，禁止覆盖标签或同版替换二进制。</li>
 <li>从标签对应的干净检出在本机构建一次候选发布资产，记录 SDK、依赖版本、Git SHA 和摘要。若签署 EXE，先签署再压缩。包内不得有测试数据、凭据、真实日志、配置、私钥、调试转储或上游未授权资源。</li>
@@ -1700,7 +1703,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <li id="release-ref-5">Microsoft Learn。<a href="https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/backup">SQLite 一致性备份</a>。</li></ol></section>
 <section id="tests">
 <h2>验收清单与实验证据</h2>
-<p><em>用于跨会话移交 · 当前没有可验收的桌面正式版 · <a href="#handoff">下一项任务</a></em></p>
+<p><em>用于跨会话移交 · Windows x64 · <a href="#handoff">下一项任务</a></em></p>
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>

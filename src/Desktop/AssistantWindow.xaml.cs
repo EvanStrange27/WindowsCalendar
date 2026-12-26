@@ -14,7 +14,7 @@ internal partial class AssistantWindow : Window
         string cli = Path.Combine(directory, "wcal.exe");
         if (!File.Exists(cli))
         {
-            Note.Text = "当前程序目录缺少 wcal.exe。请解压完整预览包，再从该目录启动。";
+            Note.Text = "当前程序目录缺少 wcal.exe。请完整解压程序包，再从该目录启动。";
             Fields.IsEnabled = false;
             Fields.Visibility = Visibility.Collapsed;
             Feedback.Text = "未生成连接命令。";

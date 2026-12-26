@@ -142,7 +142,7 @@ internal partial class SettingsWindow : Window
     }
 
     internal void RestoreHeadline(bool desktop) =>
-        Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  账户预览");
+        Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  账户模式");
 
     internal void SetTrayAvailable(bool available)
     {

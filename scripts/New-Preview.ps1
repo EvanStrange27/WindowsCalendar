@@ -1,11 +1,15 @@
 #requires -Version 7.5
-# Windows-only local preview. No release, tag, upload, signing key or account access.
+# Local Windows packages only. No tag, upload, signing key or account access.
 [CmdletBinding()]
-param([switch]$VerifyApps, [switch]$VerifyCodex, [switch]$SelfContained)
+param([switch]$VerifyApps, [switch]$VerifyCodex, [switch]$SelfContained, [switch]$Stable)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
     throw 'Run this script in Windows x64 PowerShell.'
+}
+if ($Stable) {
+    $SelfContained = $true
+    $VerifyApps = $true
 }
 
 function Assert-PackageBinary([string]$Library, [string]$Entry, [string]$Path) {
@@ -49,7 +53,8 @@ try {
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing three-part VersionPrefix.' }
 
     # Each invocation owns a fresh directory. Leave earlier samples and build products untouched.
-    $run = 'preview-{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss'), [guid]::NewGuid().ToString('N').Substring(0,8)
+    $channel = if ($Stable) { 'stable' } else { 'preview' }
+    $run = "$channel-{0}-{1}" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), [guid]::NewGuid().ToString('N').Substring(0,8)
     $work = (New-Item -ItemType Directory -Path "artifacts/$run").FullName
     $stage = (New-Item -ItemType Directory -Path "$work/WindowsCalendar").FullName
     $reviewed = @{
@@ -143,7 +148,40 @@ try {
     Get-Content -LiteralPath 'docs/Assistants.txt' -Encoding utf8 | Set-Content -LiteralPath "$stage/Assistants.txt" -Encoding utf8BOM
     [IO.File]::WriteAllText("$stage/Start-Demo.cmd", "@echo off`r`nsetlocal DisableDelayedExpansion`r`nstart `"`" `"%~dp0WindowsCalendar.exe`" --demo`r`n", [Text.Encoding]::ASCII)
     [void]$allowed.Add('README.txt')
-    @"
+    $readme = if ($Stable) {
+        @"
+WindowsCalendar $version  ·  Windows x64
+
+$requirement
+
+开始使用
+1. 请先从托盘退出旧版 WindowsCalendar。将 WindowsCalendar-win-x64.zip 手动完整解压到一个新文件夹。
+2. 双击 WindowsCalendar.exe 连接自己的账户。想先试用，可双击 Start-Demo.cmd 打开离线演示。
+   演示与账户数据分开保存。演示内容可由本机助手读取，请只使用虚构数据。
+3. 按 Win+D 查看组件，右键打开「设置与布局」。单击托盘图标可隐藏或恢复面板，右键菜单可退出程序。
+
+连接日历和待办
+• 点「连接 iCloud 日历」，使用 Apple 账户和 App 专用密码登录，勾选日历后读取。新建日程前请确认默认日历。
+• 打开已登录的经典 Outlook，点「选择经典 Outlook 任务清单」，选择个人清单并读取。新版 Outlook 不支持此连接方式。
+• 两路均可单独使用。连接信息默认按当前 Windows 用户加密保存在本机，下次打开时自动连接。
+• 如需编辑，请勾选加密保存并完成读取，保持来源窗口打开。每次写入均须确认。遇到「待核对」请先重新读取。
+
+本机自动化
+首次使用账户模式时，CLI 和 MCP 只能查看状态。完成加密读取后，可在「自动化权限」选择来源与字段。
+点「应用选择」会将授权加密保存在本机，直至手动撤销。同一 Windows 用户的其他程序也可使用这些权限。
+断开、暂停或进入隐私模式会暂时停止共享，重新核对原来源后恢复。即使已断开，也可点「撤销全部」清除授权。
+申请修改需单独开启，每条申请都要本人在电脑上批准。连接 Codex 和 Dot 的步骤见 Assistants.txt。
+
+更新和源码
+本应用的可执行文件没有 Authenticode 签名。请从下方发行页下载，并按 SHA256SUMS.txt 核对压缩包。
+「检查更新」不会自动替换程序。更新时请退出旧版，手动解压新版并从新目录启动。
+若已开启「登录 Windows 时自动启动」，请先在旧版取消勾选，再从新版重新开启。
+发行页  https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v$version
+对应源码  https://github.com/EvanStrange27/WindowsCalendar/tree/v$version
+日历组件部分源码遵循 MPL-2.0。第三方许可与说明见 third-party 目录。
+"@
+    } else {
+        @"
 WindowsCalendar $version · Windows x64 本地预览
 
 $requirement 请先解压全部文件。
@@ -177,12 +215,14 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
 此开发样品未经签名，不提供自动安装。桌面层等复用源码遵循 MPL-2.0。
 许可和说明见 third-party/WinMacCalendar 与 third-party/Storage。
 源码与修改见 https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop
-"@ | Set-Content -LiteralPath "$stage/README.txt" -Encoding utf8BOM
+"@
+    }
+    Set-Content -LiteralPath "$stage/README.txt" -Value $readme -Encoding utf8BOM
 
     $hashes = @{}
     foreach ($item in Get-ChildItem -LiteralPath $stage -File -Recurse -Force) {
         $name = [IO.Path]::GetRelativePath($stage, $item.FullName).Replace('\','/')
-        if (!$allowed.Contains($name) -or !$item.Length -or $item.LinkType) { throw "Unexpected preview file $name" }
+        if (!$allowed.Contains($name) -or !$item.Length -or $item.LinkType) { throw "Unexpected package file $name" }
         if ($SelfContained -and ($runtime.Files.ContainsKey($name) -or $runtime.Notices.ContainsKey($name))) {
             $expected = if ($runtime.Files.ContainsKey($name)) { $runtime.Files[$name] } else { $runtime.Notices[$name] }
             $hashes[$name] = (Get-FileHash -LiteralPath $item.FullName).Hash
@@ -198,10 +238,10 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
         }
         $hashes[$name] = (Get-FileHash -LiteralPath $item.FullName).Hash
     }
-    if ($hashes.Count -ne $allowed.Count) { throw 'Incomplete preview' }
+    if ($hashes.Count -ne $allowed.Count) { throw 'Incomplete package' }
     if ((& "$stage/wcal.exe" --version) -ne $version) { throw 'CLI version mismatch' }
 
-    $zip = "$work/WindowsCalendar-$version-preview-$platform.zip"
+    $zip = if ($Stable) { "$work/WindowsCalendar-win-x64.zip" } else { "$work/WindowsCalendar-$version-preview-$platform.zip" }
     $expected = $hashes.Clone()
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
@@ -222,5 +262,6 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
         Test-BuiltPreview -Zip $zip -Sha $sha -Files $expected -Revision (git rev-parse HEAD) -AppVersion $version `
             -WithCodex:$VerifyCodex
     }
-    [pscustomobject]@{ Archive = $zip; SHA256 = $sha; Preview = $stage }
+    if ($Stable) { [pscustomobject]@{ Archive = $zip; SHA256 = $sha; Stage = $stage } }
+    else { [pscustomobject]@{ Archive = $zip; SHA256 = $sha; Preview = $stage } }
 } finally { Pop-Location }

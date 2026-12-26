@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.12 独立预览包 `a748d50` 已在本机更新并启动。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。真实账号授权重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+首个 Windows x64 正式版使用 `v0.1.1`，见[发布流程](release.md)和[验收清单](acceptance.md)。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。真实账号授权重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -14,7 +14,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
 | iCloud | 已验证多选读取、唯一可写默认日历、电脑新建、手机改期、电脑改地点并从服务器读回 | 跳过了部分复杂日程。需区分服务器确认与手机显示 |
-| 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 预览可自带 .NET 10 桌面运行时。预览未签名，无稳定版。普通应用的写入路径经虚构服务测试 |
+| 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
 | MCP 与 CLI | 56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 在隔离配置中实测，Dot 待验。账户模式首次仅状态诊断。另行保存的助手授权在核对原来源后恢复，不提供凭据 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
@@ -358,5 +358,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从已推送的 `a748d50` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。1,051 项离线检查、包内 348 项 WPF、7 项更新演练、模拟授权、CLI、MCP、隔离 Codex、启动器和托盘复验通过。独立 ZIP 为 76,607,872 字节，SHA-256 为 `1A6DE2C3E6E80C822814145E4A5A8DBA5E8D145B07AB516DAC40EE81775FB682`。
 - 用 `Get-FileHash` 比对安装前后各 494 个文件，核对两个快捷方式。用 `wcal.exe system status --json` 核对权限级别，确认没有活动共享及打开的编辑窗口，从设置正常退出后原位更新 10 个文件。用 `Start-Process` 打开桌面快捷方式，核对进程版本和窗口，结果见[验收](acceptance.md)。`node scripts/Build-Docs.cjs` 更新离线版。未设置真实授权，未进行账户写入、发布或打标签。真实授权跨登录效果仍待本人验证。
+
+### v0.1.1 · 固定首版发布源码
+
+- 从 `4ee9299` 继续。首次核对 GitHub 未发现标签、草稿或公开版本，默认分支 main 可快进。为区别 0.1.0 本机预览，使用 0.1.1。核对运行时、存储依赖与第三方声明，增加本机正式包、源码归档、清单签名及复验。发布密钥仅存于本机 Windows 密钥存储，验签脚本内置公钥。
+- `dotnet restore WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false` 和 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过，含 1,051 项离线检查，零警告与错误。`node scripts/Build-Docs.cjs` 同步阅读版。下一步从干净提交构建、下载草稿复验，发布后再匿名核对。勿替换用户正在运行的版本。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

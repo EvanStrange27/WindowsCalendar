@@ -110,7 +110,7 @@ public sealed class UpdateCheck : IDisposable
                 matches[0].GetProperty("size").GetInt64() <= 0)
                 return $"稳定版 {tag} 的 {expected} 缺失或异常，无法安装。请查看官方发行页 {Releases}";
         }
-        return $"发现稳定版 {tag}。原型仅检查版本，未下载或验证签名。官方发行页 {Releases}";
+        return $"发现稳定版 {tag}。请从官方发行页手动下载并核对文件。{Releases}";
     }
 
     private string Failure(HttpResponseMessage response)

@@ -1,8 +1,21 @@
-WindowsCalendar  |  连接 Codex 与 Dot
+WindowsCalendar  |  Windows x64  |  连接 Codex 与 Dot
+
+安装和手动更新
+
+最新正式版  https://github.com/EvanStrange27/WindowsCalendar/releases/latest
+下载运行包  https://github.com/EvanStrange27/WindowsCalendar/releases/latest/download/WindowsCalendar-win-x64.zip
+
+首个正式版 v0.1.1 的运行包自带 .NET 10。发行页另有 WindowsCalendar-Source.zip、update.json 和 update.json.sig。
+签名用于核验发布清单。可执行文件未使用 Authenticode 签名。应用能检查版本，需手动下载和安装。
+在下载目录打开 PowerShell，运行以下命令，与同一版本 SHA256SUMS.txt 中运行包的摘要比对。
+
+  Get-FileHash .\WindowsCalendar-win-x64.zip -Algorithm SHA256
+
+若摘要不一致，请停止安装。更新时先保存编辑，从托盘退出旧版 WindowsCalendar，断开使用旧程序的 MCP 客户端。
+保留旧程序和用户数据，完整解压到空文件夹。若程序位置改变，请更新快捷方式和已注册的 wcal.exe 路径。
 
 从离线演示开始
 
-把整个文件夹解压到你打算保留的位置。若旧预览仍在运行，先从旧版托盘退出 WindowsCalendar。
 双击 Start-Demo.cmd。打开「设置与布局 → 连接 Codex 与 Dot」可复制当前版本的路径和参数。
 在文件夹空白处右键打开 PowerShell，然后运行
 
@@ -29,7 +42,7 @@ WindowsCalendar  |  连接 Codex 与 Dot
 打开新的 Codex 会话，先让它用 windowscalendar-demo 调用 system_status。
 如果只要验证连接，请要求它只报告模式和权限，不要返回日程或待办。
 
-在 Dot 中验证
+在 Dot 中验证（实际连接仍待验）
 
 在 Dot 中单独允许使用这台 Windows 电脑，保持电脑联网、ChatGPT 和 WindowsCalendar 运行。
 从「连接 Codex 与 Dot」复制只读指令给 Dot。连接成功后再按需要提供范围。
