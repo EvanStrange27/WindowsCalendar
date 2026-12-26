@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.12 已完成本机自动化权限保存与恢复，待复验独立包。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。真实账号授权重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.12 独立预览包 `a748d50` 已在本机更新并启动。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。真实账号授权重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -353,5 +353,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `59d34aa` 继续。「应用选择」将完整授权单独保存在当前 Windows 用户的 DPAPI 文件中。关闭来源、暂停、隐私或退出仅停止本次共享。原来源完整读取后恢复查询、字段与修改申请权限。「撤销全部」清除保存的授权，暂停时无需展示来源即可撤销。未批准的操作不随权限恢复。
 - `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 从缺少权限持久化接口开始，后续复现隐藏的同名日历未阻止授权。按完整目录检查重名后通过。执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，共 1,051 项通过，含 348 项 WPF 和 56 项契约，零警告与错误。
 - `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 验证 CLI 和 MCP 从同一临时目录恢复授权，详见[验收](acceptance.md)。未改变 v1 工具或结果结构。`node scripts/Build-Docs.cjs` 刷新离线版。下一步从干净提交复验独立包，不代替用户授予真实来源权限。
+
+### P6.12 · 独立包与本机权限窗口复验
+
+- 从已推送的 `a748d50` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。1,051 项离线检查、包内 348 项 WPF、7 项更新演练、模拟授权、CLI、MCP、隔离 Codex、启动器和托盘复验通过。独立 ZIP 为 76,607,872 字节，SHA-256 为 `1A6DE2C3E6E80C822814145E4A5A8DBA5E8D145B07AB516DAC40EE81775FB682`。
+- 用 `Get-FileHash` 比对安装前后各 494 个文件，核对两个快捷方式。用 `wcal.exe system status --json` 核对权限级别，确认没有活动共享及打开的编辑窗口，从设置正常退出后原位更新 10 个文件。用 `Start-Process` 打开桌面快捷方式，核对进程版本和窗口，结果见[验收](acceptance.md)。`node scripts/Build-Docs.cjs` 更新离线版。未设置真实授权，未进行账户写入、发布或打标签。真实授权跨登录效果仍待本人验证。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
