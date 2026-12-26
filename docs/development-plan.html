@@ -660,6 +660,11 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 1,268 项，零警告和错误，包含 56 项 v1 契约检查。无工具输入输出结构变化。运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 核对 CLI 和 MCP，跨清单筛选、订阅隔离、完整系列查询、逐项审批与撤权均通过。<a href="#tests">验收记录</a>列出覆盖范围。</li>
 <li>使用 Node.js 24 和隔离目录内的 marked 17.0.5 执行 <code>node scripts/Build-Docs.cjs</code>。下一步本机复验 Windows x64 独立预览包。真实多账户、多清单、外部订阅和手机显示待验。本轮不使用真实来源、修改系统代理、打标签或发布。</li>
 </ul>
+<h4>P6.14 · Windows x64 独立预览包</h4>
+<ul>
+<li>从已推送的 <code>dcb6f39</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。1,268 项离线检查再次通过。解压后复验桌面、两端模拟账户筛选、独立 Codex 注册与审批、暂停、重启、草稿、启动器与托盘通过。另以 <code>Get-FileHash</code> 逐一比对 494 个文件，摘要见<a href="#tests">验收记录</a>。</li>
+<li>执行 <code>node scripts/Build-Docs.cjs</code> 重建离线版。本次保留本机运行版本，未在 GitHub 发版。后续若在真机验证，先核对程序完整产品版本，选定可用的账户与订阅。未获单独授权前不写真实记录。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -2016,6 +2021,7 @@ git push origin &quot;refs/tags/$tag&quot;
 </tr>
 </tbody></table></div>
 <p>Release 离线构建通过 56 项契约、126 项核心、72 项 Outlook、313 项日历与订阅、443 项 WPF、41 项账户、134 项存储及 83 项更新检查。另以模拟账户在 CLI 和 MCP 两端验证清单范围、单来源拉取、审批、重启恢复和持续撤权，均通过。没有读取或改动真实账户。</p>
+<p><strong>本机独立包</strong>　从 <code>dcb6f39</code> 构建 Windows x64 预览，包含 .NET 10.0.16。ZIP 为 76,650,202 字节，SHA-256 为 <code>28A1EA5F7767773A093B500CA1A3AF307B3673B2BE126B07186E6774485F889C</code>。逐文件比对解压内容与打包目录，494 个文件全部相符。解压后 443 项 WPF、7 项本地 ZIP 校验、演示区 18 项工具和独立 Codex 配置的注册、审批、回执复查及移除通过。暂停、隐私、重启、草稿恢复和 MCP 重连通过。全程使用隔离的虚构数据。</p>
 <h4>v0.1.1 · 首次正式发布</h4>
 <ul>
 <li><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">GitHub Release</a> 的匿名最新版本接口返回 v0.1.1，草稿和预发布标志均为 false。标签解析为 <code>f97fffe</code>。运行包 76,607,763 字节，SHA-256 为 <code>B89A792AC8ADF305781C12A72AFD972BABC3C5CC9F1E208F81EEAA531382822F</code>。README 的最新运行包链接返回 HTTP 200 和相同大小。</li>

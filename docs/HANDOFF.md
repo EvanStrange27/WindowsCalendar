@@ -399,4 +399,9 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 1,268 项，零警告和错误，包含 56 项 v1 契约检查。无工具输入输出结构变化。运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 核对 CLI 和 MCP，跨清单筛选、订阅隔离、完整系列查询、逐项审批与撤权均通过。[验收记录](acceptance.md)列出覆盖范围。
 - 使用 Node.js 24 和隔离目录内的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。下一步本机复验 Windows x64 独立预览包。真实多账户、多清单、外部订阅和手机显示待验。本轮不使用真实来源、修改系统代理、打标签或发布。
 
+### P6.14 · Windows x64 独立预览包
+
+- 从已推送的 `dcb6f39` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。1,268 项离线检查再次通过。解压后复验桌面、两端模拟账户筛选、独立 Codex 注册与审批、暂停、重启、草稿、启动器与托盘通过。另以 `Get-FileHash` 逐一比对 494 个文件，摘要见[验收记录](acceptance.md)。
+- 执行 `node scripts/Build-Docs.cjs` 重建离线版。本次保留本机运行版本，未在 GitHub 发版。后续若在真机验证，先核对程序完整产品版本，选定可用的账户与订阅。未获单独授权前不写真实记录。
+
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
