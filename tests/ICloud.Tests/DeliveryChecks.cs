@@ -31,6 +31,8 @@ internal static class DeliveryChecks
         server.Duplicate = true;
         check((await Send(create)).Result == Delivery.Conflict && server.PutCount == 0, "Reject ambiguous target");
         server.Duplicate = false;
+        check((await Send(create with { Target = target with { Name = "Former name" } })).Result == Delivery.Conflict
+            && server.PutCount == 0, "Renamed target needs a new confirmation");
         server.WorkId = "new";
         check((await Send(create)).Result == Delivery.Conflict && server.PutCount == 0, "Do not follow a replacement");
         server.WorkId = "work";

@@ -97,7 +97,8 @@ internal partial class AgendaWindow : Window
 
     internal void HidePrivate()
     {
-        foreach (var dialog in OwnedWindows.OfType<ReviewWindow>().ToArray()) dialog.Close();
+        foreach (var dialog in OwnedWindows.OfType<Window>().Where(w => w is ReviewWindow or ConfirmWindow).ToArray())
+            dialog.Close();
         Hide();
     }
 
@@ -310,8 +311,10 @@ internal partial class AgendaWindow : Window
 
     private ItemChange ReadForm()
     {
-        var data = current!.Data with { Title = Subject.Text.Trim(),
-            Notes = string.IsNullOrWhiteSpace(Notes.Text) ? null : Notes.Text };
+        var old = current!.Data;
+        var nextNotes = workspace.Local ? Notes.Text : Notes.Text.ReplaceLineEndings("\n");
+        var data = old with { Title = Subject.Text == old.Title ? old.Title : Subject.Text.Trim(),
+            Notes = nextNotes == (old.Notes ?? "") ? old.Notes : string.IsNullOrWhiteSpace(nextNotes) ? null : nextNotes };
         if (data.When != null)
         {
             bool full = AllDay.IsChecked == true;
@@ -320,9 +323,26 @@ internal partial class AgendaWindow : Window
                 full ? "00:00" : EndTime.Text);
             if (until <= from) throw new FormatException("结束时间需晚于开始时间。");
             if (Source.SelectedIndex < 0) throw new ChangeRejected("TARGET_REQUIRED");
+            var zone = DemoWorkspace.Zone;
+            if (!workspace.Local && !full)
+            {
+                var prior = data.When;
+                zone = current.ExpectedRevision == 0 || prior.AllDay ? "UTC" : prior.Zone;
+                var original = TimeZoneInfo.FindSystemTimeZoneById(zone);
+                DateTimeOffset ConvertTime(DateTimeOffset edited, DateTimeOffset saved)
+                {
+                    if (!prior.AllDay && saved.LocalDateTime.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture) ==
+                        edited.LocalDateTime.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture))
+                        return TimeZoneInfo.ConvertTime(saved, original);
+                    return TimeZoneInfo.ConvertTime(edited, original);
+                }
+                from = ConvertTime(from, prior.Start);
+                until = ConvertTime(until, prior.End);
+            }
             data = data with { SourceId = workspace.Calendars[Source.SelectedIndex],
-                Location = string.IsNullOrWhiteSpace(Place.Text) ? null : Place.Text.Trim(),
-                When = new(from, until, DemoWorkspace.Zone, full) };
+                Location = Place.Text == (old.Location ?? "") ? old.Location :
+                    string.IsNullOrWhiteSpace(Place.Text) ? null : Place.Text.Trim(),
+                When = new(from, until, zone, full) };
         }
         else
         {
@@ -391,16 +411,8 @@ internal partial class AgendaWindow : Window
 
     private bool Confirm(ItemChange change)
     {
-        var data = change.Data;
-        var details = data.When is { } span
-            ? span.AllDay ? $"{span.Start:yyyy/M/d} 至 {span.End.AddDays(-1):yyyy/M/d} 全天" :
-                $"{span.Start.LocalDateTime:yyyy/M/d HH:mm} 至 {span.End.LocalDateTime:yyyy/M/d HH:mm}"
-            : data.Completed ? "已完成" : "未完成";
-        var kind = change.ExpectedRevision == 0 ? "新增" : "更新";
-        var more = data.When == null ? "" : $"\n地点为{data.Location ?? "空"}\n备注为{data.Notes ?? "空"}";
-        return MessageBox.Show(this, $"将{kind}到 {workspace.Provider}「{workspace.Name(data.SourceId)}」\n\n" +
-            $"{data.Title}\n{details}{more}\n\n确认写入这一条记录？", "确认写入",
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        var preview = new ConfirmWindow(workspace.Provider, workspace.Name(change.Data.SourceId), change) { Owner = this };
+        return preview.ShowDialog() == true;
     }
 
     private static string StateText(DispatchState state) => state switch

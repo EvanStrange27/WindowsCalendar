@@ -4,7 +4,7 @@ using WindowsCalendar.Storage;
 namespace WindowsCalendar.Desktop;
 
 /// <summary>Owns the current user's explicit selections on the desktop dispatcher.</summary>
-internal sealed class AccountWorkspace : IDisposable
+internal sealed partial class AccountWorkspace : IDisposable
 {
     private readonly CalendarBook book;
     private readonly Func<WorkspaceStore> open;

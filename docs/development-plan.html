@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P3.2 已实现可见目标重查、强版条件写入、冲突和丢回复核对。下一步将 iCloud 选择器、加密原件及统一编辑器接通。实际日历桌面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。两路桌面入口均已用模拟来源验证普通记录编辑。下一步补齐重复日程只读显示和 P4 的双端自动化。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -450,6 +450,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>a714f47</code> 继续。每次保存前重新发现和核对原账户、日历、可见性与权限。新建沿用操作标识，编辑按原资源和 UID。服务器响应后只读核对，禁止无条件覆盖或跨地址重试。</li>
 <li>运行 <code>dotnet run --project tests/ICloud.Tests --no-restore</code> 和 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。546 项通过，零警告或错误，全部使用模拟服务。未使用真实账号。</li>
 <li>下一步连接 iCloud 的确认入口、断线核对和可选保留原件。真实应用提交、复杂事件、增量令牌仍待验。</li>
+</ul>
+<h4>P3.3 · iCloud 桌面编辑与二次核对</h4>
+<ul>
+<li>从 <code>12f9c46</code> 接入选择窗口、加密快照、两分钟可选核对和普通日程编辑器。两路共用可滚动的写入核对窗口，默认不确认。增加日历名称复核，重新打开时仅用原路径、UID 和完整字段认领创建回执。</li>
+<li>执行 <code>dotnet run --project tests/Desktop.Tests --no-restore</code>、<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。通过 85 项 WPF、137 项 iCloud，共 566 项检查。运行 <code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
+<li>只测试虚构来源。尚未验证真实桌面写入、复杂日程显示和长期轮询。下一步补齐只读重复日程和自动化授权。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -853,6 +859,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>可选跟踪只覆盖可见的日期范围。完整完成一轮后才能替换会话缓存，强 ETag 相同时复用原件。弱 ETag 重新抓取，不可写入。保留原件总量上限 8 MiB，单条超过 128 KiB 限制编辑。普通浏览不提供持久化原件。写入以最新原件为基础，只更新变动行、时间戳及已有的版本元数据。文本转义并按 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.1">RFC 5545 约定</a> 在字符边界折行。</p>
 <h4>P3.2 有条件的提交</h4>
 <p>新增只使用本次明确确认且可见的默认目标，隐藏不会改选其他日历。编辑固定回原日历，提交前重查权限、UID、结构和强版本。遵循 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2">CalDAV 条件创建与修改</a>。新建采用 If-None-Match，原件按最新强 ETag 和 If-Match。成功或返回不明后仅按固定地址 GET 核验，412 不重发。仅当读回与已确认的字段一致时才报告服务器确认。</p>
+<h4>P3.3 · 手动接入日程编辑</h4>
+<p>默认内存读取。勾选加密保存后才把所选日历的原件和版本交给本机队列。每次重新连接均需重新选择。勾选定时核对后每两分钟只读取一次，编辑期间暂停。撤销本次选择、离开连接、隐私或暂停会阻止继续操作，已加密的本机副本仍保留。</p>
+<p>只有确认、可见且可写的默认日历支持新建。修改固定到原日历，发送前复核名称、权限和身份。桌面按本地时间显示，保留原日程的时区及未改动的秒值。全天最后一天的界面日期包含在内，提交时使用次日零点作为排他上界。确认窗口不默认同意写入。新增丢失回执后，重新读取时只有路径、UID 和字段同时吻合才能自动确认，不会因同名认领或再次发送。</p>
 <h3>☑️ 经典 Outlook 任务</h3>
 <h4>连接与识别</h4>
 <ul>
@@ -1733,6 +1742,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P3.3 · iCloud 桌面编辑与二次核对</h4>
+<ul>
+<li>隔离 WPF 选两本日历，勾选加密保存并确认默认目标。仅拉取时写入次数为零。新增、手机先改名再从桌面改地点、只改标题保留秒值、切换全天共四次提交，同一个本机标识。撤权冻结保存，隐藏默认日历后不再提供新建，切换范围立即清屏。</li>
+<li>模拟服务已接收新增但读回失败。重开独立工作区后重新拉取，只显示原来的一条，写入计数仍为一。修改目标名称或撤权后拒绝提交。确认窗口逐条显示目标、标题和备注，回车不会默认写入。</li>
+<li>普通应用未进行额外账户写入。手机和真实账户验证仅见 P0.10。</li>
 </ul>
 <h4>P3.2 · iCloud 条件写入与读回</h4>
 <ul>

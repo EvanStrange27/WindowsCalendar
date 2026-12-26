@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using WindowsCalendar.ICloud;
 
 namespace WindowsCalendar.Desktop;
@@ -16,6 +17,11 @@ internal partial class ICloudWindow : Window
     private ICloudClient? client;
     private IReadOnlyList<CloudCalendar> catalog = [];
     private CloudCalendar? boundDefault;
+    private CalendarSelection? tracked;
+    private bool editing, rebuilding;
+    private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(2) };
+    internal event Action<CalendarSelection, CalendarSnapshot, DateOnly, DateOnly>? TrackedRead;
+    internal event Action<ICloudClient, CalendarSelection>? EditorRequested;
 
     internal ICloudWindow(Action<CalendarSnapshot, DateOnly, DateOnly> onRead, Action clearRead,
         Func<string, string, bool, ICloudClient>? openSession = null)
@@ -24,11 +30,48 @@ internal partial class ICloudWindow : Window
         this.clearRead = clearRead;
         this.openSession = openSession ?? ((account, password, region) => new ICloudClient(account, password, region));
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height;
+        Track.Checked += (_, _) => Notice.Text = "下一次读取会将所选日历的原件加密保存在本机。";
+        Track.Unchecked += (_, _) =>
+        {
+            ResetEditor();
+            Notice.Text = "后续只在内存中显示。已保存的本机副本不会自动删除。";
+        };
+        Watch.Checked += (_, _) => poll.Start();
+        Watch.Unchecked += (_, _) => poll.Stop();
+        poll.Tick += (_, _) => Poll();
         Loaded += (_, _) => Account.Focus();
+    }
+
+    private void ResetEditor()
+    {
+        tracked = null;
+        Editor.Visibility = Watch.Visibility = Visibility.Collapsed;
+        Watch.IsChecked = false;
+    }
+
+    internal void Poll()
+    {
+        if (!editing && tracked != null && Proceed.IsEnabled && Watch.IsChecked == true && Track.IsChecked == true)
+            ProceedClick(Proceed, new RoutedEventArgs());
+    }
+
+    private void OpenEditor(object sender, RoutedEventArgs args)
+    {
+        if (client == null || tracked == null || !Proceed.IsEnabled || Track.IsChecked != true || editing) return;
+        editing = true;
+        try { EditorRequested?.Invoke(client, tracked); }
+        catch (Exception ex) when (ex is ChangeRejected || App.IsStorageError(ex))
+        {
+            ResetEditor();
+            Notice.Text = "无法使用此副本，请重新读取所选日历。";
+        }
+        finally { editing = false; }
     }
 
     private async void ProceedClick(object sender, RoutedEventArgs e)
     {
+        if (editing || !Proceed.IsEnabled) return;
         var ct = lifetime.Token;
         Inputs.IsEnabled = Proceed.IsEnabled = false;
         Notice.Foreground = Brushes.Black;
@@ -41,6 +84,7 @@ internal partial class ICloudWindow : Window
         catch (Exception error)
         {
             if (ct.IsCancellationRequested) return;
+            ResetEditor();
             clearRead();
             Notice.Foreground = new SolidColorBrush(Color.FromRgb(255, 56, 60));
             Notice.Text = error is CalDavException ? error.Message : "未能读取 iCloud 日历，请稍后重试。";
@@ -78,13 +122,15 @@ internal partial class ICloudWindow : Window
     private void ShowCalendars(IReadOnlyList<CloudCalendar> calendars, CalendarSelection? previous = null)
     {
         catalog = calendars;
+        rebuilding = true;
         Confirm.IsChecked = false;
         Books.Children.Clear();
         var visible = previous?.Visible.Select(c => c.Id).ToHashSet();
         Account.Clear();
         Credentials.Visibility = Visibility.Collapsed;
         Choices.Visibility = Visibility.Visible;
-        Intro.Text = "读取过去 30 天至未来 180 天的普通日程，仅在本机内存中显示。";
+        if (previous == null) Height = Math.Min(MaxHeight, 640);
+        Intro.Text = "读取过去 30 天至未来 180 天的日程。默认仅在内存中显示。";
         Proceed.Content = "读取所选日程";
         foreach (var book in calendars)
         {
@@ -111,6 +157,7 @@ internal partial class ICloudWindow : Window
         DefaultBook.SelectedItem = previous is null ? CalendarSelection.SuggestDefault(calendars)
             : previous.ConfirmedDefault;
         Confirm.IsChecked = previous?.ConfirmedDefault is not null;
+        rebuilding = false;
         if (previous is not null) return;
         Notice.Text = DefaultBook.SelectedItem is null
             ? "请勾选要读取的日历。只读或同名日历不能设为默认。"
@@ -119,6 +166,7 @@ internal partial class ICloudWindow : Window
 
     private void DefaultChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!rebuilding) ResetEditor();
         Confirm.IsChecked = false;
         Confirm.IsEnabled = DefaultBook.SelectedItem is CloudCalendar;
     }
@@ -147,6 +195,7 @@ internal partial class ICloudWindow : Window
 
     private void VisibilityChanged(object sender, RoutedEventArgs e)
     {
+        if (!rebuilding) ResetEditor();
         bool changed = sender is CheckBox { Tag: CloudCalendar };
         if (changed) clearRead();
         Notice.Foreground = Brushes.Black;
@@ -194,11 +243,24 @@ internal partial class ICloudWindow : Window
         Notice.Text = "正在读取所选日程…";
         var from = today.AddDays(-30);
         var until = today.AddDays(181);
-        var snapshot = await session.ReadAsync(selection, from, until, ct);
+        bool track = Track.IsChecked == true && TrackedRead != null;
+        var snapshot = await (track ? session.ReadForSyncAsync(selection, from, until, ct)
+            : session.ReadAsync(selection, from, until, ct));
         ct.ThrowIfCancellationRequested();
-        onRead(snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
+        if (track)
+        {
+            TrackedRead!(selection, snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
+            tracked = selection;
+            Watch.Visibility = Editor.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ResetEditor();
+            onRead(snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
+        }
         Notice.Text = $"已读取 {snapshot.Events.Count} 条日程。" +
             (selection.IsDefaultHidden ? "默认日历已隐藏。" : defaultNotice) +
+            (track ? "已加密保存。新增需确认可见的默认日历。" : "") +
             SkippedSummary(snapshot);
     }
 
@@ -220,6 +282,8 @@ internal partial class ICloudWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        poll.Stop();
+        tracked = null;
         lifetime.Cancel();
         lifetime.Dispose();
         client?.Dispose();

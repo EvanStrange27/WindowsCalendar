@@ -6,6 +6,10 @@
     FontSize="14" FontFamily="Segoe UI, Microsoft YaHei UI"
     TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary Source="EditingControls.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
     <Style TargetType="Button">
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Padding" Value="16,7"/>
@@ -26,11 +30,6 @@
         </Setter.Value>
       </Setter>
     </Style>
-    <Style TargetType="CheckBox">
-      <Setter Property="Foreground" Value="Black"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="Cursor" Value="Hand"/>
-    </Style>
     <Style x:Key="Field" TargetType="Border">
       <Setter Property="CornerRadius" Value="8"/>
       <Setter Property="BorderThickness" Value="1"/>
@@ -42,17 +41,18 @@
         </Trigger>
       </Style.Triggers>
     </Style>
+    </ResourceDictionary>
   </Window.Resources>
   <DockPanel Background="White">
     <Border DockPanel.Dock="Top" Padding="22,18,22,6">
       <StackPanel>
         <DockPanel>
           <Border DockPanel.Dock="Right" Background="#F2F2F7" CornerRadius="11" Padding="10,3" VerticalAlignment="Center">
-            <TextBlock Text="只读" Foreground="#FF383C" FontSize="12" FontWeight="SemiBold"/>
+            <TextBlock Text="默认只读" Foreground="#FF383C" FontSize="12" FontWeight="SemiBold"/>
           </Border>
           <TextBlock Text="iCloud 日历" FontSize="24" FontWeight="SemiBold"/>
         </DockPanel>
-        <TextBlock x:Name="Intro" Text="仅在此窗口连接。密码不保存到磁盘，不会写入日历。" Foreground="#636366" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <TextBlock x:Name="Intro" Text="仅在此窗口连接。专用密码不会保存到磁盘。" Foreground="#636366" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
       </StackPanel>
     </Border>
     <DockPanel DockPanel.Dock="Bottom" Margin="22,0,22,20">
@@ -84,6 +84,11 @@
           <ComboBox x:Name="DefaultBook" Padding="7,4" SelectionChanged="DefaultChanged"/>
           <CheckBox x:Name="Confirm" Content="确认此默认日历" IsEnabled="False" Margin="0,8,0,0"
                     Checked="ConfirmChanged" Unchecked="ConfirmChanged"/>
+          <CheckBox x:Name="Track" Content="将所选日历的日程原件加密保存在本机" Margin="0,10,0,0"/>
+          <CheckBox x:Name="Watch" Visibility="Collapsed" Margin="0,10,0,0"
+                    Content="每两分钟核对一次，编辑期间暂停"/>
+          <Button x:Name="Editor" Content="编辑普通日程…  每次写入前确认" Click="OpenEditor"
+                  Visibility="Collapsed" Margin="0,11,0,0"/>
         </StackPanel>
         <Border Background="#F2F2F7" CornerRadius="9" Padding="10,6">
           <ScrollViewer VerticalScrollBarVisibility="Auto">

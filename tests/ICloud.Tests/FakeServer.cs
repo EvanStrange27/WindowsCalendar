@@ -8,6 +8,7 @@ internal sealed class FakeServer : HttpMessageHandler
     internal string WorkId = "work";
     internal bool Writable = true;
     internal bool Duplicate { get; set; }
+    internal bool OnlyStored { get; set; }
     internal bool LoseResponse { get; set; }
     internal bool Conflict { get; set; }
     internal int Sent;
@@ -66,6 +67,19 @@ internal sealed class FakeServer : HttpMessageHandler
     private HttpResponseMessage Report(string path, XElement body)
     {
         Queried.Add(path);
+        if (OnlyStored)
+        {
+            if (Address == null || Stored == null || !Address.AbsolutePath.StartsWith(path, StringComparison.Ordinal))
+                return Xml("");
+            var detail = "";
+            if (body.Name.LocalName == "calendar-multiget")
+            {
+                if (body.Elements(XName.Get("href", "DAV:")).Single().Value != Address.AbsolutePath)
+                    throw new InvalidOperationException("Crossed a calendar boundary");
+                detail = new XElement(XName.Get("calendar-data", "urn:ietf:params:xml:ns:caldav"), Stored).ToString();
+            }
+            return Xml(Row(Address.AbsolutePath, $"<d:getetag>{Tag}</d:getetag>" + detail));
+        }
         string tag = $"<d:getetag>{QueryTag}</d:getetag>";
         var href = (WrongMember ? Home + "other/" : path) + "meeting.ics";
         string ExtraRows(bool withData) => string.Concat(ExtraResources.Select((ics, i) =>

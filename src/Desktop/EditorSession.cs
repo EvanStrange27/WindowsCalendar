@@ -64,6 +64,8 @@ internal sealed class EditorSession
         if (!targets.TryGetValue(edit.Data.SourceId, out var source)) return false;
         if (Local) return true;
         if (!active() || !Queue.IsCurrent(source) || Pending(edit.ItemId) != null) return false;
+        if (source.Kind == SourceKind.ICloud && edit.ExpectedRevision == 0 && edit.Data.SourceId != Calendar)
+            return false;
         return edit.ExpectedRevision == 0 || Queue.Item(edit.ItemId) is
             { Value.Deleted: false, Value.Link: { Base.Editable: true, Missing: false } };
     }

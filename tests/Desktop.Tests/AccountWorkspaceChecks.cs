@@ -50,6 +50,7 @@ internal static class AccountWorkspaceChecks
             {
                 CheckEditor(Path.Combine(folder.FullName, "editor.sqlite"), check);
                 CheckSelection(check);
+                CalendarEditorChecks.Run(Path.Combine(folder.FullName, "calendar.sqlite"), check);
             }
             finally { SynchronizationContext.SetSynchronizationContext(prior); }
         }

@@ -1,0 +1,159 @@
+using System.Windows;
+using System.Net;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using WindowsCalendar.Core;
+using WindowsCalendar.Desktop;
+using WindowsCalendar.ICloud;
+using WindowsCalendar.Storage;
+
+internal static class CalendarEditorChecks
+{
+    internal static void Run(string path, Action<bool, string> check)
+    {
+        var fake = new FakeServer { OnlyStored = true };
+        var book = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        var browser = new ICloudWindow((_, _, _) => { }, owner.DetachCalendars,
+            (user, pass, region) => new ICloudClient(user, pass, region, fake));
+        browser.TrackedRead += owner.ReadCalendars;
+        EditorSession? editor = null;
+        browser.EditorRequested += (session, selected) =>
+            editor = owner.CalendarEditor(session, selected, () => true, () => { });
+        void Wait(Func<bool> busy)
+        {
+            var timeout = DateTime.UtcNow.AddSeconds(5);
+            while (busy() && DateTime.UtcNow < timeout)
+                browser.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            if (busy()) throw new TimeoutException("Calendar fixture timed out");
+        }
+        static void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Proceed()
+        {
+            Click(browser.Proceed);
+            Wait(() => !browser.Proceed.IsEnabled);
+        }
+
+        browser.Account.Text = "fixture";
+        browser.Secret.Password = "fixture-only";
+        Proceed();
+        ((CheckBox)browser.Books.Children[0]).IsChecked = true;
+        ((CheckBox)browser.Books.Children[1]).IsChecked = true;
+        browser.Confirm.IsChecked = true;
+        browser.Track.IsChecked = true;
+        Proceed();
+        check(browser.Editor.Visibility == Visibility.Visible && fake.PutCount == 0, "Tracking never writes remotely");
+        Click(browser.Editor);
+        check(editor?.Calendar != null && editor.Name(editor.Calendar) == "工作", "Confirmed visible default");
+        var window = new AgendaWindow(editor!, owner.Backup, _ => ReviewAction.Local, item =>
+        {
+            var preview = new ConfirmWindow(editor!.Provider, editor.Name(item.Data.SourceId), item);
+            check(preview.Destination.Text.Contains("工作") && preview.Summary.Text == item.Data.Title &&
+                preview.Notes.Text == (item.Data.Notes ?? "") && !preview.Approve.IsDefault, "Review target and exact fields");
+            preview.Close();
+            return true;
+        });
+        window.Open(new(NewEvent: true));
+        check(window.NewTask.Visibility == Visibility.Collapsed && !window.Source.IsEnabled,
+            "Calendar session has no task access or source switching");
+        window.Subject.Text = "Morning";
+        window.Place.Text = "Cafe";
+        window.Notes.Text = "test";
+        void Save()
+        {
+            Click(window.Save);
+            Wait(() => window.Busy);
+        }
+        void Refresh()
+        {
+            Click(window.Reload);
+            Wait(() => window.Busy);
+        }
+        Save();
+        check(window.Message.Text.Contains("iCloud 已确认") && fake.PutCount == 1 &&
+            book.Events.Single().Start.LocalDateTime.Hour == 9, "Desktop conditional submit and readback");
+        string original = book.Events.Single().Id;
+        fake.Stored = fake.Stored!.Replace("SUMMARY:Morning", "SUMMARY:Mobile");
+        fake.Tag = "\"external\"";
+        window.Place.Text = "Desk";
+        Save();
+        check(fake.PutCount == 2 && book.Events.Single() is { Title: "Mobile", Location: "Desk" } item &&
+            item.Id == original && window.Subject.Text == "Mobile", "Merge external title and original key");
+        Refresh();
+        check(book.Events.Single().Id == original && fake.PutCount == 2, "Pull never echoes a change");
+        var old = book.Events.Single();
+        fake.Stored = fake.Stored.Replace(SimpleEvent.Utc(old.Start), SimpleEvent.Utc(old.Start.AddSeconds(22)));
+        fake.Tag = "\"seconds\"";
+        Refresh();
+        window.Subject.Text = "Review";
+        Save();
+        check(book.Events.Single().Start.Second == 22 && fake.PutCount == 3, "Title edit preserves sub-minute time");
+        window.AllDay.IsChecked = true;
+        Save();
+        check(book.Events.Single().AllDay && fake.PutCount == 4, "All-day edit");
+        fake.Writable = false;
+        Refresh();
+        check(!window.Save.IsEnabled && fake.PutCount == 4, "Revoked permissions freeze the form");
+        window.Close();
+        fake.Writable = true;
+        ((CheckBox)browser.Books.Children[1]).IsChecked = false;
+        check(browser.Editor.Visibility == Visibility.Collapsed && book.Events.Count == 0, "Dropping a calendar clears the view");
+        Proceed();
+        Click(browser.Editor);
+        check(editor!.Calendar == null && book.Events.Count == 0, "A hidden default does not redirect creation");
+        browser.Watch.IsChecked = true;
+        var sent = fake.Sent;
+        browser.Poll();
+        Wait(() => !browser.Proceed.IsEnabled);
+        check(fake.Sent > sent && fake.PutCount == 4, "Periodic refresh is read-only");
+        browser.Track.IsChecked = false;
+        check(browser.Watch.IsChecked == false && browser.Editor.Visibility == Visibility.Collapsed,
+            "Revocation stops scheduled reads");
+        browser.Close();
+        Recovery(path + ".separate", check);
+    }
+
+    private static void Recovery(string path, Action<bool, string> check)
+    {
+        var server = new FakeServer { OnlyStored = true, ExpectedStart = SimpleEvent.Utc(DateTime.Today.AddDays(-30)) };
+        var day = DateOnly.FromDateTime(DateTime.Today);
+        string id;
+        using (var client = new ICloudClient("fixture", "fixture-only", false, server))
+        using (var owner = new AccountWorkspace(new CalendarBook(false, day), () => new WorkspaceStore(path)))
+        {
+            var work = CalendarSelection.SuggestDefault(Pump(client.DiscoverAsync()))!;
+            var selection = new CalendarSelection([work], work);
+            owner.ReadCalendars(selection, Pump(client.ReadForSyncAsync(selection,
+                DateTime.Today.AddDays(-30), DateTime.Today.AddDays(181))), day.AddDays(-30), day.AddDays(181));
+            var editor = owner.CalendarEditor(client, selection, () => true, () => { });
+            var start = new DateTimeOffset(DateTime.Today.AddHours(11)).ToUniversalTime();
+            var item = new ItemChange(Guid.NewGuid(), Guid.NewGuid(), 0,
+                new(editor.Calendar!, "Recovery", When: new(start, start.AddHours(1), "UTC")));
+            id = item.ItemId.ToString("N");
+            server.Override = r => r.Method == HttpMethod.Get ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : null;
+            var operation = editor.Apply(item, DateTimeOffset.UtcNow);
+            check(Pump(editor.DeliverAsync(operation, default)).State == DispatchState.NeedsReview,
+                "A lost creation receipt is uncertain");
+        }
+        server.Override = null;
+        var book = new CalendarBook(false, day);
+        using var restored = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        using var next = new ICloudClient("fixture", "fixture-only", false, server);
+        var target = CalendarSelection.SuggestDefault(Pump(next.DiscoverAsync()))!;
+        var selected = new CalendarSelection([target], target);
+        restored.ReadCalendars(selected, Pump(next.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
+            DateTime.Today.AddDays(181))), day.AddDays(-30), day.AddDays(181));
+        check(book.Events.Single().Id == id && server.PutCount == 1 &&
+            restored.CalendarEditor(next, selected, () => true, () => { }).Queue.Outstanding.Count == 0,
+            "Match exact path and UID after restart, no duplicate or resubmission");
+    }
+
+    private static T Pump<T>(Task<T> operation)
+    {
+        var stop = DateTime.UtcNow.AddSeconds(5);
+        while (!operation.IsCompleted && DateTime.UtcNow < stop)
+            Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+        if (!operation.IsCompleted) throw new TimeoutException("Calendar fixture");
+        return operation.GetAwaiter().GetResult();
+    }
+}

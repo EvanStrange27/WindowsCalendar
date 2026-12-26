@@ -298,6 +298,7 @@ internal sealed class App : Application
         {
             cloudWindow = new ICloudWindow((snapshot, from, until) =>
             {
+                accounts!.DetachCalendars();
                 var events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
                     e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.Name, e.AllDay, e.Calendar.DisplayColor));
                 book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount, from, until);
@@ -305,9 +306,20 @@ internal sealed class App : Application
             }, () =>
             {
                 if (book.EventsReadAt == null) return;
-                book.ClearCalendarSnapshot();
+                accounts!.DetachCalendars();
                 Refresh();
             }) { Owner = settings };
+            cloudWindow.TrackedRead += (selection, snapshot, from, until) =>
+            {
+                try { accounts!.ReadCalendars(selection, snapshot, from, until); }
+                finally { RefreshAccount(); }
+            };
+            cloudWindow.EditorRequested += (client, selected) =>
+            {
+                if (cloudWindow == null || !AccountActive()) return;
+                var session = accounts!.CalendarEditor(client, selected, AccountActive, RefreshAccount);
+                EditAccount(cloudWindow, session);
+            };
             cloudWindow.Closed += (_, _) => cloudWindow = null;
         }
         cloudWindow.Show();

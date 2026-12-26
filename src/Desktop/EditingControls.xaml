@@ -137,4 +137,22 @@
       </Trigger>
     </Style.Triggers>
   </Style>
+  <Style x:Key="DialogButton" TargetType="Button">
+    <Setter Property="Background" Value="White"/>
+    <Setter Property="Foreground" Value="#1264CB"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Margin" Value="9,0,0,0"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border Background="{TemplateBinding Background}" Padding="15,8" CornerRadius="8">
+            <ContentPresenter HorizontalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".74"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

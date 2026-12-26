@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P3.2 已实现可见目标重查、强版条件写入、冲突和丢回复核对。下一步将 iCloud 选择器、加密原件及统一编辑器接通。实际日历桌面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。两路桌面入口均已用模拟来源验证普通记录编辑。下一步补齐重复日程只读显示和 P4 的双端自动化。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -186,5 +186,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `a714f47` 继续。每次保存前重新发现和核对原账户、日历、可见性与权限。新建沿用操作标识，编辑按原资源和 UID。服务器响应后只读核对，禁止无条件覆盖或跨地址重试。
 - 运行 `dotnet run --project tests/ICloud.Tests --no-restore` 和 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。546 项通过，零警告或错误，全部使用模拟服务。未使用真实账号。
 - 下一步连接 iCloud 的确认入口、断线核对和可选保留原件。真实应用提交、复杂事件、增量令牌仍待验。
+
+### P3.3 · iCloud 桌面编辑与二次核对
+
+- 从 `12f9c46` 接入选择窗口、加密快照、两分钟可选核对和普通日程编辑器。两路共用可滚动的写入核对窗口，默认不确认。增加日历名称复核，重新打开时仅用原路径、UID 和完整字段认领创建回执。
+- 执行 `dotnet run --project tests/Desktop.Tests --no-restore`、`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。通过 85 项 WPF、137 项 iCloud，共 566 项检查。运行 `node scripts/Build-Docs.cjs` 更新离线版。
+- 只测试虚构来源。尚未验证真实桌面写入、复杂日程显示和长期轮询。下一步补齐只读重复日程和自动化授权。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
