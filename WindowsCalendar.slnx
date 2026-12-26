@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Automation/Automation.csproj" />
     <Project Path="src/Core/Core.csproj" />
     <Project Path="src/Desktop/Desktop.csproj" />
   </Folder>

@@ -36,6 +36,14 @@ _源码审查基线 · 适用于[方案 2.0](development-plan.md) · 具体引�
 
 P0.1 在 Git 忽略的隔离检出区用 `git checkout --detach bc25401fa23aa8a744419f796ea5c7514e76cdfd` 和 `git rev-parse HEAD` 核对固定版本，检查 LICENSE、README、项目文件、桌面层、窗口与 CalDAV 代码。上游为 .NET 9 WPF + WinForms，引用 Microsoft.Data.Sqlite 9.0.11 与 Ical.Net 5.2.4。基础面板由本项目实现，使用 Windows 系统字体，未引入上述依赖、资源和工作流。
 
+P0.2 经用户确认改用 WinMacCalendar 美术风格。按同一提交选择性引入以下 MPL-2.0 源码。许可与来源说明随本机构建复制到 `third-party/WinMacCalendar/`。
+
+| 原文件 | 本地修改 |
+|---|---|
+| `Services/Desktop.cs` | `src/Desktop/DesktopLayer.cs` 保留图标宿主发现、工具窗和层级保护。去掉自启、内存整理、辅助窗口及全局事件钩子。按图标窗口邻接位置复核层级，持续失败进入兼容模式 |
+| `Widget/CalendarCard.cs` | `src/Desktop/Widgets/CalendarCard.cs` 沿用超椭圆、主题、月历和日期布局。待办共用轮廓，替换字体加载和大字数字绘制 |
+| `Widget/AgendaViews.cs`、`Widget/TimelineViews.cs`、`Services/Dates.cs` | 放在 `src/Desktop/Widgets/`，调整命名空间，使用本机只读视图模型 |
+
 ## 🗃️ 第一轮导入顺序
 
 1. 将 `Yummy-He/WinMacCalendar` 的 `bc25401fa23aa8a744419f796ea5c7514e76cdfd` 检出到独立工作目录。记录来源链接、提交、原许可和修改清单。不要导入其 Git 历史、现成程序、个人配置、工作流或字体压缩包。
@@ -44,7 +52,7 @@ P0.1 在 Git 忽略的隔离检出区用 `git checkout --detach bc25401fa23aa8a7
 4. 微软待办走经典 Outlook 的任务对象。原先研究的 Graph 登录、增量令牌和权限申请不在当前实施路径中。独立接口保留以后更换实现的能力。微软的应用、同步服务与经典任务安排不同，发版前复核官方说明并做真机回归。[^11]
 5. 单独实现托盘、更新器、CLI 和 MCP。不得直接引入其他仓库的发布密钥、账号信息、项目标识或未审查代码。审查结果和实际引入的文件分开记录。
 
-**许可与资源。** 若分发含 MPL-2.0 代码的版本，应按许可提供受覆盖的源码及修改，保留原声明和获取方式。复用 MIT 源码时附版权与许可。上游注明 SF Pro 和苹方不在源码许可范围内，首选 Windows 已安装的系统字体，不随包分发。Task Flyout 仅作功能对照。当前仓库尚未导入上游源码，后续按实际文件补全许可与第三方声明。[^12]
+**许可与资源。** 若分发含 MPL-2.0 代码的版本，应按许可提供受覆盖的源码及修改，保留原声明和获取方式。复用 MIT 源码时附版权与许可。上游注明 SF Pro 和苹方不在源码许可范围内，首选 Windows 已安装的系统字体，不随包分发。Task Flyout 仅作功能对照。实际引入范围见上表。[^12]
 
 ## 📚 固定版本的代码和说明
 

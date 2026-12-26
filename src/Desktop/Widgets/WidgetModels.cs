@@ -1,0 +1,21 @@
+using System.Windows.Media;
+
+namespace WindowsCalendar.Desktop.Widgets;
+
+internal static class WidgetFonts
+{
+    // Resolve only fonts installed by the user or supplied with Windows.
+    public static readonly FontFamily Display = new("SF Pro Display, Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI");
+    public static readonly FontFamily Text = new("SF Pro Text, PingFang SC, Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI");
+}
+
+public sealed record Source(string Scope, string Name, string Accent);
+
+public sealed record Entry(string Title, DateTime Start, DateTime End, bool AllDay, Source Source)
+{
+    public TimeSpan Travel => TimeSpan.Zero;
+    public bool Holiday => false;
+    public string Location => "";
+    public string TimeRange => AllDay ? "全天" : $"{Start:HH:mm} – {End:HH:mm}";
+    public bool On(DateTime day) => Start < day.Date.AddDays(1) && End > day.Date;
+}

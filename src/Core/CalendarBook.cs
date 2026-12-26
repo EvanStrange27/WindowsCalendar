@@ -1,7 +1,7 @@
 namespace WindowsCalendar.Core;
 
 public sealed record Appointment(string Id, string Title, DateTimeOffset Start, DateTimeOffset End,
-    string SourceId, string SourceName, bool AllDay = false);
+    string SourceId, string SourceName, bool AllDay = false, string? Accent = null);
 
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
     int Revision = 1, string List = "个人任务");
@@ -28,10 +28,13 @@ public sealed class CalendarBook
                 work ? "cal_work" : "cal_life", work ? "工作" : "生活");
         }
 
+        var morning = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Local);
         Events = [
+            new("evt_exhibition", "春季展览开放日", morning, morning.AddDays(1), "cal_work", "工作", true),
             Create("evt_review", "春季展览设计评审", 0, 9, 30, 60, true),
             Create("evt_coffee", "与小林喝咖啡", 0, 15, 0, 45, false),
-            Create("evt_plan", "每周项目例会", 1, 10, 0, 30, true),
+            Create("evt_read", "线上读书会", 0, 20, 0, 60, true),
+            Create("evt_plan", "周末摄影课", 1, 10, 0, 90, false),
             Create("evt_walk", "沿河慢跑", 2, 18, 30, 45, false)
         ];
         Tasks = [

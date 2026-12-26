@@ -1,12 +1,27 @@
 # Codex 和 Dot 的 MCP 与 CLI 接口
 
-_接口版本 v1 · 计划实现 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
+_接口版本 v1 · 七项演示只读已实现 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
 
 ---
 
 **目标体验**　用户说「明天有哪些安排」「把下午的评审延后半小时」「提醒我周五归还样书」。客户端查清日期、来源和目标后，显示改动，得到授权再提交。在桌面上能查到代理改了哪一项、当前保存到哪一步。
 
-本轮已提供可校验的 JSON 和交互约定。`wcal.exe`、MCP 进程、桌面审批和安装脚本还未实现。除契约检查外，下文命令都是目标用法。所有样例都是虚构数据。
+### 本地演示
+
+按 [首页](../README.md) 构建并启动 `WindowsCalendar.exe --demo`。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。
+
+```powershell
+$wcal = '.\src\Automation\bin\Debug\net10.0-windows\wcal.exe'
+& $wcal --demo system status --json
+'{"state":"all","query":"样书"}' | & $wcal task list --demo --input - --json
+pwsh -NoProfile -File scripts/Test-Automation.ps1
+# 客户端的启动命令
+& $wcal mcp serve --stdio --demo
+```
+
+演示仅开放 `system_status`、`source_list`、`agenda_list`、`event_list`、`event_get`、`task_list`、`task_get`。数据为虚构样例，ready 表示演示数据可读。隐私模式及非演示实例只提供状态诊断。关闭演示后运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable` 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。为离线构建，本阶段使用内置 JSON 和 stdio 实现只读协议子集，支持 2025-06-18 与 2025-11-25。P4 再评估官方 SDK。
+
+下文的实际账户授权、审批与写入仍为设计目标，尚未注册 Codex 或 Dot。
 
 ## 🔌 两条接入路径
 
@@ -127,7 +142,7 @@ MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输
 pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 ```
 
-检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、10 份正常结果和 4 份错误结果。它不会启动宿主、连接账户或代替协议测试。实现后需增加真实工具发现、CLI 与 MCP 输出等价、审批超时、离线和重复提交测试。完整要求见 [验收清单](acceptance.md)。
+检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、10 份正常结果和 4 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。仍需验证实际客户端接入、审批超时和重复提交。完整要求见 [验收清单](acceptance.md)。
 
 ## 📚 接入依据
 

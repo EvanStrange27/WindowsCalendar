@@ -13,6 +13,10 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 .\src\Desktop\bin\Debug\net10.0-windows\WindowsCalendar.exe --demo
 ```
 
+按 **Win+D** 查看组件，点待办圆圈勾选，在「已完成」恢复。右键组件或点「⋯」可切换五种布局、深浅色与缩放。单击托盘图标隐藏或恢复，右键可重置位置、重启和退出。桌面层异常时，勾选设置里的「使用兼容窗口」并重启。
+
+日历视图改编自 [WinMacCalendar](third-party/WinMacCalendar/NOTICE.md)，保留原组件比例、连续圆角、农历和日历色。字体由系统提供，大字日期使用自绘数字。CLI 与 MCP 演示见 [接入手册](docs/automation.md)。
+
 ## 🗺️ 阅读顺序
 
 | 想做什么 | 入口 |

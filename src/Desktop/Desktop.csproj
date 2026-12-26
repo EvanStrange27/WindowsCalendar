@@ -9,6 +9,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="System.Collections.Generic"/>
+    <Content Include="../../third-party/WinMacCalendar/*" Link="third-party/WinMacCalendar/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
 </Project>

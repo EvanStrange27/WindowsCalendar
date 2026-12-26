@@ -1,0 +1,133 @@
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using WindowsCalendar.Desktop.Widgets;
+
+namespace WindowsCalendar.Desktop;
+
+internal sealed class PanelWindow : Window
+{
+    private readonly CalendarBook book;
+    private readonly PanelState state;
+    private readonly TaskCard tasks;
+    private readonly Action menu;
+    private DateTime month = DateTime.Today;
+    private DateTime rendered;
+    private bool dark;
+    public Size LogicalSize => new(state.Layout == 4 ? 819 : 395, 607);
+    public bool OnDesktop { get; private set; }
+    public event Action? Changed;
+
+    public PanelWindow(CalendarBook book, PanelState state, Action menu, bool allowDesktop)
+    {
+        this.book = book;
+        this.state = state;
+        this.menu = menu;
+        Title = book.Demo ? "WindowsCalendar · 离线演示" : "WindowsCalendar";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
+        ShowInTaskbar = !allowDesktop;
+        ShowActivated = false;
+        tasks = new TaskCard(book, state, menu);
+        tasks.Changed += () => Changed?.Invoke();
+        SourceInitialized += (_, _) =>
+        {
+            OnDesktop = allowDesktop && !state.Compatibility && DesktopLayer.Attach(this);
+            RefreshView();
+        };
+        MouseRightButtonUp += (_, e) => { e.Handled = true; menu(); };
+        MouseLeftButtonDown += DragPanel;
+        StateChanged += (_, _) =>
+        {
+            if (OnDesktop && WindowState == WindowState.Minimized)
+                Dispatcher.BeginInvoke(() => { WindowState = WindowState.Normal; DesktopLayer.Lower(this); });
+        };
+        state.Position(this);
+        new WindowInteropHelper(this).EnsureHandle();
+    }
+
+    private void DragPanel(object sender, MouseButtonEventArgs e)
+    {
+        if (state.Locked || e.LeftButton != MouseButtonState.Pressed) return;
+        DragMove();
+        state.Left = Left;
+        state.Top = Top;
+        state.Position(this);
+        if (OnDesktop) DesktopLayer.Lower(this);
+        Changed?.Invoke();
+    }
+
+    private int missedShellChecks;
+    public void CheckLayer()
+    {
+        if (!OnDesktop) return;
+        if (DesktopLayer.Lower(this)) missedShellChecks = 0;
+        else if (++missedShellChecks >= 12)
+        {
+            DesktopLayer.Detach(this);
+            OnDesktop = false;
+            RefreshView();
+        }
+    }
+
+    public void Tick()
+    {
+        var now = DateTime.Now;
+        if (now.Date != rendered.Date && month.Year == rendered.Year && month.Month == rendered.Month)
+            month = now.Date;
+        if (now.Date != rendered.Date || now.Minute != rendered.Minute || now.Hour != rendered.Hour ||
+            dark != Palette.ResolveDark(state.Theme)) RefreshView();
+    }
+
+    public void RefreshView()
+    {
+        rendered = DateTime.Now;
+        dark = Palette.ResolveDark(state.Theme);
+        var entries = book.Events.Select(e => new Entry(state.Privacy ? "忙碌" : e.Title,
+            e.Start.LocalDateTime, e.End.LocalDateTime, e.AllDay, new Source(e.SourceId,
+                state.Privacy ? "日历" : e.SourceName, e.Accent ?? (e.SourceId == "cal_work" ? "#2489DC" : "#E12648")))).ToArray();
+        var canvas = new Canvas { Width = LogicalSize.Width, Height = LogicalSize.Height };
+        void Place(FrameworkElement element, double x, double y)
+        {
+            Canvas.SetLeft(element, x);
+            Canvas.SetTop(element, y);
+            canvas.Children.Add(element);
+        }
+        void Add(Variant variant, double x = 0, double y = 0)
+        {
+            var widget = new CalendarCard(variant, month, rendered, entries,
+                day => DayDetails(day, entries), item => DayDetails(item.Start.Date, [item]),
+                delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark);
+            var size = CalendarCard.Sizes[(int)variant];
+            widget.Root.Width = size.Width;
+            widget.Root.Height = size.Height;
+            Place(widget.Root, x, y);
+        }
+        switch (state.Layout)
+        {
+            case 2: Add(Variant.Agenda); break;
+            case 3: Add(Variant.ShortTimeline); break;
+            case 4: Add(Variant.Week); break;
+            default:
+                Add(Variant.Month);
+                Add(state.Layout == 1 ? Variant.Compact : Variant.Date, 212);
+                Add(Variant.Summary, 0, 212);
+                break;
+        }
+        if (tasks.Parent is Canvas previous) previous.Children.Remove(tasks);
+        Place(tasks, LogicalSize.Width - 395, 424);
+        Content = new Viewbox { Child = canvas };
+        tasks.Render();
+        state.Position(this);
+    }
+
+    private void DayDetails(DateTime day, IReadOnlyList<Entry> entries)
+    {
+        var lines = entries.Where(e => e.On(day)).OrderBy(e => e.Start)
+            .Select(e => $"{e.TimeRange}    {e.Title}  ·  {e.Source.Name}");
+        MessageBox.Show(string.Join("\n", lines.DefaultIfEmpty("当日没有日程")), day.ToString("D", Dates.Chinese));
+    }
+}

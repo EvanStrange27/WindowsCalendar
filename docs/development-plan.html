@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.1 已建立离线构建入口与可交互的 WPF 面板，下一步 P0.2 接入桌面层、托盘、单实例和演示查询。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.2 已可运行桌面、托盘和演示查询。下一步 P0.3 只读 Outlook，P0.4 独立测试 iCloud。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -235,7 +235,7 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>桌面基础</td>
-<td>已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已在隔离目录复核，P0.1 尚未导入</td>
+<td>已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码</td>
 <td>优先复用桌面与 CalDAV 部分。先看 <a href="#reuse">文件清单</a></td>
 </tr>
 <tr>
@@ -250,13 +250,13 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>桌面与发布</td>
-<td>WPF 基础面板可启动，托盘和桌面层待接入</td>
+<td>已有托盘、桌面层、兼容窗口和手动检查更新</td>
 <td>没有发布标签、现成安装包或下载地址。首个版本前应正常处理 Releases 为空</td>
 </tr>
 <tr>
 <td>MCP 与 CLI</td>
 <td>已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过</td>
-<td>尚无运行时。分别验收本机 Codex 和 Dot 发起的本地任务。不要假设云端自动继承本机权限</td>
+<td>7 项演示只读运行时已验证。仍须分别验收本机 Codex 和 Dot 发起的本地任务。不要假设云端自动继承本机权限</td>
 </tr>
 <tr>
 <td>开发环境</td>
@@ -325,6 +325,13 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><code>pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1</code> 完成离线 restore、build、43 项契约和 8 项 Core 检查。无警告。用 <a href="#start">首页</a> 命令跑演示与无参数空账户模式。勾选只改内存，关闭窗口退出。观察见 <a href="#tests">验收证据</a>。</li>
 <li>离线文档用 Node.js 24，在隔离工具目录安装 <code>marked@17.0.5</code>，设置 <code>NODE_PATH</code> 为对应 node_modules 后运行 <code>node scripts/Build-Docs.cjs</code>。未发布版本。</li>
 </ul>
+<h4>P0.2 · WinMacCalendar 桌面组件、托盘与演示查询</h4>
+<ul>
+<li>基于已推送的 <code>c3fdb87</code>。按用户要求采用 WinMacCalendar 风格，复用七种视图并组合为五种布局。MPL 文件与修改见 <a href="#reuse">复用清单</a>。空白处拖动，右键打开设置。任务卡、托盘、单实例、更新检查和共用查询独立实现。</li>
+<li>构建脚本通过 43 项契约、74 项 Core 检查。启动 <code>WindowsCalendar.exe --demo</code>，执行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1</code>。退出后加 <code>-ExpectUnavailable</code> 再测。两端分别通过 7 项查询和宿主缺席检查。未注册客户端。</li>
+<li>本机用 Windows UI Automation 操作演示面板。初版锚点在多次切换后可能低于图标窗口，改按 Explorer 图标宿主实时定位，再用 Shell.Application 的 ToggleDesktop、WindowFromPoint 与普通测试窗连续测 4 轮。详见 <a href="#tests">验收</a>。完整 D02/D03、真实发布与账号往返待验。</li>
+<li>托盘与设置共用匿名 GitHub 元数据检查，演示完全离线。默认目录 <code>%LOCALAPPDATA%\WindowsCalendar\Demo</code> 与 <code>User</code> 分离，仅保存面板偏好、演示勾选。无 SQLite、同步队列和账户写入。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -376,7 +383,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><strong>维护</strong>使用公开 GitHub 仓库保存源码和交接记录。维护者在本地构建，用户从公开稳定版更新。版本检测独立于两路私人数据同步。</li>
 </ul>
 <h3>🖥️ 桌面体验</h3>
-<p>默认右侧约 352 × 580 个设备无关像素，内容过长时分区滚动。面板可移动和缩放，避免遮住任务栏。宽度、透明度、显示器和背景主题由用户调整。浅色、深色和跟随系统都要保证键盘焦点和状态文字可辨认。</p>
+<p>按用户确认的 WinMacCalendar 视觉方向，默认右侧采用 395 × 607 个设备无关像素的组合。上排为 183 × 183 的月历与大字日期，下方两排为 395 × 183 的双栏摘要和待办。组件间隔 29，保留超椭圆轮廓、红色日期、农历、浅色与深色日程块。右键进入设置，可切换紧凑摘要、列表、双日或四日时间线。内容过长时分区滚动。面板可移动和缩放，避免遮住任务栏。宽度、透明度、显示器和背景主题由用户调整。浅色、深色和跟随系统都要保证键盘焦点和状态文字可辨认。</p>
 <div class="table-box" tabindex="0"><table>
 <thead>
 <tr>
@@ -386,9 +393,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 </thead>
 <tbody><tr>
-<td>日期栏</td>
-<td>今日日期、七天选择、双来源状态</td>
-<td>前后切换、回今天、打开月历、立即刷新</td>
+<td>月历与日期</td>
+<td>小月历、今日红圈、大字日期和农历</td>
+<td>前后切月、选择某天查看日程</td>
 </tr>
 <tr>
 <td>日程区</td>
@@ -800,10 +807,20 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li id="sync-ref-8">Microsoft Learn。<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.items.itemadd">ItemAdd 在批量变更下的限制</a> · <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem">TaskItem 成员</a>。</li></ol></section>
 <section id="automation">
 <h2>Codex 和 Dot 的 MCP 与 CLI 接口</h2>
-<p><em>接口版本 v1 · 计划实现 · <a href="#guide">给助手的使用说明</a> · <a href="../contracts/v1/tools.json">工具定义</a> · <a href="../contracts/v1/result.schema.json">返回结构</a> · <a href="../contracts/v1/examples.json">示例集</a></em></p>
+<p><em>接口版本 v1 · 七项演示只读已实现 · <a href="#guide">给助手的使用说明</a> · <a href="../contracts/v1/tools.json">工具定义</a> · <a href="../contracts/v1/result.schema.json">返回结构</a> · <a href="../contracts/v1/examples.json">示例集</a></em></p>
 <hr>
 <p><strong>目标体验</strong>　用户说「明天有哪些安排」「把下午的评审延后半小时」「提醒我周五归还样书」。客户端查清日期、来源和目标后，显示改动，得到授权再提交。在桌面上能查到代理改了哪一项、当前保存到哪一步。</p>
-<p>本轮已提供可校验的 JSON 和交互约定。<code>wcal.exe</code>、MCP 进程、桌面审批和安装脚本还未实现。除契约检查外，下文命令都是目标用法。所有样例都是虚构数据。</p>
+<h4>本地演示</h4>
+<p>按 <a href="#start">首页</a> 构建并启动 <code>WindowsCalendar.exe --demo</code>。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。</p>
+<pre><code class="language-powershell">$wcal = &#39;.\src\Automation\bin\Debug\net10.0-windows\wcal.exe&#39;
+&amp; $wcal --demo system status --json
+&#39;{&quot;state&quot;:&quot;all&quot;,&quot;query&quot;:&quot;样书&quot;}&#39; | &amp; $wcal task list --demo --input - --json
+pwsh -NoProfile -File scripts/Test-Automation.ps1
+# 客户端的启动命令
+&amp; $wcal mcp serve --stdio --demo
+</code></pre>
+<p>演示仅开放 <code>system_status</code>、<code>source_list</code>、<code>agenda_list</code>、<code>event_list</code>、<code>event_get</code>、<code>task_list</code>、<code>task_get</code>。数据为虚构样例，ready 表示演示数据可读。隐私模式及非演示实例只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。为离线构建，本阶段使用内置 JSON 和 stdio 实现只读协议子集，支持 2025-06-18 与 2025-11-25。P4 再评估官方 SDK。</p>
+<p>下文的实际账户授权、审批与写入仍为设计目标，尚未注册 Codex 或 Dot。</p>
 <h3>🔌 两条接入路径</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1010,7 +1027,7 @@ codex mcp get windowscalendar
 <h4>现在就能运行的检查</h4>
 <pre><code class="language-powershell">pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </code></pre>
-<p>检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、10 份正常结果和 4 份错误结果。它不会启动宿主、连接账户或代替协议测试。实现后需增加真实工具发现、CLI 与 MCP 输出等价、审批超时、离线和重复提交测试。完整要求见 <a href="#tests">验收清单</a>。</p>
+<p>检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、10 份正常结果和 4 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。仍需验证实际客户端接入、审批超时和重复提交。完整要求见 <a href="#tests">验收清单</a>。</p>
 <h3>📚 接入依据</h3>
 <ol class="refs"><li id="automation-ref-1">OpenAI。<a href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli">本地 MCP 与配置</a>。</li>
 <li id="automation-ref-2">OpenAI。<a href="https://learn.chatgpt.com/docs/dots/computers-and-apps">将 Dot 连接到电脑和应用</a>。</li>
@@ -1018,7 +1035,7 @@ codex mcp get windowscalendar
 <li id="automation-ref-4">Model Context Protocol。<a href="https://github.com/modelcontextprotocol/csharp-sdk">官方 C# SDK</a>。</li></ol></section>
 <section id="guide">
 <h2>给 Codex 和 Dot 的使用说明</h2>
-<p><em>这是一份可以直接转交的操作约定。当前仅有接口定义，须等 WindowsCalendar 应用与接口实现后才能操作真实数据。</em></p>
+<p><em>这是一份可以直接转交的操作约定。当前只能查询演示数据。下述真实账户场景和写入步骤留作目标行为。</em></p>
 <hr>
 <h3>📎 可直接交给助手的指令</h3>
 <blockquote>
@@ -1077,7 +1094,7 @@ codex mcp get windowscalendar
 <h2>Windows 本地打包与 GitHub 更新</h2>
 <p><em>发布设计 · 仅供后续实现 · <a href="#plan">主方案</a> · <a href="#tests">更新故障演练</a></em></p>
 <hr>
-<p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。本文提到的发布脚本和安装程序仍待实现。</p>
+<p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。P0 已提供离线构建脚本和匿名稳定版检查。签名、安装与发布脚本仍待实现。</p>
 <h3>🏷️ 两种交付</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1413,6 +1430,31 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P0.2 · Windows x64 桌面实测</h4>
+<div class="table-box" tabindex="0"><table>
+<thead>
+<tr>
+<th>用例</th>
+<th>已确认</th>
+<th>尚未覆盖</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>D01、D04</td>
+<td>命名管道转发二次启动，第二进程返回 0。关闭面板后托盘回调恢复，关闭设置仍显示面板。启动演示、勾选、设置重启后保留结果，展开已完成可恢复。托盘右键菜单退出后进程数归零。开隐私后任务查询返回 FORBIDDEN，关后恢复。设置与托盘均复测</td>
+<td>托盘单击用回调消息模拟，通知区域实际鼠标与会话注销待验。保存队列、草稿未实现</td>
+</tr>
+<tr>
+<td>D02、D03</td>
+<td>原锚点方案偶发低于 WorkerW。改用图标宿主邻接窗口后，普通窗覆盖第一项，Shell.Application.ToggleDesktop 切换后确认前台为桌面、覆盖窗最小化、WindowFromPoint 命中组件。首轮用 UI Automation 勾选，未完成 3 → 2。连续 4 轮恢复普通窗均再次覆盖。另验五种布局、深浅色、兼容窗口标记</td>
+<td>20 次真实 Win+D、全屏焦点、物理点击、任务栏重建、多屏 DPI 待验</td>
+</tr>
+<tr>
+<td>A01、U01</td>
+<td><code>scripts/Test-Automation.ps1</code> 启动实际 CLI 和 MCP stdio，发现 7 个只读工具，逐项结果一致，错误与宿主未启动符合契约。Core 74 项含更新检查 24 项，模拟无稳定版、限流、缓存与失败。演示设置点击更新显示离线提示</td>
+<td>写入、Codex 注册和 Dot 发起任务、在线更新与安装待验</td>
+</tr>
+</tbody></table></div>
 <h3>⏱️ 发布判断与记录模板</h3>
 <p>建议先以 1,000 条虚构日程和 1,000 条待办测量，记录机器类别、构建版本、样本量及中位数和 P95。目标为热缓存打开面板 300 毫秒内、本地勾选反馈 150 毫秒内、冷启动 3 秒内显示缓存。持续运行 8 小时检查 UI 卡顿、句柄、内存增长和队列重复。网络用时、Outlook 缓存可见时间与手机可见时间分别测量。它们没有共同的固定时延保证。</p>
 <p>发现错账户、无提示丢数据、重复创建、破坏日程系列、未授权写入、凭据泄漏或升级不可恢复时停止稳定发布。未通过字段保持只读，并明确预览限制。每次测试按下表增补脱敏结果。</p>
@@ -1527,6 +1569,27 @@ git push origin &quot;refs/tags/$tag&quot;
 </tbody></table></div>
 <h4>实际复核记录</h4>
 <p>P0.1 在 Git 忽略的隔离检出区用 <code>git checkout --detach bc25401fa23aa8a744419f796ea5c7514e76cdfd</code> 和 <code>git rev-parse HEAD</code> 核对固定版本，检查 LICENSE、README、项目文件、桌面层、窗口与 CalDAV 代码。上游为 .NET 9 WPF + WinForms，引用 Microsoft.Data.Sqlite 9.0.11 与 Ical.Net 5.2.4。基础面板由本项目实现，使用 Windows 系统字体，未引入上述依赖、资源和工作流。</p>
+<p>P0.2 经用户确认改用 WinMacCalendar 美术风格。按同一提交选择性引入以下 MPL-2.0 源码。许可与来源说明随本机构建复制到 <code>third-party/WinMacCalendar/</code>。</p>
+<div class="table-box" tabindex="0"><table>
+<thead>
+<tr>
+<th>原文件</th>
+<th>本地修改</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Services/Desktop.cs</code></td>
+<td><code>src/Desktop/DesktopLayer.cs</code> 保留图标宿主发现、工具窗和层级保护。去掉自启、内存整理、辅助窗口及全局事件钩子。按图标窗口邻接位置复核层级，持续失败进入兼容模式</td>
+</tr>
+<tr>
+<td><code>Widget/CalendarCard.cs</code></td>
+<td><code>src/Desktop/Widgets/CalendarCard.cs</code> 沿用超椭圆、主题、月历和日期布局。待办共用轮廓，替换字体加载和大字数字绘制</td>
+</tr>
+<tr>
+<td><code>Widget/AgendaViews.cs</code>、<code>Widget/TimelineViews.cs</code>、<code>Services/Dates.cs</code></td>
+<td>放在 <code>src/Desktop/Widgets/</code>，调整命名空间，使用本机只读视图模型</td>
+</tr>
+</tbody></table></div>
 <h3>🗃️ 第一轮导入顺序</h3>
 <ol>
 <li>将 <code>Yummy-He/WinMacCalendar</code> 的 <code>bc25401fa23aa8a744419f796ea5c7514e76cdfd</code> 检出到独立工作目录。记录来源链接、提交、原许可和修改清单。不要导入其 Git 历史、现成程序、个人配置、工作流或字体压缩包。</li>
@@ -1535,7 +1598,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>微软待办走经典 Outlook 的任务对象。原先研究的 Graph 登录、增量令牌和权限申请不在当前实施路径中。独立接口保留以后更换实现的能力。微软的应用、同步服务与经典任务安排不同，发版前复核官方说明并做真机回归。<sup><a href="#reuse-ref-11">[11]</a></sup></li>
 <li>单独实现托盘、更新器、CLI 和 MCP。不得直接引入其他仓库的发布密钥、账号信息、项目标识或未审查代码。审查结果和实际引入的文件分开记录。</li>
 </ol>
-<p><strong>许可与资源。</strong> 若分发含 MPL-2.0 代码的版本，应按许可提供受覆盖的源码及修改，保留原声明和获取方式。复用 MIT 源码时附版权与许可。上游注明 SF Pro 和苹方不在源码许可范围内，首选 Windows 已安装的系统字体，不随包分发。Task Flyout 仅作功能对照。当前仓库尚未导入上游源码，后续按实际文件补全许可与第三方声明。<sup><a href="#reuse-ref-12">[12]</a></sup></p>
+<p><strong>许可与资源。</strong> 若分发含 MPL-2.0 代码的版本，应按许可提供受覆盖的源码及修改，保留原声明和获取方式。复用 MIT 源码时附版权与许可。上游注明 SF Pro 和苹方不在源码许可范围内，首选 Windows 已安装的系统字体，不随包分发。Task Flyout 仅作功能对照。实际引入范围见上表。<sup><a href="#reuse-ref-12">[12]</a></sup></p>
 <h3>📚 固定版本的代码和说明</h3>
 <ol class="refs"><li id="reuse-ref-1">WinMacCalendar。<a href="https://github.com/Yummy-He/WinMacCalendar/blob/bc25401fa23aa8a744419f796ea5c7514e76cdfd/Services/Desktop.cs#L361-L405">桌面层切换</a>、<a href="https://github.com/Yummy-He/WinMacCalendar/blob/bc25401fa23aa8a744419f796ea5c7514e76cdfd/CalDAV/ICloud.cs#L107-L128">获取日历和权限</a>、<a href="https://github.com/Yummy-He/WinMacCalendar/blob/bc25401fa23aa8a744419f796ea5c7514e76cdfd/MainWindow.cs#L1169-L1176">多日历显示设置</a>。</li>
 <li id="reuse-ref-2">WinMacCalendar。<a href="https://github.com/Yummy-He/WinMacCalendar/blob/bc25401fa23aa8a744419f796ea5c7514e76cdfd/Services/Events.cs#L222-L236">普通日程字段</a>、<a href="https://github.com/Yummy-He/WinMacCalendar/blob/bc25401fa23aa8a744419f796ea5c7514e76cdfd/Services/Events.cs#L191-L192">编辑限制</a>、<a href="https://github.com/Yummy-He/WinMacCalendar/blob/bc25401fa23aa8a744419f796ea5c7514e76cdfd/MainWindow.cs#L1395-L1427">保存待上传记录</a>、<a href="https://github.com/Yummy-He/WinMacCalendar/blob/bc25401fa23aa8a744419f796ea5c7514e76cdfd/CalDAV/ICloud.cs#L137-L251">云端上传与增量同步</a>。</li>

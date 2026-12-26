@@ -1,0 +1,89 @@
+using System.Threading;
+using WindowsCalendar.Desktop.Widgets;
+
+namespace WindowsCalendar.Desktop;
+
+internal partial class SettingsWindow : Window
+{
+    private readonly PanelState state;
+    private readonly bool demo;
+    private readonly UpdateCheck updates;
+    private readonly CancellationToken stopping;
+    private bool syncing;
+    private bool trayFailed;
+    private readonly string version = typeof(App).Assembly.GetName().Version!.ToString(3);
+
+    public SettingsWindow(PanelState state, bool demo, bool desktop, Action refresh, Action reset,
+        Action privacy, Action exit, Action restart, UpdateCheck updates, CancellationToken stopping)
+    {
+        this.state = state;
+        this.demo = demo;
+        this.updates = updates;
+        this.stopping = stopping;
+        InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height - 20;
+        Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  只读预览");
+        Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
+            "未连接账户。自动化读取已关闭。";
+        VersionText.Text = $"WindowsCalendar   {version}";
+        LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双日时间线", "四日时间线" };
+        ThemeChoice.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
+        Sync();
+        LayoutChoice.SelectionChanged += (_, _) => { if (!syncing) { state.Layout = LayoutChoice.SelectedIndex; refresh(); } };
+        ThemeChoice.SelectionChanged += (_, _) => { if (!syncing) { state.Theme = (ThemePreference)ThemeChoice.SelectedIndex; refresh(); } };
+        ScaleChoice.ValueChanged += (_, _) => { if (!syncing) { state.Scale = ScaleChoice.Value / 100; refresh(); } };
+        void ApplyPrivacy(object sender, RoutedEventArgs e)
+        {
+            if (!syncing && Private.IsChecked != state.Privacy) privacy();
+        }
+        void ApplyCompatibility(object sender, RoutedEventArgs e)
+        {
+            if (syncing) return;
+            state.Compatibility = Compat.IsChecked == true;
+            refresh();
+        }
+        Private.Checked += ApplyPrivacy;
+        Private.Unchecked += ApplyPrivacy;
+        Compat.Checked += ApplyCompatibility;
+        Compat.Unchecked += ApplyCompatibility;
+        Update.Click += (_, _) => CheckNow();
+        Reset.Click += (_, _) => reset();
+        Restart.Click += (_, _) => restart();
+        Exit.Click += (_, _) => exit();
+        Closing += (_, e) =>
+        {
+            if (trayFailed && !stopping.IsCancellationRequested && !Dispatcher.HasShutdownStarted)
+            {
+                e.Cancel = true;
+                WindowState = WindowState.Minimized;
+            }
+        };
+    }
+
+    internal void ShowRecovery()
+    {
+        trayFailed = true;
+        Headline.Text = "托盘不可用，请从此窗口重启或退出。";
+    }
+
+    internal void Sync()
+    {
+        syncing = true;
+        LayoutChoice.SelectedIndex = state.Layout;
+        ThemeChoice.SelectedIndex = (int)state.Theme;
+        ScaleChoice.Value = state.Scale * 100;
+        SizeText.Text = $"{ScaleChoice.Value:0}%";
+        Private.IsChecked = state.Privacy;
+        Compat.IsChecked = state.Compatibility;
+        syncing = false;
+    }
+
+    internal async void CheckNow()
+    {
+        if (!Update.IsEnabled) return;
+        Update.IsEnabled = false;
+        UpdateStatus.Text = "正在检查…";
+        UpdateStatus.Text = await updates.CheckAsync(demo, stopping);
+        Update.IsEnabled = true;
+    }
+}

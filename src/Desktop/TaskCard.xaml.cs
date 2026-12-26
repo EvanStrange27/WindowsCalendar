@@ -1,0 +1,83 @@
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using WindowsCalendar.Desktop.Widgets;
+
+namespace WindowsCalendar.Desktop;
+
+public partial class TaskCard : UserControl
+{
+    private readonly CalendarBook book;
+    private readonly PanelState state;
+    private bool expanded;
+    public event Action? Changed;
+
+    internal TaskCard(CalendarBook book, PanelState state, Action menu)
+    {
+        this.state = state;
+        this.book = book;
+        InitializeComponent();
+        FontFamily = WidgetFonts.Text;
+        Clip = CalendarCard.Shell(new Size(395,183), 0);
+        Paper.Data = CalendarCard.Shell(new Size(395,183), .5);
+        More.Click += (_, _) => menu();
+        Completed.Click += (_, _) => { expanded = !expanded; Render(); };
+        Render();
+    }
+
+    internal void Render()
+    {
+        bool dark = Palette.ResolveDark(state.Theme);
+        var red = Palette.Color(dark ? "#FF453A" : "#FF383C");
+        var muted = Palette.Color(dark ? "#98989D" : "#8A8A8D");
+        Resources["Secondary"] = muted;
+        Resources["Ink"] = Foreground = Palette.Color(dark ? "#F5F5F7" : "#000000");
+        Resources["Hover"] = Palette.Color(dark ? "#323236" : "#F2F2F7");
+        Resources["Line"] = Palette.Color(dark ? "#505054" : "#D7D7D7");
+        Paper.Fill = Palette.Color(dark ? "#242426" : "#FFFFFF");
+        Paper.Stroke = Palette.Color(dark ? "#1CFFFFFF" : "#14000000");
+        var done = book.Tasks.Count(t => t.Completed);
+        Caption.Text = $"待办 {book.Tasks.Count - done}";
+        Caption.Foreground = red;
+        Origin.Text = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" : "Outlook · 只读";
+        if (Window.GetWindow(this) is PanelWindow { OnDesktop: false }) Origin.Text += " · 兼容窗口";
+        if (state.Paused) Origin.Text += " · 暂停";
+        Completed.Content = expanded ? "收起" : $"已完成 {done}";
+        Completed.Visibility = done == 0 || state.Privacy ? Visibility.Collapsed : Visibility.Visible;
+        Rows.Children.Clear();
+        if (!state.Privacy)
+        {
+            foreach (var task in book.Tasks.Where(t => !t.Completed || expanded)
+                         .OrderBy(t => t.Completed).ThenBy(t => t.DueDate ?? DateOnly.MaxValue))
+            {
+                var row = new DockPanel();
+                var due = task.DueDate;
+                var today = DateOnly.FromDateTime(DateTime.Now);
+                var date = new TextBlock { Text = due == null ? "无日期" : due < today ? "逾期" :
+                    due == today ? "今天" : due == today.AddDays(1) ? "明天" : $"{due:M/d}",
+                    FontSize = 13, Foreground = due < today && !task.Completed ? red : muted,
+                    Margin = new Thickness(6,0,2,0), ToolTip = due?.ToString("D") };
+                DockPanel.SetDock(date, Dock.Right);
+                row.Children.Add(date);
+                var label = new TextBlock { Text = task.Title, TextTrimming = TextTrimming.CharacterEllipsis,
+                    ToolTip = task.List + " · " + task.Title };
+                if (task.Completed) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = muted; }
+                row.Children.Add(label);
+                var check = new CheckBox { Content = row, IsChecked = task.Completed, IsEnabled = book.Demo };
+                AutomationProperties.SetName(check, task.Title);
+                void Toggle(object sender, RoutedEventArgs args)
+                {
+                    if (book.PreviewToggle(task.Id) is { } preview && book.Apply(preview) != null)
+                        Changed?.Invoke();
+                    Render();
+                }
+                check.Checked += Toggle;
+                check.Unchecked += Toggle;
+                Rows.Children.Add(check);
+            }
+        }
+        if (Rows.Children.Count == 0)
+            Rows.Children.Add(new TextBlock { Foreground = muted, FontSize = 16, Margin = new Thickness(0,25,0,0),
+                Text = state.Privacy ? "已隐藏内容" : "没有未完成的待办" });
+    }
+}

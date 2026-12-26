@@ -2,15 +2,232 @@ global using System;
 global using System.Linq;
 global using System.Windows;
 global using WindowsCalendar.Core;
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace WindowsCalendar.Desktop;
 
 internal sealed class App : Application
 {
+    private readonly CancellationTokenSource stopping = new();
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly CalendarBook book;
+    private readonly ReadService service;
+    private readonly UpdateCheck updates = new();
+    private readonly PanelState state;
+    private readonly Tray tray;
+    private readonly PanelWindow panel;
+    private SettingsWindow? settings;
+    private bool exiting;
+    private bool restarting;
+
     [STAThread]
     private static int Main(string[] args)
     {
-        var book = new CalendarBook(args.Contains("--demo"), DateOnly.FromDateTime(DateTime.Today));
-        return new App().Run(new PanelWindow(book));
+        bool demo = args.Contains("--demo");
+        using var gate = new Mutex(false, DesktopPipe.Name(demo),
+            new NamedWaitHandleOptions { CurrentSessionOnly = true, CurrentUserOnly = true });
+        bool acquired;
+        try { acquired = gate.WaitOne(args.Contains("--restart") ? 5000 : 0); }
+        catch (AbandonedMutexException) { acquired = true; }
+        if (!acquired)
+        {
+            using var timeout = new CancellationTokenSource(4000);
+            try
+            {
+                var command = args.Contains("--settings") ? "settings" : "show";
+                return DesktopPipe.CallAsync(demo, command, timeout.Token).GetAwaiter().GetResult() == "ok" ? 0 : 1;
+            }
+            catch (Exception e) when (e is IOException or OperationCanceledException or TimeoutException or UnauthorizedAccessException)
+            {
+                MessageBox.Show("当前会话已有实例，暂时无法连接。请从通知区域恢复。", "WindowsCalendar");
+                return 1;
+            }
+        }
+
+        try
+        {
+            var book = new CalendarBook(demo, DateOnly.FromDateTime(DateTime.Today));
+            var app = new App(book, PanelState.Load(book), args);
+            return app.Run();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            MessageBox.Show("无法读取面板配置。请检查本机数据目录，原配置已保留。", "WindowsCalendar");
+            return 1;
+        }
+        finally { gate.ReleaseMutex(); }
+    }
+
+    private App(CalendarBook book, PanelState state, string[] args)
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        this.book = book;
+        service = new ReadService(book);
+        this.state = state;
+        tray = new Tray(book.Demo);
+        panel = new PanelWindow(book, state, OpenSettings, tray.Ready);
+        MainWindow = panel;
+        tray.Toggle += Toggle;
+        tray.Failed += Rescue;
+        tray.AddItem("显示 / 隐藏面板", Toggle);
+        tray.AddItem("锁定位置", () => { state.Locked = !state.Locked; Save(); }, () => state.Locked);
+        tray.AddItem("重置布局", Reset);
+        tray.Separator();
+        tray.AddItem("隐私模式", TogglePrivacy, () => state.Privacy);
+        tray.AddItem("暂停读取", () => { state.Paused = !state.Paused; Refresh(); }, () => state.Paused);
+        tray.AddItem("设置与布局…", OpenSettings);
+        tray.AddItem("检查更新…", () => { OpenSettings(); settings!.CheckNow(); });
+        tray.Separator();
+        tray.AddItem("重启应用", () => Finish(true));
+        tray.AddItem("退出", () => Finish(false));
+
+        panel.Closing += (_, e) =>
+        {
+            if (exiting) return;
+            e.Cancel = true;
+            if (tray.Ready) HidePanel(); else Dispatcher.BeginInvoke(() => Finish(false));
+        };
+        panel.Changed += () => Save();
+        if (!tray.Ready) Rescue();
+        else if (!args.Contains("--restart") || !state.Hidden) ShowPanel();
+        if (args.Contains("--settings")) OpenSettings();
+
+        timer.Tick += (_, _) =>
+        {
+            if (!panel.IsVisible) return;
+            panel.CheckLayer();
+            panel.Tick();
+        };
+        timer.Start();
+        SystemEvents.DisplaySettingsChanged += OnDisplayChange;
+        SessionEnding += (_, _) => { restarting = false; exiting = true; Save(); };
+        var server = new PipeHost(book.Demo, (request, token) =>
+            Dispatcher.InvokeAsync(() => Dispatch(request), DispatcherPriority.Normal, token).Task);
+        _ = Task.Run(() => server.ListenAsync(stopping.Token));
+    }
+
+    private string Dispatch(string request)
+    {
+        switch (request)
+        {
+            case "show": ShowPanel(); return "ok";
+            case "settings": OpenSettings(); return "ok";
+            default: return service.Handle(request, state.Privacy, state.Paused);
+        }
+    }
+
+    private void OnDisplayChange(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(() => state.Position(panel));
+
+    private void ShowPanel()
+    {
+        state.Position(panel);
+        panel.Tick();
+        panel.Show();
+        if (panel.OnDesktop) panel.CheckLayer();
+        else panel.Activate();
+    }
+
+    private void Rescue()
+    {
+        ShowPanel();
+        OpenSettings();
+        settings!.ShowRecovery();
+    }
+
+    private void Toggle()
+    {
+        if (panel.IsVisible) HidePanel(); else ShowPanel();
+    }
+
+    private void HidePanel()
+    {
+        if (!tray.Ready) { Rescue(); return; }
+        panel.Hide();
+        if (!state.HintShown) { state.HintShown = true; tray.Hint(); }
+        Save();
+    }
+
+    private void Reset()
+    {
+        state.Locked = false;
+        state.Scale = 1;
+        state.Layout = 0;
+        state.Position(panel, true);
+        Refresh();
+        ShowPanel();
+    }
+
+    private void TogglePrivacy()
+    {
+        state.Privacy = !state.Privacy;
+        service.ClearCursors();
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        panel.RefreshView();
+        settings?.Sync();
+        Save();
+    }
+
+    private void OpenSettings()
+    {
+        if (settings == null)
+        {
+            settings = new SettingsWindow(state, book.Demo, panel.OnDesktop, Refresh, Reset,
+                TogglePrivacy, () => Finish(false), () => Finish(true), updates, stopping.Token);
+            settings.Closed += (_, _) => settings = null;
+        }
+        settings.Show();
+        settings.WindowState = WindowState.Normal;
+        settings.Activate();
+    }
+
+    private bool Save()
+    {
+        try { state.Save(panel, book); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show("无法保存面板状态，请检查目录权限和剩余空间。", "WindowsCalendar");
+            return false;
+        }
+    }
+
+    private void Finish(bool restart)
+    {
+        if (exiting || !Save()) return;
+        exiting = true;
+        restarting = restart;
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        stopping.Cancel();
+        updates.Dispose();
+        timer.Stop();
+        SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
+        tray.Dispose();
+        if (restarting && Environment.ProcessPath is { } path)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(path, book.Demo ? "--demo --restart" : "--restart")
+                    { UseShellExecute = false })?.Dispose();
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show("未能重新启动，请手动打开 WindowsCalendar。", "WindowsCalendar");
+            }
+        }
+        base.OnExit(e);
     }
 }
