@@ -10,6 +10,9 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using WindowsCalendar.OutlookTasks;
+using WindowsCalendar.Storage;
+using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 
 namespace WindowsCalendar.Desktop;
 
@@ -23,6 +26,9 @@ internal sealed class App : Application
     private readonly PanelState state;
     private readonly Tray tray;
     private readonly PanelWindow panel;
+    private readonly DemoWorkspace? workspace;
+    private readonly WorkspaceStore? store;
+    private AgendaWindow? agenda;
     private SettingsWindow? settings;
     private OutlookTaskReader? outlook;
     private OutlookWindow? outlookWindow;
@@ -57,26 +63,56 @@ internal sealed class App : Application
         try
         {
             var book = new CalendarBook(demo, DateOnly.FromDateTime(DateTime.Today));
-            var app = new App(book, PanelState.Load(book), args);
+            var state = PanelState.Load(book);
+            using var store = demo ? new WorkspaceStore(Path.Combine(PanelState.DirectoryFor(true), "workspace.sqlite")) : null;
+            var app = new App(book, state, args, store);
             return app.Run();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (IsStorageError(e))
         {
-            MessageBox.Show("无法读取面板配置。请检查本机数据目录，原配置已保留。", "WindowsCalendar");
+            MessageBox.Show("无法打开本机数据或配置。已保留原文件，请检查账户、目录权限和磁盘空间。", "WindowsCalendar");
             return 1;
         }
         finally { gate.ReleaseMutex(); }
     }
 
-    private App(CalendarBook book, PanelState state, string[] args)
+    internal static bool IsStorageError(Exception e) => e is IOException or UnauthorizedAccessException
+        or JsonException or CryptographicException or SqliteException or InvalidDataException or RevisionConflict;
+
+    private App(CalendarBook book, PanelState state, string[] args, WorkspaceStore? store)
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         this.book = book;
+        this.store = store;
+        if (store != null) workspace = new DemoWorkspace(book, store);
         service = new ReadService(book);
         this.state = state;
         tray = new Tray(book.Demo);
         panel = new PanelWindow(book, state, OpenSettings, tray.Ready);
         MainWindow = panel;
+        if (workspace != null)
+        {
+            panel.Edit += OpenAgenda;
+            panel.ToggleTask += task =>
+            {
+                try { if (!state.Privacy) workspace.Toggle(task, DateTimeOffset.UtcNow); }
+                catch (Exception e) when (IsStorageError(e) || e is ChangeRejected)
+                {
+                    panel.RefreshView();
+                    MessageBox.Show("这条待办已变化或无法保存，请重新打开核对。", "WindowsCalendar");
+                }
+            };
+            workspace.Changed += () =>
+            {
+                service.ClearCursors();
+                panel.RefreshView();
+                agenda?.RefreshList();
+            };
+            tray.AddItem("新建日程…", () => OpenAgenda(new(NewEvent: true)));
+            tray.AddItem("新建待办…", () => OpenAgenda(new(NewTask: true)));
+            tray.AddItem("日程、待办与草稿…", () => OpenAgenda(new()));
+            tray.Separator();
+        }
         tray.Toggle += Toggle;
         tray.Failed += Rescue;
         tray.AddItem("显示 / 隐藏面板", Toggle);
@@ -182,9 +218,24 @@ internal sealed class App : Application
             outlookWindow?.Close();
             cloudWindow?.Close();
         }
+        if (state.Privacy) agenda?.Hide();
         panel.RefreshView();
         settings?.Sync();
         Save();
+    }
+
+    private void OpenAgenda(EditorRequest request)
+    {
+        if (workspace == null || state.Privacy) return;
+        if (agenda == null)
+        {
+            agenda = new AgendaWindow(workspace, () => store!.CreateRecoveryPoint());
+            agenda.Closed += (_, _) => agenda = null;
+        }
+        agenda.Open(request);
+        agenda.Show();
+        if (agenda.WindowState == WindowState.Minimized) agenda.WindowState = WindowState.Normal;
+        agenda.Activate();
     }
 
     private void OpenOutlook()
@@ -237,6 +288,7 @@ internal sealed class App : Application
             settings.Closed += (_, _) => settings = null;
             settings.OutlookRequested += OpenOutlook;
             settings.ICloudRequested += OpenICloud;
+            settings.EditorRequested += () => OpenAgenda(new());
         }
         settings.Show();
         settings.WindowState = WindowState.Normal;
@@ -255,7 +307,7 @@ internal sealed class App : Application
 
     private void Finish(bool restart)
     {
-        if (exiting || !Save()) return;
+        if (exiting || agenda?.FlushChanges() == false || !Save()) return;
         exiting = true;
         restarting = restart;
         Shutdown();

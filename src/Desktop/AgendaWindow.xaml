@@ -1,0 +1,155 @@
+<Window x:Class="WindowsCalendar.Desktop.AgendaWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WindowsCalendar · 日程与待办" WindowStartupLocation="CenterScreen"
+        Width="798" Height="616" MinWidth="700" MinHeight="440"
+        Background="#F4F4F7" Foreground="#17171B" FontSize="14" Language="zh-CN"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+  <Window.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary Source="EditingControls.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="#1264CB"/>
+      <Setter Property="Background" Value="White"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="12,7"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Shell" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="Opacity" Value=".77"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Opacity" Value=".54"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="6,5"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="Field" TargetType="Border">
+      <Setter Property="Background" Value="#F2F2F6"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="6,2"/>
+    </Style>
+    <Style x:Key="RowLabel" TargetType="TextBlock">
+      <Setter Property="Width" Value="68"/>
+      <Setter Property="Foreground" Value="#65656C"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+  <DockPanel Margin="22,16,22,17">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,15">
+      <Button x:Name="NewTask" DockPanel.Dock="Right" Content="＋ 待办" Margin="8,0,0,0" Click="NewTaskClick"/>
+      <Button x:Name="NewEvent" DockPanel.Dock="Right" Content="＋ 日程" Click="NewEventClick"/>
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="日程与待办" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <TextBlock Text="离线演示" Margin="12,3,0,0" VerticalAlignment="Center" Foreground="#CC343A" FontSize="13"/>
+      </StackPanel>
+    </DockPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="2,12,0,0" MinHeight="28">
+      <Button DockPanel.Dock="Right" x:Name="Undo" Content="撤销删除" Padding="9,4" Visibility="Collapsed" Click="UndoClick"/>
+      <TextBlock VerticalAlignment="Center" x:Name="Message" TextWrapping="Wrap" FontSize="13" Foreground="#616169"/>
+    </DockPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="270"/>
+        <ColumnDefinition Width="16"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <DockPanel Grid.Column="0">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+          <Button x:Name="Next" DockPanel.Dock="Right" Content="›" FontSize="18" Padding="11,2" Margin="5,0,0,0" Click="NextClick" AutomationProperties.Name="后一天"/>
+          <Button x:Name="Previous" DockPanel.Dock="Right" Content="‹" FontSize="18" Padding="11,2" Click="PreviousClick" AutomationProperties.Name="前一天"/>
+          <Button x:Name="ShowAll" DockPanel.Dock="Left" Content="全部日期" Padding="8,5" Click="AllClick"/>
+          <Button x:Name="Day" Background="Transparent" Padding="2,5" Click="TodayClick" Content="今天" ToolTip="回到今天"/>
+        </DockPanel>
+        <Border DockPanel.Dock="Top" CornerRadius="9" Background="#E7E7EC" Margin="0,0,0,9" Padding="5,1">
+          <DockPanel>
+            <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#707079" Margin="6,0,2,0" VerticalAlignment="Center"/>
+            <Grid>
+              <TextBlock x:Name="SearchHint" Text="搜索标题" Margin="8,0,0,0" VerticalAlignment="Center" Foreground="#67676E" IsHitTestVisible="False"/>
+              <TextBox x:Name="Search" AutomationProperties.Name="搜索标题" MaxLength="256"/>
+            </Grid>
+          </DockPanel>
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Name="Items"/>
+        </ScrollViewer>
+      </DockPanel>
+      <Border Grid.Column="2" Background="White" CornerRadius="17" Padding="21,17,21,18">
+        <Grid>
+          <TextBlock x:Name="Empty" Text="选择一条记录，或新建日程与待办" Foreground="#77777E"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
+          <DockPanel x:Name="Form" Visibility="Collapsed">
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+              <Button DockPanel.Dock="Right" x:Name="Save" Content="保存" MinWidth="78" Foreground="White" Background="#087AFF" Click="SaveClick" ToolTip="Ctrl+S"/>
+              <Button DockPanel.Dock="Right" x:Name="Cancel" Margin="0,0,9,0" Content="放弃修改" Background="#F2F2F7" Click="CancelClick"/>
+              <Button x:Name="Delete" Content="删除" Foreground="#D52B32" HorizontalAlignment="Left" Padding="3,6" Click="DeleteClick"/>
+            </DockPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="Fields" Margin="0,0,3,0">
+                <DockPanel Margin="0,0,0,10">
+                  <ComboBox x:Name="Source" DockPanel.Dock="Right" Padding="7,4" Width="120" AutomationProperties.Name="日历或清单"/>
+                  <TextBlock x:Name="Heading" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#D33238"/>
+                </DockPanel>
+                <Border Style="{StaticResource Field}">
+                  <Grid>
+                    <TextBlock x:Name="TitleHint" Text="标题" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="18" Foreground="#76767E" IsHitTestVisible="False"/>
+                    <TextBox x:Name="Subject" FontWeight="SemiBold" FontSize="18" MaxLength="256" AutomationProperties.Name="标题"/>
+                  </Grid>
+                </Border>
+                <StackPanel x:Name="EventFields">
+                  <DockPanel Margin="0,13,0,0">
+                    <TextBlock Style="{StaticResource RowLabel}" Text="地点"/>
+                    <Border Style="{StaticResource Field}">
+                      <TextBox x:Name="Place" MaxLength="256" AutomationProperties.Name="地点"/>
+                    </Border>
+                  </DockPanel>
+                  <CheckBox x:Name="AllDay" Content="全天" Margin="68,12,0,2"/>
+                  <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                    <TextBlock Text="开始" Style="{StaticResource RowLabel}"/>
+                    <DatePicker x:Name="StartDate" AutomationProperties.Name="开始日期"/>
+                    <Border x:Name="FromClock" Style="{StaticResource Field}" Margin="8,0,0,0">
+                      <TextBox x:Name="StartTime" Width="62" MaxLength="5" AutomationProperties.Name="开始时间"/>
+                    </Border>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <TextBlock x:Name="EndLabel" Text="结束" Style="{StaticResource RowLabel}"/>
+                    <DatePicker x:Name="EndDate" AutomationProperties.Name="结束日期"/>
+                    <Border x:Name="UntilClock" Style="{StaticResource Field}" Margin="8,0,0,0">
+                      <TextBox x:Name="EndTime" Width="62" MaxLength="5" AutomationProperties.Name="结束时间"/>
+                    </Border>
+                  </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="TaskFields">
+                  <CheckBox x:Name="Done" Content="已完成" Margin="0,18,0,14"/>
+                  <StackPanel Orientation="Horizontal">
+                    <CheckBox x:Name="HasDue" Content="截止" Width="68"/>
+                    <DatePicker x:Name="Due" IsEnabled="{Binding IsChecked, ElementName=HasDue}" AutomationProperties.Name="截止日期"/>
+                  </StackPanel>
+                </StackPanel>
+                <TextBlock Text="备注" Foreground="#65656C" Margin="0,13,0,6"/>
+                <Border Style="{StaticResource Field}">
+                  <TextBox x:Name="Notes" Height="72" MaxLength="4096" AcceptsReturn="True" TextWrapping="Wrap"
+                    VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="备注"/>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </DockPanel>
+</Window>

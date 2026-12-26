@@ -14,7 +14,10 @@ const artifacts = path.join(root, 'artifacts')
 mkdirSync(artifacts, { recursive: true })
 const home = mkdtempSync(path.join(artifacts, 'codex-smoke-'))
 const options = { env: { ...process.env, CODEX_HOME: home }, cwd: home, windowsHide: true }
-execFileSync('codex.exe', ['mcp', 'add', server, '--', cli, 'mcp', 'serve', '--stdio', '--demo'], options)
+const demo = process.env.WCAL_DEMO_SESSION
+if (demo) assert.match(demo, /^[a-f0-9]{32}$/)
+const session = demo ? ['--env', 'WCAL_DEMO_SESSION=' + demo] : []
+execFileSync('codex.exe', ['mcp', 'add', server, ...session, '--', cli, 'mcp', 'serve', '--stdio', '--demo'], options)
 const child = spawn('codex.exe', ['app-server', '--listen', 'stdio://'], { ...options, stdio: ['pipe', 'pipe', 'ignore'] })
 const lines = createInterface({ input: child.stdout })
 let sequence = 0
@@ -61,13 +64,13 @@ try {
   const info = await call('system_status', {})
   assert.equal(info.access, 'read')
   const tasks = await call('task_list', { query: '样书', state: 'all' })
-  assert.equal(tasks.items[0].id, 'tsk_book')
+  assert(tasks.items.some(item => item.title === '归还图书馆的样书' && item.kind === 'task' && item.id))
   const date = new Date()
   const localDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
   const from = localDay(date)
   date.setDate(date.getDate() + 1)
   const agenda = await call('agenda_list', { from, toExclusive: localDay(date), timeZone: info.timeZone })
-  assert(agenda.items.some(item => item.id === 'evt_review'))
+  assert(agenda.items.some(item => item.title === '春季展览设计评审' && item.kind === 'event' && item.id))
   console.log('Codex discovered 7 tools and read demo status, task and agenda.')
 } finally {
   child.stdin.end()

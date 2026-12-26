@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.2 已建立加密存储和核心队列，下一步将编辑接到演示桌面。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.3 演示桌面已接入受保护的本机存储、编辑与草稿。下一步做并发修改的三方核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -403,6 +403,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>在 P1.2 后补验。仅沿用 P0.8 的原任务和 P0.9 的单个日程回执。用户确认已在手机操作，执行 <code>AccountChecks.exe --outlook inspect &lt;编号&gt;</code> 两次均为同一对象、唯一匹配、已改名、已完成且外部状态发生变化。</li>
 <li>用 <code>AccountChecks.exe --icloud</code> 连接，核对后创建一次。手机改期后首次检查被结构保护拦下。用 <code>dotnet run --project tests/AccountChecks --no-restore</code> 验证提醒、时区定义、真实重复与原件保留等 41 项。用 <code>dotnet publish tests/AccountChecks -c Debug --no-restore -o &lt;本机隔离目录&gt;</code> 重开同一回执，只读核对新时间，再按最新 ETag 修改地点一次。服务器返回原标识、新时间及地点。关闭验证窗口。</li>
 <li>桌面原会话在创建前后及改期后刷新同一选择，汇总符合预期。未新增其他条目，未删除。手机最终地点显示与其他清单仍待确认。下一步继续 P1 本机编辑，禁止将本次授权沿用到以后。</li>
+</ul>
+<h4>P1.3 · 离线编辑器</h4>
+<ul>
+<li>从 <code>4d5d28c</code> 继续。接通演示区的加密 SQLite 工作副本和本机队列。托盘、月历、待办标题与设置可以进入编辑，圆圈勾选独立。日期筛选、搜索、全天、起止时间、地点、截止日期、备注、草稿及删除撤销已实现。账户和外部写入保持关闭。</li>
+<li>执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，无警告和错误，共 368 项。用独立演示会话运行 <code>WindowsCalendar.exe --demo --settings</code>，窗口操作见验收。另运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1</code>、<code>node scripts/Test-Codex.mjs</code>，退出后用 <code>-ExpectUnavailable</code> 核对离线错误。</li>
+<li>本机用 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code> 初验依赖校验、许可复制和 ZIP。推送后需从干净提交重新构建并检验解压件。下一步补三方比较及并发冲突的恢复。此阶段尚无后台同步和自动化写入。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -761,6 +767,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>恢复点写入独立临时库。核对 SQLite 结构并逐条解密、解析后才替换上次副本。只读恢复接口仅提取草稿，不重放旧队列。此层尚未自动缓存真实账户数据。</p>
 <h4>P1.2 核心队列</h4>
 <p>提交将工作副本、操作和匹配草稿的移除打包为一笔事务。相同请求只对应一个操作，内容不同则拒绝。一个来源同一时刻只派一条，按条目版本顺序领取。发送中发生重启时转待核对，阻止后续版本越过这条操作。仅在确认尚未发出的情况下退避，服从更长的服务端等待时间。同一条目的未发送新增和删除可以抵消。暂停时不派发，纯本机操作也不会进入外部队列。</p>
+<h4>P1.3 本机演示</h4>
+<p>首次建立演示库时导入虚构日程与待办，之后按本地随机标识加载，不因重启而重新套用样例。离线演示和实际账户的目录、单实例锁及管道分别隔离。编辑区在有效输入停顿 550 毫秒后写入受保护草稿并尝试更新恢复副本。无标题的条目可以保留为草稿，时间无效时会提示修正或放弃。提交和清除对应编辑请求的草稿使用同一事务，面板的独立勾选不会清除编辑中的草稿。所有演示操作仅在本机生效。</p>
 <h3>📆 iCloud 日历</h3>
 <p><strong>P0.7 实际边界。</strong> 桌面只读所勾选日历的快照，每次先按标识重新发现。专用密码仅在选择窗口内使用，关闭后释放连接，不持久化。默认日历须单独确认，绑定仅在本次窗口生效。支持两个地区各自的 CalDAV 主机与同区数字分片，禁止跨区转发凭据。每批最多 32 个资源，校验逐项 ETag 与完整性。只投影有明确起止的普通日程。界面显示本机时区。尚无增量、原件持久化或真实写入。</p>
 <ul>
@@ -940,6 +948,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 </code></pre>
 <p>演示仅开放 <code>system_status</code>、<code>source_list</code>、<code>agenda_list</code>、<code>event_list</code>、<code>event_get</code>、<code>task_list</code>、<code>task_get</code>。数据为虚构样例，ready 表示演示数据可读。隐私模式及非演示实例只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。为离线构建，本阶段使用内置 JSON 和 stdio 实现只读协议子集，支持 2025-06-18 与 2025-11-25。P4 再评估官方 SDK。</p>
 <p>测试账户隔离时，先启动无参数的桌面实例，再显式运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked</code>。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。</p>
+<p>演示现在会保留编辑过的内容。在独立 PowerShell 进程先设置 <code>$env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString(&#39;N&#39;)</code>，再从同一进程启动演示、CLI 和测试。它们将使用另一个演示目录和通信管道，不改变账户会话。需要可复现的样例时使用新的会话值。草稿不出现在查询结果里，只有保存的修改才会更新版本并清除旧分页游标。</p>
 <p><strong>Codex 实测。</strong> 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 <code>node scripts/Test-Codex.mjs</code>，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。</p>
 <p>下文的实际账户授权、审批与写入仍为设计目标。尚未在 Dot 上调用。</p>
 <h3>🔌 两条接入路径</h3>
@@ -1220,7 +1229,7 @@ codex mcp get windowscalendar
 <p>首次在联网环境运行 <code>pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download</code>，按固定 SHA-512 校验三个源包并放入隔离目录。已有相同包源即可离线构建。默认脚本只复核文件，发现缺失或不匹配时停止。正式发版前另行检查依赖安全公告与第三方许可。</p>
 <pre><code class="language-powershell">pwsh -NoProfile -File scripts/New-Preview.ps1
 </code></pre>
-<p>脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用调试符号，按项目依赖白名单组装桌面与 CLI，复制 MPL 声明。检查 x64 架构、版本、Core 程序集一致性和本机路径，逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 <code>Start-Demo.cmd</code>，使用 <a href="#automation">自动化手册</a> 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。</p>
+<p>脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用项目调试符号，按依赖白名单组装桌面与 CLI，复制 MPL、MIT 和 Apache 许可与声明。检查自建二进制的 x64 架构、版本、Core 程序集一致性和本机路径。来自第三方的三个托管程序集须逐一匹配固定版本源包中指定文件的 SHA-256。另逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 <code>Start-Demo.cmd</code>，使用 <a href="#automation">自动化手册</a> 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。</p>
 <h3>🏷️ 两种交付</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1427,7 +1436,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>D04</td>
 <td>演示模式下开启隐私、暂停、改动、重启、恢复</td>
 <td>不显示敏感文字，演示和真实数据隔离，草稿可找回，暂停不发请求</td>
-<td>待测</td>
+<td>隐私与草稿已验证，暂停待联合测试，见 P1.3</td>
 </tr>
 <tr>
 <td>O01</td>
@@ -1670,6 +1679,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P1.3 · 桌面本机编辑与重启</h4>
+<ul>
+<li>专用演示会话在 Windows 实际窗口新建日程、改地点和备注，另输入待办等待草稿保存。从设置退出并重启，日程和待办草稿各保留一条。选择器可切换日历，日期弹窗可以展开。隐私模式下编辑器隐藏，面板辅助功能树中无原测试标题，CLI 拒绝查询，恢复后草稿仍可选择。</li>
+<li>33 项离线 WPF 测试覆盖日期筛选、时间逆序、全天最后一天、草稿、重启、放弃、删除撤销及原有 iCloud 读取。56 项存储测试含重启不重复导入、自动保存后继续输入立即提交、外部勾选不清理编辑稿。演示操作不进入账户发送队列。</li>
+<li>同一演示会话中 CLI、MCP 的七项查询通过，隔离 Codex 客户端可发现和调用，桌面退出后两端报告不可用。未验证 Dot、真实账户编辑或持续同步。</li>
 </ul>
 <h4>P0.10 · 经授权的两条真实记录</h4>
 <ul>

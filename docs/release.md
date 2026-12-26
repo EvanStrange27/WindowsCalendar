@@ -14,7 +14,7 @@ _发布设计 · 仅供后续实现 · [主方案](development-plan.md) · [更�
 pwsh -NoProfile -File scripts/New-Preview.ps1
 ```
 
-脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用调试符号，按项目依赖白名单组装桌面与 CLI，复制 MPL 声明。检查 x64 架构、版本、Core 程序集一致性和本机路径，逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 `Start-Demo.cmd`，使用 [自动化手册](automation.md) 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。
+脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用项目调试符号，按依赖白名单组装桌面与 CLI，复制 MPL、MIT 和 Apache 许可与声明。检查自建二进制的 x64 架构、版本、Core 程序集一致性和本机路径。来自第三方的三个托管程序集须逐一匹配固定版本源包中指定文件的 SHA-256。另逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 `Start-Demo.cmd`，使用 [自动化手册](automation.md) 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。
 
 ## 🏷️ 两种交付
 

@@ -4,6 +4,10 @@
  WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize" Title="WindowsCalendar · 设置与布局"
  Width="440" SizeToContent="Height" Background="#F2F2F7" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14">
   <Window.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary Source="EditingControls.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="#0069DB"/>
       <Setter Property="Background" Value="White"/>
@@ -23,6 +27,7 @@
         </Setter.Value>
       </Setter>
     </Style>
+    </ResourceDictionary>
   </Window.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24,18,24,22">
@@ -47,6 +52,7 @@
           <CheckBox x:Name="Compat" Content="使用兼容窗口（重启生效）"/>
         </StackPanel>
       </Border>
+      <Button x:Name="Editor" Content="日程、待办与草稿…" Margin="0,12,0,0" Visibility="Collapsed"/>
       <StackPanel x:Name="Connections" Margin="0,12,0,0">
         <Button x:Name="ICloudButton" Content="连接 iCloud 日历…" Margin="0,0,0,8"/>
         <Button x:Name="OutlookButton" Content="选择经典 Outlook 任务清单…"/>

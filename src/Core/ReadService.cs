@@ -8,7 +8,7 @@ namespace WindowsCalendar.Core;
 /// <summary>One instance on the desktop dispatcher. Both CLI and MCP queries pass through here.</summary>
 public sealed class ReadService(CalendarBook book)
 {
-    private const string TaskSource = "list_demo";
+    private const string TaskSource = DemoWorkspace.TaskSource;
     private static readonly string Version = typeof(ReadService).Assembly.GetName().Version!.ToString(3);
     private static readonly string Zone = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out var id)
         ? id : TimeZoneInfo.Local.Id;
@@ -58,9 +58,11 @@ public sealed class ReadService(CalendarBook book)
                 });
             }
             if (name == "event_get")
-                return book.Events.FirstOrDefault(e => e.Id == Text(args, "id")) is { } item ? Success(EventData(item)) : Missing();
+                return book.Events.FirstOrDefault(e => e.Id == Text(args, "id")) is { } item ?
+                    Success(EventData(item, NotesRequested(args))) : Missing();
             if (name == "task_get")
-                return book.Tasks.FirstOrDefault(t => t.Id == Text(args, "id")) is { } task ? Success(TaskData(task)) : Missing();
+                return book.Tasks.FirstOrDefault(t => t.Id == Text(args, "id")) is { } task ?
+                    Success(TaskData(task, NotesRequested(args))) : Missing();
 
             var source = Text(args, "sourceId");
             var query = Text(args, "query") ?? "";
@@ -87,7 +89,7 @@ public sealed class ReadService(CalendarBook book)
                     var start = args.GetProperty("from").GetDateTimeOffset();
                     var end = args.GetProperty("toExclusive").GetDateTimeOffset();
                     if (start >= end || end - start > TimeSpan.FromDays(90)) return Invalid();
-                    if (source != null && !book.Events.Any(e => e.SourceId == source)) return Missing();
+                    if (source is not (null or DemoWorkspace.Work or DemoWorkspace.Life)) return Missing();
                     rows = book.Between(start, end)
                         .Where(e => (source == null || e.SourceId == source) && e.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
                         .Select(EventData);
@@ -116,10 +118,9 @@ public sealed class ReadService(CalendarBook book)
         static object Source(string id, string name, string sourceType) =>
             new { id, name, sourceType, isDefault = false, capabilities = new[] { "read" } };
         if (kind != "taskList")
-            foreach (var entry in book.Events.DistinctBy(e => e.SourceId))
-                yield return Source(entry.SourceId, entry.SourceName, "calendar");
-        if (kind != "calendar" && book.Tasks.FirstOrDefault() is { } task)
-            yield return Source(TaskSource, task.List, "taskList");
+            foreach (var id in new[] { DemoWorkspace.Work, DemoWorkspace.Life })
+                yield return Source(id, DemoWorkspace.SourceName(id), "calendar");
+        if (kind != "calendar") yield return Source(TaskSource, DemoWorkspace.SourceName(TaskSource), "taskList");
     }
 
     private IEnumerable<object> Tasks(JsonElement args, DateOnly? first, DateOnly? after)
@@ -135,18 +136,36 @@ public sealed class ReadService(CalendarBook book)
             .OrderBy(t => t.DueDate ?? DateOnly.MaxValue).Select(TaskData);
     }
 
-    private static object TaskData(Todo task) => new
-    {
-        kind = "task", id = task.Id, version = $"v{task.Revision}", sourceId = TaskSource,
-        title = task.Title, completed = task.Completed, dueDate = task.DueDate, writable = false
-    };
+    private static bool NotesRequested(JsonElement args) =>
+        args.TryGetProperty("includeNotes", out var value) && value.ValueKind == JsonValueKind.True;
 
-    private static object EventData(Appointment entry)
+    private static object TaskData(Todo task) => TaskData(task, false);
+    private static object TaskData(Todo task, bool includeNotes)
+    {
+        var data = new Dictionary<string, object?>
+        {
+            ["kind"] = "task", ["id"] = task.Id, ["version"] = $"v{task.Revision}", ["sourceId"] = TaskSource,
+            ["title"] = task.Title, ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
+            ["writable"] = false, ["remindAt"] = task.RemindAt
+        };
+        if (includeNotes) data["notes"] = task.Notes;
+        return data;
+    }
+
+    private static object EventData(Appointment entry) => EventData(entry, false);
+    private static object EventData(Appointment entry, bool includeNotes)
     {
         object when = entry.AllDay
             ? new { startDate = DateOnly.FromDateTime(entry.Start.Date), endDateExclusive = DateOnly.FromDateTime(entry.End.Date) }
-            : new { start = entry.Start, end = entry.End, timeZone = Zone };
-        return new { kind = "event", id = entry.Id, version = "v1", sourceId = entry.SourceId, title = entry.Title, writable = false, when };
+            : new { start = entry.Start, end = entry.End, timeZone = entry.Zone ?? Zone };
+        var data = new Dictionary<string, object?>
+        {
+            ["kind"] = "event", ["id"] = entry.Id, ["version"] = $"v{entry.Revision}", ["sourceId"] = entry.SourceId,
+            ["title"] = entry.Title, ["writable"] = false, ["when"] = when, ["location"] = entry.Location,
+            ["reminderMinutes"] = entry.ReminderMinutes
+        };
+        if (includeNotes) data["notes"] = entry.Notes;
+        return data;
     }
 
     private static DateTimeOffset Midnight(DateOnly day, TimeZoneInfo zone)

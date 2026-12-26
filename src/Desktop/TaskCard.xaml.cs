@@ -10,7 +10,8 @@ public partial class TaskCard : UserControl
     private readonly CalendarBook book;
     private readonly PanelState state;
     private bool expanded;
-    public event Action? Changed;
+    internal event Action<EditorRequest>? Edit;
+    internal event Action<Todo>? ToggleTask;
 
     internal TaskCard(CalendarBook book, PanelState state, Action menu)
     {
@@ -21,6 +22,7 @@ public partial class TaskCard : UserControl
         Clip = CalendarCard.Shell(new Size(395,183), 0);
         Paper.Data = CalendarCard.Shell(new Size(395,183), .5);
         More.Click += (_, _) => menu();
+        Add.Click += (_, _) => Edit?.Invoke(new(NewTask: true));
         Completed.Click += (_, _) => { expanded = !expanded; Render(); };
         Render();
     }
@@ -39,6 +41,8 @@ public partial class TaskCard : UserControl
         var done = book.Tasks.Count(t => t.Completed);
         Caption.Text = $"待办 {book.Tasks.Count - done}";
         Caption.Foreground = red;
+        Add.Visibility = book.Demo && !state.Privacy ? Visibility.Visible : Visibility.Collapsed;
+        Add.Foreground = red;
         Origin.Text = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" :
             book.TaskList == null ? "Outlook 未连接" : $"只读 · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
         Origin.ToolTip = Origin.Text;
@@ -53,6 +57,10 @@ public partial class TaskCard : UserControl
                          .OrderBy(t => t.Completed).ThenBy(t => t.DueDate ?? DateOnly.MaxValue))
             {
                 var row = new DockPanel();
+                var check = new CheckBox { Width = 28, IsChecked = task.Completed, IsEnabled = book.Demo };
+                AutomationProperties.SetName(check, task.Title);
+                check.Click += (_, _) => ToggleTask?.Invoke(task);
+                row.Children.Add(check);
                 var due = task.DueDate;
                 var today = DateOnly.FromDateTime(DateTime.Now);
                 var date = new TextBlock { Text = due == null ? "无日期" : due < today ? "逾期" :
@@ -64,18 +72,16 @@ public partial class TaskCard : UserControl
                 var label = new TextBlock { Text = task.Title, TextTrimming = TextTrimming.CharacterEllipsis,
                     ToolTip = task.List + " · " + task.Title };
                 if (task.Completed) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = muted; }
-                row.Children.Add(label);
-                var check = new CheckBox { Content = row, IsChecked = task.Completed, IsEnabled = book.Demo };
-                AutomationProperties.SetName(check, task.Title);
-                void Toggle(object sender, RoutedEventArgs args)
+                if (book.Demo)
                 {
-                    if (book.PreviewToggle(task.Id) is { } preview && book.Apply(preview) != null)
-                        Changed?.Invoke();
-                    Render();
+                    var edit = new Button { Content = label, Foreground = Foreground, Padding = new Thickness(0),
+                        HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                    AutomationProperties.SetName(edit, "编辑 " + task.Title);
+                    edit.Click += (_, _) => Edit?.Invoke(new(Id: task.Id));
+                    row.Children.Add(edit);
                 }
-                check.Checked += Toggle;
-                check.Unchecked += Toggle;
-                Rows.Children.Add(check);
+                else row.Children.Add(label);
+                Rows.Children.Add(row);
             }
         }
         if (Rows.Children.Count == 0)

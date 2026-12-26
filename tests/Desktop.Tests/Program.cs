@@ -95,6 +95,7 @@ internal static class Program
         Check(!fake.Queried.Any() && Book(1).IsChecked == false, "No report with changed visible identities");
         Check(fake.PutCount == 0, "Read-only desktop");
         window.Close();
+        AgendaChecks.Run(Check);
         Console.WriteLine($"Passed {checks} isolated WPF checks");
     }
 }

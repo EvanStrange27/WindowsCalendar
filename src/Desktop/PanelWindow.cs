@@ -18,6 +18,8 @@ internal sealed class PanelWindow : Window
     public Size LogicalSize => new(state.Layout == 4 ? 819 : 395, 607);
     public bool OnDesktop { get; private set; }
     public event Action? Changed;
+    public event Action<EditorRequest>? Edit;
+    public event Action<Todo>? ToggleTask;
 
     public PanelWindow(CalendarBook book, PanelState state, Action menu, bool allowDesktop)
     {
@@ -32,7 +34,8 @@ internal sealed class PanelWindow : Window
         ShowInTaskbar = !allowDesktop;
         ShowActivated = false;
         tasks = new TaskCard(book, state, menu);
-        tasks.Changed += () => Changed?.Invoke();
+        tasks.Edit += request => Edit?.Invoke(request);
+        tasks.ToggleTask += item => ToggleTask?.Invoke(item);
         SourceInitialized += (_, _) =>
         {
             OnDesktop = allowDesktop && !state.Compatibility && DesktopLayer.Attach(this);
@@ -94,8 +97,10 @@ internal sealed class PanelWindow : Window
             _ => null
         };
         var entries = book.Events.Select(e => new Entry(state.Privacy ? "忙碌" : e.Title,
-            e.Start.LocalDateTime, e.End.LocalDateTime, e.AllDay, new Source(e.SourceId,
-                state.Privacy ? "日历" : e.SourceName, e.Accent ?? (e.SourceId == "cal_work" ? "#2489DC" : "#E12648")))).ToArray();
+            e.AllDay ? e.Start.Date : e.Start.LocalDateTime, e.AllDay ? e.End.Date : e.End.LocalDateTime,
+            e.AllDay, new Source(e.SourceId, state.Privacy ? "日历" : e.SourceName,
+                e.Accent ?? (e.SourceId == "cal_work" ? "#2489DC" : "#E12648")), e.Id,
+                state.Privacy ? "" : e.Location ?? "")).ToArray();
         var canvas = new Canvas { Width = LogicalSize.Width, Height = LogicalSize.Height };
         void Place(FrameworkElement element, double x, double y)
         {
@@ -106,7 +111,11 @@ internal sealed class PanelWindow : Window
         void Add(Variant variant, double x = 0, double y = 0)
         {
             var widget = new CalendarCard(variant, month, rendered, entries,
-                day => DayDetails(day, entries), item => DayDetails(item.Start.Date, [item]),
+                day => DayDetails(day, entries), item =>
+                {
+                    if (book.Demo && !state.Privacy) Edit?.Invoke(new(Id: item.Id));
+                    else DayDetails(item.Start.Date, [item]);
+                },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
                 emptyDay: emptyMessage);
             var size = CalendarCard.Sizes[(int)variant];
@@ -134,6 +143,7 @@ internal sealed class PanelWindow : Window
 
     private void DayDetails(DateTime day, IReadOnlyList<Entry> entries)
     {
+        if (book.Demo && !state.Privacy) { Edit?.Invoke(new(Day: day)); return; }
         var coverage = book.CoverageOn(DateOnly.FromDateTime(day));
         if (coverage == CalendarCoverage.NotRead) { menu(); return; }
         var lines = entries.Where(e => e.On(day)).OrderBy(e => e.Start)

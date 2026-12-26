@@ -14,6 +14,7 @@ internal partial class SettingsWindow : Window
     private bool trayFailed;
     internal event Action? OutlookRequested;
     internal event Action? ICloudRequested;
+    internal event Action? EditorRequested;
     private readonly string version = typeof(App).Assembly.GetName().Version!.ToString(3);
 
     public SettingsWindow(PanelState state, CalendarBook book, bool desktop, Action refresh, Action reset,
@@ -30,6 +31,8 @@ internal partial class SettingsWindow : Window
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
             "只读取手动选择的来源。内容保留在本次运行的内存中，自动化读取已关闭。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
+        Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+        Editor.Click += (_, _) => EditorRequested?.Invoke();
         OutlookButton.Click += (_, _) => OutlookRequested?.Invoke();
         ICloudButton.Click += (_, _) => ICloudRequested?.Invoke();
         VersionText.Text = $"WindowsCalendar   {version}";
@@ -82,6 +85,7 @@ internal partial class SettingsWindow : Window
         SizeText.Text = $"{ScaleChoice.Value:0}%";
         Private.IsChecked = state.Privacy;
         Connections.IsEnabled = !state.Privacy && !state.Paused;
+        Editor.IsEnabled = !state.Privacy;
         LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，请从托盘恢复。" :
             $"iCloud  {ReadTime(book.EventsReadAt)}" +
             (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +

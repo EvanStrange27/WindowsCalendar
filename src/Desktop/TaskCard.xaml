@@ -10,7 +10,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border Background="Transparent" CornerRadius="5" x:Name="bg" Padding="4,2">
-              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
@@ -51,6 +51,8 @@
     <DockPanel Margin="20,16,20,14">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
         <Button DockPanel.Dock="Right" x:Name="More" FontSize="15" Content="⋯" ToolTip="设置与布局" AutomationProperties.Name="设置与布局"/>
+        <Button DockPanel.Dock="Right" x:Name="Add" FontSize="19" Content="+" Padding="5,0"
+          ToolTip="新建待办或日程" AutomationProperties.Name="新建待办或日程"/>
         <Button DockPanel.Dock="Right" x:Name="Completed" FontSize="12" Margin="0,0,6,0"/>
         <TextBlock x:Name="Caption" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
         <Border Width="1" Height="14" Margin="8,0" Background="{DynamicResource Line}"/>

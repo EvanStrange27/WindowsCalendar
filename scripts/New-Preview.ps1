@@ -8,6 +8,18 @@ if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchite
     throw 'Run this script in Windows x64 PowerShell.'
 }
 
+function Assert-PackageBinary([string]$Library, [string]$Entry, [string]$Path) {
+    # Build-WindowsCalendar verified the isolated .nupkg files against windows-packages.json.
+    $name = $Library.ToLowerInvariant().Replace('/', '.') + '.nupkg'
+    $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath ".tools/windows-feed/$name").Path)
+    try {
+        $content = $zip.GetEntry($Entry).Open()
+        try { $expected = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($content)) }
+        finally { $content.Dispose() }
+        if ((Get-FileHash -LiteralPath $Path).Hash -ne $expected) { throw "Unverified library $Library" }
+    } finally { $zip.Dispose() }
+}
+
 function Assert-PreviewBinary([string]$Path) {
     $stream = [IO.File]::OpenRead($Path)
     try {
@@ -30,6 +42,7 @@ try {
     $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = '1'
     $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
     $env:DOTNET_NOLOGO = '1'
+    $env:NUGET_CERT_REVOCATION_MODE = 'offline'
     pwsh -NoProfile -File ./scripts/Build-WindowsCalendar.ps1 -Configuration Release
     $dotnet = if (Test-Path .tools/dotnet/dotnet.exe) { (Resolve-Path .tools/dotnet/dotnet.exe).Path } else { 'dotnet' }
     $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.VersionPrefix
@@ -39,7 +52,12 @@ try {
     $run = 'preview-{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss'), [guid]::NewGuid().ToString('N').Substring(0,8)
     $work = (New-Item -ItemType Directory -Path "artifacts/$run").FullName
     $stage = (New-Item -ItemType Directory -Path "$work/WindowsCalendar").FullName
-    $empty = (New-Item -ItemType Directory -Path "$work/offline").FullName
+    $reviewed = @{
+        'Microsoft.Data.Sqlite.Core/10.0.12' = 'lib/net8.0/Microsoft.Data.Sqlite.dll'
+        'SQLitePCLRaw.core/2.1.12' = 'lib/netstandard2.0/SQLitePCLRaw.core.dll'
+        'SQLitePCLRaw.provider.winsqlite3/2.1.11' = 'lib/netstandard2.0/SQLitePCLRaw.provider.winsqlite3.dll'
+    }
+    $external = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $apps = [ordered]@{Desktop='WindowsCalendar'; Automation='wcal'}
     foreach ($project in $apps.Keys) {
@@ -47,20 +65,34 @@ try {
         $output = "$work/publish/$project"
         # Rebuild without symbols so CodeView cannot disclose a developer's absolute PDB path.
         & $dotnet publish "src/$project/$project.csproj" -c Release --no-self-contained `
-            --artifacts-path "$work/build" --output $output "-p:RestoreSources=$empty" `
+            --artifacts-path "$work/build" --output $output `
             -p:NuGetAudit=false -p:DebugType=None -p:DebugSymbols=false
 
         $deps = Get-Content "$output/$app.deps.json" -Raw | ConvertFrom-Json -AsHashtable
         $files = @("$app.exe","$app.runtimeconfig.json","$app.deps.json")
         foreach ($library in $deps.libraries.Keys) {
             $name = $library.Split('/')[0]
+            if ($project -eq 'Desktop' -and $deps.libraries[$library].type -eq 'package' -and
+                $library -cin $reviewed.Keys) {
+                $entry = $reviewed[$library]
+                $target = $deps.targets[$deps.runtimeTarget.name][$library]
+                if ($target.runtime.Count -ne 1 -or $entry -cnotin $target.runtime.Keys -or
+                    $target.native -or $target.runtimeTargets) { throw "Unexpected assets for $library" }
+                $file = [IO.Path]::GetFileName($entry)
+                if (!$external.Add($file)) { throw "Duplicate library $file" }
+                $files += $file
+                continue
+            }
             if ($deps.libraries[$library].type -ne 'project' -or
-                $name -cnotin $app,'Core','OutlookTasks','ICloud' -or $library -cne "$name/$version") {
+                $name -cnotin $app,'Core','OutlookTasks','ICloud','Storage' -or $library -cne "$name/$version") {
                 throw "Unreviewed dependency $library"
             }
             $files += "$name.dll"
         }
         if ("$app.dll" -cnotin $files -or 'Core.dll' -cnotin $files) { throw "Missing $app or Core" }
+        if ($project -eq 'Desktop' -and ('Storage.dll' -cnotin $files -or $external.Count -ne $reviewed.Count)) {
+            throw 'Missing storage dependencies'
+        }
         foreach ($file in $files) {
             if ($allowed.Add($file)) {
                 Copy-Item -LiteralPath "$output/$file" -Destination $stage
@@ -70,11 +102,16 @@ try {
         }
     }
 
-    $notice = 'third-party/WinMacCalendar'
-    New-Item -ItemType Directory -Path "$stage/$notice" -Force | Out-Null
-    foreach ($file in 'LICENSE','NOTICE.md') {
-        [void]$allowed.Add("$notice/$file")
-        Copy-Item -LiteralPath "$notice/$file" -Destination "$stage/$notice"
+    $notices = @{
+        'third-party/WinMacCalendar' = @('LICENSE','NOTICE.md')
+        'third-party/Storage' = @('NOTICE.md','MIT.LICENSE','SQLitePCLRaw.LICENSE')
+    }
+    foreach ($notice in $notices.Keys) {
+        New-Item -ItemType Directory -Path "$stage/$notice" -Force | Out-Null
+        foreach ($file in $notices[$notice]) {
+            [void]$allowed.Add("$notice/$file")
+            Copy-Item -LiteralPath "$notice/$file" -Destination "$stage/$notice"
+        }
     }
     [void]$allowed.Add('Start-Demo.cmd')
     [IO.File]::WriteAllText("$stage/Start-Demo.cmd", "@echo off`r`nsetlocal DisableDelayedExpansion`r`nstart `"`" `"%~dp0WindowsCalendar.exe`" --demo`r`n", [Text.Encoding]::ASCII)
@@ -83,7 +120,8 @@ try {
 WindowsCalendar $version · Windows x64 本地预览
 
 需要 Windows 11 x64 与 .NET 10 桌面运行时（x64）。请先解压全部文件。
-双击 Start-Demo.cmd 打开离线演示，仅使用虚构数据。勾选待办后可从托盘隐藏、恢复或退出。
+双击 Start-Demo.cmd 打开离线演示，仅使用虚构数据。点待办的加号或从托盘新建，点标题编辑。
+演示记录与草稿保存在当前 Windows 用户的本机目录，关闭后仍保留。请勿录入私人内容。
 直接打开 WindowsCalendar.exe 进入独立的账户预览模式。真实账户自动化已关闭。
 
 保持演示面板运行，关闭隐私模式。在解压目录运行下列命令测试只读查询。
@@ -92,7 +130,7 @@ WindowsCalendar $version · Windows x64 本地预览
 供本地 MCP 客户端启动的命令为 .\wcal.exe mcp serve --stdio --demo
 
 此开发样品未经签名，不提供自动安装。桌面层等复用源码遵循 MPL-2.0。
-许可和说明见 third-party/WinMacCalendar/LICENSE 与 NOTICE.md。
+许可和说明见 third-party/WinMacCalendar 与 third-party/Storage。
 源码与修改见 https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop
 "@ | Set-Content -LiteralPath "$stage/README.txt" -Encoding utf8BOM
 
@@ -100,7 +138,10 @@ WindowsCalendar $version · Windows x64 本地预览
     foreach ($item in Get-ChildItem -LiteralPath $stage -File -Recurse -Force) {
         $name = [IO.Path]::GetRelativePath($stage, $item.FullName).Replace('\','/')
         if (!$allowed.Contains($name) -or !$item.Length -or $item.LinkType) { throw "Unexpected preview file $name" }
-        if ($item.Extension -in '.dll','.exe') { Assert-PreviewBinary $item.FullName }
+        if ($external.Contains($name)) {
+            $library = $reviewed.Keys | Where-Object { [IO.Path]::GetFileName($reviewed[$_]) -ceq $name }
+            Assert-PackageBinary $library $reviewed[$library] $item.FullName
+        } elseif ($item.Extension -in '.dll','.exe') { Assert-PreviewBinary $item.FullName }
         $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($item.FullName)).Replace("`0",'')
         if ($text -match '(?i)[a-z]:[\\/]+Users[\\/]' -or $text.Contains($root, [StringComparison]::OrdinalIgnoreCase)) {
             throw "Local path in $name"

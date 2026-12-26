@@ -21,9 +21,10 @@ internal sealed class PanelState
     public double Scale { get; set; } = 1;
     public string[]? CompletedDemoIds { get; set; }
 
-    private static string PathFor(bool demo) => Path.Combine(
+    internal static string DirectoryFor(bool demo) => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WindowsCalendar", demo ? "Demo" : "User", "panel.json");
+        "WindowsCalendar", demo ? DesktopPipe.DemoScope : "User");
+    private static string PathFor(bool demo) => Path.Combine(DirectoryFor(demo), "panel.json");
 
     public static PanelState Load(CalendarBook book)
     {
@@ -41,7 +42,8 @@ internal sealed class PanelState
         Left = panel.Left;
         Top = panel.Top;
         Hidden = !panel.IsVisible;
-        CompletedDemoIds = book.Demo ? book.Tasks.Where(t => t.Completed).Select(t => t.Id).ToArray() : null;
+        // Legacy completion is imported on first use. New data only goes to the protected store.
+        CompletedDemoIds = null;
         string path = PathFor(book.Demo);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(this));

@@ -10,7 +10,10 @@ public static class DesktopPipe
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static readonly string Session = $"{WindowsIdentity.GetCurrent().User!.Value}.{Process.GetCurrentProcess().SessionId}";
-    public static string Name(bool demo) => $"WindowsCalendar.v1.{Session}.{(demo ? "Demo" : "User")}";
+    // Test isolation only accepts normalized IDs, never paths or new account scopes.
+    public static string DemoScope { get; } = Guid.TryParseExact(Environment.GetEnvironmentVariable(
+        "WCAL_DEMO_SESSION"), "N", out var id) ? $"Demo-{id:N}" : "Demo";
+    public static string Name(bool demo) => $"WindowsCalendar.v1.{Session}.{(demo ? DemoScope : "User")}";
 
     public static async Task<string> CallAsync(bool demo, string request, CancellationToken cancellationToken)
     {

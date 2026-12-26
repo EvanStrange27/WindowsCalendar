@@ -55,6 +55,9 @@ public sealed class ChangeQueue
     public IReadOnlyList<ItemChange> Drafts => drafts.Values.Select(r => r.Value).ToArray();
     public Operation? Find(Guid requestId) => requests.GetValueOrDefault(requestId)?.Value;
     public Stored<LocalItem>? Item(Guid id) => entries.GetValueOrDefault(id);
+    public IReadOnlyList<Operation> Undoable(DateTimeOffset now) => requests.Values.Select(r => r.Value)
+        .Where(o => o.Change.Delete && o.State is DispatchState.Queued or DispatchState.LocalOnly &&
+            o.NotBefore > now).OrderByDescending(o => o.NotBefore).ToArray();
 
     public ChangeQueue(IWorkspaceStore store)
     {
@@ -187,7 +190,9 @@ public sealed class ChangeQueue
             new(Section.Operation, op.Id, 0, op)
         ];
         var draft = drafts.GetValueOrDefault(change.ItemId);
-        bool release = draft?.Value == change;
+        // The user can type again between autosave and Save. Never clear another editor's work.
+        bool release = draft?.Value.RequestId == change.RequestId &&
+            draft.Value.ExpectedRevision == change.ExpectedRevision;
         if (release) edits.Add(new(Section.Draft, change.ItemId, draft!.Revision, null));
         store.Commit(edits.ToArray());
         entries[change.ItemId] = new(change.ItemId, change.ExpectedRevision + 1, item);

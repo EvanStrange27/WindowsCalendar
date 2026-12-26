@@ -75,6 +75,7 @@ try
     }
     Check(WorkspaceStore.RecoverDrafts<string>(path).Single() == prior, "Keep the prior recovery point");
     checks += QueueChecks.Run(Path.Combine(folder.FullName, "queue.sqlite"), marker);
+    checks += WorkspaceChecks.Run(Path.Combine(folder.FullName, "demo.sqlite"), marker);
     foreach (var file in folder.EnumerateFiles())
     {
         var bytes = File.ReadAllBytes(file.FullName).AsSpan();

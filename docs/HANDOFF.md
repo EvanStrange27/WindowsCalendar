@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.2 已建立加密存储和核心队列，下一步将编辑接到演示桌面。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。
+按 [验收清单](acceptance.md) 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.3 演示桌面已接入受保护的本机存储、编辑与草稿。下一步做并发修改的三方核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。
 
 ## 📍 进度与证据
 
@@ -139,5 +139,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 在 P1.2 后补验。仅沿用 P0.8 的原任务和 P0.9 的单个日程回执。用户确认已在手机操作，执行 `AccountChecks.exe --outlook inspect <编号>` 两次均为同一对象、唯一匹配、已改名、已完成且外部状态发生变化。
 - 用 `AccountChecks.exe --icloud` 连接，核对后创建一次。手机改期后首次检查被结构保护拦下。用 `dotnet run --project tests/AccountChecks --no-restore` 验证提醒、时区定义、真实重复与原件保留等 41 项。用 `dotnet publish tests/AccountChecks -c Debug --no-restore -o <本机隔离目录>` 重开同一回执，只读核对新时间，再按最新 ETag 修改地点一次。服务器返回原标识、新时间及地点。关闭验证窗口。
 - 桌面原会话在创建前后及改期后刷新同一选择，汇总符合预期。未新增其他条目，未删除。手机最终地点显示与其他清单仍待确认。下一步继续 P1 本机编辑，禁止将本次授权沿用到以后。
+
+### P1.3 · 离线编辑器
+
+- 从 `4d5d28c` 继续。接通演示区的加密 SQLite 工作副本和本机队列。托盘、月历、待办标题与设置可以进入编辑，圆圈勾选独立。日期筛选、搜索、全天、起止时间、地点、截止日期、备注、草稿及删除撤销已实现。账户和外部写入保持关闭。
+- 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，无警告和错误，共 368 项。用独立演示会话运行 `WindowsCalendar.exe --demo --settings`，窗口操作见验收。另运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1`、`node scripts/Test-Codex.mjs`，退出后用 `-ExpectUnavailable` 核对离线错误。
+- 本机用 `pwsh -NoProfile -File scripts/New-Preview.ps1` 初验依赖校验、许可复制和 ZIP。推送后需从干净提交重新构建并检验解压件。下一步补三方比较及并发冲突的恢复。此阶段尚无后台同步和自动化写入。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

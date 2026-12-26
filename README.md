@@ -1,6 +1,6 @@
 # WindowsCalendar
 
-_Windows 11 桌面日程与待办小组件 · P0 本地预览 · [从这里接手开发](docs/HANDOFF.md)_
+_Windows 11 桌面日程与待办小组件 · P1 本地预览 · [从这里接手开发](docs/HANDOFF.md)_
 
 ---
 
@@ -17,6 +17,8 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 首次联网准备依赖后即可跳过第一条命令。构建和默认测试仅使用隔离的本地包源及虚构数据。[存储依赖与许可](third-party/Storage/NOTICE.md)。
 
 按 **Win+D** 查看组件，点待办圆圈勾选，在「已完成」恢复。右键组件或点「⋯」可切换五种布局、深浅色与缩放。单击托盘图标隐藏或恢复，右键可重置位置、重启和退出。桌面层异常时，勾选设置里的「使用兼容窗口」并重启。
+
+演示区支持本机编辑。点待办右上角的「＋」新建，点标题编辑，点月历日期看当天，在托盘进入「日程、待办与草稿」。输入后停顿片刻会自动保存草稿。按 **Ctrl+S** 或「保存」提交到本机，删除后有 10 秒可撤销。演示内容可由同一会话的本机 CLI 与 MCP 读取，切勿录入真实信息。
 
 日历视图改编自 [WinMacCalendar](third-party/WinMacCalendar/NOTICE.md)，保留原组件比例、连续圆角、农历和日历色。字体由系统提供，大字日期使用自绘数字。CLI 与 MCP 演示见 [接入手册](docs/automation.md)。
 

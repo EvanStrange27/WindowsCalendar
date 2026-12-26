@@ -23,6 +23,8 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 测试账户隔离时，先启动无参数的桌面实例，再显式运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked`。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。
 
+演示现在会保留编辑过的内容。在独立 PowerShell 进程先设置 `$env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString('N')`，再从同一进程启动演示、CLI 和测试。它们将使用另一个演示目录和通信管道，不改变账户会话。需要可复现的样例时使用新的会话值。草稿不出现在查询结果里，只有保存的修改才会更新版本并清除旧分页游标。
+
 **Codex 实测。** 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 `node scripts/Test-Codex.mjs`，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。
 
 下文的实际账户授权、审批与写入仍为设计目标。尚未在 Dot 上调用。

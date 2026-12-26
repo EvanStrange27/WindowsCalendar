@@ -11,11 +11,11 @@ internal static class WidgetFonts
 
 public sealed record Source(string Scope, string Name, string Accent);
 
-public sealed record Entry(string Title, DateTime Start, DateTime End, bool AllDay, Source Source)
+public sealed record Entry(string Title, DateTime Start, DateTime End, bool AllDay, Source Source,
+    string Id = "", string Location = "")
 {
     public TimeSpan Travel => TimeSpan.Zero;
     public bool Holiday => false;
-    public string Location => "";
     public string TimeRange => AllDay ? "全天" : $"{Start:HH:mm} – {End:HH:mm}";
     public bool On(DateTime day) => Start < day.Date.AddDays(1) && End > day.Date;
 }

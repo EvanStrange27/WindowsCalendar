@@ -1,10 +1,11 @@
 namespace WindowsCalendar.Core;
 
 public sealed record Appointment(string Id, string Title, DateTimeOffset Start, DateTimeOffset End,
-    string SourceId, string SourceName, bool AllDay = false, string? Accent = null);
+    string SourceId, string SourceName, bool AllDay = false, string? Accent = null,
+    int Revision = 1, string? Location = null, string? Notes = null, int? ReminderMinutes = null, string? Zone = null);
 
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
-    int Revision = 1, string List = "个人任务");
+    int Revision = 1, string List = "个人任务", string? Notes = null, DateTimeOffset? RemindAt = null);
 
 public sealed record TaskPreview(string Id, int ExpectedRevision, bool Completed);
 
@@ -93,6 +94,14 @@ public sealed class CalendarBook
 
     public IEnumerable<Appointment> Between(DateTimeOffset start, DateTimeOffset end) =>
         Events.Where(e => e.Start < end && e.End > start).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start);
+
+    internal void DisplayDemo(IReadOnlyList<Appointment> events, IReadOnlyList<Todo> tasks)
+    {
+        if (!Demo) throw new InvalidOperationException();
+        Events = events;
+        Tasks = tasks;
+        AsOf = DateTimeOffset.UtcNow;
+    }
 
     public TaskPreview? PreviewToggle(string id) =>
         Demo && Tasks.FirstOrDefault(t => t.Id == id) is { } item
