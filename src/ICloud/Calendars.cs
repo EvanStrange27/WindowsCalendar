@@ -24,6 +24,7 @@ public sealed class CloudCalendar
     public string DisplayColor => Color?.Length is 7 or 9 && Color[0] == '#' && Color[1..].All(Uri.IsHexDigit)
         ? Color[..7] : "#007AFF";
     public bool CanWrite { get; }
+    public bool HasDuplicateName { get; internal set; }
     public override string ToString() => CanWrite ? Name : Name + "（只读）";
 }
 

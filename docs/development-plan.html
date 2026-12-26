@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.11 的独立预览包 <code>253c03b</code> 已在本机更新并启动。已记住的 iCloud 日历和经典 Outlook 清单在账户模式启动、解除隐私和暂停后会自动读取。首次仍由本人在本机设置，详见<a href="#start">使用说明</a>。真实账号重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.12 已完成本机自动化权限保存与恢复，待复验独立包。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。真实账号授权重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -256,7 +256,7 @@ article .refs{word-break:break-word}
 <tr>
 <td>MCP 与 CLI</td>
 <td>56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新</td>
-<td>Codex 在隔离配置中实测，Dot 待验。账户模式默认仅状态诊断。记住桌面连接不会恢复助手授权，也不会向助手提供凭据</td>
+<td>Codex 在隔离配置中实测，Dot 待验。账户模式首次仅状态诊断。另行保存的助手授权在核对原来源后恢复，不提供凭据</td>
 </tr>
 <tr>
 <td>开发环境</td>
@@ -612,6 +612,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从已推送的 <code>253c03b</code> 运行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。1,025 项离线检查通过，解压后复验 494 个文件、322 项 WPF、7 项本地更新演练、托盘和启动器、CLI、MCP、模拟账户和隔离 Codex。ZIP 共 76,603,651 字节，SHA-256 为 <code>D1237DB0F9D5D6732BBA0FCD050199C05C0FD4EAF1F0BAA38AA684673B43350A</code>。</li>
 <li><code>Get-FileHash</code> 核对本机旧包。确认没有正在使用的连接和编辑窗口，从设置正常退出，原位更新 10 个文件。用 <code>Start-Process</code> 启动桌面快捷方式，复核提交版本和两路记住选项。运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory &lt;程序目录&gt; -ExpectAccountLocked</code> 通过。用 <code>node scripts/Build-Docs.cjs</code> 更新离线版。尚待本人完成首次选择和真实重启复验。未打标签或发布。</li>
 </ul>
+<h4>P6.12 · 在本机长期保存自动化权限</h4>
+<ul>
+<li>从已推送的 <code>59d34aa</code> 继续。「应用选择」将完整授权单独保存在当前 Windows 用户的 DPAPI 文件中。关闭来源、暂停、隐私或退出仅停止本次共享。原来源完整读取后恢复查询、字段与修改申请权限。「撤销全部」清除保存的授权，暂停时无需展示来源即可撤销。未批准的操作不随权限恢复。</li>
+<li><code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 从缺少权限持久化接口开始，后续复现隐藏的同名日历未阻止授权。按完整目录检查重名后通过。执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，共 1,051 项通过，含 348 项 WPF 和 56 项契约，零警告与错误。</li>
+<li><code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 验证 CLI 和 MCP 从同一临时目录恢复授权，详见<a href="#tests">验收</a>。未改变 v1 工具或结果结构。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。下一步从干净提交复验独立包，不代替用户授予真实来源权限。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -714,7 +720,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p><strong>P6.10 本机字体。</strong> 展开「设置与布局 → 字体」，可分别选择中文、英文与数字、大号文字和大字日期。可使用 Windows 字体，或将有权使用的字体放入当前用户的应用字体文件夹并重启。应用只保存字体名称与来源类别，演示和账户模式各自保存选择。普通文本找不到所选字体时使用系统字体，日期字体缺失或缺少数字时保留自绘数字。图标与代码字段保留专用字体。选择即生效，也可一键恢复默认。</p>
 <p><strong>P6.5 账户初始面板。</strong> 日程与待办卡片在尚未读取时各自显示连接入口。只打开用户所选的连接窗口，互不触发。已读取的空日历或空清单保留已连接状态。未连接、暂停和隐私状态不将未知待办数显示为零。首次打开不自动连接、读取或申请权限。</p>
 <p><strong>P6.11 记住连接。</strong> iCloud 成功发现日历后默认在本机保存 Apple 账户、App 专用密码和地区。应用直接复用当前 Windows 会话中已登录的经典 Outlook，无需输入微软密码。读取成功后分别记住日历和清单标识、已确认的默认日历及是否加密保留内容。用户可选择只连接一次，也可随时忘记已保存的连接。</p>
-<p>启动或解除暂停和隐私限制时，两路独立恢复。仅按原标识核对并读取，经典 Outlook 尚未启动时等用户打开。连接恢复不触发写入，不恢复定时核对或助手授权。关闭来源窗口结束本次编辑和共享，保留记住的连接。详见<a href="#sync">同步约定</a>。</p>
+<p>启动或解除暂停和隐私限制时，两路独立恢复。仅按原标识核对并读取，经典 Outlook 尚未启动时等用户打开。连接恢复不触发写入，也不开启定时核对。关闭来源窗口结束本次编辑和共享，保留记住的连接。详见<a href="#sync">同步约定</a>。</p>
+<p><strong>P6.12 记住自动化权限。</strong> 账户模式首次只允许状态诊断。用户在「自动化权限」点「应用选择」后，本机为当前 Windows 用户加密保存可查询的来源、可见字段和允许申请修改的来源。重新读取并核对原来源后恢复 CLI 和 MCP 的共享范围，每笔修改仍须本人在电脑上批准。「撤销全部」同时停止共享并清除保存的授权。演示区重启后仍为只读。</p>
 <h3>🔔 托盘与进程管理</h3>
 <p>托盘在主窗口和账户连接之前初始化。WPF 使用显式退出模式。主面板关闭按钮和 Alt+F4 默认隐藏面板，第一次隐藏时说明如何找回。设置窗口关闭只关闭设置。应用退出不调用 Outlook 的 <code>Quit</code>，不结束 Explorer，也不终止其他实例所属的进程。</p>
 <div class="table-box" tabindex="0"><table>
@@ -1000,7 +1007,10 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <td>复用已登录的经典 Outlook，重新枚举清单并匹配原指纹。身份无法确认时需重新选择</td>
 </tr>
 </tbody></table></div>
-<p>启动和恢复读取时只核对已记住的来源。暂停或进入隐私模式时停止连接，两项都解除后才允许恢复。任何一路失败不阻止另一路读取。自动恢复不派发待提交操作，不重开定时核对，不恢复 CLI 或 MCP 授权。</p>
+<p>启动和恢复读取时只核对已记住的来源。暂停或进入隐私模式时停止连接，两项都解除后才允许恢复。任何一路失败不阻止另一路读取。自动恢复不派发待提交操作，也不重开定时核对。</p>
+<h4>P6.12 本机自动化权限</h4>
+<p>记住连接本身不会授权 CLI 和 MCP。用户在「自动化权限」中应用的选择按当前 Windows 用户加密保存在本机。关闭来源、暂停、进入隐私模式或退出应用会暂时停止共享。「撤销全部」还会清除已保存的授权，包括当前未连接的来源。</p>
+<p>只在启用加密保存并成功读取后核对原授权。来源类型、标识和名称必须匹配，重名或仅名称相同的来源不能继承权限。恢复修改申请权限还需核对默认目标和可写性。每笔修改仍需单独批准，重新连接不会批准或重发旧申请。</p>
 <h3>📆 iCloud 日历</h3>
 <p><strong>P0.7 快照读取。</strong> 桌面只读所勾选日历的快照，每次先按标识重新发现。关闭窗口后释放连接。默认日历须单独确认。支持两个地区各自的 CalDAV 主机与同区数字分片，禁止跨区转发凭据。每批最多 32 个资源，校验逐项 ETag 与完整性。普通日程须有明确起止时间，界面显示本机时区。</p>
 <ul>
@@ -1224,17 +1234,19 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 <p>演示初始开放七项只读查询。数据为虚构样例，<code>mode=demo</code> 时 ready 表示演示数据可读。隐私模式及未授权账户只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。当前用内置 JSON 和 stdio 实现工具协议，支持 2025-06-18 与 2025-11-25。</p>
 <p><strong>演示审批</strong>　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」。重新发现工具后可见全部 18 项。静态 <code>wcal describe --json</code> 总是列出本机契约，实际权限见 <code>system_status.availableTools</code>。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。点「稍后处理」可从托盘重新打开。在本机逐条批准后，<code>localSaved</code> 只表示已保存到演示区。删除后可以在编辑器中撤销，限十秒。撤权、隐私、暂停和退出取消未批准申请。重启不恢复写权限。演示刷新只重新读取本机数据。</p>
 <p>要在独立的新演示实例中执行双端回归，运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code>。脚本仅控制它自己启动的演示窗口，逐条核对两端预览、审批、拒绝、撤权、冲突、重试、删除和重读。加 <code>-ExerciseCodex</code> 可另测隔离的本机 Codex 客户端。需要 Node.js 和 Codex CLI，不调用模型。</p>
-<p>测试账户隔离时，先启动无参数的桌面实例，再显式运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked</code>。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。</p>
+<p>测试未授权账户时，请使用未保存连接和自动化权限的独立测试环境。先启动无参数的桌面实例，再显式运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked</code>。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。</p>
 <p>演示现在会保留编辑过的内容。在独立 PowerShell 进程先设置 <code>$env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString(&#39;N&#39;)</code>，再从同一进程启动演示、CLI 和测试。它们将使用另一个演示目录和通信管道，不改变账户会话。需要可复现的样例时使用新的会话值。草稿不出现在查询结果里，只有保存的修改才会更新版本并清除旧分页游标。</p>
 <p><strong>Codex 实测。</strong> 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 <code>node scripts/Test-Codex.mjs</code>，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。</p>
 <h4>在电脑上核对结果</h4>
 <p>在托盘或设置打开「最近操作」，查看本机最近 20 条已登记的修改申请。列表按申请时间排列，显示动作、状态、来源类型和请求号前八位。短编号只是识别提示，工具查状态仍用完整的 <code>requestId</code>。列表不会显示标题、清单名、地点或备注。待批准的请求可从此窗口打开。隐私模式和暂停会关闭该窗口。</p>
-<p>演示区和账户区分开保存回执。重启后仍可从本机查看结果，不会自动开启共享。早期版本没有记录的时间和操作类型会显示为未知。旧的未批准申请显示已取消。此列表没有远程查询或批准接口。来源读回只表示已在对应服务或 Outlook 本机接口核对，手机同步另行确认。</p>
+<p>演示区和账户区分开保存回执。重启后仍可从本机查看结果，旧的未批准申请显示已取消。早期版本没有记录的时间和操作类型会显示为未知。此列表没有远程查询或批准接口。来源读回只表示已在对应服务或 Outlook 本机接口核对，手机同步另行确认。</p>
 <p><strong>隔离重启测试</strong>　在 Windows 交互会话运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle</code>。脚本只启动新的随机演示会话，验证第二次启动转发、锁定、暂停、隐私、重启、草稿、撤回的申请、同一 MCP 进程再次查询和退出后的离线错误。可加 <code>-PreviewDirectory &lt;解压目录&gt;</code> 复验本机 ZIP。测试不会关闭其他正在运行的桌面实例。</p>
 <h4>账户权限</h4>
-<p>无参数桌面和不带 <code>--demo</code> 的工具连接账户会话。即使桌面已自动恢复 iCloud 或 Outlook 连接，CLI 和 MCP 默认仍只允许诊断。助手无法通过这两个接口读取或修改保存的登录信息。</p>
-<p>确认来源已勾选加密保存并完成整次读取，保留来源窗口，在设置或托盘打开「自动化权限」。逐个勾选日历和清单，可另选允许返回地点或备注。点「应用选择」后生效。只读授权不会启用写入。同一 Windows 用户的程序也可使用该授权，内容可能进入助手的对话。请按需授权。</p>
-<p>只选一种来源时可见状态、来源、汇总和该类型的列表与详情。授权两种来源后可用七项查询。备注还要求单条详情显式传入 <code>includeNotes=true</code>。未授权的地点字段不返回。清单与日历不可根据名称自动替换。失效、重名或关闭某个来源窗口会移除该来源的权限。进入隐私模式、暂停或点「撤销全部」会停止共享，重新启动仍需授权。</p>
+<p>无参数桌面和不带 <code>--demo</code> 的工具连接账户会话。首次使用时 CLI 和 MCP 只允许状态诊断。记住 iCloud 或 Outlook 连接不会自动授予助手权限。助手无法通过这两个接口读取或修改保存的登录信息。</p>
+<p><strong>首次授权</strong>　勾选加密保存并完成读取后，在设置或托盘打开「自动化权限」。选择可查询的日历和清单，按需勾选地点、备注和允许申请修改的来源。点「应用选择」后立即生效，应用会为当前 Windows 用户在本机加密保存这些选择。CLI 和 MCP 共用授权，同一 Windows 用户的其他程序也能使用，内容可能进入助手的对话。</p>
+<p><strong>恢复与撤销</strong>　关闭来源窗口、暂停、进入隐私模式或退出应用会暂时停止共享。重启或重连后，只有成功读取并核对原来源，已保存的权限才会恢复。新增、改名或重名的来源不会自动获得授权。默认日历或可写性变化时，请重新核对修改申请权限。</p>
+<p>再次点「应用选择」会用当前勾选项替换全部授权，包括未连接的来源。忘记连接与撤销权限分开管理。点「撤销全部」可停止共享并清除本机保存的授权，即使来源已断开、暂停或处于隐私模式也能操作。</p>
+<p>只选一种来源时可见状态、来源、汇总和该类型的列表与详情。授权两种来源后可用七项查询。备注还要求单条详情显式传入 <code>includeNotes=true</code>。未授权的地点字段不返回。</p>
 <p>服务依据最早一份授权快照报告 <code>asOf</code>。若 <code>stale=true</code>，检查 <code>warnings</code>。其中 <code>outsideWindow</code> 表示超出日期范围，<code>partial</code> 表示有内容无法显示，<code>oldSnapshot</code> 表示快照已超过五分钟，<code>unconfirmed</code> 表示有未核对的操作，<code>paused</code> 表示已暂停，<code>syncing</code> 表示正在刷新。不能凭有这些提示的空列表推断用户空闲。内容较长时会提前分页，按 <code>nextCursor</code> 继续。</p>
 <p>查询权限还包含 <code>sync_refresh</code>。指定 <code>sourceId</code> 只请求该来源，省略则按授权范围逐个刷新。返回 <code>requested</code> 表示已受理，<code>inProgress</code> 表示已有同一范围的刷新。检查 <code>system_status</code> 的来源状态、<code>lastRead</code> 与 <code>warnings</code> 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 <code>refreshFailed</code>。来源失效时会停止共享。十秒内反复刷新同一来源可返回 <code>BUSY</code>。刷新永远不提交积压的修改。</p>
 <p>若希望让助手申请修改，再勾选「允许申请修改」中的具体来源。写权限以查询权限为前提。两类来源齐全且默认日历可写时共可用 16 项。以 <code>availableTools</code> 及来源的 <code>capabilities</code> 为准。界面未启用删除、邀请和批量批准。Outlook 仅处理无日期无提醒的普通任务，支持新增、改名、完成和恢复。iCloud 支持普通日程新增和原日历内修改，新增必须使用已确认的默认日历。修改备注、地点还需对应字段的授权。</p>
@@ -1363,7 +1375,7 @@ codex mcp get windowscalendar
 <li><strong>默认关闭。</strong> 托盘中可以启用只读，限定来源及返回字段。写权限单独开启。授权对两个本地入口共同生效。显示「本机同一用户下有权限的程序可能使用这些接口」。不能仅凭客户端自报的名字识别 Codex 或 Dot。</li>
 <li><strong>只预览。</strong> 调用任一创建、编辑、完成、恢复或删除工具只会创建短期预览。服务端解析目标，保存原始版本、实际来源、规范化差异、授权范围和过期时间，返回摘要与随机 <code>previewId</code>，有效期建议 5 分钟。不同 CLI 进程能在同一授权范围内继续使用它。</li>
 <li><strong>提交请求。</strong> <code>change_apply</code> 先登记 <code>requestId</code> 与不可变预览摘要。默认在本机弹出审批，托盘可再次打开。客户收到 <code>awaitingApproval</code> 后只需查状态。本机批准会触发提交，拒绝、超时或撤销授权都不写入。不得把 <code>--yes</code> 或模型声称「已经确认」当作批准。</li>
-<li><strong>可选简化。</strong> 用户可以在本机显式允许特定清单的普通完成与恢复免二次弹窗。该授权不能扩展到删除、改时间、跨清单、重复任务、冲突覆盖或修改权限。所有删除都必须本机逐条批准，进入与 UI 相同的撤销期。</li>
+<li><strong>逐条批准。</strong> 保存修改申请权限后，每笔操作仍需本人在电脑上批准，包括普通待办的完成与恢复。账户区不支持删除。演示区删除需逐条批准，进入与桌面编辑相同的撤销期。</li>
 <li><strong>核对后写入。</strong> 二次检查权限、来源、当前版本和字段可写性。变化则终止旧预览，重新查询。操作流水与本地修改同事务落盘，沿用同一个 <code>operationId</code>。相同请求和内容重试返回已知状态，不生成第二条。一个预览只允许一次提交。相同请求号换内容报 <code>IDEMPOTENCY_MISMATCH</code>。</li>
 <li><strong>结果分级。</strong> <code>queued</code> 表示本机已排队。<code>outlookSaved</code> 只表示 Outlook 读回成功，<code>icloudConfirmed</code> 表示 iCloud 读回成功。<code>checking</code> 或 <code>needsReview</code> 时只查询，不重复新建。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。</li>
 </ol>
@@ -1853,6 +1865,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>演示双端、重启回执与备注隔离通过，实际账户待验</td>
 </tr>
 <tr>
+<td>A05</td>
+<td>授权后暂停、重开、分路重连，再断开撤销并重启</td>
+<td>只恢复明确选择的原来源、字段与修改申请权限，撤销后持续关闭</td>
+<td>隔离窗口及双端模拟通过，真实授权待验，见 P6.12</td>
+</tr>
+<tr>
 <td>U01</td>
 <td>模拟无 Release、旧版、同版、预发布、限流、断网与新稳定版</td>
 <td>提示准确，检查不会自动安装或阻断两路同步</td>
@@ -1997,6 +2015,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P6.12 · 本机自动化授权</h4>
+<ul>
+<li>Windows x64 临时目录和虚构服务验证授权单独加密、首次关闭、暂停后恢复、延迟重连、缩小权限及断开撤销。改名、同名替代、隐藏的同名日历均不继承授权。默认目标或可写性变化时不恢复修改申请。损坏文件不会启用共享。文件被占用导致无法更新或删除时，本次停止共享并提示重试。</li>
+<li>同一个 MCP 会话下重建模拟账户工作区，CLI 和 MCP 核对授权范围。重开及读取同名替代日历时仅有 1 项诊断，原清单恢复后有 12 项，原日历恢复后有 16 项。之前的未批准申请已取消，新申请仍需本机逐条批准。撤销后再重建工作区并重连两路仍仅有诊断。未授权任何真实记录。</li>
 </ul>
 <h4>P6.11 · 启动时恢复本机连接</h4>
 <ul>

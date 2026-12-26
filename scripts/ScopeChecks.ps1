@@ -69,6 +69,24 @@ function Test-ScopedOperations {
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
     Set-FixtureScope write 16
+    $granted = (Test-ReadCall 'source_list' @{}).items
+    $pending = Test-ReadCall 'task_create' @{title='Pending before restart'}
+    $request = @{requestId=[guid]::NewGuid().ToString();previewId=$pending.previewId}
+    if ((Test-ReadCall 'change_apply' $request).state -ne 'awaitingApproval') { throw 'Expected pending approval' }
+    Set-FixtureScope reopen 1
+    $null = Test-ReadCall 'source_list' @{} 3 'FORBIDDEN'
+    Set-FixtureScope replacement 1
+    $null = Test-ReadCall 'event_list' $range 3 'FORBIDDEN'
+    Set-FixtureScope tasks 12
+    $restored = (Test-ReadCall 'source_list' @{}).items
+    if ($restored.Count -ne 1 -or $restored[0].id -ne ($granted | Where-Object sourceType -eq 'taskList').id -or
+        (Test-ReadCall 'change_status' @{requestId=$request.requestId}).state -ne 'cancelled') {
+        throw 'Expected only the original task list, without a pending approval'
+    }
+    Set-FixtureScope calendar 16
+    $both = (Test-ReadCall 'source_list' @{}).items
+    Assert-EquivalentJson 'Restored sources and field capabilities' `
+        (ConvertTo-WcalJson ($granted | Sort-Object id)) (ConvertTo-WcalJson ($both | Sort-Object id))
     $null = Test-ReadCall 'task_create' @{title='Fixture';dueDate='2031-01-02'} 3 'FORBIDDEN'
     $null = Test-ReadCall 'task_delete' @{id='anything';ifVersion='v1'} 3 'FORBIDDEN'
     $created = Test-ScopedChange 'task_create' @{title='Scoped task'} 'outlookSaved'
@@ -83,9 +101,14 @@ function Test-ScopedOperations {
     $updated = Test-ScopedChange 'event_update' @{id=$newEvent.id;ifVersion=$newEvent.version;patch=@{location='Studio'}} 'icloudConfirmed'
     $fetched = Test-ReadCall 'event_get' @{id=$updated.id}
     if ($fetched.location -ne 'Studio' -or $fetched.version -ne $updated.version) { throw 'Calendar readback mismatch' }
+    $null = Test-ReadCall 'event_get' @{id=$updated.id;includeNotes=$true} 3 'FORBIDDEN'
     Set-FixtureScope off 1
     $null = Test-ReadCall 'change_status' @{requestId=$created.requestId} 3 'FORBIDDEN'
-    'Passed scoped projection, pull, approvals and revocation on both adapters without an account'
+    Set-FixtureScope reopen 1
+    Set-FixtureScope calendar 1
+    Set-FixtureScope tasks 1
+    $null = Test-ReadCall 'source_list' @{} 3 'FORBIDDEN'
+    'Passed scoped projection, pull, permission restore, approvals and durable revocation on both adapters without an account'
 }
 
 function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve') {

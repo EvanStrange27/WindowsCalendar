@@ -31,7 +31,7 @@ internal static class AccountWorkspaceChecks
                 session.ReadOutlook(target, data, true);
                 id = book.Tasks.Single().Id;
                 check(id != task.EntryId && session.TaskSource != null, "Hide provider keys in projection");
-                var permissions = new AccessWindow(session.Access);
+                var permissions = new AccessWindow(session.Permissions);
                 var control = (CheckBox)permissions.Choices.Children[0];
                 check(control.IsChecked == false && !permissions.Notes.IsChecked!.Value && !permissions.Location.IsChecked!.Value,
                     "No preselection of accounts or private fields");
@@ -72,6 +72,7 @@ internal static class AccountWorkspaceChecks
                 CheckSelection(check);
                 CheckReconnect(Path.Combine(folder.FullName, "connections"), check);
                 ConnectionChecks.Run(Path.Combine(folder.FullName, "restore"), check);
+                PermissionChecks.Run(Path.Combine(folder.FullName, "permissions"), check);
                 CalendarEditorChecks.Run(Path.Combine(folder.FullName, "calendar.sqlite"), check);
                 AccountApprovalChecks.Run(Path.Combine(folder.FullName, "permission.sqlite"), check);
             }

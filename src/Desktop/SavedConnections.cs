@@ -16,12 +16,16 @@ internal sealed record SavedOutlook(string Identity, bool Track)
     public override string ToString() => nameof(SavedOutlook);
 }
 
+internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool IsDefault, bool Write);
+internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locations);
+
 // Keep secrets out of panel preferences, workspace snapshots and their recovery copies.
 // Each provider can be replaced, forgotten or repaired independently.
 internal sealed class SavedConnections(string directory)
 {
     private readonly string cloud = Path.Combine(directory, "icloud.secrets.dpapi");
     private readonly string outlook = Path.Combine(directory, "outlook.secrets.dpapi");
+    private readonly string access = Path.Combine(directory, "automation.secrets.dpapi");
     private const int MaxBytes = 1024 * 1024;
 
     internal bool HasICloud => File.Exists(cloud);
@@ -33,12 +37,20 @@ internal sealed class SavedConnections(string directory)
     internal void SaveOutlook(SavedOutlook value) => Save(outlook, value);
     internal void ForgetICloud() => Forget(cloud);
     internal void ForgetOutlook() => Forget(outlook);
+    internal SavedAccess? LoadAccess() => Load<SavedAccess>(access);
+    internal void SaveAccess(SavedAccess value) => Save(access, value);
+    internal void ForgetAccess() => Forget(access);
 
     private static byte[] Context(string path) =>
         Encoding.UTF8.GetBytes("WindowsCalendar/connection/v1/" + Path.GetFileName(path));
 
     private static void Validate(object? value)
     {
+        if (value is SavedAccess { Sources.Length: > 0 } rule &&
+            rule.Sources.All(s => s != null && Guid.TryParseExact(s.Id, "N", out _) && Enum.IsDefined(s.Kind) &&
+                s.Name is { Length: > 0 and <= 256 } && !s.Name.Any(char.IsControl)) &&
+            rule.Sources.DistinctBy(s => s.Id).Count() == rule.Sources.Length &&
+            rule.Sources.DistinctBy(s => (s.Kind, s.Name)).Count() == rule.Sources.Length) return;
         if (value is SavedOutlook o && !string.IsNullOrWhiteSpace(o.Identity)) return;
         if (value is SavedICloud c && !string.IsNullOrWhiteSpace(c.Account) &&
             !string.IsNullOrWhiteSpace(c.Password) && c.Visible != null &&

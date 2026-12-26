@@ -29,7 +29,7 @@ internal static class ScopeFixture
             pulled.Add(s.Id);
             return pull.Task.WaitAsync(ct);
         });
-        var window = new AccessWindow(scope);
+        var window = new AccessWindow(new AccountPermissions(scope));
         book.DisplayCalendarSnapshot([
             new("first", "Fixture event", start, start.AddHours(1), "work", "Work", Location: "Fixture room",
                 Notes: "Fixture text", Zone: "UTC", ReminderMinutes: 15),
@@ -43,6 +43,7 @@ internal static class ScopeFixture
             new("uncertain", "Unknown time", null, SourceId: "tasks", UnresolvedReminder: true),
             new("disabled", "Disabled reminder", null, SourceId: "tasks")]);
         var service = new ReadService(book, scope: scope);
+        var temporary = Directory.CreateTempSubdirectory("WindowsCalendar-Scoped-");
         WritableSource? authorized = null;
         var gate = new object();
         using var stop = new CancellationTokenSource();
@@ -58,9 +59,10 @@ internal static class ScopeFixture
             {
                 lock (gate)
                 {
-                    if (step == "write")
+                    if (step is "write" or "reopen")
                     {
-                        authorized ??= new WritableSource();
+                        authorized?.Dispose();
+                        authorized = new WritableSource(temporary.FullName, grant: step == "write");
                         service = authorized.Service;
                     }
                     else if (authorized != null) authorized.Step(step);
@@ -89,6 +91,7 @@ internal static class ScopeFixture
             stop.Cancel();
             running.GetAwaiter().GetResult();
             authorized?.Dispose();
+            temporary.Delete(true);
             window.Close();
         }
     }
@@ -97,34 +100,23 @@ internal static class ScopeFixture
 
     private sealed class WritableSource : IDisposable
     {
-        private readonly DirectoryInfo temporary = Directory.CreateTempSubdirectory("WindowsCalendar-Scoped-");
         private readonly TaskServer server = new();
         private readonly FakeServer fake = new() { OnlyStored = true,
             ExpectedStart = SimpleEvent.Utc(DateTime.Today.AddDays(-30)) };
         private readonly AccountWorkspace owner;
         private readonly ICloudClient client;
+        private CalendarSelection selected = new([]);
         private readonly OutlookTaskReader reader;
         private readonly AutomationRequests requests;
         internal ReadService Service { get; }
 
-        public WritableSource()
+        public WritableSource(string directory, bool grant)
         {
-            var day = DateOnly.FromDateTime(DateTime.Today);
-            var liveBook = new CalendarBook(false, day);
-            owner = new AccountWorkspace(liveBook, () => new WorkspaceStore(Path.Combine(temporary.FullName, "scope.sqlite")));
+            var liveBook = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
+            owner = new AccountWorkspace(liveBook, () => new WorkspaceStore(Path.Combine(directory, "scope.sqlite")),
+                new SavedConnections(directory));
             reader = new OutlookTaskReader(server.Connect);
-            owner.ReadOutlook(server.Selection, reader.ReadForSyncAsync(server.Selection).GetAwaiter().GetResult(), true);
             client = new ICloudClient("fixture", "fixture", false, fake);
-            var work = CalendarSelection.SuggestDefault(client.DiscoverAsync().GetAwaiter().GetResult())!;
-            var selected = new CalendarSelection([work], work);
-            owner.ReadCalendars(selected, client.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
-                DateTime.Today.AddDays(181)).GetAwaiter().GetResult(), day.AddDays(-30), day.AddDays(181));
-            var dialog = new AccessWindow(owner.Access);
-            foreach (CheckBox choice in dialog.Choices.Children) choice.IsChecked = true;
-            foreach (CheckBox write in dialog.WriteChoices.Children) write.IsChecked = true;
-            dialog.Location.IsChecked = true;
-            Click(dialog.Apply);
-            dialog.Close();
             AccountWorkspace.UseSource use = (source, run) =>
             {
                 var session = source.Kind == SourceKind.Outlook
@@ -135,15 +127,41 @@ internal static class ScopeFixture
             requests = owner.CreateRequests(use);
             owner.EnableRefresh(use);
             Service = new ReadService(liveBook, requests, owner.Access);
+            if (!grant) return;
+            Step("tasks");
+            Step("calendar");
+            var dialog = new AccessWindow(owner.Permissions);
+            foreach (CheckBox choice in dialog.Choices.Children) choice.IsChecked = true;
+            foreach (CheckBox write in dialog.WriteChoices.Children) write.IsChecked = true;
+            dialog.Location.IsChecked = true;
+            Click(dialog.Apply);
+            dialog.Close();
         }
 
         internal void Step(string step)
         {
+            if (step == "tasks")
+            {
+                owner.ReadOutlook(server.Selection, reader.ReadForSyncAsync(server.Selection).GetAwaiter().GetResult(), true);
+                return;
+            }
+            if (step is "calendar" or "replacement")
+            {
+                fake.WorkId = step == "replacement" ? "replacement" : "work";
+                var work = CalendarSelection.SuggestDefault(client.DiscoverAsync().GetAwaiter().GetResult())!;
+                selected = new CalendarSelection([work], work);
+                var day = DateOnly.FromDateTime(DateTime.Today);
+                owner.ReadCalendars(selected, client.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
+                    DateTime.Today.AddDays(181)).GetAwaiter().GetResult(), day.AddDays(-30), day.AddDays(181));
+                return;
+            }
             if (step == "off")
             {
                 if (server.Added != 1 || server.Saves != 3 || fake.PutCount != 2)
                     throw new InvalidOperationException("Incorrect synthetic operation count");
-                owner.Access.Revoke();
+                var dialog = new AccessWindow(owner.Permissions);
+                Click(dialog.Revoke);
+                dialog.Close();
                 return;
             }
             if (step == "phone") server.Item!.Subject = "Phone";
@@ -156,7 +174,6 @@ internal static class ScopeFixture
             owner.Dispose();
             reader.Dispose();
             client.Dispose();
-            temporary.Delete(true);
         }
     }
 }

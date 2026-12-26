@@ -3,7 +3,7 @@ using System.Threading.Tasks;
 namespace WindowsCalendar.Desktop;
 
 // Keep one live picker per source. Reconnecting uses its normal read path without
-// bringing a window to the foreground or opting in to polling or automation.
+// bringing a window to the foreground or granting new permissions.
 internal sealed class AccountConnections(SavedConnections saved,
     Func<SavedConnections, ICloudWindow> createCloud, Func<SavedConnections, OutlookWindow> createOutlook,
     Action<SourceKind, string?> hint)

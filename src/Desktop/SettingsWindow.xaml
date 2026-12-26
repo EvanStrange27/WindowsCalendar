@@ -80,7 +80,7 @@
                     AutomationProperties.Name="卡片背景不透明度"/>
           </DockPanel>
           <CheckBox x:Name="Private" Content="隐私模式 · 隐藏详情并关闭自动化" Margin="0,14,0,10"/>
-          <CheckBox x:Name="Pause" Content="暂停读取 · 断开来源并撤销自动化授权" Margin="0,0,0,10"/>
+          <CheckBox x:Name="Pause" Content="暂停读取 · 断开来源并暂停共享" Margin="0,0,0,10"/>
           <CheckBox x:Name="LockPosition" Content="锁定面板位置" Margin="0,0,0,10"/>
           <CheckBox x:Name="Through" Content="点击穿透 · 可从托盘恢复" Margin="0,0,0,10" IsEnabled="False"/>
           <CheckBox x:Name="Compat" Content="使用兼容窗口（重启生效）"/>
@@ -101,10 +101,10 @@
       <StackPanel x:Name="Connections" Margin="0,12,0,0">
         <Button x:Name="ICloudButton" Content="连接 iCloud 日历…" Margin="0,0,0,8"/>
         <Button x:Name="OutlookButton" Content="选择经典 Outlook 任务清单…"/>
-        <Button x:Name="Automation" Content="自动化权限 · CLI 与 MCP…" Margin="0,8,0,0"/>
         <TextBlock x:Name="LastRead" TextWrapping="Wrap" Foreground="#636366" FontSize="13" Margin="0,8,0,0"
           ToolTip="多本日历按最早的读取时间显示。若有待核对的改动，请先重新读取原来源，再检查原记录。"/>
       </StackPanel>
+      <Button x:Name="Automation" Content="自动化权限 · CLI 与 MCP…" Margin="0,8,0,0"/>
       <Button x:Name="Assistants" Content="连接 Codex 与 Dot…" Margin="0,8,0,0"/>
       <Button x:Name="Activity" Content="最近操作 · 自动化申请…" Margin="0,8,0,0"/>
       <TextBlock x:Name="Help" TextWrapping="Wrap" Foreground="#626268" FontSize="13" Margin="0,12,0,10"/>

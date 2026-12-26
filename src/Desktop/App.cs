@@ -88,8 +88,14 @@ internal sealed partial class App : Application
         this.book = book;
         this.store = store;
         if (store != null) workspace = new DemoWorkspace(book, store);
-        else accounts = new AccountWorkspace(book, () =>
-            new WorkspaceStore(Path.Combine(PanelState.DirectoryFor(false), "workspace.sqlite")));
+        else
+        {
+            var directory = PanelState.DirectoryFor(false);
+            var saved = new SavedConnections(directory);
+            accounts = new AccountWorkspace(book, () =>
+                new WorkspaceStore(Path.Combine(directory, "workspace.sqlite")), saved);
+            connections = new AccountConnections(saved, CreateICloud, CreateOutlook, UpdateConnectionHint);
+        }
         if (workspace != null) automation = new AutomationRequests(workspace);
         accounts?.EnableRefresh(UseAccount);
         service = new ReadService(book, automation, accounts?.Access);
@@ -140,9 +146,7 @@ internal sealed partial class App : Application
         tray.AddItem("暂停读取", () => { state.Paused = !state.Paused; Refresh(); }, () => state.Paused);
         if (!book.Demo)
         {
-            connections = new AccountConnections(new SavedConnections(PanelState.DirectoryFor(false)),
-                CreateICloud, CreateOutlook, UpdateConnectionHint);
-            Startup += (_, _) => connections.SetActive(AccountActive());
+            Startup += (_, _) => connections!.SetActive(AccountActive());
             panel.Edit += OpenFromPanel;
             panel.Connect += kind =>
             {
@@ -299,12 +303,12 @@ internal sealed partial class App : Application
 
     private void Refresh()
     {
-        if (state.Privacy || state.Paused)
+        bool suspended = state.Privacy || state.Paused;
+        if (accessWindow != null && accessWindow.Suspended != suspended) accessWindow.Close();
+        if (suspended)
         {
             activityWindow?.Close();
             SetPermission(false);
-            accounts?.Access.Revoke();
-            accessWindow?.Close();
             accountEditor?.FlushChanges();
             accountEditor?.HidePrivate();
             accountEditor?.Close();
@@ -395,6 +399,7 @@ internal sealed partial class App : Application
     private void RefreshAccount()
     {
         if (!AccountActive()) return;
+        accessWindow?.RefreshSources();
         RefreshActivity();
         panel.RefreshView();
         settings?.Sync();
@@ -454,10 +459,10 @@ internal sealed partial class App : Application
 
     private void OpenAccess()
     {
-        if (!AccountActive()) return;
+        if (accounts == null || exiting) return;
         if (accessWindow == null)
         {
-            accessWindow = new AccessWindow(accounts!.Access);
+            accessWindow = new AccessWindow(accounts.Permissions, suspended: !AccountActive());
             if (settings != null) accessWindow.Owner = settings;
             accessWindow.Changed += RefreshAuthorization;
             accessWindow.Approvals.Click += (_, _) => ShowApproval(true);

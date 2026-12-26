@@ -63,7 +63,7 @@ internal static class ConnectionChecks
             return tasks.Connect();
         });
         var book = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
-        using var account = new AccountWorkspace(book, () => new WorkspaceStore(Path.Combine(path, "synthetic.sqlite")));
+        using var account = new AccountWorkspace(book, () => new WorkspaceStore(Path.Combine(path, "synthetic.sqlite")), saved);
         ICloudWindow Cloud(SavedConnections store)
         {
             var picker = new ICloudWindow((_, _, _) => throw new Exception("Expected a tracked read"),
@@ -108,14 +108,29 @@ internal static class ConnectionChecks
             sessions.Outlook?.IsVisible == false, "Retry a late Outlook once without duplicating iCloud or showing UI");
         check(account.Access.Available.Count == 2 && account.Access.Granted.Count == 0 &&
             !account.Access.HasWrite, "Restoring both sources grants no assistant access");
-        account.Access.Grant(account.Access.Available, false, false);
+        var source = account.Access.Available.Single(s => s.Kind == SourceKind.ICloud);
+        account.Permissions.Apply(account.Access.Available.ToArray(), false, true, [source.Id]);
         sessions.SetActive(false);
         check(sessions.Cloud == null && sessions.Outlook == null && !account.CanOpenCalendars &&
-            !account.CanOpenTasks && account.Access.Granted.Count == 0, "Pause closes both hidden windows and revokes access");
+            !account.CanOpenTasks && account.Access.Granted.Count == 0 && !account.Access.Locations,
+            "Pause closes both hidden windows and suspends sharing");
+        sessions.SetActive(true);
+        PumpUntil(() => account.CanOpenCalendars && account.CanOpenTasks);
+        check(account.Access.Granted.Count == 2 && account.Access.CanWrite(source.Id) && account.Access.Locations &&
+            !account.Access.Notes, "Verified reconnection restores the saved permissions after a pause");
+        sessions.SetActive(false);
+        calendar.Duplicate = true;
+        sessions.SetActive(true);
+        PumpUntil(() => account.CanOpenCalendars && account.CanOpenTasks);
+        check(account.Access.Granted.Single().Kind == SourceKind.Outlook && !account.Access.HasWrite,
+            "A new duplicate in the calendar catalog blocks sharing even if it is hidden");
+        sessions.SetActive(false);
+        account.Permissions.Revoke();
+        check(saved.HasICloud && saved.HasOutlook, "Revoking access while paused leaves connection settings alone");
         File.WriteAllBytes(Directory.GetFiles(path, "icloud.*").Single(), [1, 2, 3]);
         sessions.SetActive(true);
         PumpUntil(() => account.CanOpenTasks);
-        check(!account.CanOpenCalendars && clients == 1 && sessions.Cloud!.Notice.Text.Contains("加密") &&
+        check(!account.CanOpenCalendars && clients == 3 && sessions.Cloud!.Notice.Text.Contains("加密") &&
             account.Access.Granted.Count == 0, "Damaged login cannot send credentials or prevent Outlook restoration");
         sessions.SetActive(false);
         check(tasks.Added == 0 && tasks.Saves == 0 && calendar.PutCount == 0, "Reconnect never sends a change");

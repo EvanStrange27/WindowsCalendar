@@ -15,7 +15,8 @@ internal sealed partial class AccountWorkspace : IDisposable
     internal SourceBinding? TaskSource { get; private set; }
     internal string? CloudHint { get; set; }
     internal string? OutlookHint { get; set; }
-    internal AccountScope Access { get; }
+    internal AccountPermissions Permissions { get; }
+    internal AccountScope Access => Permissions.Scope;
     internal bool CanOpenTasks => TaskSource != null && Queue.IsCurrent(TaskSource);
     internal bool CanOpenCalendars => selection != null && visible.Count > 0 && visible.Values.All(Queue.IsCurrent);
 
@@ -29,12 +30,12 @@ internal sealed partial class AccountWorkspace : IDisposable
             !blocked.Contains(row.Id)).Select(row => row.Id.ToString("N")).ToHashSet();
     }
 
-    internal AccountWorkspace(CalendarBook book, Func<WorkspaceStore> open)
+    internal AccountWorkspace(CalendarBook book, Func<WorkspaceStore> open, SavedConnections? saved = null)
     {
         if (book.Demo) throw new InvalidOperationException();
         this.book = book;
         this.open = open;
-        Access = new AccountScope(AccessSources);
+        Permissions = new AccountPermissions(new AccountScope(AccessSources), saved);
     }
 
     // A conditional write verifies one item. Only a complete source refresh moves LastFullRead.
@@ -51,16 +52,17 @@ internal sealed partial class AccountWorkspace : IDisposable
     {
         if (queue == null) return [];
         var choices = new List<AccessSource>();
-        void Add(SourceBinding source, bool standard, bool canWrite)
+        void Add(SourceBinding source, bool standard, bool canWrite, bool hasDuplicateName = false)
         {
             if (!Queue.IsCurrent(source)) return;
             var status = StatusFor([source]);
             choices.Add(new(source.Id, source.Name, source.Kind, standard, status.ReadAt, status.Pending,
-                status.Uncertain, canWrite));
+                status.Uncertain, canWrite, HasDuplicateName: hasDuplicateName));
         }
         if (selection != null)
             foreach (var calendar in selection.Visible)
-                Add(visible[calendar.Id], calendar.Id == selection.ConfirmedDefault?.Id, calendar.CanWrite);
+                Add(visible[calendar.Id], calendar.Id == selection.ConfirmedDefault?.Id, calendar.CanWrite,
+                    calendar.HasDuplicateName);
         if (TaskSource != null) Add(TaskSource, true, true);
         return choices;
     }
@@ -137,7 +139,13 @@ internal sealed partial class AccountWorkspace : IDisposable
     {
         ClearOutlook();
         try { ImportTasks(folder, result, track); }
-        finally { Access.Reconcile(); }
+        catch
+        {
+            DetachOutlook();
+            throw;
+        }
+        if (track) Permissions.Restore();
+        else Access.Revoke(SourceKind.Outlook);
     }
 
     private void ImportTasks(OutlookTaskFolder folder, OutlookSnapshot result, bool track)

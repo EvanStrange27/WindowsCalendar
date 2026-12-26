@@ -34,7 +34,7 @@ internal sealed partial class AccountWorkspace
             ImportCalendars(selected, snapshot, start, end);
             selection = selected;
             DisplayEvents();
-            Access.Reconcile();
+            Permissions.Restore();
         }
         catch
         {

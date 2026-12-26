@@ -67,7 +67,7 @@
         Content="此窗口打开时，每分钟核对清单变化（编辑期间暂停）"/>
     <CheckBox x:Name="Track" DockPanel.Dock="Bottom" Margin="20,0,20,14"
         Content="将所选清单的普通任务和版本加密保存在本机" IsEnabled="False"
-        ToolTip="完整在线读取后保留在当前 Windows 用户目录。自动连接不会恢复助手授权。"/>
+        ToolTip="完整在线读取后保留在当前 Windows 用户目录。已授权的清单会在核对通过后恢复自动化权限。"/>
     <Grid Margin="20,16,20,12">
       <Grid.RowDefinitions>
         <RowDefinition Height="*"/>

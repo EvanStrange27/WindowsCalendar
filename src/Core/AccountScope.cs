@@ -3,7 +3,7 @@ namespace WindowsCalendar.Core;
 // Local IDs and display labels only. Never include a provider key, prior target or credential.
 public sealed record AccessSource(string Id, string Name, SourceKind Kind, bool IsDefault, DateTimeOffset LastRead,
     int Pending = 0, int Uncertain = 0, bool CanWrite = false, bool Refreshing = false,
-    bool RefreshFailed = false);
+    bool RefreshFailed = false, bool HasDuplicateName = false);
 
 public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> current)
 {
@@ -23,12 +23,12 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     private static bool SameTarget(AccessSource a, AccessSource b) =>
         a.Id == b.Id && a.Kind == b.Kind && a.Name == b.Name;
 
-    private Dictionary<string, AccessSource> Unique() => Available.GroupBy(s => (s.Kind, s.Name))
-        .Where(g => g.Count() == 1).Select(g => g.Single()).ToDictionary(s => s.Id);
+    public IReadOnlyDictionary<string, AccessSource> Grantable => Available.GroupBy(s => (s.Kind, s.Name))
+        .Where(g => g.Count() == 1).Select(g => g.Single()).Where(s => !s.HasDuplicateName).ToDictionary(s => s.Id);
 
     public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations, IReadOnlyList<string>? write = null)
     {
-        var live = Unique();
+        var live = Grantable;
         if (chosen.Count == 0 || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
             chosen.Any(s => !live.TryGetValue(s.Id, out var item) || !SameTarget(s, item)) ||
             write?.Any(id => !chosen.Any(s => s.Id == id && s.CanWrite && live[id].CanWrite &&
@@ -58,7 +58,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     public void Reconcile()
     {
         if (grants.Count == 0) return;
-        var live = Unique();
+        var live = Grantable;
         bool changed = false;
         foreach (var prior in grants.Values.ToArray())
         {
