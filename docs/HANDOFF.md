@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**本机已原位更新并重启到 P6.18 独立预览包 `5651509`。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
+**本机已原位更新并重启到 P6.18 独立预览包 `1a9c3b8`。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
 
 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
 
@@ -478,5 +478,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从 `5651509` 继续。所有允许修改的日历和清单均可新增，在分组说明中写明规则。去掉每行重复的「可新增」，只给默认日历和默认清单附加蓝色「默认」标记。权限、接口和写入逻辑不变。
 - 运行 `dotnet build tests/Desktop.Tests -c Release --no-restore` 和 `dotnet tests/Desktop.Tests/bin/Release/net10.0-windows/Desktop.Tests.dll`。首次检查发现内联标记没有包含在纯文本属性中。核对虚构数据的渲染结果，补充无障碍名称并分别验证可见文字和读屏名称后，563 项 WPF 检查通过。用 `node scripts/Build-Docs.cjs` 更新离线版。下一步从干净提交打包，复核真实窗口与授权状态。
+
+### P6.18 · 默认标记实机验收
+
+- 从 `1a9c3b8` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。通过 1,492 项检查和独立包复测。用 `Get-FileHash` 核对两版 ZIP 及变更文件，确认界面选择和保存的授权一致、没有未完成的编辑与审批后，从设置正常退出。备份的 8 个程序文件及升级后的 494 个文件均已复核。
+- 原路径用 `--restart --settings` 启动，恢复账户模式、面板、设置与权限窗口。用 Windows UI Automation 逐行对照查询与修改列表，只有默认目标额外显示「默认」。用 `wcal.exe source list --json` 和新 Codex 会话的 `source_list` 核对来源能力，原有授权和默认目标均未变。详见[验收记录](acceptance.md)。用 `node scripts/Build-Docs.cjs` 生成离线版。真实新增和手机同步仍待指定测试范围后验收。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
