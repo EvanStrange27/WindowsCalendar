@@ -150,7 +150,7 @@ internal sealed class DavTransport : IDisposable
                     HttpStatusCode.NotFound => "日历或日程已不可用。",
                     HttpStatusCode.TooManyRequests => "iCloud 请求过于频繁，请稍后再试。",
                     _ => $"iCloud 请求失败（{(int)response.StatusCode}）。"
-                }, (int)response.StatusCode is 408 or 429 or >= 500, RetryDelay(response));
+                }, (int)response.StatusCode is 408 or 429 or >= 500, RetryDelay(response)) { Status = response.StatusCode };
             }
         }
         throw new CalDavException("iCloud 重定向次数过多。");

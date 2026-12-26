@@ -218,4 +218,5 @@ using (var oversized = Client(new FakeServer
 EventDocumentChecks.Run(Check);
 await ResourceChecks.Run(Check);
 await DeliveryChecks.Run(Check);
+await SeriesChecks.Run(Check);
 Console.WriteLine($"Passed {passed} isolated iCloud checks");

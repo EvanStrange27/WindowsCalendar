@@ -7,7 +7,7 @@ using WindowsCalendar.Core;
 namespace WindowsCalendar.ICloud;
 
 // Keep the original physical content lines. The lossy display projection is never serialized back.
-internal static class EventDocument
+internal static partial class EventDocument
 {
     private sealed record Line(string Raw, string Head, string Name, string Value);
     private static readonly string[] Blocked = ["METHOD", "ATTENDEE", "ORGANIZER", "ATTACH", "DURATION",

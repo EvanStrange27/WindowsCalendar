@@ -6,7 +6,7 @@ public enum SourceKind { Outlook, ICloud }
 public sealed record SourceBinding(string Id, SourceKind Kind, string Identity, string Name,
     DateTimeOffset? LastFullRead = null);
 public sealed record RemoteItem(string Id, string Version, ItemData Data, bool Editable,
-    string? Original = null, string? UniqueId = null);
+    string? Original = null, string? UniqueId = null, bool Recurring = false);
 public sealed record RemoteLink(RemoteItem Base, RemoteItem? Observed = null, bool Missing = false);
 
 public sealed partial class ChangeQueue
@@ -50,6 +50,7 @@ public sealed partial class ChangeQueue
             if (string.IsNullOrWhiteSpace(remote.Id) || string.IsNullOrWhiteSpace(remote.Version) ||
                 remote.Data.SourceId != binding.Id || (remote.Data.When == null) != (binding.Kind == SourceKind.Outlook) ||
                 !incoming.TryAdd(remote.Id, remote)) throw new ChangeRejected("CONFLICT");
+            if (remote.Recurring && remote.Editable) throw new ChangeRejected("READ_ONLY");
             if (remote.Editable) remote.Data.Validate();
         }
 

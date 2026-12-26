@@ -112,14 +112,26 @@ public sealed partial class ICloudClient : IDisposable
         var verified = track ? new Dictionary<string, List<RemoteItem>>() : null;
         var next = new Dictionary<Uri, (string, string)>();
         int remaining = 8 * 1024 * 1024;
+        int occurrencesLeft = 4096;
         foreach (var calendar in selection.Rebind(calendars).Visible)
         {
             verified?.Add(calendar.Id, []);
             var uids = new HashSet<string>();
+            var series = new Dictionary<Uri, (string Tag, string Uid)>();
             void Record(Uri address, string tag, string text)
             {
                 var item = SimpleEvent.Parse(calendar, text, out var reason);
-                if (item is null) { skipped[reason]++; return; }
+                if (item is null)
+                {
+                    if (reason == SkipReason.Recurrence && series.Count < 64 && EventDocument.Strong(tag)
+                        && text.Length <= 128 * 1024 && EventDocument.SeriesUid(text) is { } uid)
+                    {
+                        if (!uids.Add(uid)) throw new CalDavException("日程序列标识不唯一，请重新读取。");
+                        series.Add(address, (tag, uid));
+                    }
+                    else skipped[reason]++;
+                    return;
+                }
                 if (item.Start >= toExclusive || item.End <= from) return;
                 events.Add(item);
                 if (verified == null) return;
@@ -167,6 +179,27 @@ public sealed partial class ICloudClient : IDisposable
                 }
                 if (expected.Count != 0)
                     throw new CalDavException("日历服务器仅返回部分日程，请重新读取。");
+            }
+            var expanded = await ExpandAsync(calendar, series, from, toExclusive, ct);
+            foreach (var (address, (tag, uid)) in series)
+            {
+                if (!expanded.TryGetValue(address, out var body) ||
+                    EventDocument.Occurrences(calendar, body, uid, from, toExclusive) is not { } occurrences ||
+                    occurrences.Count > occurrencesLeft)
+                {
+                    skipped[SkipReason.Recurrence]++;
+                    continue;
+                }
+                occurrencesLeft -= occurrences.Count;
+                foreach (var (key, item) in occurrences)
+                {
+                    events.Add(item);
+                    if (verified == null) continue;
+                    var span = new EventSpan(item.Start, item.End, item.AllDay ? DemoWorkspace.Zone : "UTC", item.AllDay);
+                    var data = new ItemData(calendar.Id, item.Title, When: span);
+                    verified[calendar.Id].Add(new RemoteItem(address.AbsolutePath + "#" + key, tag, data, false,
+                        UniqueId: uid, Recurring: true));
+                }
             }
         }
         ct.ThrowIfCancellationRequested();

@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。两路桌面入口均已用模拟来源验证普通记录编辑。下一步补齐重复日程只读显示和 P4 的双端自动化。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。桌面能按服务器展开结果显示重复实例，旧预览包对应 P3.3。下一步 P4 补齐 18 个工具、审批、权限与客户端复测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -456,6 +456,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>12f9c46</code> 接入选择窗口、加密快照、两分钟可选核对和普通日程编辑器。两路共用可滚动的写入核对窗口，默认不确认。增加日历名称复核，重新打开时仅用原路径、UID 和完整字段认领创建回执。</li>
 <li>执行 <code>dotnet run --project tests/Desktop.Tests --no-restore</code>、<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。通过 85 项 WPF、137 项 iCloud，共 566 项检查。运行 <code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
 <li>只测试虚构来源。尚未验证真实桌面写入、复杂日程显示和长期轮询。下一步补齐只读重复日程和自动化授权。</li>
+</ul>
+<h4>P3.4 · 重复日程只读显示</h4>
+<ul>
+<li>从 <code>c6e9d10</code> 继续。已运行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>，核对 P3.3 包的 SHA-256、版本和 22 个文件，解压后加载包内程序集复验 85 个 WPF 场景。独立会话启动包内演示，核对草稿和视图。运行 <code>scripts/Test-Automation.ps1 -PreviewDirectory</code> 与 <code>node scripts/Test-Codex.mjs</code> 通过七个只读工具及 Codex 查询。</li>
+<li>重复系列现在只向所选日历请求有界展开，匹配原路径、版本、系列标识和原发生时间。<code>dotnet run --project tests/ICloud.Tests --no-restore</code> 和 <code>dotnet run --project tests/Desktop.Tests --no-restore</code> 先复现遗漏和无说明，再运行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，共 583 项通过。<code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
+<li>未实测 iCloud 服务器是否支持展开。下一步为 P4。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -862,6 +868,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P3.3 · 手动接入日程编辑</h4>
 <p>默认内存读取。勾选加密保存后才把所选日历的原件和版本交给本机队列。每次重新连接均需重新选择。勾选定时核对后每两分钟只读取一次，编辑期间暂停。撤销本次选择、离开连接、隐私或暂停会阻止继续操作，已加密的本机副本仍保留。</p>
 <p>只有确认、可见且可写的默认日历支持新建。修改固定到原日历，发送前复核名称、权限和身份。桌面按本地时间显示，保留原日程的时区及未改动的秒值。全天最后一天的界面日期包含在内，提交时使用次日零点作为排他上界。确认窗口不默认同意写入。新增丢失回执后，重新读取时只有路径、UID 和字段同时吻合才能自动确认，不会因同名认领或再次发送。</p>
+<h4>P3.4 · 只读重复实例</h4>
+<p>对有唯一系列标识和强版本的重复资源，用 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-9.6.5">CalDAV expand</a> 在同一时间窗内请求服务端展开。按原资源路径与 RECURRENCE-ID 区分实例，首例无该属性时取起始值。只显示与时间窗相交的未取消实例。展开结果仅保留只读投影，不参与回写，不触发提醒或邀请。</p>
+<p>每本日历一次最多处理 64 个系列，每批 8 个资源，每个系列最多 512 个实例，总上限 4096。超限、服务不支持或无法验证的系列计入跳过数。若原资源版本变化、响应不完整或服务限流，停止本次读取。真实服务的支持情况待核验。</p>
 <h3>☑️ 经典 Outlook 任务</h3>
 <h4>连接与识别</h4>
 <ul>
@@ -1742,6 +1751,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P3.4 · 重复日程只读显示</h4>
+<ul>
+<li>C04 部分通过。模拟服务器展开首例、带邀请和两个提醒的改期实例、取消例和恰好在上界开始的日程，只显示前两条。全天多日保留排他结束日。标识重复、系列不匹配、规则未展开、返回异常时不拼接不完整系列。模拟 501 仍能看普通日程，限流和版本变化终止当次读取。</li>
+<li>WPF 选中实例后有只读说明，输入和保存禁用，再改期仍是原来的本地记录。虚构服务写入计数零。152 项 iCloud、87 项 WPF 检查通过。实际服务与手机上系列一致性仍待验。</li>
 </ul>
 <h4>P3.3 · iCloud 桌面编辑与二次核对</h4>
 <ul>

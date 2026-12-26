@@ -68,7 +68,7 @@ public sealed partial class ICloudClient
             }
             else
             {
-                if (prior.Data.SourceId != source.Id || !prior.Editable || !EventDocument.Strong(prior.Version) ||
+                if (prior.Data.SourceId != source.Id || prior.Recurring || !prior.Editable || !EventDocument.Strong(prior.Version) ||
                     string.IsNullOrWhiteSpace(prior.UniqueId)) return new(Delivery.Conflict);
                 path = DavTransport.Child(target.Address, prior.Id).AbsolutePath;
                 if (path != prior.Id) return new(Delivery.Conflict);

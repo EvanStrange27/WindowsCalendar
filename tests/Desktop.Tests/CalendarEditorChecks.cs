@@ -111,6 +111,44 @@ internal static class CalendarEditorChecks
             "Revocation stops scheduled reads");
         browser.Close();
         Recovery(path + ".separate", check);
+        Series(path + ".series", check);
+    }
+
+    private static void Series(string path, Action<bool, string> check)
+    {
+        var day = new DateOnly(2031, 1, 1);
+        var from = new DateTimeOffset(2031, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var fake = new FakeServer { Expanded = """
+            BEGIN:VCALENDAR
+            BEGIN:VEVENT
+            UID:meeting
+            RECURRENCE-ID:20310103T080000Z
+            SUMMARY:Series fixture
+            DTSTART:20310103T110000Z
+            DTEND:20310103T120000Z
+            END:VEVENT
+            END:VCALENDAR
+            """ };
+        var book = new CalendarBook(false, day);
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        using var client = new ICloudClient("fixture", "fixture-only", false, fake);
+        var calendar = Pump(client.DiscoverAsync()).Single(c => c.Name == "生活");
+        var selected = new CalendarSelection([calendar], calendar);
+        void Pull() => owner.ReadCalendars(selected, Pump(client.ReadForSyncAsync(selected, from, from.AddDays(10))),
+            day, day.AddDays(10));
+        Pull();
+        var row = book.Events.Single();
+        var editor = owner.CalendarEditor(client, selected, () => true, () => { });
+        var window = new AgendaWindow(editor, owner.Backup);
+        window.Open(new(row.Id));
+        check(!window.Save.IsEnabled && !window.Fields.IsEnabled && window.Message.Text.Contains("重复日程"),
+            "Read-only recurring event is clearly labelled");
+        window.Close();
+        fake.Expanded = fake.Expanded.Replace("T110000Z", "T111500Z");
+        fake.QueryTag = "\"moved\"";
+        Pull();
+        check(book.Events.Single().Id == row.Id && book.Events.Single().Start.Minute == 15 &&
+            fake.PutCount == 0, "Series occurrence keeps its desktop id across moves");
     }
 
     private static void Recovery(string path, Action<bool, string> check)

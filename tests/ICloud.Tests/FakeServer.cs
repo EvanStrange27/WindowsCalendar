@@ -26,6 +26,10 @@ internal sealed class FakeServer : HttpMessageHandler
     internal bool WrongMember { get; set; }
     internal string ExpectedStart = "20310101T000000Z";
     internal string[] ExtraResources = [];
+    internal string? Expanded { get; set; }
+    internal string? ExpandedTag { get; set; }
+    internal HttpStatusCode? ExpansionError { get; set; }
+    internal string? ExpansionRange { get; private set; }
 
     private static string Row(string href, string properties) => $"""
         <d:response>
@@ -95,6 +99,16 @@ internal sealed class FakeServer : HttpMessageHandler
         if (body.Name.LocalName != "calendar-multiget" || body.Element(XName.Get("href", "DAV:"))?.Value != href)
             throw new InvalidOperationException("Expected multiget of selected member");
         var recurring = path.EndsWith("/private/", StringComparison.Ordinal);
+        if (body.Descendants(XName.Get("expand", "urn:ietf:params:xml:ns:caldav")).SingleOrDefault() is { } expand)
+        {
+            if (!recurring || expand.Parent?.Name.LocalName != "calendar-data")
+                throw new InvalidOperationException("Unexpected expansion");
+            ExpansionRange = $"{expand.Attribute("start")?.Value}/{expand.Attribute("end")?.Value}";
+            if (ExpansionError != null) return new HttpResponseMessage(ExpansionError.Value);
+            if (Expanded != null)
+                return Xml(Row(href, $"<d:getetag>{ExpandedTag ?? QueryTag}</d:getetag>" +
+                    new XElement(XName.Get("calendar-data", "urn:ietf:params:xml:ns:caldav"), Expanded)));
+        }
         var data = """
             BEGIN:VCALENDAR
             BEGIN:VEVENT
@@ -110,7 +124,8 @@ internal sealed class FakeServer : HttpMessageHandler
             END:VCALENDAR
             """;
         if (recurring) data = data.Replace("END:VEVENT", "RRULE:FREQ=DAILY\nEND:VEVENT");
-        return Xml(Partial ? "" : Row(href, $"{tag}<c:calendar-data>{data}</c:calendar-data>") + ExtraRows(true));
+        return Xml(Partial ? "" : Row(href, $"{tag}<c:calendar-data>{data}</c:calendar-data>") +
+            (body.Elements(XName.Get("href", "DAV:")).Skip(1).Any() ? ExtraRows(true) : ""));
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)

@@ -200,7 +200,8 @@ internal partial class AgendaWindow : Window
         var content = new StackPanel();
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
-        var suffix = status != null ? "  ·  " + StateText(status.State) : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
+        var suffix = status != null ? "  ·  " + StateText(status.State)
+            : IsRecurring(change) ? "  ·  重复 · 只读" : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
         content.Children.Add(new TextBlock { Text = details + "  ·  " + workspace.Name(data.SourceId) + suffix,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = Palette.Color("#66666E"), FontSize = 12, Margin = new Thickness(0, 3, 0, 0) });
@@ -247,6 +248,9 @@ internal partial class AgendaWindow : Window
         Dispatcher.BeginInvoke(() => Subject.Focus());
     }
 
+    private bool IsRecurring(ItemChange item) =>
+        workspace.Queue.Item(item.ItemId)?.Value.Link?.Base.Recurring == true;
+
     private void LoadForm(ItemChange item)
     {
         loading = true;
@@ -283,7 +287,8 @@ internal partial class AgendaWindow : Window
             StartTime.Text = w.AllDay ? "09:00" : w.Start.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
             EndTime.Text = w.AllDay ? "10:00" : w.End.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
-        Message.Text = pending != null ? StateText(pending.State) : Fields.IsEnabled ? Hint : "此项暂不支持编辑。";
+        Message.Text = pending != null ? StateText(pending.State) : Fields.IsEnabled ? Hint :
+            IsRecurring(item) ? "重复日程仅供查看，请在原日历中修改。" : "此项暂不支持编辑。";
         Hints();
         loading = false;
         RefreshList();

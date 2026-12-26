@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。两路桌面入口均已用模拟来源验证普通记录编辑。下一步补齐重复日程只读显示和 P4 的双端自动化。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。桌面能按服务器展开结果显示重复实例，旧预览包对应 P3.3。下一步 P4 补齐 18 个工具、审批、权限与客户端复测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -192,5 +192,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `12f9c46` 接入选择窗口、加密快照、两分钟可选核对和普通日程编辑器。两路共用可滚动的写入核对窗口，默认不确认。增加日历名称复核，重新打开时仅用原路径、UID 和完整字段认领创建回执。
 - 执行 `dotnet run --project tests/Desktop.Tests --no-restore`、`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。通过 85 项 WPF、137 项 iCloud，共 566 项检查。运行 `node scripts/Build-Docs.cjs` 更新离线版。
 - 只测试虚构来源。尚未验证真实桌面写入、复杂日程显示和长期轮询。下一步补齐只读重复日程和自动化授权。
+
+### P3.4 · 重复日程只读显示
+
+- 从 `c6e9d10` 继续。已运行 `pwsh -NoProfile -File scripts/New-Preview.ps1`，核对 P3.3 包的 SHA-256、版本和 22 个文件，解压后加载包内程序集复验 85 个 WPF 场景。独立会话启动包内演示，核对草稿和视图。运行 `scripts/Test-Automation.ps1 -PreviewDirectory` 与 `node scripts/Test-Codex.mjs` 通过七个只读工具及 Codex 查询。
+- 重复系列现在只向所选日历请求有界展开，匹配原路径、版本、系列标识和原发生时间。`dotnet run --project tests/ICloud.Tests --no-restore` 和 `dotnet run --project tests/Desktop.Tests --no-restore` 先复现遗漏和无说明，再运行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，共 583 项通过。`node scripts/Build-Docs.cjs` 更新离线版。
+- 未实测 iCloud 服务器是否支持展开。下一步为 P4。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

@@ -7,6 +7,7 @@ public sealed class CalDavException(string message, bool retryable = false, Time
 {
     public bool Retryable { get; } = retryable;
     public TimeSpan? RetryAfter { get; } = retryAfter;
+    internal System.Net.HttpStatusCode? Status { get; init; }
 }
 
 public sealed class CloudCalendar
