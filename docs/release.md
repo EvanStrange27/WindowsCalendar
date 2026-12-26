@@ -4,7 +4,7 @@ _本机预览已实现，稳定发布仍在开发 · [主方案](development-pla
 
 ---
 
-**用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。** GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。P0 已提供离线构建脚本和匿名稳定版检查。签名、安装与发布脚本仍待实现。
+**用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。** GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。现有匿名稳定版检查、本机预览复验及离线验签测试。正式签名、安装与发布尚未启用。
 
 ## Windows 本机预览
 
@@ -95,6 +95,16 @@ git push origin "refs/tags/$tag"
 2. **建议方案**为本地签署原始 UTF-8 清单字节，使用 .NET 内置 RSA-PSS 与 SHA-256 验签。公钥随可信客户端分发，私钥由维护者在仓库外保管。密钥轮换先由旧版授权新公钥。签名流程未准备好时只提供检查与打开官方发布页，禁用应用内替换。[^4]
 3. 验签后核对仓库、版本、架构、包名、大小和 SHA-256。GitHub 提供资产 `digest` 时再交叉核对。与安装包放在同一 Release 的校验文件只能辅助完整性检查，不能独立证明发布者身份。
 4. 在同一磁盘的临时目录中解压。拒绝绝对路径、目录穿越、符号链接、重解析点、重复文件及超出体积限制的内容。检查产品名、版本和预期文件集合。以当前用户权限运行，失败不请求自动提权。
+
+### P5.2 离线验签与暂存
+
+`src/Updater` 与数据源分离，不访问 Outlook、iCloud 或账户数据库。校验器接收可信发布方公钥和单独取得的发行元数据。先对原始 UTF-8 字节执行 [RSA-PSS 验签](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.rsa.verifydata?view=net-10.0)，使用 SHA-256。成功后解析严格 JSON。未提供可信公钥时拒绝继续，不能从下载内容导入信任。
+
+第一版清单字段为 `schema`、`repository`、`version`、`commit`、`architecture`、`name`、`bytes`、`sha256`、`minUpdater` 和 `files`。文件列表逐项包含 `path`、`bytes`、`sha256`。校验仓库、正式版本、标签提交、架构、包名、大小、可选的 GitHub 摘要与升级方向。当前限制为清单 2 MiB、包 512 MiB、4096 个文件、单文件 256 MiB、展开总量 1 GiB。
+
+展开时只接受精确匹配的普通文件，逐项限制实际输出并核对摘要。拒绝重复路径、Windows 保留名、越界路径、链接与重解析点。暂存后核对应用二进制的架构、版本与提交。参见 [.NET 归档处理建议](https://learn.microsoft.com/en-us/dotnet/standard/io/zip-tar-best-practices)。
+
+运行 `dotnet run --project tests/Updater.Tests --no-restore` 验证虚构输入。`-VerifyApps` 还会对刚生成的本机 ZIP 做临时验签演练。测试程序只在内存中使用临时密钥，不输出签名或密钥。该结果仅验证校验代码，预览 ZIP 仍未签署，也没有启用任何在线替换路径。
 
 ## 🧯 更新事务和回滚
 

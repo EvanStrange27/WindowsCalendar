@@ -18,7 +18,7 @@ try {
     dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false
     dotnet build WindowsCalendar.slnx -c $Configuration --no-restore
     pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
-    foreach ($test in 'Core.Tests','OutlookTasks.Tests','ICloud.Tests','Desktop.Tests','AccountChecks','Storage.Tests') {
+    foreach ($test in 'Core.Tests','OutlookTasks.Tests','ICloud.Tests','Desktop.Tests','AccountChecks','Storage.Tests','Updater.Tests') {
         dotnet run --no-build --project "tests/$test" -c $Configuration
     }
 } finally { Pop-Location }

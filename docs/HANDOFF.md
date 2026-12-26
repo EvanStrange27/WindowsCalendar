@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P5.1 已为 Windows 本机预览添加解压复验。下一步按发布文档做离线验签与恢复演练，不发布版本。Dot 客户端、跨屏及真实升级仍待验收。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P5.2 已在独立更新项目核对测试清单和本机预览 ZIP，未配置发布密钥，未启用安装。下一步验证受控临时目录中的版本切换和配套数据回滚。Dot 多端使用和稳定版升级仍待验证。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -256,5 +256,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `802d013` 继续。`scripts/New-Preview.ps1 -VerifyApps` 直接复验本次本机产物，`-VerifyCodex` 同时验证独立 Codex 客户端。对本次生成的摘要和白名单逐项校验，在新目录解压并复核八个自有 EXE / DLL 的完整构建身份。默认运行不启动桌面实例。
 - 先在该干净提交运行 `scripts/New-Preview.ps1`，再从未识别参数的失败开始增加复验入口。`scripts/New-Preview.ps1 -VerifyApps -VerifyCodex` 完整运行通过。728 项离线检查，包内 168 项 WPF，真实的 CLI、MCP、隔离 Codex 演示审批、重启与模拟来源。`node scripts/Build-Docs.cjs` 重建离线版。
 - 这是本机开发样品，运行文件的构建标识为 `802d013`。输入仅使用虚构数据。没有创建标签、发布、上传或修改真实账户。
+
+### P5.2 · 离线验签、压缩包约束与候选暂存
+
+- 从 `99a75d4` 继续。新增不依赖账户组件的 Updater 及离线测试。先校验清单原始字节，再检查仓库、元数据、版本与摘要，受限解压到新目录并检查 PE 架构和提交。`scripts/PreviewChecks.ps1` 在桌面离线检查后使用临时测试信任做本机 ZIP 验证。
+- `dotnet restore tests/Updater.Tests -p:NuGetAudit=false`，`dotnet run --project tests/Updater.Tests --no-restore` 从缺少校验器开始，最终 57 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 785 项通过，零警告零错误。`dotnet run -c Release --project tests/Updater.Tests --no-build --no-restore -- --local-proof <本机ZIP> <打包摘要> <完整提交> <应用版本>` 在 P5.1 本机包上另通过 5 项。`node scripts/Build-Docs.cjs` 刷新离线版。
+- 测试密钥只在内存中生成。未设置生产信任、未签署或上传任何包、未下载或替换现有应用。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

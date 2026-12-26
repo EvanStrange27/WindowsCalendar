@@ -59,6 +59,7 @@ function Test-BuiltPreview {
             $env:PATH = "$env:DOTNET_ROOT;$oldPath"
         }
         dotnet "$test/Desktop.Tests.dll"
+        dotnet 'tests/Updater.Tests/bin/Release/net10.0-windows/Updater.Tests.dll' --local-proof $Zip $Sha $Revision $AppVersion
         $arguments = @('-NoProfile','-File',"$PSScriptRoot/Test-Automation.ps1",
             '-Configuration','Release','-PreviewDirectory',$target)
         $modes = @('-ExerciseDemoApprovals','-ExerciseLifecycle')
