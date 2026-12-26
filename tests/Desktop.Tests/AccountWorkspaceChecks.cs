@@ -1,4 +1,7 @@
 using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
 using WindowsCalendar.Core;
 using WindowsCalendar.Desktop;
 using WindowsCalendar.OutlookTasks;
@@ -41,7 +44,121 @@ internal static class AccountWorkspaceChecks
                 check(book.Tasks.Single() is { Title: "phone", Completed: true, Revision: 2 } entry && entry.Id == id,
                     "Fresh proof restores prior local identity");
             }
+            var prior = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            try
+            {
+                CheckEditor(Path.Combine(folder.FullName, "editor.sqlite"), check);
+                CheckSelection(check);
+            }
+            finally { SynchronizationContext.SetSynchronizationContext(prior); }
         }
         finally { folder.Delete(true); }
+    }
+
+    private static void CheckSelection(Action<bool, string> check)
+    {
+        var server = new TaskServer();
+        using var reader = new OutlookTaskReader(server.Connect);
+        int pulls = 0;
+        bool tracked = false;
+        var picker = new OutlookWindow(reader, (folder, snapshot, enabled) =>
+        {
+            if (enabled && snapshot.VerifiedIdentity != folder.Identity) throw new Exception("Wrong proof");
+            pulls++;
+            tracked = enabled;
+        }, () => { });
+        static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Wait()
+        {
+            var limit = DateTime.UtcNow.AddSeconds(5);
+            while (!picker.RefreshButton.IsEnabled && DateTime.UtcNow < limit)
+                picker.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            if (!picker.RefreshButton.IsEnabled) throw new TimeoutException();
+        }
+        Click(picker.RefreshButton);
+        Wait();
+        picker.Folders.SelectedIndex = 0;
+        Click(picker.ReadButton);
+        Wait();
+        check(!tracked && pulls == 1 && picker.Editor.Visibility == Visibility.Collapsed, "Browse is read-only by default");
+        picker.Track.IsChecked = true;
+        Click(picker.ReadButton);
+        Wait();
+        check(tracked && pulls == 2 && picker.Editor.Visibility == Visibility.Visible,
+            "Enable interactive editor only after a verified selection");
+        bool opened = false;
+        picker.EditorRequested += (channel, folder) => opened = channel == reader && folder.Identity == server.Selection.Identity;
+        Click(picker.Editor);
+        check(opened && server.Saves == 0, "Opening an editor cannot send changes");
+        picker.Watch.IsChecked = true;
+        picker.Poll();
+        Wait();
+        check(pulls == 3 && server.Saves == 0, "Opt-in polling only reads");
+        picker.Track.IsChecked = false;
+        picker.Poll();
+        check(picker.Watch.IsChecked == false && picker.Editor.Visibility == Visibility.Collapsed && pulls == 3,
+            "Revoking a tracked selection disables refresh and editing");
+        picker.Close();
+    }
+
+    private static void CheckEditor(string path, Action<bool, string> check)
+    {
+        var server = new TaskServer();
+        using var reader = new OutlookTaskReader(server.Connect);
+        var book = new CalendarBook(false, new DateOnly(2031, 10, 1));
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        var target = server.Selection;
+        var snapshot = reader.ReadForSyncAsync(target).GetAwaiter().GetResult();
+        owner.ReadOutlook(target, snapshot, true);
+        bool active = true, confirm = false;
+        var session = owner.OutlookEditor(reader, target, () => active, () => { });
+        var window = new AgendaWindow(session, owner.Backup, _ => ReviewAction.Local, _ => confirm);
+        void Click(Button button)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var timeout = DateTime.UtcNow.AddSeconds(6);
+            while (window.Busy && DateTime.UtcNow < timeout)
+                window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            if (window.Busy) throw new TimeoutException("Task editor did not finish");
+        }
+        window.Open(new(NewTask: true));
+        check(window.NewEvent.Visibility == Visibility.Collapsed && !window.Done.IsEnabled &&
+            !window.HasDue.IsEnabled && !window.Notes.IsEnabled, "Only verified fields enabled");
+        window.Subject.Text = "offline fixture";
+        Click(window.Save);
+        check(server.Saves == 0 && session.Queue.Drafts.Count == 1, "Rejected local confirmation keeps draft");
+        confirm = true;
+        Click(window.Save);
+        check(server.Saves == 1 && server.Added == 1 && window.Message.Text.Contains("已写入 Outlook") &&
+            session.Queue.Outstanding.Count == 0 && book.Tasks.Count == 1, "Confirm then read back original");
+        var id = book.Tasks.Single().Id;
+        window.Done.IsChecked = true;
+        Click(window.Save);
+        check(book.Tasks.Single().Completed && server.Item!.Complete && server.Added == 1 &&
+            window.Delete.Visibility == Visibility.Collapsed, "Complete original without a delete action");
+        server.Item!.Subject = "phone";
+        Click(window.Reload);
+        check(book.Tasks.Single(t => t.Id == id).Title == "phone", "Refresh original with a phone change");
+        window.Open(new(id));
+        window.Subject.Text = "new value";
+        active = false;
+        Click(window.Save);
+        check(server.Saves == 2 && server.Item.Subject == "phone", "Permission rechecked at save");
+        active = true;
+        server.Item.Subject = "phone 2";
+        Click(window.Save);
+        check(server.Saves == 2 && window.Message.Text.Contains("冲突"), "Concurrent update not overwritten");
+        Click(window.Save);
+        check(server.Saves == 3 && book.Tasks.Single().Title == "new value", "Resolve and reconfirm");
+        server.LoseReply = true;
+        window.Subject.Text = "lost response";
+        Click(window.Save);
+        check(server.Saves == 4 && window.Message.Text.Contains("待核对"), "Explicit uncertain state");
+        server.LoseReply = false;
+        Click(window.Reload);
+        check(server.Saves == 4 && session.Queue.Outstanding.Count == 0 &&
+            book.Tasks.Single().Title == "lost response", "Refresh verifies a lost reply without another save");
+        window.Close();
     }
 }

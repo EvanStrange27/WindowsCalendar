@@ -30,6 +30,7 @@ internal sealed class App : Application
     private readonly WorkspaceStore? store;
     private readonly AccountWorkspace? accounts;
     private AgendaWindow? agenda;
+    private AgendaWindow? accountEditor;
     private SettingsWindow? settings;
     private OutlookTaskReader? outlook;
     private OutlookWindow? outlookWindow;
@@ -218,6 +219,9 @@ internal sealed class App : Application
     {
         if (state.Privacy || state.Paused)
         {
+            accountEditor?.FlushChanges();
+            accountEditor?.HidePrivate();
+            accountEditor?.Close();
             outlookWindow?.Close();
             cloudWindow?.Close();
         }
@@ -257,10 +261,34 @@ internal sealed class App : Application
                 panel.RefreshView();
                 settings?.Sync();
             }) { Owner = settings };
+            outlookWindow.EditorRequested += (reader, folder) =>
+            {
+                if (outlookWindow == null || !AccountActive()) return;
+                var session = accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount);
+                EditAccount(outlookWindow, session);
+            };
             outlookWindow.Closed += (_, _) => outlookWindow = null;
         }
         outlookWindow.Show();
         outlookWindow.Activate();
+    }
+
+    private bool AccountActive() => !book.Demo && !exiting && !state.Privacy && !state.Paused;
+
+    private void RefreshAccount()
+    {
+        if (!AccountActive()) return;
+        panel.RefreshView();
+        settings?.Sync();
+    }
+
+    private void EditAccount(Window owner, EditorSession session)
+    {
+        if (!AccountActive() || accountEditor != null) return;
+        accountEditor = new AgendaWindow(session, accounts!.Backup) { Owner = owner };
+        accountEditor.Open(new());
+        try { accountEditor.ShowDialog(); }
+        finally { accountEditor = null; }
     }
 
     private void OpenICloud()
@@ -321,7 +349,7 @@ internal sealed class App : Application
             else { agenda.Show(); agenda.Activate(); }
             return;
         }
-        if (!Save()) return;
+        if (accountEditor?.FlushChanges() == false || !Save()) return;
         exiting = true;
         restarting = restart;
         Shutdown();

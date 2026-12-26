@@ -20,6 +20,28 @@ internal sealed class AccountWorkspace : IDisposable
     }
 
     private ChangeQueue Queue => queue ??= new ChangeQueue(database ??= open());
+    internal void Backup() => database!.CreateRecoveryPoint();
+
+    internal EditorSession OutlookEditor(OutlookTaskReader reader, OutlookTaskFolder folder, Func<bool> enabled,
+        Action refreshPanel)
+    {
+        var source = TaskSource;
+        if (source == null || source.Identity != folder.Identity || !Queue.IsCurrent(source))
+            throw new ChangeRejected("TARGET_REQUIRED");
+        bool Active() => TaskSource == source && enabled();
+        return new EditorSession(Queue, [source], null, Active, () =>
+        {
+            if (TaskSource != source) return;
+            DisplayTasks(source);
+            refreshPanel();
+        }, (attempt, ct) => reader.SaveAsync(folder, attempt, ct), async ct =>
+        {
+            var snapshot = await reader.ReadForSyncAsync(folder, ct);
+            ct.ThrowIfCancellationRequested();
+            if (!Active()) throw new ChangeRejected("FORBIDDEN");
+            Queue.Refresh(source, folder.Identity, snapshot.ForSync(source), DateTimeOffset.UtcNow);
+        });
+    }
 
     internal void DetachOutlook()
     {
@@ -56,7 +78,9 @@ internal sealed class AccountWorkspace : IDisposable
             return new Todo(row.Id.ToString("N"), d.Title, d.DueDate, d.Completed, checked((int)row.Revision),
                 source.Name, d.Notes, d.RemindAt);
         });
-        book.DisplayOutlookSnapshot(source.Name, tasks);
+        var pending = Queue.Outstanding.Where(op => op.Change.Data.SourceId == source.Id).ToArray();
+        var label = pending.Length == 0 ? source.Name : $"{source.Name}（本机 {pending.Length} 项待核对）";
+        book.DisplayOutlookSnapshot(label, tasks);
     }
 
     public void Dispose() => database?.Dispose();

@@ -1,0 +1,127 @@
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace WindowsCalendar.Desktop;
+
+// A window can see only the explicitly selected targets. Reopening the app creates no account session.
+internal sealed class EditorSession
+{
+    private readonly DemoWorkspace? demo;
+    private readonly Dictionary<string, SourceBinding> targets;
+    private readonly Func<bool> active;
+    private readonly Func<DeliveryAttempt, CancellationToken, Task<DeliveryReceipt>>? send;
+    private readonly Func<CancellationToken, Task>? refresh;
+    private readonly Action changed;
+    internal ChangeQueue Queue { get; }
+    internal bool Local => demo != null;
+    internal string? Calendar { get; }
+    internal string? TaskList { get; }
+    internal string[] Calendars => targets.Values.Where(t => t.Kind == SourceKind.ICloud).Select(t => t.Id).ToArray();
+    internal string Provider => Local ? "离线演示" : TaskList != null ? "Outlook" : "iCloud";
+    internal string Name(string id) => targets.TryGetValue(id, out var value) ? value.Name :
+        throw new ChangeRejected("TARGET_REQUIRED");
+    internal bool Visible(string id) => targets.ContainsKey(id);
+
+    internal EditorSession(DemoWorkspace workspace)
+    {
+        demo = workspace;
+        Queue = workspace.Queue;
+        TaskList = DemoWorkspace.TaskSource;
+        Calendar = DemoWorkspace.Work;
+        targets = new[] { Calendar, DemoWorkspace.Life, TaskList }.ToDictionary(id => id, id =>
+            new SourceBinding(id, id == TaskList ? SourceKind.Outlook : SourceKind.ICloud, id, DemoWorkspace.SourceName(id)));
+        active = () => true;
+        changed = () => { };
+    }
+
+    internal EditorSession(ChangeQueue queue, IEnumerable<SourceBinding> sources, string? calendar,
+        Func<bool> active, Action changed, Func<DeliveryAttempt, CancellationToken, Task<DeliveryReceipt>> send,
+        Func<CancellationToken, Task> refresh)
+    {
+        Queue = queue;
+        targets = sources.ToDictionary(t => t.Id);
+        TaskList = targets.Values.SingleOrDefault(t => t.Kind == SourceKind.Outlook)?.Id;
+        if (calendar != null && !Calendars.Contains(calendar)) throw new ChangeRejected("TARGET_REQUIRED");
+        Calendar = calendar;
+        this.active = active;
+        this.changed = changed;
+        this.send = send;
+        this.refresh = refresh;
+    }
+
+    internal ItemChange Edit(string id)
+    {
+        if (!Guid.TryParseExact(id, "N", out var key) || Queue.Item(key) is not { Value.Deleted: false } item ||
+            !Visible(item.Value.Data.SourceId)) throw new ChangeRejected("NOT_FOUND");
+        return new(Guid.NewGuid(), key, item.Revision, item.Value.Data, Baseline: item.Value.Data);
+    }
+
+    internal Operation? Pending(Guid id) =>
+        Queue.Outstanding.FirstOrDefault(o => o.Change.ItemId == id && Visible(o.Change.Data.SourceId));
+
+    internal bool CanEdit(ItemChange edit)
+    {
+        if (!targets.TryGetValue(edit.Data.SourceId, out var source)) return false;
+        if (Local) return true;
+        if (!active() || !Queue.IsCurrent(source) || Pending(edit.ItemId) != null) return false;
+        return edit.ExpectedRevision == 0 || Queue.Item(edit.ItemId) is
+            { Value.Deleted: false, Value.Link: { Base.Editable: true, Missing: false } };
+    }
+
+    internal Operation Apply(ItemChange edit, DateTimeOffset now)
+    {
+        if (!CanEdit(edit)) throw new ChangeRejected("FORBIDDEN");
+        if (demo != null) return demo.Apply(edit, now);
+        if (edit.Delete || (edit.Data.When == null) != (edit.Data.SourceId == TaskList))
+            throw new ChangeRejected("FORBIDDEN");
+        if (TaskList != null && (edit.Data is not { Notes: null, DueDate: null, RemindAt: null } ||
+            edit.Data.Title.Length > 255 || edit.ExpectedRevision == 0 && edit.Data.Completed))
+            throw new ChangeRejected("INVALID_INPUT");
+        var op = Queue.Submit(edit, now);
+        changed();
+        return op;
+    }
+
+    internal void Undo(Guid id, DateTimeOffset now)
+    {
+        if (demo == null) throw new ChangeRejected("FORBIDDEN");
+        demo.Undo(id, now);
+    }
+
+    internal async Task<Operation> DeliverAsync(Operation operation, CancellationToken ct)
+    {
+        if (send == null || !active() || ct.IsCancellationRequested ||
+            !targets.TryGetValue(operation.Change.Data.SourceId, out var target))
+            throw new ChangeRejected("FORBIDDEN");
+        var attempt = Queue.BeginDelivery(target, operation.Change.RequestId, DateTimeOffset.UtcNow);
+        if (attempt == null) return Queue.Find(operation.Change.RequestId) ?? throw new ChangeRejected("CONFLICT");
+        DeliveryReceipt result;
+        try { result = await send(attempt, ct); }
+        catch (Exception) { result = new(Delivery.Uncertain); }
+        var final = Queue.FinishDelivery(attempt, result, DateTimeOffset.UtcNow);
+        if (active()) changed();
+        return final;
+    }
+
+    internal ItemChange ReopenConflict(Operation op)
+    {
+        if (!active() || !targets.TryGetValue(op.Change.Data.SourceId, out var target))
+            throw new ChangeRejected("FORBIDDEN");
+        var draft = Queue.ReturnConflict(target, op.Change.RequestId);
+        changed();
+        return draft;
+    }
+
+    internal async Task RefreshAsync(CancellationToken ct)
+    {
+        if (refresh == null || !active()) throw new ChangeRejected("FORBIDDEN");
+        foreach (var source in targets.Values) Queue.Suspend(source);
+        await refresh(ct);
+        ct.ThrowIfCancellationRequested();
+        if (!active()) throw new ChangeRejected("FORBIDDEN");
+        foreach (var op in Queue.Outstanding.Where(o => o.State == DispatchState.NeedsReview))
+            if (targets.TryGetValue(op.Change.Data.SourceId, out var source))
+                Queue.ConfirmObserved(source, op.Change.RequestId, DateTimeOffset.UtcNow);
+        changed();
+    }
+}

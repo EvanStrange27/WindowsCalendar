@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P2.2 已实现指定请求领取、专用 STA 普通任务保存与回执核对，隔离测试通过。下一步把交互确认和状态反馈接到桌面。实际账户界面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P2.3 已接通 Outlook 手动选择、可选本机副本、交互确认、普通任务写后核对及可选轮询。用户账户自动化仍关闭。下一步接入 P3 的 iCloud 原始资源、条件写入和重新核对。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -168,5 +168,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `b2d4da9` 继续。只有指定来源下的确切请求才可领取。原位编辑只改变显式字段，保存后按物理标识重新读取，回执与基线在同一事务推进。冲突可还原成草稿。原任务在结果不明后可以通过新快照核对，新增不会用标题猜测身份。
 - 执行 `dotnet run --project tests/OutlookTasks.Tests --no-restore`、`dotnet run --project tests/Storage.Tests --no-restore` 和 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。477 项通过，零警告或错误。未操作真实账户。
 - 下一步从任务选择器进入本次清单的编辑器，逐笔确认后提交，明确报告本机、Outlook 缓存、待核对和冲突。
+
+### P2.3 · Outlook 桌面确认与核对
+
+- 从 `3f4a736` 继续。选择器在勾选本机保存并通过完整在线读取后可进入普通任务编辑器。默认浏览和面板不能直接写入。仅原清单的无日期、无提醒、未分派普通任务开放新增、改名、完成、恢复。新增必须未完成，保存前要求单条确认。选择器每分钟核对默认关闭。
+- 执行 `dotnet run --project tests/Desktop.Tests --no-restore` 和 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。492 项离线检查通过，零警告或错误。桌面测试连接内存对象，不使用个人账户。
+- 后续补 iCloud 资源标识、原件和条件写入。账户自动化、Dot、复杂日期、备注、真实应用写入和长时间联合验收仍未关闭。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

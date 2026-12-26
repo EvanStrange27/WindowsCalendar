@@ -7,5 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Desktop/Desktop.csproj" />
     <Compile Include="../ICloud.Tests/FakeServer.cs" Link="FakeServer.cs" />
+    <Compile Include="../OutlookTasks.Tests/TaskServer.cs" Link="TaskServer.cs" />
+    <InternalsVisibleTo Include="OutlookTasks" />
   </ItemGroup>
 </Project>

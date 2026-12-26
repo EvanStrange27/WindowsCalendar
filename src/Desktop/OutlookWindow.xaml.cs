@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using WindowsCalendar.OutlookTasks;
 
 namespace WindowsCalendar.Desktop;
@@ -18,6 +19,10 @@ internal partial class OutlookWindow : Window
     private readonly CancellationTokenSource lifetime = new();
     private bool closed;
     private bool busy;
+    private bool editing;
+    private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(1) };
+    private OutlookTaskReader? verified;
+    internal event Action<OutlookTaskReader, OutlookTaskFolder>? EditorRequested;
 
     public OutlookWindow(OutlookTaskReader reader, Action<OutlookTaskFolder, OutlookSnapshot, bool> onRead, Action clear)
     {
@@ -26,7 +31,51 @@ internal partial class OutlookWindow : Window
         this.clear = clear;
         InitializeComponent();
         Track.Checked += (_, _) => Status.Text = "下一次完整在线读取将加密保存所选清单。不会自动开启写入。";
-        Track.Unchecked += (_, _) => Status.Text = "后续读取仅保留在内存中。原有本机副本不会被删除。";
+        Track.Unchecked += (_, _) =>
+        {
+            ResetEditor();
+            Status.Text = "后续读取仅保留在内存中。原有本机副本不会被删除。";
+        };
+        Activation.Checked += (_, _) => ResetEditor();
+        Activation.Unchecked += (_, _) => ResetEditor();
+        Watch.Checked += (_, _) => poll.Start();
+        Watch.Unchecked += (_, _) => poll.Stop();
+        poll.Tick += (_, _) => Poll();
+    }
+
+    internal async void Poll()
+    {
+        if (closed || busy || editing || verified == null || Watch.IsChecked != true || Track.IsChecked != true ||
+            Folders.SelectedItem is not OutlookTaskFolder folder) return;
+        await QueryAsync(folder);
+    }
+
+    private void ResetEditor(bool stop = true)
+    {
+        verified = null;
+        Editor.Visibility = Visibility.Collapsed;
+        Watch.Visibility = Visibility.Collapsed;
+        if (stop) Watch.IsChecked = false;
+    }
+
+    private void OpenEditor(object sender, RoutedEventArgs e)
+    {
+        if (closed || busy || verified == null || Track.IsChecked != true ||
+            Folders.SelectedItem is not OutlookTaskFolder folder) return;
+        var verifiedReader = verified;
+        editing = true;
+        try { EditorRequested?.Invoke(verifiedReader, folder); }
+        catch (ChangeRejected)
+        {
+            ResetEditor();
+            Status.Text = "来源需要重新核对，请再次读取所选清单。";
+        }
+        catch (Exception error) when (App.IsStorageError(error))
+        {
+            ResetEditor();
+            Status.Text = "本机副本暂时不可用，请检查目录和磁盘空间。";
+        }
+        finally { editing = false; }
     }
 
     private async void Discover(object sender, RoutedEventArgs e)
@@ -38,6 +87,7 @@ internal partial class OutlookWindow : Window
     private void SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (closed) return;
+        ResetEditor();
         clear();
         Track.IsEnabled = false;
         Track.IsChecked = false;
@@ -63,6 +113,7 @@ internal partial class OutlookWindow : Window
     private async Task QueryAsync(OutlookTaskFolder? folder)
     {
         if (closed || busy) return;
+        ResetEditor(folder == null);
         busy = true;
         bool track = folder != null && Track.IsChecked == true;
         RefreshButton.IsEnabled = Folders.IsEnabled = ReadButton.IsEnabled = Track.IsEnabled = Activation.IsEnabled = false;
@@ -84,7 +135,12 @@ internal partial class OutlookWindow : Window
             else if (result.State is OutlookState.TasksFound or OutlookState.Empty)
             {
                 onRead(folder, result, track);
-                if (track) Status.Text = $"已加密保存 {result.Tasks.Count} 项普通待办。重启后请重新选择清单。";
+                if (track)
+                {
+                    verified = current;
+                    Editor.Visibility = Watch.Visibility = Visibility.Visible;
+                    Status.Text = $"已加密保存 {result.Tasks.Count} 项普通待办。可在编辑窗口逐条确认更改。";
+                }
                 ReadButton.Content = "重新读取";
             }
             else if (result.State == OutlookState.FolderChanged)
@@ -110,6 +166,7 @@ internal partial class OutlookWindow : Window
             busy = false;
             if (!closed)
             {
+                if (verified == null) ResetEditor();
                 RefreshButton.IsEnabled = Folders.IsEnabled = Activation.IsEnabled = true;
                 Track.IsEnabled = ReadButton.IsEnabled = Folders.SelectedItem != null;
             }
@@ -121,6 +178,7 @@ internal partial class OutlookWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         closed = true;
+        poll.Stop();
         lifetime.Cancel();
         activated?.Dispose();
         lifetime.Dispose();

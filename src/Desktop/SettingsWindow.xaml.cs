@@ -27,9 +27,9 @@ internal partial class SettingsWindow : Window
         this.stopping = stopping;
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height - 20;
-        Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  只读预览");
+        Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  账户预览");
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
-            "只读取手动选择的来源。默认仅当前会话可见，Outlook 可另选本机加密保存。账户自动化已关闭。";
+            "默认只读。Outlook 可另选本机加密保存和逐笔确认编辑。账户自动化已关闭。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         Editor.Click += (_, _) => EditorRequested?.Invoke();

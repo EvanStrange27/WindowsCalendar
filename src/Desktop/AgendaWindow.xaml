@@ -49,13 +49,14 @@
     </Style>
     </ResourceDictionary>
   </Window.Resources>
-  <DockPanel Margin="22,16,22,17">
+  <DockPanel x:Name="ContentArea" Margin="22,16,22,17">
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,15">
       <Button x:Name="NewTask" DockPanel.Dock="Right" Content="＋ 待办" Margin="8,0,0,0" Click="NewTaskClick"/>
       <Button x:Name="NewEvent" DockPanel.Dock="Right" Content="＋ 日程" Click="NewEventClick"/>
+      <Button x:Name="Reload" DockPanel.Dock="Right" Content="重新核对" Click="ReloadClick" Visibility="Collapsed"/>
       <StackPanel Orientation="Horizontal">
         <TextBlock Text="日程与待办" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
-        <TextBlock Text="离线演示" Margin="12,3,0,0" VerticalAlignment="Center" Foreground="#CC343A" FontSize="13"/>
+        <TextBlock x:Name="Mode" Text="离线演示" Margin="12,3,0,0" VerticalAlignment="Center" Foreground="#CC343A" FontSize="13"/>
       </StackPanel>
     </DockPanel>
     <DockPanel DockPanel.Dock="Bottom" Margin="2,12,0,0" MinHeight="28">
@@ -139,6 +140,8 @@
                     <CheckBox x:Name="HasDue" Content="截止" Width="68"/>
                     <DatePicker x:Name="Due" IsEnabled="{Binding IsChecked, ElementName=HasDue}" AutomationProperties.Name="截止日期"/>
                   </StackPanel>
+                  <TextBlock x:Name="TaskHelp" Foreground="#66666E" Margin="0,17,0,0" TextWrapping="Wrap"
+                    Visibility="Collapsed" Text="仅支持普通、无日期、无提醒的个人任务。备注和截止日期保持原样。"/>
                 </StackPanel>
                 <TextBlock Text="备注" Foreground="#65656C" Margin="0,13,0,6"/>
                 <Border Style="{StaticResource Field}">
