@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P3.1 已实现 iCloud 原件识别、按字段改写及滚动范围内的强版本比对。下一步在 CalDAV 传输层接入条件写入和服务器读回。真实日历桌面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P3.2 已实现可见目标重查、强版条件写入、冲突和丢回复核对。下一步将 iCloud 选择器、加密原件及统一编辑器接通。实际日历桌面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -444,6 +444,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>bec57cc</code> 继续。为复用核心字段模型将 iCloud 项目及测试统一为 net10.0-windows。普通浏览不保留原件，显式跟踪才建立本会话的受限资源缓存，按日历、href、UID 和 ETag 核对。处理跨日、全天和原命名时区，改写时保留未知行与折行。</li>
 <li>执行 <code>dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false</code>、<code>dotnet run --project tests/ICloud.Tests --no-restore</code>、<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。522 项通过，零警告或错误。没有使用账户。</li>
 <li>后续接入强版本条件、读回与桌面确认。尚未实现 sync-token、重复展开、提醒写入和复杂事件编辑。</li>
+</ul>
+<h4>P3.2 · iCloud 条件写入与读回</h4>
+<ul>
+<li>从 <code>a714f47</code> 继续。每次保存前重新发现和核对原账户、日历、可见性与权限。新建沿用操作标识，编辑按原资源和 UID。服务器响应后只读核对，禁止无条件覆盖或跨地址重试。</li>
+<li>运行 <code>dotnet run --project tests/ICloud.Tests --no-restore</code> 和 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。546 项通过，零警告或错误，全部使用模拟服务。未使用真实账号。</li>
+<li>下一步连接 iCloud 的确认入口、断线核对和可选保留原件。真实应用提交、复杂事件、增量令牌仍待验。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -845,6 +851,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p><strong>时间模型。</strong> 全天事件用两个本地日期，结束日不含在内。定时事件保留原始时区、墙钟时间和实际时刻，单独处理浮动时间。跨日和夏令时按发生地计算。重复系列以日历、UID 和原始 RECURRENCE-ID 定位，支持排除日期、单次改期和取消。展开限制时间范围及最大数量。保留 VTIMEZONE、VALARM、例外与未知属性。序列化不能无损保留时只读。<sup><a href="#sync-ref-4">[4]</a></sup></p>
 <h4>P3.1 原件与缓存</h4>
 <p>可选跟踪只覆盖可见的日期范围。完整完成一轮后才能替换会话缓存，强 ETag 相同时复用原件。弱 ETag 重新抓取，不可写入。保留原件总量上限 8 MiB，单条超过 128 KiB 限制编辑。普通浏览不提供持久化原件。写入以最新原件为基础，只更新变动行、时间戳及已有的版本元数据。文本转义并按 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.1">RFC 5545 约定</a> 在字符边界折行。</p>
+<h4>P3.2 有条件的提交</h4>
+<p>新增只使用本次明确确认且可见的默认目标，隐藏不会改选其他日历。编辑固定回原日历，提交前重查权限、UID、结构和强版本。遵循 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2">CalDAV 条件创建与修改</a>。新建采用 If-None-Match，原件按最新强 ETag 和 If-Match。成功或返回不明后仅按固定地址 GET 核验，412 不重发。仅当读回与已确认的字段一致时才报告服务器确认。</p>
 <h3>☑️ 经典 Outlook 任务</h3>
 <h4>连接与识别</h4>
 <ul>
@@ -1725,6 +1733,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P3.2 · iCloud 条件写入与读回</h4>
+<ul>
+<li>136 项日历检查。模拟新建、跨日、全天、外部改期后原位修改、同字段冲突、丢回复、权限变化、同名替换、目标路径越界、弱 ETag 和写入期间 412。验证明确未发出和结果未知的状态不同。429 保留服务端建议等待时间。</li>
+<li>新增生成可重查的原地址和 UID。写后必须重新读取原件并核对字段。模拟服务已存储但响应丢失时只执行一次 PUT。未取到成功回执时报告待核对。</li>
 </ul>
 <h4>P3.1 · iCloud 完整原件与版本比对</h4>
 <ul>

@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P3.1 已实现 iCloud 原件识别、按字段改写及滚动范围内的强版本比对。下一步在 CalDAV 传输层接入条件写入和服务器读回。真实日历桌面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P3.2 已实现可见目标重查、强版条件写入、冲突和丢回复核对。下一步将 iCloud 选择器、加密原件及统一编辑器接通。实际日历桌面仍只读。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -180,5 +180,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `bec57cc` 继续。为复用核心字段模型将 iCloud 项目及测试统一为 net10.0-windows。普通浏览不保留原件，显式跟踪才建立本会话的受限资源缓存，按日历、href、UID 和 ETag 核对。处理跨日、全天和原命名时区，改写时保留未知行与折行。
 - 执行 `dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false`、`dotnet run --project tests/ICloud.Tests --no-restore`、`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。522 项通过，零警告或错误。没有使用账户。
 - 后续接入强版本条件、读回与桌面确认。尚未实现 sync-token、重复展开、提醒写入和复杂事件编辑。
+
+### P3.2 · iCloud 条件写入与读回
+
+- 从 `a714f47` 继续。每次保存前重新发现和核对原账户、日历、可见性与权限。新建沿用操作标识，编辑按原资源和 UID。服务器响应后只读核对，禁止无条件覆盖或跨地址重试。
+- 运行 `dotnet run --project tests/ICloud.Tests --no-restore` 和 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。546 项通过，零警告或错误，全部使用模拟服务。未使用真实账号。
+- 下一步连接 iCloud 的确认入口、断线核对和可选保留原件。真实应用提交、复杂事件、增量令牌仍待验。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

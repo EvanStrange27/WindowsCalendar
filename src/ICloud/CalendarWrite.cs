@@ -1,0 +1,126 @@
+using System.Net;
+using System.Text;
+using WindowsCalendar.Core;
+
+namespace WindowsCalendar.ICloud;
+
+public sealed partial class ICloudClient
+{
+    private static string CreationUid(Operation op) => $"wcal-{op.Id:N}";
+
+    public static bool MatchesCreation(Operation operation, RemoteItem item, CloudCalendar target)
+    {
+        string uid = CreationUid(operation);
+        return operation.Change.ExpectedRevision == 0 && !operation.Change.Delete &&
+            item.Id == DavTransport.Child(target.Address, uid + ".ics").AbsolutePath &&
+            item.UniqueId == uid && item.Editable && item.Data == operation.Change.Data;
+    }
+
+    private async Task<RemoteItem> ReadOriginalAsync(CloudCalendar calendar, string source, string path,
+        string uid, CancellationToken ct)
+    {
+        using var response = await transport.ResourceAsync(calendar.Address, path, ct);
+        if ((int)response.StatusCode is 408 or 429 or >= 500)
+            throw new CalDavException("暂时无法核对原日程。", true, DavTransport.RetryDelay(response));
+        if (response.StatusCode != HttpStatusCode.OK ||
+            response.Headers.ETag is not { IsWeak: false, Tag: not "*" } tag)
+            throw new ChangeRejected("CONFLICT");
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        if (bytes.Length > 128 * 1024) throw new ChangeRejected("UNSUPPORTED");
+        var original = new UTF8Encoding(false, true).GetString(bytes);
+        var item = EventDocument.Read(calendar, source, path, tag.ToString(), original);
+        if (item.UniqueId != uid || !item.Editable) throw new ChangeRejected("CONFLICT");
+        return item;
+    }
+
+    public async Task<DeliveryReceipt> SaveAsync(CalendarSelection selection, DeliveryAttempt attempt,
+        CancellationToken ct = default)
+    {
+        var source = attempt.Target;
+        var operation = attempt.Operation;
+        var change = operation.Change;
+        var desired = change.Data;
+        var prior = attempt.Remote;
+        if (source.Kind != SourceKind.ICloud || operation.State != DispatchState.Sending ||
+            operation.Id == Guid.Empty || change.ItemId == Guid.Empty || change.RequestId == Guid.Empty ||
+            change.Data.SourceId != source.Id || change.Data.When == null || change.Delete ||
+            change.ExpectedRevision < 0 || (change.ExpectedRevision == 0) != (prior == null))
+            return new(Delivery.Conflict);
+        CloudCalendar target;
+        string path, uid, text;
+        string? version = null;
+        try
+        {
+            desired.Validate();
+            var fresh = await DiscoverAsync(ct);
+            var bound = selection.Rebind(fresh);
+            var calendar = bound.Visible.SingleOrDefault(c => c.Id == source.Identity);
+            if (calendar == null || !calendar.CanWrite || fresh.Count(c => c.Name == calendar.Name) != 1 ||
+                (prior == null && bound.ConfirmedDefault?.Id != calendar.Id))
+                return new(Delivery.Conflict);
+            target = calendar;
+            if (prior == null)
+            {
+                uid = CreationUid(operation);
+                path = DavTransport.Child(target.Address, uid + ".ics").AbsolutePath;
+                text = EventDocument.Create(uid, desired, DateTimeOffset.UtcNow);
+            }
+            else
+            {
+                if (prior.Data.SourceId != source.Id || !prior.Editable || !EventDocument.Strong(prior.Version) ||
+                    string.IsNullOrWhiteSpace(prior.UniqueId)) return new(Delivery.Conflict);
+                path = DavTransport.Child(target.Address, prior.Id).AbsolutePath;
+                if (path != prior.Id) return new(Delivery.Conflict);
+                uid = prior.UniqueId;
+                var latest = await ReadOriginalAsync(target, source.Id, path, uid, ct);
+                var comparison = ItemMerge.Compare(change.Baseline ?? prior.Data, desired, latest.Data);
+                if (comparison.HasConflict) return new(Delivery.Conflict, latest);
+                desired = comparison.Resolve()!;
+                if (desired == latest.Data) return new(Delivery.Verified, latest);
+                text = EventDocument.Patch(latest, desired, DateTimeOffset.UtcNow);
+                version = latest.Version;
+            }
+
+            // Prove that the exact serialized change still projects to the approved fields before PUT.
+            var probe = EventDocument.Read(target, source.Id, path, "\"local\"", text);
+            if (!probe.Editable || probe.UniqueId != uid || probe.Data != desired)
+                return new(Delivery.Conflict);
+            ct.ThrowIfCancellationRequested();
+        }
+        catch (Exception error)
+        {
+            if (error is CalDavException { Retryable: true } unavailable)
+                return new(Delivery.NotSent, RetryAfter: unavailable.RetryAfter);
+            return new(error is OperationCanceledException or HttpRequestException ? Delivery.NotSent : Delivery.Conflict);
+        }
+
+        bool stale = false;
+        try
+        {
+            using var response = await transport.ResourceAsync(target.Address, path, ct, text, version);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                return new(Delivery.NotSent, RetryAfter: DavTransport.RetryDelay(response));
+            if (response.StatusCode == HttpStatusCode.PreconditionFailed)
+            {
+                if (prior == null) return new(Delivery.Conflict);
+                stale = true;
+            }
+            else if ((int)response.StatusCode is >= 300 and < 500 and not 408) return new(Delivery.Conflict);
+        }
+        catch (Exception)
+        {
+            // The server may have saved the object. Only a GET can resolve that ambiguity.
+        }
+
+        cache.Remove(DavTransport.Child(target.Address, path));
+        if (ct.IsCancellationRequested) return new(stale ? Delivery.Conflict : Delivery.Uncertain);
+        try
+        {
+            var saved = await ReadOriginalAsync(target, source.Id, path, uid, ct);
+            if (stale) return new(Delivery.Conflict, saved);
+            if (saved.Data == desired) return new(Delivery.Verified, saved);
+        }
+        catch (Exception) { }
+        return new(stale ? Delivery.Conflict : Delivery.Uncertain);
+    }
+}

@@ -56,6 +56,29 @@ internal sealed class DavTransport : IDisposable
         return collection && !uri.AbsolutePath.EndsWith('/') ? new Uri(uri.AbsoluteUri + "/") : uri;
     }
 
+    internal async Task<HttpResponseMessage> ResourceAsync(Uri collection, string path, CancellationToken ct,
+        string? body = null, string? version = null)
+    {
+        var parent = Resolve(Root, collection.AbsoluteUri);
+        var address = Child(parent, path);
+        using var request = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Put, address);
+        if (body != null)
+        {
+            request.Content = new StringContent(body, Encoding.UTF8, "text/calendar");
+            if (version == null) request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Any);
+            else if (EventDocument.Strong(version)) request.Headers.IfMatch.Add(EntityTagHeaderValue.Parse(version));
+            else throw new CalDavException("缺少日程强版本。");
+        }
+        // Unlike service discovery, GET and PUT are always scoped to the original member. No redirect.
+        return await http.SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    internal static TimeSpan? RetryDelay(HttpResponseMessage response)
+    {
+        var header = response.Headers.RetryAfter;
+        return header?.Delta ?? header?.Date - DateTimeOffset.UtcNow;
+    }
+
     internal async Task<(Uri Origin, XElement[] Rows)> ReportAsync(Uri uri, XElement body,
         string? depth, CancellationToken ct, bool discovery = false)
     {
@@ -102,11 +125,11 @@ internal sealed class DavTransport : IDisposable
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
-                throw new CalDavException("iCloud 请求超时。");
+                throw new CalDavException("iCloud 请求超时。", retryable: true);
             }
             catch (HttpRequestException)
             {
-                throw new CalDavException("无法连接 iCloud 或响应过大。");
+                throw new CalDavException("无法连接 iCloud 或响应过大。", retryable: true);
             }
             if (response.IsSuccessStatusCode)
             {
@@ -127,7 +150,7 @@ internal sealed class DavTransport : IDisposable
                     HttpStatusCode.NotFound => "日历或日程已不可用。",
                     HttpStatusCode.TooManyRequests => "iCloud 请求过于频繁，请稍后再试。",
                     _ => $"iCloud 请求失败（{(int)response.StatusCode}）。"
-                });
+                }, (int)response.StatusCode is 408 or 429 or >= 500, RetryDelay(response));
             }
         }
         throw new CalDavException("iCloud 重定向次数过多。");

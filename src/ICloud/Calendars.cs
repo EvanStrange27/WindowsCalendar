@@ -2,7 +2,12 @@ using WindowsCalendar.Core;
 
 namespace WindowsCalendar.ICloud;
 
-public sealed class CalDavException(string message) : Exception(message);
+public sealed class CalDavException(string message, bool retryable = false, TimeSpan? retryAfter = null)
+    : Exception(message)
+{
+    public bool Retryable { get; } = retryable;
+    public TimeSpan? RetryAfter { get; } = retryAfter;
+}
 
 public sealed class CloudCalendar
 {
