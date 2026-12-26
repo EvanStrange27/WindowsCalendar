@@ -45,6 +45,7 @@ function Test-BuiltPreview {
         try {
             foreach ($entry in $archive.Entries) {
                 $name = $entry.FullName
+                if ($name -match '\.(otf|ttf|ttc|otc|woff2?)$') { throw 'Font files must stay outside the preview' }
                 if (!$pending.Remove($name) -or $name -cnotmatch '^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)*$' -or
                     ($name.Split('/') | Where-Object { $_ -in '.', '..' }) -or
                     ($entry.ExternalAttributes -band 0x400) -or

@@ -1,5 +1,4 @@
 using System.Windows.Controls;
-using WindowsCalendar.Desktop.Widgets;
 
 namespace WindowsCalendar.Desktop;
 
@@ -12,7 +11,6 @@ internal partial class AccessWindow : Window
     {
         this.scope = scope;
         InitializeComponent();
-        FontFamily = WidgetFonts.Text;
         MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height);
         MaxWidth = SystemParameters.WorkArea.Width;
         Reload();

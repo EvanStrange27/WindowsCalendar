@@ -57,7 +57,6 @@ internal partial class AgendaWindow : Window
                 HasDue.IsEnabled = Notes.IsEnabled = false;
             }
         }
-        FontFamily = WidgetFonts.Text;
         MaxHeight = SystemParameters.WorkArea.Height;
         MaxWidth = SystemParameters.WorkArea.Width;
         Message.Text = Hint;

@@ -9,7 +9,6 @@ internal partial class ConfirmWindow : Window
     internal ConfirmWindow(string provider, string target, ItemChange change, LocalApproval? approval = null)
     {
         InitializeComponent();
-        FontFamily = WidgetFonts.Text;
         MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height);
         MaxWidth = SystemParameters.WorkArea.Width;
         var data = change.Data;

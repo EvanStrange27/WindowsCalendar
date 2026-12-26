@@ -23,9 +23,12 @@ internal static class WidgetChecks
 
     internal static void Run(Action<bool, string> check, string? path = null)
     {
+        DateOutlines(check);
         DateColumn(check, new DateTime(2026, 12, 27), "冬月十九", true);
         DateColumn(check, new DateTime(2025, 8, 12), "闰六月十九", true);
         DateColumn(check, new DateTime(2026, 12, 28), "星期一", false);
+        DateColumn(check, new DateTime(2026, 12, 1), "星期二", false);
+        DateColumn(check, new DateTime(2026, 12, 31), "星期四", false, wide: true);
         var fixture = DateTime.Today.AddHours(8);
         var book = new CalendarBook(true, DateOnly.FromDateTime(fixture));
         var state = new PanelState { Theme = ThemePreference.Light };
@@ -103,15 +106,47 @@ internal static class WidgetChecks
         InitialView(check, path, fixture);
     }
 
-    private static void DateColumn(Action<bool, string> check, DateTime date, string expected, bool lunar)
+    private static void DateOutlines(Action<bool, string> check)
+    {
+        var typeface = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        if (!typeface.TryGetGlyphTypeface(out var face)) throw new InvalidOperationException("Missing Windows UI font");
+        check("0123456789".All(digit =>
+        {
+            var stroke = DateNumerals.Outline(digit, null);
+            var local = DateNumerals.Outline(digit, face);
+            return stroke.Bounds is { Width: > 0, Height: > 0 } && !local.IsFrozen &&
+                local.Bounds == face.GetGlyphOutline(face.CharacterToGlyphMap[digit], 100, 100).Bounds &&
+                local.Bounds != stroke.Bounds;
+        }), "A local typeface supplies the date outlines while the built-in strokes remain available");
+    }
+
+    private static void DateColumn(Action<bool, string> check, DateTime date, string expected, bool lunar, bool wide = false)
     {
         var card = new CalendarCard(Variant.Date, date, date, [], _ => { }, _ => { }, _ => { }, () => { },
             dark: false, showLunar: lunar);
         var size = CalendarCard.Sizes[(int)Variant.Date];
+        var digits = Children(card.Root).OfType<System.Windows.Shapes.Path>()
+            .Single(p => AutomationProperties.GetName(p) == date.Day.ToString(Dates.Chinese));
+        var caption = lunar ? Dates.Weekday(date) : date.ToString("yyyy年M月");
+        var heading = (StackPanel)Children(card.Root).OfType<TextBlock>().Single(t => t.Text == caption).Parent;
+        if (wide)
+        {
+            // Simulate unusually wide glyphs without requiring a third-party font.
+            heading.LayoutTransform = new ScaleTransform(3, 1);
+            digits.LayoutTransform = new ScaleTransform(2, 1);
+        }
         card.Root.Measure(size);
         card.Root.Arrange(new Rect(size));
         card.Root.UpdateLayout();
         var column = Children(card.Root).OfType<StackPanel>().Single(p => AutomationProperties.GetName(p) == expected);
+        Rect Bounds(FrameworkElement element) => element.TransformToAncestor(card.Root).TransformBounds(new Rect(element.RenderSize));
+        var inside = new Rect(11, 14, size.Width - 22, size.Height - 28);
+        var title = Bounds(heading);
+        var number = Bounds(digits);
+        var side = Bounds(column);
+        check(inside.Contains(title) && inside.Contains(number) && inside.Contains(side) &&
+            title.Bottom <= Math.Min(number.Top, side.Top) && number.Right < side.Left,
+            "Date title, digits and side column fit without overlap: " + expected);
         var glyphs = Children(column).OfType<System.Windows.Shapes.Path>().ToArray();
         check(glyphs.Length == expected.Length && glyphs.All(glyph =>
         {

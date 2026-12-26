@@ -95,6 +95,7 @@ internal sealed partial class App : Application
         accounts?.EnableRefresh(UseAccount);
         service = new ReadService(book, automation, accounts?.Access);
         this.state = state;
+        Widgets.WidgetFonts.Apply(state.Fonts);
         tray = new Tray(book.Demo);
         panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts);
         MainWindow = panel;

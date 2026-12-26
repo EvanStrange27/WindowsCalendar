@@ -22,6 +22,7 @@ internal sealed class PanelState
     public bool Paused { get; set; }
     public bool Compatibility { get; set; }
     public Widgets.ThemePreference Theme { get; set; }
+    public Widgets.FontPreferences? Fonts { get; set; }
     public int Layout { get; set; }
     public double Scale { get; set; } = 1;
     public string[]? CompletedDemoIds { get; set; }

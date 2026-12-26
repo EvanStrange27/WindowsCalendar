@@ -13,7 +13,6 @@ internal partial class ReviewWindow : Window
     internal ReviewWindow(EditReview review)
     {
         InitializeComponent();
-        FontFamily = WidgetFonts.Text;
         MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height);
         var comparison = review.Comparison;
         deleted = comparison.Latest == null;

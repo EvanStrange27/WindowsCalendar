@@ -330,4 +330,9 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `2a31add` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。运行时、图标、解压后的 WPF、托盘和启动器、隔离 Codex、CLI、MCP 及模拟授权全部通过。ZIP 为 76,588,043 字节，SHA-256 为 `D0E474147B49C129B7B900F59B95D0D03B49D328467A77FD72D776D5F5AF5857`。
 - 解压至独立于工作区的本机目录，使用 `Get-FileHash` 比对 494 个文件。用 `WScript.Shell.CreateShortcut` 设置桌面及当前用户启动项，`SHGetFileInfo` 复验图标。旧版从设置正常退出，`Start-Process` 先后打开启动与桌面快捷方式。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <程序目录> -ExpectAccountLocked` 通过。未注销或重启系统，待下次正常登录复核。未发布版本。
 
+### P6.10 · 本机字体设置与大字日期回退
+
+- 从 `f99a9f3` 继续。按复用清单核对上游固定提交。新增四项字体选择、动态刷新和一键恢复。复用日期卡的竖排笔画边界检查，宽字体按可用区域等比缩小。用户字体存放于程序与仓库以外，不加入 Git 或预览包。
+- `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 通过 283 项 WPF 检查。用空目录和 Windows 字体验证设置、重开、回退与刷新。用 `--render-widgets` 验证默认渲染，再以本机授权字体调用 `WidgetChecks.Export` 核对深浅色样例。执行 `git check-ignore`、`git ls-files`、`git log --all` 排查字体资源，`node scripts/Build-Docs.cjs` 更新离线版。下一步核对独立预览包并复验本机设置。
+
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

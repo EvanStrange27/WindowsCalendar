@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="WindowsCalendar · 自动化权限" WindowStartupLocation="CenterOwner"
         Width="474" SizeToContent="Height" MaxHeight="690" Background="#F4F4F7" FontSize="14"
-        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+        FontFamily="{DynamicResource CalendarTextFont}" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>

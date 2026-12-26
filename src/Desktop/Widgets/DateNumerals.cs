@@ -2,7 +2,7 @@ using System.Windows.Media;
 
 namespace WindowsCalendar.Desktop.Widgets;
 
-// Original round-ended strokes for the large date. No bundled or downloaded fonts.
+// Original round-ended strokes remain available without a local numeral font.
 internal static class DateNumerals
 {
     private static readonly string[] Strokes =
@@ -19,8 +19,25 @@ internal static class DateNumerals
         "M 8,58 C 15,77 48,74 48,34 C 48,-5 6,-1 6,26 C 6,53 47,53 47,25"
     ];
 
-    internal static Geometry Outline(char digit)
+    internal static Geometry Outline(char digit, GlyphTypeface? face)
     {
+        if (face != null)
+        {
+            try
+            {
+                if (face.CharacterToGlyphMap.TryGetValue(digit, out var index) && index != 0)
+                {
+                    var glyph = face.GetGlyphOutline(index, 100, 100);
+                    if (glyph.Bounds is { Width: > 0, Height: > 0 })
+                        return glyph.IsFrozen ? glyph.Clone() : glyph;
+                }
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or FormatException
+                or InvalidOperationException or ArgumentException or NotSupportedException or System.Runtime.InteropServices.COMException)
+            {
+                // A selected font can become unreadable after the panel has opened.
+            }
+        }
         var pen = new Pen(Brushes.Black, 10.5)
         {
             StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round

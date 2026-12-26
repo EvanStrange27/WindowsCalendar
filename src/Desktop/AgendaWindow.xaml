@@ -4,7 +4,7 @@
         Title="WindowsCalendar · 日程与待办" WindowStartupLocation="CenterScreen"
         Width="798" Height="616" MinWidth="700" MinHeight="440"
         Background="#F4F4F7" Foreground="#17171B" FontSize="14" Language="zh-CN"
-        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+        FontFamily="{DynamicResource CalendarTextFont}" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
     <ResourceDictionary>
     <ResourceDictionary.MergedDictionaries>

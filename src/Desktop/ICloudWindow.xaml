@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="iCloud 日历" Width="438" Height="515" MinWidth="390" MinHeight="465"
     WindowStartupLocation="CenterScreen" Background="White" Foreground="Black"
-    FontSize="14" FontFamily="Segoe UI, Microsoft YaHei UI"
+    FontSize="14" FontFamily="{DynamicResource CalendarTextFont}"
     TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
     <ResourceDictionary>

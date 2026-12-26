@@ -4,7 +4,7 @@
         Title="核对更改" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Width="722" MinWidth="622" MaxHeight="560" SizeToContent="Height"
         Background="#F4F4F7" FontSize="14" TextOptions.TextFormattingMode="Display"
-        UseLayoutRounding="True">
+        FontFamily="{DynamicResource CalendarTextFont}" UseLayoutRounding="True">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>

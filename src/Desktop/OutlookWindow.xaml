@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="经典 Outlook · WindowsCalendar" WindowStartupLocation="CenterScreen"
     Width="470" Height="538" MinWidth="390" MinHeight="458"
-    FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13.5" Foreground="Black"
+    FontFamily="{DynamicResource CalendarTextFont}" FontSize="13.5" Foreground="Black"
     Background="White" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
     Loaded="Discover">
   <Window.Resources>

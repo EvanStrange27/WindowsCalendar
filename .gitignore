@@ -20,6 +20,14 @@ TestResults/
 *.exe
 *.pdb
 
+# Fonts are supplied locally by the user and never packaged.
+*.otf
+*.ttf
+*.ttc
+*.otc
+*.woff
+*.woff2
+
 # Profiles, sync data and diagnostics
 .env
 .env.*

@@ -525,7 +525,7 @@ public sealed partial class CalendarCard
         double width = 0;
         foreach (char digit in number)
         {
-            var outline = DateNumerals.Outline(digit);
+            var outline = DateNumerals.Outline(digit, WidgetFonts.Numerals);
             var bounds = outline.Bounds;
             double height = digit == '1' ? 72.5 : 74;
             double scale = height / bounds.Height;
@@ -543,8 +543,9 @@ public sealed partial class CalendarCard
         };
         // Optically center the pair with the vertical lunar column.
         bool narrowEnding = number.EndsWith('1');
-        double offset = number.Length == 1 ? 0 : narrowEnding ? -3.5 : -0.75;
-        line.Margin = new Thickness(offset, 12, -offset, 0);
+        // Trailing space shifts the centered row left without a negative leading margin.
+        double trailing = number.Length == 1 ? 0 : narrowEnding ? 7 : 1.5;
+        line.Margin = new Thickness(0, 12, trailing, 0);
         AutomationProperties.SetName(digits, number);
         line.Height = 86;
         line.Children.Add(digits);
@@ -584,6 +585,12 @@ public sealed partial class CalendarCard
         }
         line.Children.Add(sideCol);
         group.Children.Add(line);
-        body.Children.Add(group);
+        // Local fonts can have wider numerals or taller headings. Keep both rows
+        // together at their natural size unless the card's content area is smaller.
+        body.Children.Add(new Viewbox
+        {
+            Child = group, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        });
     }
 }

@@ -21,7 +21,6 @@ public partial class TaskCard : UserControl
         this.state = state;
         this.book = book;
         InitializeComponent();
-        FontFamily = WidgetFonts.Text;
         Clip = CalendarCard.Shell(new Size(395,183), 0);
         Paper.Data = CalendarCard.Shell(new Size(395,183), .5);
         More.Click += (_, _) => menu();
@@ -32,6 +31,7 @@ public partial class TaskCard : UserControl
 
     internal void Render()
     {
+        FontFamily = WidgetFonts.Text;
         bool dark = Palette.ResolveDark(state.Theme);
         var red = Palette.Color(dark ? "#FF453A" : "#FF383C");
         var muted = Palette.Color(dark ? "#98989D" : "#8A8A8D");
