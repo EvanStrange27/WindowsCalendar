@@ -205,7 +205,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             {
                 var type = grant.Kind == SourceKind.ICloud ? "calendar" : "taskList";
                 if (kind == null || kind == type)
-                    yield return new { id = grant.Id, name = grant.Name, sourceType = type, isDefault = grant.IsDefault,
+                    yield return new { id = grant.Id, name = grant.DisplayName, sourceType = type, isDefault = grant.IsDefault,
                         capabilities = scope.Capabilities(grant) };
             }
             yield break;

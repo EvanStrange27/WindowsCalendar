@@ -14,7 +14,7 @@ public sealed class CalDavException(string message, bool retryable = false, Time
 public sealed class CloudCalendar
 {
     internal CloudCalendar(string id, Uri address, string name, string? color, bool canWrite)
-        => (Id, Address, Name, Color, CanWrite) = (id, address, name, color, canWrite);
+        => (Id, Address, Name, Color, CanWrite, DisplayName) = (id, address, name, color, canWrite, name);
 
     internal Uri Address { get; }
     internal string? AccountKey { get; init; }
@@ -25,10 +25,43 @@ public sealed class CloudCalendar
     public string DisplayColor => Color?.Length is 7 or 9 && Color[0] == '#' && Color[1..].All(Uri.IsHexDigit)
         ? Color[..7] : "#007AFF";
     public bool CanWrite { get; }
-    public bool HasDuplicateName { get; internal set; }
-    public string? AccountLabel { get; internal set; }
-    public string DisplayName => AccountLabel == null ? Name : $"{Name} · {AccountLabel}";
+    public bool HasDuplicateName { get; private set; }
+    public string? AccountLabel { get; private set; }
+    public string DisplayName { get; private set; }
     public override string ToString() => CanWrite ? DisplayName : DisplayName + "（只读）";
+
+    // Label the complete catalog of one account, including hidden calendars.
+    // Keep the provider's name untouched and never use a label as a binding.
+    internal static void LabelCatalog(IReadOnlyCollection<CloudCalendar> calendars, string? accountLabel = null)
+    {
+        static string Fit(string value) => value.Length <= 256 ? value :
+            value[..(char.IsHighSurrogate(value[254]) ? 254 : 255)] + "…";
+
+        var prefix = accountLabel == null ? "" : accountLabel + " · ";
+        var names = calendars.ToLookup(c => c.Name, StringComparer.Ordinal);
+        foreach (var calendar in calendars)
+        {
+            calendar.HasDuplicateName = names[calendar.Name].Count() > 1;
+            calendar.AccountLabel = accountLabel;
+            calendar.DisplayName = Fit(prefix + calendar.Name);
+        }
+
+        // Prefixing and truncation can introduce collisions, even with a real
+        // calendar whose name happens to resemble one of our numbered labels.
+        var reserved = calendars.Select(c => c.DisplayName).ToHashSet(StringComparer.Ordinal);
+        foreach (var group in calendars.GroupBy(c => c.DisplayName).Where(g => g.Count() > 1)
+                     .OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            int number = 0;
+            foreach (var calendar in group.OrderBy(c => c.Id, StringComparer.Ordinal))
+            {
+                string label;
+                do label = Fit($"{prefix}日历 {++number} · {calendar.Name}");
+                while (!reserved.Add(label));
+                calendar.DisplayName = label;
+            }
+        }
+    }
 }
 
 public sealed class CalendarSelection

@@ -70,10 +70,30 @@ internal static class PermissionChecks
             restored.Restore();
             check(scope.Granted.Single().Id == list.Id, "No grant by name, ID or provider alone");
         }
-        live[1] = work;
-        live.Add(work with { Id = Guid.NewGuid().ToString("N") });
+        live[1] = work with { Label = "账户 1 · Fixture work" };
+        var twin = work with { Id = Guid.NewGuid().ToString("N"), Label = "账户 2 · Fixture work", IsDefault = false };
+        live.Add(twin);
         restored.Restore();
-        check(scope.Granted.Single().Id == list.Id, "Ambiguous calendars do not restore");
+        check(scope.Granted.Count == 2 && scope.CanWrite(work.Id) && scope.Granted.All(s => s.Id != twin.Id),
+            "A namesake never inherits an existing calendar grant or revokes the original");
+        dialog = new AccessWindow(restored);
+        CheckBox Choice(string id) => dialog.Choices.Children.OfType<CheckBox>().Single(b => ((AccessSource)b.Tag).Id == id);
+        Choice(twin.Id).IsChecked = true;
+        (live[1], live[2]) = (live[1] with { Label = twin.Label }, twin with { Label = live[1].Label });
+        Click(dialog.Apply);
+        check(scope.Granted.Count == 2 && scope.CanWrite(work.Id) && Choice(twin.Id).IsChecked == false &&
+            saved.LoadAccess()!.Sources.All(s => s.Id != twin.Id) && dialog.Status.Text.Contains("重新核对"),
+            "A stale dialog cannot grant a different account under a reused label");
+        live[1] = live[1] with { Label = "账户 3 · Fixture work" };
+        dialog.RefreshSources();
+        check(((TextBlock)Choice(work.Id).Content).Text.Contains(live[1].DisplayName) && Choice(work.Id).IsChecked == true,
+            "A label-only change refreshes the dialog but leaves the saved grant on its original ID");
+        dialog.Close();
+        var duplicateList = list with { Id = Guid.NewGuid().ToString("N") };
+        live.Add(duplicateList);
+        restored.Restore();
+        check(scope.Granted.Single().Id == work.Id && scope.Grantable.Values.All(s => s.Kind != SourceKind.Outlook),
+            "Separate calendar grants do not relax Outlook's duplicate list protection");
         live.Clear();
         restored.Restore();
         live.Add(work);

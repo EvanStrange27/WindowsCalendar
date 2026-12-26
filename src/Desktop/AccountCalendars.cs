@@ -109,8 +109,7 @@ internal sealed partial class AccountWorkspace
                 ? await accounts.DiscoverAsync(scoped, ct) : await client.DiscoverAsync(ct);
             var fresh = scoped.Rebind(available);
             if (fresh.Visible.Any(c => c.Name != visible[c.Id].Name || onlySource != null &&
-                    (scoped.Visible.Single(prior => prior.Id == c.Id).CanWrite != c.CanWrite ||
-                     available.Count(other => other.Name == c.Name) != 1)))
+                    scoped.Visible.Single(prior => prior.Id == c.Id).CanWrite != c.CanWrite))
                 throw new ChangeRejected("TARGET_REQUIRED");
             var start = DateTime.Today.AddDays(-30);
             var end = DateTime.Today.AddDays(181);

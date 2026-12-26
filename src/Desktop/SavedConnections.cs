@@ -69,7 +69,7 @@ internal sealed class SavedConnections(string directory)
             rule.Sources.All(s => s != null && Guid.TryParseExact(s.Id, "N", out _) && Enum.IsDefined(s.Kind) &&
                 s.Name is { Length: > 0 and <= 256 } && !s.Name.Any(char.IsControl)) &&
             rule.Sources.DistinctBy(s => s.Id).Count() == rule.Sources.Length &&
-            rule.Sources.DistinctBy(s => (s.Kind, s.Name)).Count() == rule.Sources.Length) return;
+            rule.Sources.Where(s => s.Kind == SourceKind.Outlook).GroupBy(s => s.Name).All(g => g.Count() == 1)) return;
         if (value is SavedOutlook o)
         {
             string[] ids = [o.Identity, .. o.Additional ?? []];

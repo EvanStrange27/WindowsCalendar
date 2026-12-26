@@ -67,7 +67,8 @@ internal static class MultiCloudChecks
             Choice(1).IsChecked == true && Choice(4).IsChecked == false, "A second login keeps prior checkboxes");
         var left = (CloudCalendar)Choice(1).Tag;
         var right = (CloudCalendar)Choice(4).Tag;
-        check(left.Name == right.Name && left.Id != right.Id && left.DisplayName != right.DisplayName &&
+        check(left.Name == "工作" && right.Name == left.Name && left.Id != right.Id &&
+            left.DisplayName == "账户 1 · 工作" && right.DisplayName == "账户 2 · 工作" &&
             left.Address == right.Address, "Account labels distinguish matching books at the same path");
         Choice(0).IsChecked = Choice(4).IsChecked = true;
         picker.DefaultBook.SelectedItem = right;
@@ -93,8 +94,9 @@ internal static class MultiCloudChecks
         owner.EnableRefresh((source, run) => picker.UseVerified((session, selected, ct) =>
             run(owner.CalendarEditor(session, selected, () => true, () => { }, source.Id), ct)));
         var service = new ReadService(book, scope: owner.Access);
-        bool Call(string name, object arguments) => JsonElement.Parse(
-            service.Handle(JsonSerializer.Serialize(new { name, arguments }), false, false)).GetProperty("ok").GetBoolean();
+        JsonElement Query(string name, object arguments) => JsonElement.Parse(
+            service.Handle(JsonSerializer.Serialize(new { name, arguments }), false, false));
+        bool Call(string name, object arguments) => Query(name, arguments).GetProperty("ok").GetBoolean();
         first.Queried.Clear();
         int before = second.Sent;
         check(!Call("event_get", new { id = b.Id }) && !Call("sync_refresh", new { sourceId = a.SourceId }) &&
@@ -103,6 +105,41 @@ internal static class MultiCloudChecks
         check(first.Queried.SetEquals([FakeServer.Home + "private/"]) && second.Sent == before &&
             !owner.Access.Granted.Single().RefreshFailed && book.Events.Count == 2,
             "Scoped refresh contacts one account and leaves the rest visible");
+
+        var dialog = new AccessWindow(owner.Permissions);
+        CheckBox Read(string id) => dialog.Choices.Children.OfType<CheckBox>().Single(c => ((AccessSource)c.Tag).Id == id);
+        CheckBox Write(string id) => dialog.WriteChoices.Children.OfType<CheckBox>().Single(c => (string)c.Tag == id);
+        static string Label(CheckBox box) => ((TextBlock)box.Content).Text;
+        foreach (var entry in new[] { a, b })
+        {
+            var read = Read(entry.SourceId);
+            check(read.IsEnabled && read.IsChecked == false && Label(read).Contains(entry.SourceName) &&
+                !Write(entry.SourceId).IsEnabled && Label(Write(entry.SourceId)).Contains(entry.SourceName),
+                "Query and approval choices both use the calendar label shown on the desktop");
+        }
+        Read(allowed.Id).IsChecked = false;
+        Read(a.SourceId).IsChecked = true;
+        Click(dialog.Apply);
+        first.Queried.Clear();
+        check(Call("event_get", new { id = a.Id }) && !Call("event_get", new { id = b.Id }) &&
+            !Call("sync_refresh", new { sourceId = b.SourceId }) && Call("sync_refresh", new { sourceId = a.SourceId }),
+            "Granting one namesake cannot expose events or refresh the other");
+        Wait(owner.Access.PendingRefresh);
+        check(first.Queried.SetEquals([FakeServer.Home + "work/"]) && second.Sent == before &&
+            owner.Access.Granted.Single() is { RefreshFailed: false, Name: "工作" },
+            "A namesake refresh contacts only the authorized account at the shared path");
+        Read(b.SourceId).IsChecked = true;
+        Write(b.SourceId).IsChecked = true;
+        Click(dialog.Apply);
+        var listed = Query("source_list", new { }).GetProperty("data").GetProperty("items").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("id").GetString()!, s => s.GetProperty("name").GetString());
+        check(listed.Count == 2 && listed[a.SourceId] == a.SourceName && listed[b.SourceId] == b.SourceName &&
+            !owner.Access.CanWrite(a.SourceId) && owner.Access.CanWrite(b.SourceId),
+            "Source listing matches both labels and only the second grant permits a write request");
+        check(saved.LoadAccess() is { Sources.Length: 2 } access && access.Sources.All(s => s.Name == "工作") &&
+            access.Sources.Single(s => s.Write).Id == b.SourceId,
+            "Encrypted grants retain the original names and distinct local IDs, never the transient labels");
+        dialog.Close();
 
         EditorSession? active = null;
         picker.EditorRequested += (session, selected, _) => active = owner.CalendarEditor(session, selected, () => true, () => { });
@@ -129,10 +166,19 @@ internal static class MultiCloudChecks
         check(second.PutCount == 1 && first.Sent == before && second.Stored!.Contains("SUMMARY:Updated right"),
             "The other identical path is written through its own account");
         picker.Close();
+        saved.SaveAccounts([logins[1], logins[0]]);
+        picker = Open();
+        check(owner.Access.Granted.Count == 2 && owner.Access.CanWrite(b.SourceId) && !owner.Access.CanWrite(a.SourceId) &&
+            owner.Access.Granted.Single(s => s.Id == b.SourceId).DisplayName == left.DisplayName &&
+            owner.Access.Granted.Single(s => s.Id == a.SourceId).DisplayName == right.DisplayName,
+            "Reversing account order swaps labels without moving authorization or write access");
+        owner.Permissions.Apply([owner.Access.Available.Single(s => s.Id == b.SourceId)], false, false, []);
+        picker.Close();
+        saved.SaveAccounts(logins);
         var auth = second.Override;
         second.Override = _ => new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized);
         picker = Open();
-        check(owner.CanOpenCalendars && book.Events.Count == 1 && book.Events[0].Id == a.Id &&
+        check(owner.CanOpenCalendars && book.Events.Count == 1 && book.Events[0].Id == a.Id && owner.Access.Granted.Count == 0 &&
             picker.Confirm.IsChecked == false && saved.LoadAccounts()[1].DefaultId == right.Id,
             "One unavailable login does not block its sibling or redirect the saved default");
         before = second.Sent;
@@ -159,7 +205,7 @@ internal static class MultiCloudChecks
             book.Events.Single(e => e.Id == a.Id).Title == "Updated left" &&
             book.Events.Single(e => e.Id == b.Id).Title == "Updated right",
             "Reopening restores exact accounts, default and stable item identities");
-        check(owner.Access.Granted.Single().Id == allowed.Id && !owner.Access.HasWrite,
+        check(owner.Access.Granted.Single().Id == b.SourceId && !owner.Access.HasWrite,
             "Reopening does not extend an explicit read grant");
         picker.Accounts.SelectedIndex = 1;
         Click(picker.Forget);
@@ -169,7 +215,8 @@ internal static class MultiCloudChecks
         picker.Close();
         before = second.Sent;
         picker = Open();
-        check(book.Events.Single().Id == a.Id && second.Sent == before && first.PutCount == 1 && second.PutCount == 1,
+        check(book.Events.Single().Id == a.Id && owner.Access.Granted.Count == 0 && second.Sent == before &&
+            first.PutCount == 1 && second.PutCount == 1,
             "The forgotten account stays disconnected and neither write replays");
         picker.Close();
     }

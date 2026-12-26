@@ -84,9 +84,7 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
             if (!found.TryAdd(id, calendar))
                 throw new CalDavException("日历标识重复，请重新连接。");
         }
-        // A hidden calendar can still make a saved, visible name ambiguous.
-        foreach (var group in found.Values.GroupBy(c => c.Name).Where(g => g.Count() > 1))
-            foreach (var calendar in group) calendar.HasDuplicateName = true;
+        CloudCalendar.LabelCatalog(found.Values);
         calendars = found;
         return found.Values.ToArray();
     }

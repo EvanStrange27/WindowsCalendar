@@ -129,10 +129,17 @@
         "items": [
           {
             "id": "cal_demo",
-            "name": "示例",
+            "name": "账户 1 · 工作",
             "sourceType": "calendar",
             "isDefault": true,
             "capabilities": ["read","create"]
+          },
+          {
+            "id": "cal_other",
+            "name": "账户 2 · 工作",
+            "sourceType": "calendar",
+            "isDefault": false,
+            "capabilities": ["read"]
           }
         ],
         "nextCursor": null

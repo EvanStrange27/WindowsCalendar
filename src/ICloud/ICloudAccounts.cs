@@ -61,8 +61,7 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
         foreach (var account in members.Values)
         {
             index++;
-            foreach (var book in account.Books)
-                book.AccountLabel = members.Count == 1 ? null : $"账户 {index}";
+            CloudCalendar.LabelCatalog(account.Books, members.Count == 1 ? null : $"账户 {index}");
         }
     }
 

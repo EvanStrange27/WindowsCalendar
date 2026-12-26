@@ -123,5 +123,17 @@ internal static class DeliveryChecks
         var day = await draft.SaveAsync(selection, Attempt(full));
         check(day.Result == Delivery.Verified && day.Item!.Data == full &&
             fake.Stored!.Contains("DTEND;VALUE=DATE:20310202"), "All-day read-back is exclusive");
+
+        fake.Duplicate = true;
+        var peers = (await draft.DiscoverAsync()).Where(c => c.Name == work.Name).ToArray();
+        var namesakes = new CalendarSelection(peers);
+        var other = peers.Single(c => c.Id != work.Id);
+        var update = Attempt(full with { Title = "Original collection" }, day.Item);
+        var originalAddress = fake.Address;
+        check((await draft.SaveAsync(namesakes, update with { Target = target with { Identity = other.Id } })).Result ==
+            Delivery.Conflict && fake.PutCount == 1, "A read-only namesake cannot accept an update");
+        check((await draft.SaveAsync(namesakes, update)).Result == Delivery.Verified && fake.PutCount == 2 &&
+            fake.Address == originalAddress && fake.Stored!.Contains("SUMMARY:Original collection"),
+            "A verified original event remains editable without making a namesake the default");
     }
 }

@@ -232,7 +232,7 @@ public sealed class AutomationRequests
         else
         {
             var grant = VerifyScope(change);
-            target = grant.Name;
+            target = grant.DisplayName;
             change = change with { StrictVersion = true };
             if (calendar)
             {

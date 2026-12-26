@@ -62,11 +62,27 @@ internal static class AccessChecks
         var outside = Call("agenda_list", new { from = day.AddDays(-5), agenda.toExclusive, agenda.timeZone });
         check(outside.GetProperty("stale").GetBoolean() && outside.GetProperty("warnings")[0].ValueEquals("outsideWindow"),
             "An empty uncovered day cannot mean free");
-        live.Add(work with { Id = "same-name" });
-        check(Error("event_get", get, "FORBIDDEN"), "Grant withdrawn on a newly ambiguous name");
-        try { access.Grant([work], false, false); throw new InvalidOperationException("Ambiguous choice"); }
-        catch (ChangeRejected) { check(true, "Ambiguous target rejected at commit"); }
+        var first = work with { Label = "账户 1 · 公开" };
+        var second = secret with { Name = work.Name, Label = "账户 2 · 公开" };
+        live[0] = first;
+        live[1] = second;
+        var sources = Data("source_list", new { }).GetProperty("items");
+        check(sources.GetArrayLength() == 1 && sources[0].GetProperty("name").ValueEquals(first.DisplayName) &&
+            sources[0].GetProperty("id").ValueEquals(work.Id) && Error("event_get", new { id = "hidden" }, "NOT_FOUND"),
+            "A new namesake does not inherit or displace a calendar grant");
+        try { access.Grant([work], false, false); throw new InvalidOperationException("Obsolete display choice"); }
+        catch (ChangeRejected) { check(true, "Require current labels when committing a changed selection"); }
+        access.Grant([first, second], false, false);
+        check(Data("source_list", new { }).GetProperty("items").GetArrayLength() == 2 &&
+            Data("event_list", new { query.from, query.toExclusive, sourceId = second.Id })
+                .GetProperty("items")[0].GetProperty("id").ValueEquals("hidden"),
+            "Each same-name calendar can be selected by its own local ID");
+        live.Add(first with { Name = "other" });
+        check(Error("event_get", get, "NOT_FOUND") && access.Granted.Single().Id == second.Id,
+            "Reject a duplicate local ID without transferring permission");
         live.RemoveAt(live.Count - 1);
+        live[0] = work;
+        live[1] = secret;
         access.Grant([work], true, true);
         var unsupported = workEvent with { Notes = new string('会', 10000), Location = "", Title = new string('会', 257) };
         book.DisplayCalendarSnapshot([unsupported], 0, day, day.AddDays(2));

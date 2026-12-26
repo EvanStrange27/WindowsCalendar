@@ -34,6 +34,40 @@ Check(new CloudCalendar("fixture", target.Address, "测试", "#X0F000", false).D
 Check(books.Count == 3 && target.Name == "工作" && target.Color == "#2244CCFF", "VEVENT discovery");
 Check(!books.Single(b => b.Name == "共享").CanWrite, "Ignore privileges under failed propstat");
 Check(CalendarSelection.SuggestDefault(books.Reverse())?.Id == target.Id, "Order independence");
+using (var accounts = new ICloudAccounts())
+{
+    await accounts.AddAsync("first", Client(new FakeServer { Duplicate = true }, "first"), default);
+    var local = accounts.Calendars.Where(c => c.Name == "工作").OrderBy(c => c.Id, StringComparer.Ordinal).ToArray();
+    Check(local.All(c => c.HasDuplicateName) && local.Select(c => c.DisplayName).SequenceEqual(["日历 1 · 工作", "日历 2 · 工作"]),
+        "Include hidden and read-only namesakes in stable local numbering");
+    await accounts.AddAsync("second", Client(new FakeServer(), "second"), default);
+    var otherWork = accounts.Calendars.Single(c => c.Name == "工作" && !c.HasDuplicateName);
+    Check(local[0].DisplayName == "账户 1 · 日历 1 · 工作" && local[1].DisplayName == "账户 1 · 日历 2 · 工作" &&
+        otherWork.DisplayName == "账户 2 · 工作" && accounts.Calendars.Count(c => c.Name == "工作") == 3,
+        "Account labels distinguish books without changing iCloud names");
+    var labels = accounts.Calendars.ToDictionary(c => c.Id, c => c.DisplayName);
+    Check((await accounts.DiscoverAsync()).All(c => labels[c.Id] == c.DisplayName),
+        "Re-discovery preserves the display label for each calendar identity");
+    accounts.Remove("first");
+    Check(accounts.Calendars.Single(c => c.Id == otherWork.Id).DisplayName == "工作",
+        "A remaining account drops only the local display prefix");
+}
+{
+    CloudCalendar Book(string id, string name) => new(id, target.Address, name, null, true);
+    CloudCalendar[] namesakes = [Book("z", "工作"), Book("a", "工作"), Book("b", "日历 1 · 工作")];
+    CloudCalendar.LabelCatalog(namesakes);
+    var labels = namesakes.Select(c => c.DisplayName).ToArray();
+    CloudCalendar.LabelCatalog(namesakes.Reverse().ToArray());
+    Check(labels.SequenceEqual(["日历 3 · 工作", "日历 2 · 工作", "日历 1 · 工作"]) &&
+        labels.SequenceEqual(namesakes.Select(c => c.DisplayName)), "Number by identity and skip genuine prefixed names");
+    var longName = new string('长', 247) + "🗓";
+    CloudCalendar[] longBooks = [Book("a", longName + "甲"), Book("b", longName + "乙"),
+        Book("c", new string('特', 247) + "🗓甲")];
+    CloudCalendar.LabelCatalog(longBooks, "账户 1");
+    Check(longBooks.All(c => !c.HasDuplicateName && c.DisplayName.Length <= 256 &&
+        !c.DisplayName.Any(char.IsSurrogate)) && longBooks.Select(c => c.DisplayName).Distinct().Count() == 3,
+        "Long display labels stay distinct and never split a surrogate pair");
+}
 var selected = new CalendarSelection(books.Where(b => b.CanWrite), target);
 var snapshot = await client.ReadAsync(selected, from, until);
 Check(service.Queried.SetEquals(["/test/calendars/work/", "/test/calendars/private/"]), "Only visible books");

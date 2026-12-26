@@ -3,7 +3,11 @@ namespace WindowsCalendar.Core;
 // Local IDs and display labels only. Never include a provider key, prior target or credential.
 public sealed record AccessSource(string Id, string Name, SourceKind Kind, bool IsDefault, DateTimeOffset LastRead,
     int Pending = 0, int Uncertain = 0, bool CanWrite = false, bool Refreshing = false,
-    bool RefreshFailed = false, bool HasDuplicateName = false);
+    bool RefreshFailed = false, bool HasDuplicateName = false, string? Label = null)
+{
+    // Only Name and the local binding are persisted. Labels can change as accounts reconnect.
+    public string DisplayName => Label ?? Name;
+}
 
 public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> current)
 {
@@ -16,21 +20,31 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     public bool Locations { get; private set; }
     public long Generation { get; private set; }
 
-    public IReadOnlyList<AccessSource> Available => current().Where(s => s.Name.Length is > 0 and <= 256 &&
-        !s.Name.Any(char.IsControl)).ToArray();
+    private static bool ValidName(string value) => value.Length is > 0 and <= 256 && !value.Any(char.IsControl);
+    public IReadOnlyList<AccessSource> Available => current().Where(s => ValidName(s.Name) && ValidName(s.DisplayName)).ToArray();
     public IReadOnlyList<AccessSource> Granted => grants.Values.Select(WithRefreshState).ToArray();
 
     private static bool SameTarget(AccessSource a, AccessSource b) =>
         a.Id == b.Id && a.Kind == b.Kind && a.Name == b.Name;
 
-    public IReadOnlyDictionary<string, AccessSource> Grantable => Available.GroupBy(s => (s.Kind, s.Name))
-        .Where(g => g.Count() == 1).Select(g => g.Single()).Where(s => !s.HasDuplicateName).ToDictionary(s => s.Id);
+    public IReadOnlyDictionary<string, AccessSource> Grantable
+    {
+        get
+        {
+            var available = Available;
+            // Calendar IDs bind an account and collection. Outlook still requires a unique list name.
+            var lists = available.Where(s => s.Kind == SourceKind.Outlook).ToLookup(s => s.Name);
+            return available.GroupBy(s => s.Id).Where(g => g.Count() == 1).Select(g => g.Single())
+                .Where(s => s.Kind == SourceKind.ICloud || !s.HasDuplicateName && lists[s.Name].Count() == 1)
+                .ToDictionary(s => s.Id);
+        }
+    }
 
     public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations, IReadOnlyList<string>? write = null)
     {
         var live = Grantable;
         if (chosen.Count == 0 || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
-            chosen.Any(s => !live.TryGetValue(s.Id, out var item) || !SameTarget(s, item)) ||
+            chosen.Any(s => !live.TryGetValue(s.Id, out var item) || !SameTarget(s, item) || s.DisplayName != item.DisplayName) ||
             write?.Any(id => !chosen.Any(s => s.Id == id && s.CanWrite && live[id].CanWrite &&
                 s.IsDefault == live[id].IsDefault)) == true)
             throw new ChangeRejected("TARGET_REQUIRED");
@@ -71,6 +85,8 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             }
             else if (prior != item)
             {
+                // An outstanding approval must not show an obsolete account number.
+                if (prior.DisplayName != item.DisplayName) changed = true;
                 if (prior.IsDefault != item.IsDefault || prior.CanWrite != item.CanWrite)
                 {
                     writable.Remove(item.Id);

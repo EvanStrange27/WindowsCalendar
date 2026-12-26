@@ -55,8 +55,9 @@ public sealed partial class ICloudClient
             var fresh = await DiscoverAsync(ct);
             var bound = selection.Rebind(fresh);
             var calendar = bound.Visible.SingleOrDefault(c => c.Id == source.Identity);
+            // Existing events stay on their bound calendar even if another one has the same name.
+            // Rebind separately checks the confirmed default for new events.
             if (calendar == null || calendar.Name != source.Name || !calendar.CanWrite ||
-                fresh.Count(c => c.Name == calendar.Name) != 1 ||
                 (prior == null && bound.ConfirmedDefault?.Id != calendar.Id))
                 return new(Delivery.Conflict);
             target = calendar;

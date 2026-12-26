@@ -55,17 +55,17 @@ internal sealed partial class AccountWorkspace : IDisposable
     {
         if (queue == null) return [];
         var choices = new List<AccessSource>();
-        void Add(SourceBinding source, bool standard, bool canWrite, bool hasDuplicateName = false)
+        void Add(SourceBinding source, bool standard, bool canWrite, string? label = null)
         {
             if (!Queue.IsCurrent(source)) return;
             var status = StatusFor([source]);
             choices.Add(new(source.Id, source.Name, source.Kind, standard, status.ReadAt, status.Pending,
-                status.Uncertain, canWrite, HasDuplicateName: hasDuplicateName));
+                status.Uncertain, canWrite, Label: label));
         }
         if (selection != null)
             foreach (var calendar in selection.Visible)
                 Add(visible[calendar.Id], calendar.Id == selection.ConfirmedDefault?.Id, calendar.CanWrite,
-                    calendar.HasDuplicateName);
+                    calendar.DisplayName);
         foreach (var list in taskSources.Values) Add(list, list == TaskSource, true);
         return choices;
     }

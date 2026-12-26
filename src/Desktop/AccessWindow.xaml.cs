@@ -30,7 +30,7 @@ internal partial class AccessWindow : Window
     internal void RefreshSources()
     {
         if (Suspended) return;
-        static object Target(AccessSource s) => (s.Id, s.Kind, s.Name, s.IsDefault, s.CanWrite, s.HasDuplicateName);
+        static object Target(AccessSource s) => (s.Id, s.Kind, s.Name, s.DisplayName, s.IsDefault, s.CanWrite, s.HasDuplicateName);
         var shown = Choices.Children.OfType<CheckBox>().Select(box => Target((AccessSource)box.Tag));
         if (!shown.SequenceEqual(permissions.Scope.Available.Select(Target))) Reload();
     }
@@ -53,7 +53,7 @@ internal partial class AccessWindow : Window
         foreach (var source in choices)
         {
             var provider = source.Kind == SourceKind.ICloud ? "iCloud" : "Outlook";
-            string name = $"{provider}  ›  {source.Name}";
+            string name = $"{provider}  ›  {source.DisplayName}";
             bool unique = grantable.ContainsKey(source.Id);
             var box = new CheckBox { Content = new TextBlock { Text = unique ? name : name + "（重名，请先区分）",
                 TextWrapping = TextWrapping.Wrap }, Tag = source, Margin = new Thickness(0, 10, 0, 0),

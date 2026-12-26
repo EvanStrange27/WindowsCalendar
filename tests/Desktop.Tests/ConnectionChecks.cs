@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using WindowsCalendar.Core;
@@ -127,9 +128,9 @@ internal static class ConnectionChecks
         outlook.Poll();
         PumpUntil(() => account.Access.Granted.Count == 2 && account.Access.Granted.All(s => s.LastRead > prior[s.Id]));
         account.EnableRefresh((target, run) => target.Kind == SourceKind.ICloud
-            ? cloud.UseVerified((channel, selection, token) => run(
+            ? sessions.Cloud!.UseVerified((channel, selection, token) => run(
                 account.CalendarEditor(channel, selection, () => true, () => { }, target.Id), token))
-            : outlook.UseVerified((channel, selection, token) => run(
+            : sessions.Outlook!.UseVerified((channel, selection, token) => run(
                 account.OutlookEditor(channel, selection, () => true, () => { }, target.Id), token)));
         var service = new ReadService(book, scope: account.Access);
         JsonElement Query(string name) => JsonElement.Parse(service.Handle(
@@ -157,8 +158,33 @@ internal static class ConnectionChecks
         calendar.Duplicate = true;
         sessions.SetActive(true);
         PumpUntil(() => account.CanOpenCalendars && account.CanOpenTasks);
-        check(account.Access.Granted.Single().Kind == SourceKind.Outlook && !account.Access.HasWrite,
-            "A new duplicate in the calendar catalog blocks sharing even if it is hidden");
+        var original = account.Access.Granted.Single(s => s.Kind == SourceKind.ICloud);
+        check(original.Id == source.Id && !original.IsDefault && !account.Access.HasWrite &&
+            account.Access.Granted.Any(s => s.Kind == SourceKind.Outlook),
+            "A hidden namesake preserves the original read grant but a lost default cannot restore write access");
+        var current = sessions.Cloud!;
+        var choices = current.Books.Children.OfType<CheckBox>().Where(c => ((CloudCalendar)c.Tag).Name == work.Name).ToArray();
+        var hidden = choices.Single(c => c.IsChecked != true);
+        var sibling = (CloudCalendar)hidden.Tag;
+        check(choices.Length == 2 && sibling.DisplayName != original.DisplayName && sibling.Id != work.Id,
+            "Same-account calendar labels distinguish even an unselected sibling");
+        hidden.IsChecked = true;
+        current.Proceed.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        PumpUntil(() => current.Proceed.IsEnabled);
+        var calendars = account.Access.Available.Where(s => s.Kind == SourceKind.ICloud).ToArray();
+        var other = calendars.Single(s => s.Id != source.Id);
+        check(calendars.Length == 2 && calendars.All(s => s.Name == work.Name && account.Access.Grantable.ContainsKey(s.Id))
+            && other.DisplayName == sibling.DisplayName && !other.CanWrite &&
+            account.Access.Granted.Single(s => s.Kind == SourceKind.ICloud).Id == source.Id,
+            "Both namesakes can be chosen separately and showing a new one does not grant it");
+        account.Permissions.Apply([other], false, false, []);
+        calendar.Queried.Clear();
+        check(Query("sync_refresh").GetProperty("data").GetProperty("state").ValueEquals("requested"),
+            "The newly selected read-only namesake accepts a scoped refresh");
+        PumpUntil(() => account.Access.PendingRefresh.IsCompleted);
+        check(calendar.Queried.SetEquals([FakeServer.Home + "other/"]) &&
+            account.Access.Granted.Single() is { RefreshFailed: false, CanWrite: false } grant && grant.Id == other.Id,
+            "The refresh never queries the writable sibling or adds write access");
         sessions.SetActive(false);
         account.Permissions.Revoke();
         check(saved.HasICloud && saved.HasOutlook, "Revoking access while paused leaves connection settings alone");

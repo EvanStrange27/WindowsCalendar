@@ -4,7 +4,9 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**本机已原位更新并重启到 P6.15 独立预览包 `1f1e6bd`。** 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。
+**P6.16 重名日历分别授权已通过隔离测试，待复验独立包并更新本机。** iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
+
+**上轮本机预览为 P6.15 `1f1e6bd`。** 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。
 
 双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见[使用说明](../README.md)。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见[本机预览流程](release.md)。
 
@@ -422,5 +424,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `1f1e6bd` 在干净工作区执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。离线检查和解压复验通过。用 `Get-FileHash` 及 ZIP 条目摘要核对两个版本、解压副本和安装目录，备份 10 个差异文件。
 - 通过本机 PowerShell 核对 `Get-Process`、`wcal.exe system status --json` 和窗口状态。从设置正常退出，检查文件可独占后用 `Copy-Item` 原位替换，再以 `Start-Process` 传入 `--restart --settings`。检查单实例、原模式、配置、快捷方式及来源状态。未退出经典 Outlook，未向真实账户写入，未打标签或发版。
 - 在本机用 Windows UI Automation 查看两路刷新开关，关闭来源窗口后观察设置中的上次读取时间，确认 Outlook 连续推进两次、iCloud 推进一次。用包内 `wcal.exe mcp serve --stdio` 与 CLI 对照运行状态，仅有诊断权限。已打开「自动化权限」供本人选择，未更改授权。见[本机验收](acceptance.md)。下一步在本人选择共享范围后复验真实环境 CLI 和 MCP。手机端传播时间、长时间休眠恢复和 Dot 仍待验证。用 `node scripts/Build-Docs.cjs` 重建离线版。
+
+### P6.16 · 重名日历分别授权
+
+- 从已推送的 `7b78508` 继续。执行 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop` 和 `git rev-list --left-right --count origin/main...HEAD`，确认开发分支领先默认分支 9 个提交。先更新 v1 来源和预览字段说明与样例，`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 56 项。
+- 按本机来源 ID 授权，显示名与保存的原名分开。双端测试用两个同名、相同资源路径及 UID 的虚构日历验证单独授权和按原目标写回。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过。补充授权窗口标签变化检查后，`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 1,325 项，零警告和错误。见[验收记录](acceptance.md)。
+- 用 Node.js 24、隔离目录内的 marked 17.0.5 和 `node scripts/Build-Docs.cjs` 更新离线版。下一步从干净提交复验独立包，原位更新并检查原授权状态。首次真实授权由本人在电脑上选择。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

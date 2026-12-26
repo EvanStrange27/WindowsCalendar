@@ -134,8 +134,16 @@ internal static class ScopeFixture
         private readonly TaskServer server = new();
         private readonly FakeServer fake = new() { OnlyStored = true,
             ExpectedStart = SimpleEvent.Utc(DateTime.Today.AddDays(-30)) };
+        // Same calendar name, path and resource UID, but a different account.
+        private readonly FakeServer peer = new()
+        {
+            OnlyStored = true, Tag = "\"peer\"",
+            Address = new Uri("https://caldav.icloud.com/test/calendars/work/series.ics"),
+            Stored = EventDocument.Create("fixture-series", new("fixture", "Peer appointment",
+                When: new(SeriesStart, SeriesStart.AddHours(1), "UTC")), SeriesStart)
+        };
         private readonly AccountWorkspace owner;
-        private readonly ICloudClient client;
+        private readonly ICloudAccounts client = new();
         private CalendarSelection selected = new([]);
         private readonly OutlookTaskReader reader;
         private readonly AutomationRequests requests;
@@ -147,7 +155,8 @@ internal static class ScopeFixture
             owner = new AccountWorkspace(liveBook, () => new WorkspaceStore(Path.Combine(directory, "scope.sqlite")),
                 new SavedConnections(directory));
             reader = new OutlookTaskReader(server.Connect);
-            client = new ICloudClient("fixture", "fixture", false, fake);
+            client.AddAsync("fixture", new ICloudClient("fixture", "fixture", false, fake), default).GetAwaiter().GetResult();
+            client.AddAsync("peer", new ICloudClient("peer", "fixture", false, peer), default).GetAwaiter().GetResult();
             AccountWorkspace.UseSource use = (source, run) =>
             {
                 var session = source.Kind == SourceKind.Outlook
@@ -161,9 +170,20 @@ internal static class ScopeFixture
             if (!grant) return;
             Step("tasks");
             Step("calendar");
+            SelectSources("default");
+        }
+
+        private void SelectSources(string step)
+        {
             var dialog = new AccessWindow(owner.Permissions);
-            foreach (CheckBox choice in dialog.Choices.Children) choice.IsChecked = true;
-            foreach (CheckBox write in dialog.WriteChoices.Children) write.IsChecked = true;
+            foreach (CheckBox choice in dialog.Choices.Children)
+            {
+                var source = (AccessSource)choice.Tag;
+                bool sibling = source.Kind == SourceKind.ICloud && !source.IsDefault;
+                choice.IsChecked = step == "peer" ? sibling : !sibling || step != "default";
+                var write = dialog.WriteChoices.Children.OfType<CheckBox>().Single(box => (string)box.Tag == source.Id);
+                write.IsChecked = choice.IsChecked == true && (!sibling || step == "pair-write");
+            }
             dialog.Location.IsChecked = true;
             Click(dialog.Apply);
             dialog.Close();
@@ -171,6 +191,11 @@ internal static class ScopeFixture
 
         internal void Step(string step)
         {
+            if (step is "pair" or "peer" or "pair-write")
+            {
+                SelectSources(step);
+                return;
+            }
             if (step == "tasks")
             {
                 owner.ReadOutlook(server.Selection, reader.ReadForSyncAsync(server.Selection).GetAwaiter().GetResult(), true);
@@ -179,10 +204,11 @@ internal static class ScopeFixture
             if (step is "calendar" or "replacement" or "empty")
             {
                 fake.WorkId = step == "replacement" ? "replacement" : "work";
-                var work = CalendarSelection.SuggestDefault(client.DiscoverAsync().GetAwaiter().GetResult())!;
+                var books = client.DiscoverAsync().GetAwaiter().GetResult().Where(c => c.Name == "工作").ToArray();
+                var work = books.Single(c => client.Owns("fixture", c.Id));
                 fake.Address = step == "empty" ? null : new Uri(work.Address, "series.ics");
                 fake.Stored = step == "empty" ? null : Series;
-                selected = new CalendarSelection([work], work);
+                selected = new CalendarSelection(books, work);
                 var day = DateOnly.FromDateTime(DateTime.Today);
                 owner.ReadCalendars(selected, client.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
                     DateTime.Today.AddDays(181)).GetAwaiter().GetResult(), day.AddDays(-30), day.AddDays(181));
@@ -190,7 +216,8 @@ internal static class ScopeFixture
             }
             if (step == "off")
             {
-                if (server.Added != 1 || server.Saves != 3 || fake.PutCount != 2)
+                if (server.Added != 1 || server.Saves != 3 || fake.PutCount != 2 || peer.PutCount != 1 ||
+                    !peer.Stored!.Contains("SUMMARY:Peer edit") || !fake.Stored!.Contains("SUMMARY:Scoped event"))
                     throw new InvalidOperationException("Incorrect synthetic operation count");
                 var dialog = new AccessWindow(owner.Permissions);
                 Click(dialog.Revoke);

@@ -42,7 +42,7 @@
       "type": "object",
       "properties": {
         "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
-        "name": {"type":"string","minLength":1,"maxLength":256},
+        "name": {"type":"string","minLength":1,"maxLength":256,"description":"本机显示名，可含账户或同名日历编号。请使用 id 定位来源。"},
         "sourceType": {"enum":["calendar","taskList"]},
         "isDefault": {"type":"boolean"},
         "capabilities": {"type":"array","items":{"type":"string","minLength":1,"maxLength":48}}
@@ -241,7 +241,7 @@
           ]
         },
         "sourceId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
-        "sourceName": {"type":"string","minLength":1,"maxLength":256},
+        "sourceName": {"type":"string","minLength":1,"maxLength":256,"description":"用于核对申请的本机来源显示名，目标由 sourceId 确定。"},
         "summary": {"type":"string","minLength":1,"maxLength":1200},
         "fields": {"type":"array","items":{"type":"string","minLength":1,"maxLength":64}},
         "approval": {"enum":["local","preauthorized"]},

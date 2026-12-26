@@ -78,8 +78,10 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
     Set-FixtureScope write 16
     $granted = (Test-ReadCall 'source_list' @{}).items
-    $calendar = $granted | Where-Object sourceType -eq 'calendar'
-    if ($calendar.capabilities -notcontains 'update') { throw 'Expected a writable calendar' }
+    $calendars = @($granted | Where-Object sourceType -eq 'calendar')
+    $calendar = $calendars[0]
+    if ($calendars.Count -ne 1 -or $calendar.name -ne '账户 1 · 工作' -or
+        $calendar.capabilities -notcontains 'update') { throw 'Expected only the selected writable calendar' }
     $firstDay = [DateTime]::UtcNow.Date.AddDays(-1)
     $lastDay = $firstDay.AddDays(45)
     $seriesRange = @{from=$firstDay.ToString('o');toExclusive=$lastDay.ToString('o');sourceId=$calendar.id}
@@ -127,6 +129,43 @@ function Test-ScopedOperations {
         (ConvertTo-WcalJson ($granted | Sort-Object id)) (ConvertTo-WcalJson ($both | Sort-Object id))
     Assert-EquivalentJson 'Stable occurrences after restart' (ConvertTo-WcalJson $series) `
         (ConvertTo-WcalJson (Test-ReadCall 'event_list' $seriesRange).items)
+
+    Set-FixtureScope pair 16
+    $pair = (Test-ReadCall 'source_list' @{kind='calendar'}).items
+    $peer = $pair | Where-Object id -ne $calendar.id
+    if ($pair.Count -ne 2 -or ($pair | Where-Object isDefault).id -ne $calendar.id -or
+        $peer.name -ne '账户 2 · 工作' -or $peer.capabilities -contains 'update') {
+        throw 'Same-name calendars must retain separate labels, defaults and grants'
+    }
+    $peerRange = $seriesRange.Clone()
+    $peerRange.sourceId = $peer.id
+    $peerItems = (Test-ReadCall 'event_list' $peerRange).items
+    $entry = $peerItems[0]
+    if ($peerItems.Count -ne 1 -or $entry.sourceId -ne $peer.id -or $entry.writable -or
+        $entry.title -ne 'Peer appointment') { throw 'Cross-account event leak' }
+    $peerEdit = @{id=$entry.id;ifVersion=$entry.version;patch=@{title='Peer edit'}}
+    $null = Test-ReadCall 'event_update' $peerEdit 4 'NOT_FOUND'
+    Set-FixtureScope reopen 1
+    Set-FixtureScope tasks 12
+    Set-FixtureScope calendar 16
+    $restoredPair = (Test-ReadCall 'source_list' @{kind='calendar'}).items
+    Assert-EquivalentJson 'Restore both namesakes by ID and independent write scope' `
+        (ConvertTo-WcalJson ($pair | Sort-Object id)) (ConvertTo-WcalJson ($restoredPair | Sort-Object id))
+    Set-FixtureScope peer 6
+    $only = (Test-ReadCall 'source_list' @{}).items
+    if ($only.Count -ne 1 -or $only[0].id -ne $peer.id -or (Test-ReadCall 'event_get' @{id=$entry.id}).sourceId -ne $peer.id) {
+        throw 'The second calendar must work independently'
+    }
+    $null = Test-ReadCall 'event_list' $seriesRange 4 'NOT_FOUND'
+    $null = Test-ReadCall 'event_get' @{id=$instance.id} 4 'NOT_FOUND'
+    $null = Test-ReadCall 'sync_refresh' @{sourceId=$calendar.id} 4 'NOT_FOUND'
+    Set-FixtureScope pair-write 16
+    $peerResult = Test-ScopedChange 'event_update' $peerEdit 'icloudConfirmed' -ExpectedSource $peer
+    if ($peerResult.id -ne $entry.id -or (Test-ReadCall 'event_get' @{id=$entry.id}).title -ne 'Peer edit') {
+        throw 'Non-default namesake write missed its original record'
+    }
+    Assert-EquivalentJson 'Peer edit leaves the default calendar untouched' (ConvertTo-WcalJson $series) `
+        (ConvertTo-WcalJson (Test-ReadCall 'event_list' $seriesRange).items)
     Set-FixtureScope empty 16
     $null = Test-ReadCall 'event_get' @{id=$instance.id} 4 'NOT_FOUND'
     $null = Test-ReadCall 'task_create' @{title='Fixture';dueDate='2031-01-02'} 3 'FORBIDDEN'
@@ -139,7 +178,7 @@ function Test-ScopedOperations {
     $null = Test-ScopedChange 'task_reopen' @{id=$done.id;ifVersion=$done.version} 'outlookSaved'
     $day = [DateTime]::Today.AddDays(1).ToString('yyyy-MM-dd')
     $when = @{start=$day+'T09:00:00+08:00';end=$day+'T10:00:00+08:00';timeZone='Asia/Shanghai'}
-    $newEvent = Test-ScopedChange 'event_create' @{title='Scoped event';when=$when} 'icloudConfirmed'
+    $newEvent = Test-ScopedChange 'event_create' @{title='Scoped event';when=$when} 'icloudConfirmed' -ExpectedSource $calendar
     $updated = Test-ScopedChange 'event_update' @{id=$newEvent.id;ifVersion=$newEvent.version;patch=@{location='Studio'}} 'icloudConfirmed'
     $fetched = Test-ReadCall 'event_get' @{id=$updated.id}
     if ($fetched.location -ne 'Studio' -or $fetched.version -ne $updated.version) { throw 'Calendar readback mismatch' }
@@ -151,12 +190,16 @@ function Test-ScopedOperations {
     Set-FixtureScope tasks 1
     $null = Test-ReadCall 'source_list' @{} 3 'FORBIDDEN'
     $null = Test-ReadCall 'event_get' @{id=$instance.id} 3 'FORBIDDEN'
-    'Passed scoped projection, read-only recurrence, pull, permission restore, approvals and durable revocation on both adapters without an account'
+    $null = Test-ReadCall 'event_get' @{id=$entry.id} 3 'FORBIDDEN'
+    'Passed scoped projection, same-name calendars, recurrence, pull, permission restore, approvals and durable revocation on both adapters without an account'
 }
 
-function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve') {
+function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve', $ExpectedSource=$null) {
     $preview = Test-ReadCall $Name $Value
     if ($preview.approval -ne 'local') { throw 'Missing local approval' }
+    if ($ExpectedSource -and ($preview.sourceId -ne $ExpectedSource.id -or $preview.sourceName -ne $ExpectedSource.name)) {
+        throw "Wrong calendar label or identity in $Name approval"
+    }
     $request = @{requestId=[guid]::NewGuid().ToString();previewId=$preview.previewId}
     $queued = Test-ReadCall 'change_apply' $request
     if ($queued.state -ne 'awaitingApproval') { throw 'Unexpected initial state' }

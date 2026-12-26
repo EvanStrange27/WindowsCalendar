@@ -8,7 +8,7 @@
     },
     {
       "name": "source_list",
-      "description": "列出本机授权的日历或待办清单、默认标志与可用操作。只有 readNotes 允许按需返回备注，readLocation 允许返回地点。",
+      "description": "列出本机授权的日历或待办清单、默认标志与可用操作。重名日历可分别授权。按返回的 id 指定 sourceId，勿用名称或账户编号定位。只有 readNotes 允许按需返回备注，readLocation 允许返回地点。",
       "inputSchema": {
         "type": "object",
         "properties": {
