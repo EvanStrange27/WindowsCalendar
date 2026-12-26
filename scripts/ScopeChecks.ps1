@@ -55,7 +55,16 @@ function Test-ScopedOperations {
         ($agenda.items | Where-Object id -eq 'complex').PSObject.Properties['reminderMinutes']) {
         throw 'Incomplete or over-broad agenda'
     }
-    $null = Test-ReadCall 'task_get' @{id='todo'}
+    $task = Test-ReadCall 'task_get' @{id='todo'}
+    $unknownTask = Test-ReadCall 'task_get' @{id='uncertain'}
+    $disabledTask = Test-ReadCall 'task_get' @{id='disabled'}
+    $all = Test-ReadCall 'task_list' @{}
+    if ($task.dueDate -ne '2031-01-02' -or ([DateTimeOffset]$task.remindAt).UtcDateTime.Day -ne 1 -or
+        $unknownTask.PSObject.Properties['remindAt'] -or !$disabledTask.PSObject.Properties['remindAt'] -or
+        $null -ne $disabledTask.remindAt -or $all.items.Count -ne 3 -or
+        ($all.items | Where-Object id -eq 'uncertain').PSObject.Properties['remindAt']) {
+        throw 'Task deadline and reminder were not independently preserved'
+    }
     $null = Test-ReadCall 'task_create' @{title='Fixture'} 3 'FORBIDDEN'
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'

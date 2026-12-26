@@ -92,10 +92,19 @@ public partial class TaskCard : UserControl
                     due == today ? "今天" : due == today.AddDays(1) ? "明天" : $"{due:M/d}",
                     FontSize = 13, Foreground = due < today && !task.Completed ? red : muted,
                     Margin = new Thickness(6,0,2,0), ToolTip = due?.ToString("D") };
+                var alarm = ReminderText.Task(task.RemindAt, task.UnresolvedReminder);
+                if (alarm.Length != 0)
+                {
+                    date.Text = (due == null ? "无截止日" : due < today ? "已逾期" : date.Text + "截止") + "\n" +
+                        ReminderText.Task(task.RemindAt, task.UnresolvedReminder, compact: true);
+                    date.FontSize = 11.5;
+                    date.TextAlignment = TextAlignment.Right;
+                    date.ToolTip = (due == null ? "无截止日" : $"{due:yyyy/M/d} 截止") + "\n" + alarm;
+                }
                 DockPanel.SetDock(date, Dock.Right);
                 row.Children.Add(date);
                 var label = new TextBlock { Text = task.Title, TextTrimming = TextTrimming.CharacterEllipsis,
-                    ToolTip = task.List + " · " + task.Title };
+                    ToolTip = task.List + " · " + task.Title + (alarm.Length == 0 ? "" : "\n" + alarm) };
                 if (task.Completed) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = muted; }
                 if (book.Demo || tracked)
                 {

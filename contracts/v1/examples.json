@@ -68,6 +68,16 @@
   "validResults": [
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"task","id":"tsk_alert","version":"v1","sourceId":"list_demo","title":"提醒日和截止日不同",
+        "writable":false,"completed":false,"dueDate":"2031-06-12","remindAt":"2031-06-11T08:45:00+08:00"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"task","id":"tsk_no_due","version":"v1","sourceId":"list_demo","title":"无截止日的提醒",
+        "writable":false,"completed":false,"dueDate":null,"remindAt":"2031-06-11T08:45:00Z"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"event","id":"evt_complex","version":"v1","sourceId":"cal_demo","title":"复杂提醒待核对",
         "writable":false,"when":{"start":"2031-06-10T09:00:00Z","end":"2031-06-10T10:00:00Z","timeZone":"UTC"}}
     },
@@ -290,6 +300,11 @@
     }
   ],
   "invalidResults": [
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"task","id":"tsk_unzoned","version":"v1","sourceId":"list_demo","title":"提醒缺少时区",
+        "writable":false,"completed":false,"dueDate":null,"remindAt":"2031-06-11T08:45:00"}
+    },
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"event","id":"evt_range","version":"v1","sourceId":"cal_demo","title":"超出提醒范围",

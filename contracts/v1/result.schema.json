@@ -140,6 +140,7 @@
           ]
         },
         "remindAt": {
+          "description":"独立于截止日的提醒时刻，包含时区偏移。null 表示提醒未启用，省略表示无法可靠读取。",
           "anyOf": [
             {
               "type": "string",

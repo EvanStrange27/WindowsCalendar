@@ -142,8 +142,10 @@
                     <CheckBox x:Name="HasDue" Content="截止" Width="68"/>
                     <DatePicker x:Name="Due" IsEnabled="{Binding IsChecked, ElementName=HasDue}" AutomationProperties.Name="截止日期"/>
                   </StackPanel>
+                  <TextBlock x:Name="TaskReminder" Foreground="#595960" Margin="0,12,0,0" TextWrapping="Wrap"
+                             Visibility="Collapsed"/>
                   <TextBlock x:Name="TaskHelp" Foreground="#66666E" Margin="0,17,0,0" TextWrapping="Wrap"
-                    Visibility="Collapsed" Text="仅支持普通、无日期、无提醒的个人任务。备注和截止日期保持原样。"/>
+                    Visibility="Collapsed" Text="仅可编辑无日期、无提醒的普通个人任务。截止日和提醒时刻分别显示。"/>
                 </StackPanel>
                 <TextBlock Text="备注" Foreground="#65656C" Margin="0,13,0,6"/>
                 <Border Style="{StaticResource Field}">

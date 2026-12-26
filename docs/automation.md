@@ -26,6 +26,10 @@ codex mcp get windowscalendar-demo
 
 在 `agenda_list`、`event_list` 和 `event_get` 中检查日程的 `reminderMinutes`。整数表示相对开始时刻的提前分钟数，零表示开始时。值为 `null` 代表当前原件没有列出提醒。缺少该字段表示无法确认，应在原日历核对。助手不应把这三种结果混为一谈，也不能据此判断手机收到通知。带提醒的 iCloud 日程只读，演示区才支持提交提醒字段。
 
+### 如何理解待办提醒
+
+`dueDate` 是截止日，`remindAt` 是有时区偏移的提醒时刻。没有截止日也可以有提醒。值为 `null` 表示未启用提醒，省略字段时需在 Outlook 核对。待办的日期筛选仍按截止日计算，不能把某一天的到期列表当成当天的提醒列表。含截止日或提醒的 Outlook 任务只读。
+
 ### 本地演示
 
 按 [首页](../README.md) 构建并启动 `WindowsCalendar.exe --demo`。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。

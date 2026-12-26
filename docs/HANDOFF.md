@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.5 已将两路来源的连接入口放到桌面卡片。下一步核对 Outlook 截止日与提醒时刻的只读显示，再从干净提交复验本机预览。物理换屏、Dot 实机和稳定升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P2.4 将 Outlook 提醒时刻与截止日分开展示。带日期、提醒或时刻无法确认的任务均只读。下一步复验干净提交的 Windows 本地包、桌面状态和连接步骤。真实时区、物理换屏、Dot 与正式升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -298,5 +298,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `e6414d6` 继续。新增两种原生矢量图形及连接提示，按读取状态分别切换。用户点击后才转到对应选择窗口。隐私或暂停时隐藏，失效入口同样拒绝触发。修正只读详情中遗漏的日程提醒。
 - `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 从缺少入口开始，修正布局方法重名后通过 245 项。`dotnet run -c Release --no-build --project tests/Desktop.Tests -- --render-widgets` 离屏渲染虚构数据面板和未连接的浅色、深色界面。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 930 项通过，零警告零错误。`node scripts/Build-Docs.cjs` 刷新离线版。
 - 不保存截图到仓库，不使用真实连接或附件。下一步核对 Outlook 提醒时刻在桌面和授权接口的显示。
+
+### P2.4 · Outlook 截止日和提醒时刻
+
+- 从 `60fb8b9` 继续。先更新 v1 工具、结果和样例。`pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1` 通过 56 项。日期筛选仍以截止日为准，提醒时刻可单独存在，区分关闭提醒和无法确认。
+- `dotnet run -c Release --project tests/OutlookTasks.Tests --no-restore` 从缺少时区投影接口及测试名冲突开始，最终 67 项通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 946 项（含 248 项 WPF），零警告零错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过 CLI 和 MCP 的授权夹具测试。`node scripts/Build-Docs.cjs` 重建离线版。
+- 未读取真实账户、任务或邮件正文，未设置提醒。下一步复验干净包。真实 Outlook 的无时区时间解释仍需专门的实机验证。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

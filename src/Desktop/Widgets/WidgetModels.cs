@@ -13,6 +13,16 @@ public sealed record Source(string Scope, string Name, string Accent);
 
 internal static class ReminderText
 {
+    internal static string Task(DateTimeOffset? at, bool unresolved, bool compact = false)
+    {
+        if (unresolved) return compact ? "提醒待核对" : "请在 Outlook 核对提醒时刻";
+        if (at == null) return "";
+        var local = at.Value.LocalDateTime;
+        string day = compact && local.Year == DateTime.Today.Year ? "M/d" : "yyyy/M/d";
+        return local.ToString(day + (local.Second == 0 ? " HH:mm" : " HH:mm:ss"),
+            System.Globalization.CultureInfo.InvariantCulture) + " 提醒";
+    }
+
     internal static string Describe(int? minutes, bool unresolved) => unresolved ? "提醒请在原日历核对" : minutes switch
     {
         null => "",

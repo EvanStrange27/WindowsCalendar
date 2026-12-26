@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.5 已将两路来源的连接入口放到桌面卡片。下一步核对 Outlook 截止日与提醒时刻的只读显示，再从干净提交复验本机预览。物理换屏、Dot 实机和稳定升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P2.4 将 Outlook 提醒时刻与截止日分开展示。带日期、提醒或时刻无法确认的任务均只读。下一步复验干净提交的 Windows 本地包、桌面状态和连接步骤。真实时区、物理换屏、Dot 与正式升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -562,6 +562,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>e6414d6</code> 继续。新增两种原生矢量图形及连接提示，按读取状态分别切换。用户点击后才转到对应选择窗口。隐私或暂停时隐藏，失效入口同样拒绝触发。修正只读详情中遗漏的日程提醒。</li>
 <li><code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 从缺少入口开始，修正布局方法重名后通过 245 项。<code>dotnet run -c Release --no-build --project tests/Desktop.Tests -- --render-widgets</code> 离屏渲染虚构数据面板和未连接的浅色、深色界面。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 930 项通过，零警告零错误。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。</li>
 <li>不保存截图到仓库，不使用真实连接或附件。下一步核对 Outlook 提醒时刻在桌面和授权接口的显示。</li>
+</ul>
+<h4>P2.4 · Outlook 截止日和提醒时刻</h4>
+<ul>
+<li>从 <code>60fb8b9</code> 继续。先更新 v1 工具、结果和样例。<code>pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1</code> 通过 56 项。日期筛选仍以截止日为准，提醒时刻可单独存在，区分关闭提醒和无法确认。</li>
+<li><code>dotnet run -c Release --project tests/OutlookTasks.Tests --no-restore</code> 从缺少时区投影接口及测试名冲突开始，最终 67 项通过。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 946 项（含 248 项 WPF），零警告零错误。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 通过 CLI 和 MCP 的授权夹具测试。<code>node scripts/Build-Docs.cjs</code> 重建离线版。</li>
+<li>未读取真实账户、任务或邮件正文，未设置提醒。下一步复验干净包。真实 Outlook 的无时区时间解释仍需专门的实机验证。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1070,6 +1076,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>进入修改阶段后出现的错误按结果不明处理。禁止重发新增。已有原标识的修改可由后续完整快照确认。发现冲突时保留基线和双方版本，经交互处理后必须生成新请求。</p>
 <h4>P2.3 桌面交互</h4>
 <p>在任务窗口开启加密保留并核对后，可另开普通任务编辑器。编辑范围限于本次清单。每次写入需本机确认，保存成功只报告已从 Outlook 读回。可以在选择器单独勾选每分钟读取，编辑时暂停，关闭、切换目标或核对失败时停止。隐私或暂停会关闭连接窗口。用户未确认的编辑只保留在受保护草稿中。自动化入口无权使用此窗口的授权。</p>
+<h4>P2.4 待办提醒只读显示</h4>
+<p>先读 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.reminderset">ReminderSet</a>，仅在开启时读取 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.remindertime">ReminderTime</a>。<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.duedate">DueDate</a> 只用于截止日。二者保留独立值，不互相推算。无截止日也可以有提醒。不会读取邮件或任务正文。</p>
+<p>此版本按本机时区解释 Outlook 返回的无时区时刻，使用提醒日期当天的偏移。明确标记为 UTC 的值保留原瞬间。读取失败、时刻缺失、夏令时跳过或重复的本地时间显示「请在 Outlook 核对」。这项解释仍需在实际账户单独验证。含截止日期、提醒或无法确认提醒状态的任务只读，无权更改或发送提醒。</p>
 <h3>🔀 冲突和恢复</h3>
 <p><strong>P1.4 已接入演示编辑器。</strong> 编辑时保存受保护的基线。保存前若版本变化，先比较基线、草稿和最新记录。标题、备注、地点、完成状态可以独立合并。日程起止、时区、全天和相对提醒作为一组。待办截止日与提醒也一起核对。同一字段有不同修改时并排显示冲突值，选择只影响冲突字段，返回编辑会保留草稿。确认时再次检查版本。只有明确的删除标记允许将草稿另存为新标识，不能把读取失败解释为删除。此流程仅适用于交互编辑，自动化旧预览必须失效。</p>
 <div class="table-box" tabindex="0"><table>
@@ -1131,6 +1140,8 @@ codex mcp get windowscalendar-demo
 <p>在新会话中只调用 <code>windowscalendar-demo</code> 的 <code>system_status</code>，核对 <code>mode=demo</code>。需要停止使用时，先撤销授权，再运行 <code>codex mcp remove windowscalendar-demo</code> 移除自己添加的注册。账户区使用单独的 <code>windowscalendar</code> 名称，需去掉 <code>--demo</code>。预览包的 <code>Assistants.txt</code> 附有两套步骤和排查说明。</p>
 <h4>如何理解日程提醒</h4>
 <p>在 <code>agenda_list</code>、<code>event_list</code> 和 <code>event_get</code> 中检查日程的 <code>reminderMinutes</code>。整数表示相对开始时刻的提前分钟数，零表示开始时。值为 <code>null</code> 代表当前原件没有列出提醒。缺少该字段表示无法确认，应在原日历核对。助手不应把这三种结果混为一谈，也不能据此判断手机收到通知。带提醒的 iCloud 日程只读，演示区才支持提交提醒字段。</p>
+<h4>如何理解待办提醒</h4>
+<p><code>dueDate</code> 是截止日，<code>remindAt</code> 是有时区偏移的提醒时刻。没有截止日也可以有提醒。值为 <code>null</code> 表示未启用提醒，省略字段时需在 Outlook 核对。待办的日期筛选仍按截止日计算，不能把某一天的到期列表当成当天的提醒列表。含截止日或提醒的 Outlook 任务只读。</p>
 <h4>本地演示</h4>
 <p>按 <a href="#start">首页</a> 构建并启动 <code>WindowsCalendar.exe --demo</code>。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。</p>
 <pre><code class="language-powershell">$wcal = &#39;.\src\Automation\bin\Debug\net10.0-windows\wcal.exe&#39;
@@ -1409,8 +1420,8 @@ codex mcp get windowscalendar
 </tr>
 <tr>
 <td>周五前归还样书</td>
-<td><code>source_list</code> → <code>task_create</code></td>
-<td>区分截止日和闹钟。不擅自补提醒时间</td>
+<td><code>source_list</code> → 核对能力 → <code>task_create</code></td>
+<td>截止日和提醒时刻分开。账户模式暂不允许写入日期，不得擅自改为无日期任务</td>
 </tr>
 <tr>
 <td>把归还样书标记为完成</td>
@@ -1634,7 +1645,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <tr>
 <td>E04</td>
 <td>运行 <code>contracts/v1/Test-Contracts.ps1</code></td>
-<td>18 份正常输入、11 份非法输入、17 份正常结果、7 份非法结果，合计 53 项符合预期</td>
+<td>18 份正常输入、11 份非法输入、19 份正常结果、8 份非法结果，合计 56 项符合预期</td>
 <td>契约通过</td>
 </tr>
 </tbody></table></div>
@@ -1689,7 +1700,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>O03</td>
 <td>分别设置无日期、仅截止日、带时刻的提醒和备注，只改标题</td>
 <td>无错误日期、时差、重复通知或备注丢失，记录无法往返的组合</td>
-<td>待测</td>
+<td>截止日与提醒只读模拟通过，含日期及提醒的写入、真实设备待验，见 P2.4</td>
 </tr>
 <tr>
 <td>O04</td>
@@ -1914,6 +1925,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P2.4 · Outlook 截止日和提醒时刻</h4>
+<ul>
+<li>虚构任务覆盖关闭提醒时残留旧值、日期与提醒分离、无日期提醒、夏冬偏移、明确 UTC、夏令时重复或跳过、无效日期和接口异常。关闭时不读旧时刻，无法解析时不开放写入。</li>
+<li>使用虚构 Outlook 的内存读取与加密保留路径、只读详情页、CLI 和 MCP。提醒与截止日期均可见，读取没有触发保存，无法确认时省略提醒字段。真实提醒精度及手机行为未测。</li>
 </ul>
 <h4>P6.5 · 首次打开时的日历和任务清单入口</h4>
 <ul>

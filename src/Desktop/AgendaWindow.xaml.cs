@@ -305,6 +305,8 @@ internal partial class AgendaWindow : Window
         Notes.Text = data.Notes ?? "";
         Done.IsChecked = data.Completed;
         HasDue.IsChecked = data.DueDate.HasValue;
+        TaskReminder.Text = ReminderText.Task(data.RemindAt, data.UnresolvedReminder);
+        TaskReminder.Visibility = TaskReminder.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Due.SelectedDate = data.DueDate?.ToDateTime(TimeOnly.MinValue) ?? filter ?? DateTime.Today;
         if (data.When is { } w)
         {

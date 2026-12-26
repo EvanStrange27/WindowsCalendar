@@ -148,19 +148,42 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
         _partial |= count != (int)items.Value.Count;
     }
 
-    internal static OutlookTask Project(object value, string id, bool readVersion)
+    private static (DateTimeOffset? Time, bool Unresolved) ReadAlarm(object value, TimeZoneInfo zone)
+    {
+        try
+        {
+            dynamic task = value;
+            if (!(bool)task.ReminderSet) return (null, false);
+            if (task.ReminderTime is not DateTime time || time.Year < 1601 || time.Date == new DateTime(4501, 1, 1))
+                return (null, true);
+            if (time.Kind == DateTimeKind.Utc) return (new DateTimeOffset(time), false);
+            // COM DATE carries no zone. Do not guess an offset during a gap or a repeated hour.
+            var wall = DateTime.SpecifyKind(time, DateTimeKind.Unspecified);
+            if (zone.IsAmbiguousTime(wall) || zone.IsInvalidTime(wall)) return (null, true);
+            return (new DateTimeOffset(wall, zone.GetUtcOffset(wall)), false);
+        }
+        catch (Exception ex) when (ex is COMException or ArgumentOutOfRangeException or InvalidCastException)
+        {
+            return (null, true);
+        }
+    }
+
+    internal static OutlookTask Project(object value, string id, bool readVersion, TimeZoneInfo? zone = null)
     {
         dynamic task = value;
         var due = DateOnly.FromDateTime((DateTime)task.DueDate);
         DateOnly? dueDate = due == new DateOnly(4501, 1, 1) ? null : due;
         string subject = task.Subject ?? "";
         bool complete = task.Complete;
-        if (!readVersion) return new OutlookTask(id, subject, complete, dueDate);
+        var alarm = ReadAlarm(value, zone ?? TimeZoneInfo.Local);
+        if (!readVersion) return new OutlookTask(id, subject, complete, dueDate)
+            { RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved };
         using var recipients = new Lease(task.Recipients);
-        var ordinary = dueDate == null && !(bool)task.ReminderSet && (int)recipients.Value.Count == 0 &&
+        var ordinary = dueDate == null && alarm is (null, false) && (int)recipients.Value.Count == 0 &&
             (int)task.Status == (complete ? 2 : 0) && (int)task.PercentComplete == (complete ? 100 : 0);
         return new OutlookTask(id, subject, complete, dueDate)
         {
+            RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved,
             Modified = ((DateTime)task.LastModificationTime).Ticks,
             Editable = ordinary && subject.Length <= 255
         };

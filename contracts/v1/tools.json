@@ -82,7 +82,7 @@
     },
     {
       "name": "task_list",
-      "description": "按清单、文本、完成状态和到期日期筛选待办。",
+      "description": "按清单、文本、完成状态和截止日筛选待办。dueDate 和提醒时刻 remindAt 独立。省略 remindAt 表示无法确认提醒。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -277,7 +277,7 @@
     },
     {
       "name": "task_get",
-      "description": "按不透明 ID 获取一条待办及版本。默认省略备注。",
+      "description": "按不透明 ID 获取一条待办及版本。默认省略备注。remindAt 为空表示未启用提醒，省略表示需要在原清单核对。",
       "inputSchema": {
         "type": "object",
         "properties": {

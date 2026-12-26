@@ -68,7 +68,7 @@ internal static class OutlookWrite
             desired.SourceId == attempt.Target.Id && attempt.Operation.State == DispatchState.Sending &&
             change.ItemId != Guid.Empty && change.RequestId != Guid.Empty && change.ExpectedRevision >= 0 &&
             !change.Delete && desired.When == null && desired.RemindAt == null && desired.Notes == null &&
-            desired.DueDate == null && desired.Title.Length <= 255);
+            desired.DueDate == null && !desired.UnresolvedReminder && desired.Title.Length <= 255);
         desired.Validate();
         if (attempt.Remote is { } previous)
             Require(change.ExpectedRevision > 0 && previous.Editable &&

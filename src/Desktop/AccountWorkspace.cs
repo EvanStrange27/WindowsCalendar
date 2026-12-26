@@ -137,7 +137,8 @@ internal sealed partial class AccountWorkspace : IDisposable
         {
             var label = folder.Name + (result.IsOffline ? "（离线）" : "") + (result.IsPartial ? "（部分）" : "");
             book.DisplayOutlookSnapshot(label, result.Tasks.Select(item =>
-                new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: label)));
+                new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: label,
+                    RemindAt: item.RemindAt, UnresolvedReminder: item.UnresolvedReminder)));
             return;
         }
         if (result.IsOffline || result.IsPartial) throw new ChangeRejected("SOURCE_UNAVAILABLE");
@@ -154,7 +155,7 @@ internal sealed partial class AccountWorkspace : IDisposable
         {
             var d = row.Value.Data;
             return new Todo(row.Id.ToString("N"), d.Title, d.DueDate, d.Completed, checked((int)row.Revision),
-                source.Name, d.Notes, d.RemindAt, source.Id);
+                source.Name, d.Notes, d.RemindAt, source.Id, d.UnresolvedReminder);
         });
         var pending = Queue.Outstanding.Where(op => op.Change.Data.SourceId == source.Id).ToArray();
         var label = pending.Length == 0 ? source.Name : $"{source.Name}（本机 {pending.Length} 项待核对）";

@@ -146,6 +146,34 @@ foreach (var (hr, state) in new[]
     Check(snapshot.State == state && !snapshot.Message.Contains("private data")
         && attempts == (state == OutlookState.Busy ? 3 : 1), state.ToString());
 }
+var alert = new TaskServer.TaskObject(new TaskServer()) { Subject = "Time fixture" };
+var zone = TimeZoneInfo.FindSystemTimeZoneById("Pacific Standard Time");
+OutlookTask Project(bool version) => OutlookScan.Project(alert, "fixture", version, zone);
+Check(Project(true).Editable && Project(false).RemindAt == null && alert.AlarmReads == 0,
+    "A disabled alarm never reads a stale reminder time");
+alert.ReminderSet = true;
+alert.Alarm = new DateTime(2024, 7, 1, 8, 45, 12);
+var required = new DateTimeOffset(2024, 7, 1, 8, 45, 12, TimeSpan.FromHours(-7));
+Check(Project(false).RemindAt?.EqualsExact(required) == true && Project(false).DueDate == null,
+    "An undated task can have a reminder");
+alert.DueDate = new DateTime(2024, 7, 2, 17, 0, 0);
+var withDue = Project(true).ForSync("fixture");
+Check(!withDue.Editable && withDue.Data.DueDate == new DateOnly(2024, 7, 2) &&
+    withDue.Data.RemindAt?.EqualsExact(required) == true && !withDue.Data.UnresolvedReminder,
+    "A deadline is independent of a clock time and is read-only");
+alert.DueDate = new DateTime(4501, 1, 1);
+alert.Alarm = new DateTime(2024, 1, 1, 8, 45, 0);
+Check(Project(true).RemindAt?.Offset == TimeSpan.FromHours(-8), "Reminder uses the offset on its own date");
+alert.Alarm = new DateTime(2024, 11, 3, 8, 30, 0, DateTimeKind.Utc);
+Check(Project(true).RemindAt?.Offset == TimeSpan.Zero, "UTC values retain the exact instant");
+foreach (var value in new DateTime?[] { null, new(4501, 1, 1), DateTime.MinValue,
+    new(2024, 3, 10, 2, 30, 0), new(2024, 11, 3, 1, 30, 0) })
+{
+    alert.Alarm = value;
+    var uncertain = Project(true).ForSync("fixture");
+    Check(!uncertain.Editable && uncertain.Data.UnresolvedReminder && uncertain.Data.RemindAt == null &&
+        Project(false).UnresolvedReminder, "Unavailable, missing or ambiguous time requires verification");
+}
 await WriteChecks.Run(Check);
 Console.WriteLine($"Passed {passed} isolated Outlook checks");
 return 0;

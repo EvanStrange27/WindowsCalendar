@@ -7,7 +7,7 @@ public sealed record Appointment(string Id, string Title, DateTimeOffset Start, 
 
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
     int Revision = 1, string List = "个人任务", string? Notes = null, DateTimeOffset? RemindAt = null,
-    string? SourceId = null);
+    string? SourceId = null, bool UnresolvedReminder = false);
 
 public sealed record TaskPreview(string Id, int ExpectedRevision, bool Completed);
 

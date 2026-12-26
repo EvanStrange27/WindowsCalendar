@@ -38,7 +38,10 @@ internal static class ScopeFixture
             new("none", "No alarm", start.AddHours(2), start.AddHours(3), "work", "Work", Zone: "UTC"),
             new("second", "Another event", start, start.AddHours(2), "private", "Private", Zone: "UTC")
         ], 0, day, day.AddDays(2));
-        book.DisplayOutlookSnapshot("Tasks", [new("todo", "Fixture task", day, SourceId: "tasks")]);
+        book.DisplayOutlookSnapshot("Tasks", [
+            new("todo", "Fixture task", day, RemindAt: start.AddDays(-1), SourceId: "tasks"),
+            new("uncertain", "Unknown time", null, SourceId: "tasks", UnresolvedReminder: true),
+            new("disabled", "Disabled reminder", null, SourceId: "tasks")]);
         var service = new ReadService(book, scope: scope);
         WritableSource? authorized = null;
         var gate = new object();

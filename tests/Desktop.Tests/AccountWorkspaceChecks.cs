@@ -68,6 +68,7 @@ internal static class AccountWorkspaceChecks
             try
             {
                 CheckEditor(Path.Combine(folder.FullName, "editor.sqlite"), check);
+                CheckReminder(Path.Combine(folder.FullName, "reminder.sqlite"), check);
                 CheckSelection(check);
                 CalendarEditorChecks.Run(Path.Combine(folder.FullName, "calendar.sqlite"), check);
                 AccountApprovalChecks.Run(Path.Combine(folder.FullName, "permission.sqlite"), check);
@@ -129,6 +130,40 @@ internal static class AccountWorkspaceChecks
         check(picker.Watch.IsChecked == false && picker.Editor.Visibility == Visibility.Collapsed && pulls == 3,
             "Revoking a tracked selection disables refresh and editing");
         picker.Close();
+    }
+
+    private static void CheckReminder(string path, Action<bool, string> check)
+    {
+        var server = new TaskServer();
+        var alert = new TaskServer.TaskObject(server)
+        {
+            ReminderSet = true, Alarm = new DateTime(2031, 7, 10, 8, 45, 0),
+            DueDate = new DateTime(2031, 7, 11), Subject = "Fixture"
+        };
+        alert.Save();
+        using var reader = new OutlookTaskReader(server.Connect);
+        var book = new CalendarBook(false, new DateOnly(2031, 7, 10));
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        var target = server.Selection;
+        owner.ReadOutlook(target, reader.ReadAsync(target).GetAwaiter().GetResult(), false);
+        check(!File.Exists(path) && book.Tasks.Single().RemindAt?.LocalDateTime == alert.Alarm,
+            "Reminder time visible in memory without storing an account");
+        void Read(bool unresolved)
+        {
+            owner.ReadOutlook(target, reader.ReadForSyncAsync(target).GetAwaiter().GetResult(), true);
+            var task = book.Tasks.Single();
+            var editor = owner.OutlookEditor(reader, target, () => true, () => { });
+            var form = new AgendaWindow(editor, owner.Backup);
+            form.Open(new(task.Id));
+            check(task.UnresolvedReminder == unresolved && !form.Fields.IsEnabled && !form.Save.IsEnabled &&
+                form.Due.SelectedDate == alert.DueDate && form.TaskReminder.Text.Contains(unresolved ? "核对" : "08:45") &&
+                server.Saves == 1, "Read-only task form shows an independent reminder and deadline");
+            form.Close();
+        }
+        Read(false);
+        alert.Alarm = null;
+        alert.LastModificationTime = alert.LastModificationTime.AddHours(1);
+        Read(true);
     }
 
     private static void CheckEditor(string path, Action<bool, string> check)

@@ -17,11 +17,11 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
         if (string.IsNullOrWhiteSpace(SourceId) || string.IsNullOrWhiteSpace(Title) || Title.Length > 256 ||
             Title.Any(char.IsControl) || Notes?.Length > 4096 || Location?.Length > 256 ||
             Location?.Any(char.IsControl) == true || ReminderMinutes is < 0 or > 40320 ||
-            UnresolvedReminder && ReminderMinutes.HasValue)
+            UnresolvedReminder && (ReminderMinutes.HasValue || RemindAt.HasValue))
             throw new ChangeRejected("INVALID_INPUT");
         if (When is null)
         {
-            if (Location != null || ReminderMinutes != null || UnresolvedReminder) throw new ChangeRejected("INVALID_INPUT");
+            if (Location != null || ReminderMinutes != null) throw new ChangeRejected("INVALID_INPUT");
             return;
         }
         if (Completed || DueDate.HasValue || RemindAt.HasValue || When.End <= When.Start ||

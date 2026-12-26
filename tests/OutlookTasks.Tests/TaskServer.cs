@@ -38,9 +38,19 @@ internal sealed class TaskServer
         public int Ownership => 0;
         public bool IsRecurring { get; set; }
         public string? EntryID { get; private set; }
-        public DateTime DueDate => new(4501, 1, 1);
+        public DateTime DueDate { get; set; } = new(4501, 1, 1);
         public DateTime LastModificationTime { get; set; } = new(2031, 1, 1);
         public bool ReminderSet { get; set; }
+        public DateTime? Alarm { get; set; }
+        public int AlarmReads { get; private set; }
+        public DateTime ReminderTime
+        {
+            get
+            {
+                AlarmReads++;
+                return Alarm ?? throw new COMException("Fixture time unavailable");
+            }
+        }
         public Collection Recipients { get; set; } = new();
         public string Subject { get; set; } = "";
         public bool Complete { get; set; }

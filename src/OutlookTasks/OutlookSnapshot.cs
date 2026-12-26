@@ -47,13 +47,16 @@ public sealed class OutlookTask
     public string Title { get; }
     public bool Completed { get; }
     public DateOnly? DueDate { get; }
+    public DateTimeOffset? RemindAt { get; internal init; }
+    public bool UnresolvedReminder { get; internal init; }
     internal long? Modified { get; init; }
     internal bool Editable { get; init; }
 
     internal RemoteItem ForSync(string source)
     {
-        var data = new ItemData(source, Title, DueDate: DueDate, Completed: Completed);
-        var editable = Editable;
+        var data = new ItemData(source, Title, DueDate: DueDate, Completed: Completed,
+            RemindAt: RemindAt, UnresolvedReminder: UnresolvedReminder);
+        var editable = Editable && RemindAt == null && !UnresolvedReminder;
         try { data.Validate(); }
         catch (ChangeRejected) { editable = false; }
         return new RemoteItem(EntryId, Modified?.ToString(CultureInfo.InvariantCulture)
