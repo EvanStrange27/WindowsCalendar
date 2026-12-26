@@ -1,0 +1,198 @@
+namespace WindowsCalendar.Core;
+
+public sealed class ChangeRejected(string code) : Exception(code)
+{
+    public string Code { get; } = code;
+}
+
+// All-day boundaries represent local dates. A timed span carries the original named zone.
+public sealed record EventSpan(DateTimeOffset Start, DateTimeOffset End, string Zone, bool AllDay = false);
+
+public sealed record ItemData(string SourceId, string Title, string? Notes = null,
+    DateOnly? DueDate = null, bool Completed = false, DateTimeOffset? RemindAt = null,
+    EventSpan? When = null, string? Location = null, int? ReminderMinutes = null)
+{
+    public void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(SourceId) || string.IsNullOrWhiteSpace(Title) || Title.Length > 256 ||
+            Title.Any(char.IsControl) || Notes?.Length > 4096 || Location?.Length > 256 ||
+            Location?.Any(char.IsControl) == true || ReminderMinutes < 0)
+            throw new ChangeRejected("INVALID_INPUT");
+        if (When is null)
+        {
+            if (Location != null || ReminderMinutes != null) throw new ChangeRejected("INVALID_INPUT");
+            return;
+        }
+        if (Completed || DueDate.HasValue || RemindAt.HasValue || When.End <= When.Start ||
+            !TimeZoneInfo.TryFindSystemTimeZoneById(When.Zone, out var zone))
+            throw new ChangeRejected("INVALID_INPUT");
+        if (When.AllDay)
+        {
+            if (When.Start.TimeOfDay != TimeSpan.Zero || When.End.TimeOfDay != TimeSpan.Zero ||
+                When.Start.Date >= When.End.Date) throw new ChangeRejected("INVALID_INPUT");
+        }
+        else if (zone.GetUtcOffset(When.Start) != When.Start.Offset || zone.GetUtcOffset(When.End) != When.End.Offset)
+            throw new ChangeRejected("INVALID_INPUT");
+    }
+}
+
+public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
+    bool Delete = false);
+public sealed record LocalItem(ItemData Data, bool Deleted);
+public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly }
+public enum Delivery { Verified, NotSent, Uncertain, Conflict }
+public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
+    DateTimeOffset NotBefore, int Attempts = 0);
+
+/// <summary>Owned by the desktop dispatcher. No network or user interaction occurs inside a transaction.</summary>
+public sealed class ChangeQueue
+{
+    private readonly IWorkspaceStore store;
+    private readonly Dictionary<Guid, Stored<LocalItem>> entries;
+    private readonly Dictionary<Guid, Stored<ItemChange>> drafts;
+    private readonly Dictionary<Guid, Stored<Operation>> requests;
+    public IReadOnlyCollection<Stored<LocalItem>> Items => entries.Values;
+    public IReadOnlyList<ItemChange> Drafts => drafts.Values.Select(r => r.Value).ToArray();
+    public Operation? Find(Guid requestId) => requests.GetValueOrDefault(requestId)?.Value;
+    public Stored<LocalItem>? Item(Guid id) => entries.GetValueOrDefault(id);
+
+    public ChangeQueue(IWorkspaceStore store)
+    {
+        this.store = store;
+        entries = store.List<LocalItem>(Section.Entry).ToDictionary(i => i.Id);
+        drafts = store.List<ItemChange>(Section.Draft).ToDictionary(i => i.Id);
+        requests = store.List<Operation>(Section.Operation).ToDictionary(o => o.Value.Change.RequestId);
+        // A crash between sending and persisting the result leaves the remote outcome unknown.
+        foreach (var op in requests.Values.Select(o => o.Value).Where(o => o.State == DispatchState.Sending).ToArray())
+            Update(op with { State = DispatchState.NeedsReview });
+    }
+
+    public IReadOnlyList<Operation> Outstanding => requests.Values.Select(row => row.Value)
+        .Where(op => op.State is DispatchState.Queued or DispatchState.Sending or DispatchState.NeedsReview or
+            DispatchState.Conflict).ToArray();
+
+    private Operation Update(Operation next)
+    {
+        var key = next.Change.RequestId;
+        var revision = requests[key].Revision;
+        store.Commit(new StoreEdit(Section.Operation, next.Id, revision, next));
+        requests[key] = new(next.Id, revision + 1, next);
+        return next;
+    }
+
+    // The caller must independently validate the original provider identity before dispatch.
+    public Operation? BeginNext(string sourceId, DateTimeOffset now, bool paused = false)
+    {
+        if (paused) return null;
+        var outstanding = Outstanding.Where(o => o.Change.Data.SourceId == sourceId).ToArray();
+        if (outstanding.Any(o => o.State == DispatchState.Sending)) return null;
+        Operation? next = null;
+        foreach (var group in outstanding.GroupBy(o => o.Change.ItemId))
+        {
+            var head = group.MinBy(o => o.Change.ExpectedRevision)!;
+            if (head.State != DispatchState.Queued || head.NotBefore > now) continue;
+            if (head.Change.ExpectedRevision == 0 && group.All(o => o is { State: DispatchState.Queued, Attempts: 0 })
+                && group.SingleOrDefault(o => o.Change.Delete) is { } deletion)
+            {
+                if (now >= deletion.NotBefore) CancelUnsent(group);
+                continue;
+            }
+            if (next == null || next.NotBefore > head.NotBefore) next = head;
+        }
+        return next == null ? null : Update(next with { State = DispatchState.Sending, Attempts = next.Attempts + 1 });
+    }
+
+    private void CancelUnsent(IEnumerable<Operation> operations)
+    {
+        var cancelled = operations.Select(o => o with { State = DispatchState.Cancelled }).ToArray();
+        store.Commit(cancelled.Select(o => new StoreEdit(Section.Operation, o.Id,
+            requests[o.Change.RequestId].Revision, o)).ToArray());
+        foreach (var op in cancelled)
+        {
+            var key = op.Change.RequestId;
+            requests[key] = new(op.Id, requests[key].Revision + 1, op);
+        }
+    }
+
+    public void UndoDelete(Guid requestId, DateTimeOffset now)
+    {
+        if (!requests.TryGetValue(requestId, out var row) || !row.Value.Change.Delete ||
+            row.Value.State is not (DispatchState.Queued or DispatchState.LocalOnly) || now >= row.Value.NotBefore ||
+            Item(row.Value.Change.ItemId) is not { Value.Deleted: true } entry ||
+            entry.Revision != row.Value.Change.ExpectedRevision + 1)
+            throw new ChangeRejected("CONFLICT");
+        var restored = entry.Value with { Deleted = false };
+        var cancelled = row.Value with { State = DispatchState.Cancelled };
+        store.Commit(new(Section.Operation, row.Id, row.Revision, cancelled),
+            new(Section.Entry, entry.Id, entry.Revision, restored));
+        requests[requestId] = new(row.Id, row.Revision + 1, cancelled);
+        entries[entry.Id] = new(entry.Id, entry.Revision + 1, restored);
+    }
+
+    public Operation Complete(Operation attempt, Delivery result, DateTimeOffset now, TimeSpan? retryAfter = null)
+    {
+        if (Find(attempt.Change.RequestId) != attempt ||
+            attempt.State is not (DispatchState.Sending or DispatchState.NeedsReview))
+            throw new ChangeRejected("CONFLICT");
+        if (attempt.State == DispatchState.NeedsReview && result == Delivery.NotSent)
+            throw new ChangeRejected("NEEDS_REVIEW");
+        var state = result switch
+        {
+            Delivery.Verified => DispatchState.Confirmed,
+            Delivery.NotSent => DispatchState.Queued,
+            Delivery.Conflict => DispatchState.Conflict,
+            _ => DispatchState.NeedsReview
+        };
+        if (state != DispatchState.Queued) return Update(attempt with { State = state });
+        var delay = TimeSpan.FromSeconds(attempt.Attempts switch { 1 => 5, 2 => 15, _ => 60 })
+            + TimeSpan.FromMilliseconds(Random.Shared.Next(1000));
+        if (retryAfter > delay) delay = retryAfter.Value;
+        return Update(attempt with { State = state, NotBefore = now + delay });
+    }
+
+    public void SaveDraft(ItemChange draft)
+    {
+        if (draft.RequestId == Guid.Empty || draft.ItemId == Guid.Empty || requests.ContainsKey(draft.RequestId))
+            throw new ChangeRejected("CONFLICT");
+        var revision = drafts.GetValueOrDefault(draft.ItemId)?.Revision ?? 0;
+        store.Commit(new StoreEdit(Section.Draft, draft.ItemId, revision, draft));
+        drafts[draft.ItemId] = new(draft.ItemId, revision + 1, draft);
+    }
+
+    public void DiscardDraft(Guid itemId)
+    {
+        if (!drafts.TryGetValue(itemId, out var draft)) return;
+        store.Commit(new StoreEdit(Section.Draft, itemId, draft.Revision, null));
+        drafts.Remove(itemId);
+    }
+
+    public Operation Submit(ItemChange change, DateTimeOffset now, bool localOnly = false)
+    {
+        if (Find(change.RequestId) is { } previous)
+            return previous.Change == change ? previous : throw new ChangeRejected("IDEMPOTENCY_MISMATCH");
+        if (change.RequestId == Guid.Empty || change.ItemId == Guid.Empty || change.ExpectedRevision < 0)
+            throw new ChangeRejected("INVALID_INPUT");
+        change.Data.Validate();
+        var before = Item(change.ItemId);
+        if ((before?.Revision ?? 0) != change.ExpectedRevision || before?.Value.Deleted == true)
+            throw new ChangeRejected("CONFLICT");
+        if (before?.Value.Data is { } old && (old.SourceId != change.Data.SourceId ||
+            (old.When == null) != (change.Data.When == null))) throw new ChangeRejected("TARGET_REQUIRED");
+        if (change.Delete && before?.Value.Data != change.Data) throw new ChangeRejected("INVALID_INPUT");
+        var item = new LocalItem(change.Data, change.Delete);
+        var op = new Operation(Guid.NewGuid(), change, localOnly ? DispatchState.LocalOnly : DispatchState.Queued,
+            change.Delete ? now.AddSeconds(10) : now);
+        List<StoreEdit> edits = [
+            new(Section.Entry, change.ItemId, change.ExpectedRevision, item),
+            new(Section.Operation, op.Id, 0, op)
+        ];
+        var draft = drafts.GetValueOrDefault(change.ItemId);
+        bool release = draft?.Value == change;
+        if (release) edits.Add(new(Section.Draft, change.ItemId, draft!.Revision, null));
+        store.Commit(edits.ToArray());
+        entries[change.ItemId] = new(change.ItemId, change.ExpectedRevision + 1, item);
+        requests.Add(change.RequestId, new(op.Id, 1, op));
+        if (release) drafts.Remove(change.ItemId);
+        return op;
+    }
+}

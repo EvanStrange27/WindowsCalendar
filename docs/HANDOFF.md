@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P0.6 已验证真实 iCloud 读取，P0.7 改进了日历范围与跳过提示，P0.8 通过经典 Outlook 单条本地写入。桌面和自动化仍保留只读门槛。下一步补实机验证，再继续 P1 的本机数据保护与事务队列。
+按 [验收清单](acceptance.md) 检查实际覆盖。已验证真实 iCloud 读取和经典 Outlook 一条普通任务的本机保存。P1.2 已建立加密存储和核心队列，下一步将编辑接到演示桌面。实际账户仍保留只读门槛，独立实机检查见 P0.8 与 P0.9。
 
 ## 📍 进度与证据
 
@@ -127,5 +127,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `8acb07a` 继续。首次运行 `pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download` 准备微软数据提供程序和 SQLitePCLRaw。三个源包已在本机执行 `dotnet nuget verify --all`，证书吊销检查使用离线模式。版本和摘要已固定，默认构建仅读本机源，无需改动系统网络配置。
 - 单独从空缓存执行 `dotnet restore tests/Storage.Tests --force --no-cache --locked-mode --source <离线目录> --packages <新目录>`，再执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。无警告或错误，共 309 项通过。详见 [存储与恢复](sync-contracts.md)。
 - 存储层未接触真实数据。下一步在核心层接入事务队列、重启核对和桌面草稿。单条真机验证独立进行。
+
+### P1.2 · 工作副本与操作流水
+
+- 从 `1d2f5ae` 继续。在核心层实现草稿、版本校验、操作幂等、撤销删除、按来源取件和未知结果隔离。写入前持久化状态，明确未发出才可延迟重试。调用方仍需负责原账户定位、外部版本核对与权限判断。
+- 执行 `dotnet run --project tests/Storage.Tests --no-restore` 和 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，44 项存储及队列检查通过，全套 338 项通过，零警告或错误。使用隔离子进程在提交中退出，重启后没有重发。未执行任何真实删除。
+- 下一步接入桌面本地编辑、自动保存草稿和状态反馈。持续保留账户隔离。尚未自动投递远端或处理三方冲突。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

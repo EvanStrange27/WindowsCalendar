@@ -4,6 +4,18 @@ using Microsoft.Data.Sqlite;
 using WindowsCalendar.Core;
 using WindowsCalendar.Storage;
 
+if (args is ["--interrupt-fixture", var keyText] && Guid.TryParseExact(keyText, "N", out var token))
+{
+    // A dedicated test child only operates on its own new temporary database.
+    var childPath = Path.Combine(Path.GetTempPath(), $"WindowsCalendar-Interrupt-{token:N}", "child.sqlite");
+    if (!Directory.Exists(Path.GetDirectoryName(childPath)) || File.Exists(childPath)) return 2;
+    var child = new ChangeQueue(new WorkspaceStore(childPath));
+    child.Submit(new(token, Guid.NewGuid(), 0, new("fixture", "Recovery sample")), DateTimeOffset.UtcNow);
+    _ = child.BeginNext("fixture", DateTimeOffset.UtcNow) ?? throw new Exception("Child did not dispatch");
+    Environment.Exit(73);
+}
+if (args.Length != 0) return 2;
+
 int checks = 0;
 void Check(bool ok, string label)
 {
@@ -62,6 +74,7 @@ try
         catch (CryptographicException) { checks++; }
     }
     Check(WorkspaceStore.RecoverDrafts<string>(path).Single() == prior, "Keep the prior recovery point");
+    checks += QueueChecks.Run(Path.Combine(folder.FullName, "queue.sqlite"), marker);
     foreach (var file in folder.EnumerateFiles())
     {
         var bytes = File.ReadAllBytes(file.FullName).AsSpan();
@@ -70,4 +83,6 @@ try
     }
 }
 finally { folder.Delete(true); }
+checks += QueueChecks.Interrupt();
 Console.WriteLine($"Passed {checks} private storage checks");
+return 0;
