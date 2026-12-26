@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.9 已修正大字日期竖排文字，加入程序图标和当前用户的登录启动开关。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`，助手说明见包内 `Assistants.txt`。下一步补齐登录自启、可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.9 已复验程序提交 `2a31add` 的独立预览包。本机使用当前用户程序目录中的副本，桌面和登录启动快捷方式均指向该副本。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`，助手说明见包内 `Assistants.txt`。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -326,6 +326,8 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从 `5946f96` 继续。`dotnet run --project tests/Desktop.Tests -c Release --no-restore -- --render-widgets` 在旧排版下复现农历字形越界。按实际轮廓居中后，普通月、闰月和星期检查通过，复看首次连接样例无缺笔。
 - 在编译时生成 8 种尺寸的日历图标，嵌入桌面程序供快捷方式、窗口和托盘使用。`Assert-CalendarIcons` 在旧包复现缺失，在新构建的 EXE 与 DLL 通过。账户模式可选择登录自启，演示模式不提供入口。启动文件夹与桌面快捷方式均仅存于本机。
-- `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 966 项，其中 WPF 268 项，零警告与错误。`node scripts/Build-Docs.cjs` 重建阅读版。下一步验证独立预览包、桌面和启动快捷方式。未注销或重启系统。
+- `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 966 项，其中 WPF 268 项，零警告与错误。`node scripts/Build-Docs.cjs` 重建阅读版。
+- 从 `2a31add` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。运行时、图标、解压后的 WPF、托盘和启动器、隔离 Codex、CLI、MCP 及模拟授权全部通过。ZIP 为 76,588,043 字节，SHA-256 为 `D0E474147B49C129B7B900F59B95D0D03B49D328467A77FD72D776D5F5AF5857`。
+- 解压至独立于工作区的本机目录，使用 `Get-FileHash` 比对 494 个文件。用 `WScript.Shell.CreateShortcut` 设置桌面及当前用户启动项，`SHGetFileInfo` 复验图标。旧版从设置正常退出，`Start-Process` 先后打开启动与桌面快捷方式。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <程序目录> -ExpectAccountLocked` 通过。未注销或重启系统，待下次正常登录复核。未发布版本。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
