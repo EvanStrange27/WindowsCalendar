@@ -245,8 +245,8 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>iCloud</td>
-<td>需求为可多选日历，新增默认落入已绑定的「工作」</td>
-<td>已实现手动发现与读取，真实认证、权限和手机往返待测</td>
+<td>本机真实登录成功，多选日历后两次读取均成功，已确认的默认选择在本次连接内保留</td>
+<td>跳过了部分日程。未试写，手机往返待测</td>
 </tr>
 <tr>
 <td>桌面与发布</td>
@@ -355,7 +355,13 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>当前开发分支 <code>codex/p0-desktop</code>。样品源码 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/25e64be704dfd264030cf699a46fb996a8da616f">25e64be</a> 已推送，<code>git ls-remote</code> 与本地 HEAD 当时一致。此后的交接文档提交不改变样品代码。</li>
 <li>干净工作区重跑 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>，确认 DLL 信息版本含完整提交号。使用 <code>Expand-Archive</code> 解压到新的目录，从 <code>Start-Demo.cmd</code> 启动，核对进程实际路径。再用上方两条带解压目录的测试命令，七项双端检查与三次真实 Codex 工具调用通过。ZIP 摘要见 <a href="#tests">验收清单</a>。本地样品未上传。</li>
-<li>仍需用户在本机 iCloud 窗口输入专用密码并选择测试日历。真实任务和日程都未写入，未收到指定范围前不得操作。Dot、完整 D02/D03 与正式发布未验。</li>
+<li>真实任务和日程都未写入，未收到指定范围前不得操作。Dot、完整 D02/D03 与正式发布未验。</li>
+</ul>
+<h4>P0.6 · iCloud 真机读取和自动化隔离</h4>
+<ul>
+<li>从已推送的 <code>7d6ce99</code> 继续。用户在本机已打开的账户实例中登录并选择日历。使用 Windows UI Automation 核对成功提示、勾选和默认确认状态，再次调用「读取所选日程」，复核同一进程的设置状态。两次汇总一致，仍有资源跳过。测试保留本次连接，未读取密码或导出账户内容。</li>
+<li>使用 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -PreviewDirectory &lt;解压目录&gt; -ExpectAccountLocked</code> 验证已登录桌面拒绝自动化读取。去掉末尾开关重跑七项演示查询。两种模式的 CLI、MCP 均通过。默认测试仍只访问演示实例。</li>
+<li>后续需区分跳过原因和未覆盖日期，并验证缩小所选范围后刷新失败时能移除旧日程。C01–C04 仍需另行验证。确认默认选项仅用于本次连接，不能作为真实写入授权。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -655,7 +661,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 </tbody></table></div>
 <p><strong>合计约 20–34 人日。</strong> 这是投入量的初估，不包含等待账户验证、上游服务排障或正式签名准备的日历时间。P0 后按复用程度和手机实测调整。</p>
-<p><strong>P0.5 复估。</strong> 七种日历视图和农历可复用，窗口层级需要针对本机重新定位。只读查询与实际 Codex 接入已有验证。P1 暂估 3–5 人日，P2 为 3–5，P3 为 5–7（需补真实认证、事件身份、重复、条件写入与完整原件保护），P4 为 2–4（重点是审批、幂等和 Dot），P5 为 3–5，P6 为 2–4。合计剩余约 18–30 人日，未含等待人工核验的时间。手机往返结果可能改变估算。</p>
+<p><strong>P0.6 复估。</strong> 七种日历视图和农历可复用，窗口层级需要针对本机重新定位。已验证 Codex 演示查询和 iCloud 真实多日历读取。P1 暂估 3–5 人日，P2 为 3–5，P3 为 5–7（需补事件身份、重复、条件写入与完整原件保护），P4 为 2–4（重点是审批、幂等和 Dot），P5 为 3–5，P6 为 2–4。合计剩余约 18–30 人日，未含等待人工核验的时间。手机往返结果可能改变估算。</p>
 <p>每阶段至少留下可复现命令、通过与未通过项、脱敏测试记录、下一个可直接执行的任务，以及远端分支和提交。发布时见 <a href="#release">本地打包与更新</a>。最终按 <a href="#tests">验收清单</a> 逐项关闭。</p>
 <h3>📚 技术依据</h3>
 <ol class="refs"><li id="plan-ref-1">Microsoft。<a href="https://support.microsoft.com/en-us/outlook/getstarted/feature-comparison-between-new-outlook-and-classic-outlook">经典版与新版 Outlook 功能差异</a> · <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem">TaskItem</a>。</li>
@@ -878,6 +884,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 &amp; $wcal mcp serve --stdio --demo
 </code></pre>
 <p>演示仅开放 <code>system_status</code>、<code>source_list</code>、<code>agenda_list</code>、<code>event_list</code>、<code>event_get</code>、<code>task_list</code>、<code>task_get</code>。数据为虚构样例，ready 表示演示数据可读。隐私模式及非演示实例只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。为离线构建，本阶段使用内置 JSON 和 stdio 实现只读协议子集，支持 2025-06-18 与 2025-11-25。P4 再评估官方 SDK。</p>
+<p>测试账户隔离时，先启动无参数的桌面实例，再显式运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked</code>。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。</p>
 <p><strong>Codex 实测。</strong> 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 <code>node scripts/Test-Codex.mjs</code>，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。</p>
 <p>下文的实际账户授权、审批与写入仍为设计目标。尚未在 Dot 上调用。</p>
 <h3>🔌 两条接入路径</h3>
@@ -1560,8 +1567,8 @@ git push origin &quot;refs/tags/$tag&quot;
 </tr>
 <tr>
 <td>本机连接</td>
-<td>两区匿名 PROPFIND 均为 401。WPF 拒绝空凭据。未取得已登录的日历列表</td>
-<td>不代表认证成功。凭据和日程不进仓库</td>
+<td>两区匿名 PROPFIND 均为 401。WPF 拒绝空凭据</td>
+<td>匿名测试只覆盖入口，后续真实连接见 P0.6</td>
 </tr>
 <tr>
 <td>U01</td>
@@ -1576,6 +1583,26 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>大字日期改用原创圆头数字路径。首轮发现笔画重叠处透底，改用非零填充后重新检查实窗。实际字形受本机系统字体影响。未使用上游 Apple 字体文件。</li>
 </ul>
 <p><strong>交付样品复验</strong>　从干净的 <code>25e64be</code> 在 Windows x64 本地重建。解压后核对实际运行文件、程序集提交号、内容和摘要。用解压后的 wcal 完成 7 项 CLI/MCP 检查与 Codex app-server 的 <code>system_status</code>、<code>task_list</code>、<code>agenda_list</code> 调用。仅对应本次本地文件的 SHA-256 为 <code>F64E90B004F446F53441FE7A347DA891541B97B425EC4DEC51D2E6CC777710E5</code>，ZIP 298,693 字节，未签名。</p>
+<h4>P0.6 · iCloud 已登录实测</h4>
+<div class="table-box" tabindex="0"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>观察结果</th>
+<th>边界</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>用户在本机窗口登录，勾选多本日历并读取。保持原选择再次触发读取</td>
+<td>两次都返回普通日程和跳过提示，汇总数量一致。再次读取期间按钮禁用，读取后恢复。默认日历仍已确认且可见，设置同步显示上次读取</td>
+<td>账户实例使用 <code>e59de0f</code> 的读取链路。与 <code>25e64be</code> 的差异仅在窗口层级与日期绘制。没有逐条比对、推断跳过原因或检查手机</td>
+</tr>
+<tr>
+<td>同机预览包的 CLI 与 MCP 分别访问账户实例和演示实例</td>
+<td>账户状态为 disabled，来源为空，MCP 仅发现状态诊断。两端主动查询来源、日程和任务均得 FORBIDDEN。演示七项只读检查仍通过</td>
+<td>只核对程序返回的权限状态，不代表真实授权后的自动化已验收</td>
+</tr>
+</tbody></table></div>
 <h3>⏱️ 发布判断与记录模板</h3>
 <p>建议先以 1,000 条虚构日程和 1,000 条待办测量，记录机器类别、构建版本、样本量及中位数和 P95。目标为热缓存打开面板 300 毫秒内、本地勾选反馈 150 毫秒内、冷启动 3 秒内显示缓存。持续运行 8 小时检查 UI 卡顿、句柄、内存增长和队列重复。网络用时、Outlook 缓存可见时间与手机可见时间分别测量。它们没有共同的固定时延保证。</p>
 <p>发现错账户、无提示丢数据、重复创建、破坏日程系列、未授权写入、凭据泄漏或升级不可恢复时停止稳定发布。未通过字段保持只读，并明确预览限制。每次测试按下表增补脱敏结果。</p>

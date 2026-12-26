@@ -13,7 +13,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | GitHub | 目标为公开仓库 `EvanStrange27/WindowsCalendar`，默认分支 `main` | 公开文件与 Git 历史均要脱敏。进度靠小步提交与推送保存 |
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
 | Outlook 探针 | 在经典 Outlook 已配置个人账户的环境，独立 .NET Framework 探针通过 COM 找到任务文件夹。手机新增 → 电脑原位改名 → 手机看见新名并勾选 → 电脑读回完成。只有一条匹配记录 | 证明基本链路可行。本轮 .NET 10 只读结果见下方，原写入探针不在仓库。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测 |
-| iCloud | 需求为可多选日历，新增默认落入已绑定的「工作」 | 已实现手动发现与读取，真实认证、权限和手机往返待测 |
+| iCloud | 本机真实登录成功，多选日历后两次读取均成功，已确认的默认选择在本次连接内保留 | 跳过了部分日程。未试写，手机往返待测 |
 | 桌面与发布 | 已有托盘、桌面层、兼容窗口和手动检查更新 | 本机 ZIP 依赖 .NET 10 桌面运行时。没有稳定发布或公开下载地址 |
 | MCP 与 CLI | 已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过 | 7 项演示只读运行时已验证。Codex 已在隔离配置中实测，Dot 待验。不要假设云端自动继承本机权限 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
@@ -91,6 +91,12 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 当前开发分支 `codex/p0-desktop`。样品源码 [25e64be](https://github.com/EvanStrange27/WindowsCalendar/commit/25e64be704dfd264030cf699a46fb996a8da616f) 已推送，`git ls-remote` 与本地 HEAD 当时一致。此后的交接文档提交不改变样品代码。
 - 干净工作区重跑 `pwsh -NoProfile -File scripts/New-Preview.ps1`，确认 DLL 信息版本含完整提交号。使用 `Expand-Archive` 解压到新的目录，从 `Start-Demo.cmd` 启动，核对进程实际路径。再用上方两条带解压目录的测试命令，七项双端检查与三次真实 Codex 工具调用通过。ZIP 摘要见 [验收清单](acceptance.md)。本地样品未上传。
-- 仍需用户在本机 iCloud 窗口输入专用密码并选择测试日历。真实任务和日程都未写入，未收到指定范围前不得操作。Dot、完整 D02/D03 与正式发布未验。
+- 真实任务和日程都未写入，未收到指定范围前不得操作。Dot、完整 D02/D03 与正式发布未验。
+
+### P0.6 · iCloud 真机读取和自动化隔离
+
+- 从已推送的 `7d6ce99` 继续。用户在本机已打开的账户实例中登录并选择日历。使用 Windows UI Automation 核对成功提示、勾选和默认确认状态，再次调用「读取所选日程」，复核同一进程的设置状态。两次汇总一致，仍有资源跳过。测试保留本次连接，未读取密码或导出账户内容。
+- 使用 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -PreviewDirectory <解压目录> -ExpectAccountLocked` 验证已登录桌面拒绝自动化读取。去掉末尾开关重跑七项演示查询。两种模式的 CLI、MCP 均通过。默认测试仍只访问演示实例。
+- 后续需区分跳过原因和未覆盖日期，并验证缩小所选范围后刷新失败时能移除旧日程。C01–C04 仍需另行验证。确认默认选项仅用于本次连接，不能作为真实写入授权。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

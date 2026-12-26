@@ -1,14 +1,17 @@
 #requires -Version 7.5
-# Start WindowsCalendar --demo before running. With -ExpectUnavailable, close the demo first.
+# Default target is the demo. -ExpectAccountLocked checks the non-demo host without printing content.
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [string]$PreviewDirectory,
-    [switch]$ExpectUnavailable
+    [switch]$ExpectUnavailable,
+    [switch]$ExpectAccountLocked
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false  # Error exit codes are part of the contract.
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
+if ($ExpectUnavailable -and $ExpectAccountLocked) { throw 'Choose one host check at a time' }
+$mode = @(if (!$ExpectAccountLocked) { '--demo' })
 $root = Split-Path $PSScriptRoot
 $wcal = if ($PreviewDirectory) { (Resolve-Path -LiteralPath (Join-Path $PreviewDirectory 'wcal.exe')).Path }
     else { (Resolve-Path "$root/src/Automation/bin/$Configuration/net10.0-windows/wcal.exe").Path }
@@ -27,7 +30,7 @@ function Assert-EquivalentJson([string]$Label, [string]$A, [string]$B) {
     }
 }
 
-function Invoke-DemoRpc([string]$Method, $Parameters) {
+function Invoke-WcalRpc([string]$Method, $Parameters) {
     $script:nextId++
     $request = @{ jsonrpc='2.0'; id=$script:nextId; method=$Method; params=$Parameters }
     $mcp.StandardInput.WriteLine((ConvertTo-WcalJson $request))
@@ -39,12 +42,12 @@ function Invoke-DemoRpc([string]$Method, $Parameters) {
 
 function Test-ReadCall([string]$Name, $Arguments, [int]$ExitCode = 0, [string]$ErrorCode = '') {
     $verb = $Name.Split('_')
-    $line = (ConvertTo-WcalJson $Arguments) | & $wcal @verb --demo --json --input -
+    $line = (ConvertTo-WcalJson $Arguments) | & $wcal @verb @mode --json --input -
     if ($LASTEXITCODE -ne $ExitCode) { throw "Unexpected CLI exit code $LASTEXITCODE for $Name" }
     if ($line -isnot [string] -or !(Test-Json -Json $line -Schema $schema)) { throw "Invalid CLI output for $Name" }
     $cli = $line | ConvertFrom-Json -DateKind String
 
-    $rpc = Invoke-DemoRpc 'tools/call' @{ name=$Name; arguments=$Arguments }
+    $rpc = Invoke-WcalRpc 'tools/call' @{ name=$Name; arguments=$Arguments }
     $result = $rpc.result
     if ($rpc.error -or $result.isError -ne ($ExitCode -ne 0) -or
         $result.content.Count -ne 1 -or $result.content[0].type -ne 'text') {
@@ -65,19 +68,33 @@ function Test-ReadCall([string]$Name, $Arguments, [int]$ExitCode = 0, [string]$E
 }
 
 $nextId = 0
-$start = [Diagnostics.ProcessStartInfo]::new($wcal, 'mcp serve --stdio --demo')
+$start = [Diagnostics.ProcessStartInfo]::new($wcal, 'mcp serve --stdio')
+if (!$ExpectAccountLocked) { $start.Arguments += ' --demo' }
 $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $start.RedirectStandardOutput = $true
 $start.StandardInputEncoding = $start.StandardOutputEncoding = $OutputEncoding
 $mcp = [Diagnostics.Process]::Start($start)
 try {
-    $init = Invoke-DemoRpc 'initialize' @{
+    $init = Invoke-WcalRpc 'initialize' @{
         protocolVersion = '2025-11-25'; capabilities = @{}; clientInfo = @{ name='offline-test'; version='1' }
     }
     if ($init.result.protocolVersion -ne '2025-11-25' -or !$init.result.capabilities.tools) { throw 'MCP initialization failed' }
     $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
-    $tools = (Invoke-DemoRpc 'tools/list' @{}).result.tools
+    $tools = (Invoke-WcalRpc 'tools/list' @{}).result.tools
+    if ($ExpectAccountLocked) {
+        if ($tools.Count -ne 1 -or $tools[0].name -ne 'system_status') { throw 'Expected diagnostics only' }
+        $status = Test-ReadCall 'system_status' @{}
+        if ($status.access -ne 'disabled' -or $status.sources.Count) { throw 'Account access must be disabled' }
+        $today = [DateTimeOffset]([DateTime]::Today)
+        $null = Test-ReadCall 'source_list' @{} 3 'FORBIDDEN'
+        $null = Test-ReadCall 'event_list' @{
+            from=$today.ToString('o'); toExclusive=$today.AddDays(1).ToString('o')
+        } 3 'FORBIDDEN'
+        $null = Test-ReadCall 'task_list' @{state='all'} 3 'FORBIDDEN'
+        'Passed account isolation checks via CLI and MCP'
+        return
+    }
     if ($ExpectUnavailable) {
         if ($tools.Count -ne 1 -or $tools[0].name -ne 'system_status') { throw 'Expected diagnostics only' }
         Test-ReadCall 'system_status' @{} 6 'HOST_UNAVAILABLE'
@@ -113,7 +130,7 @@ try {
     Test-ReadCall 'event_get' @{id='missing_demo_record'} 4 'NOT_FOUND'
     Test-ReadCall 'task_list' @{limit=500} 2 'INVALID_INPUT'
     Test-ReadCall 'source_list' @{accountEmail='demo'} 2 'INVALID_INPUT'
-    $blocked = Invoke-DemoRpc 'tools/call' @{name='change_apply'; arguments=@{}}
+    $blocked = Invoke-WcalRpc 'tools/call' @{name='change_apply'; arguments=@{}}
     if ($blocked.error.code -ne -32602) { throw 'Unexpected write capability' }
     'Passed 7 demo queries, discovery, error handling and v1 schema checks via CLI and MCP'
 } finally {
