@@ -1,0 +1,60 @@
+namespace WindowsCalendar.ICloud;
+
+public sealed class CalDavException(string message) : Exception(message);
+
+public sealed class CloudCalendar
+{
+    internal CloudCalendar(string id, Uri address, string name, string? color, bool canWrite)
+        => (Id, Address, Name, Color, CanWrite) = (id, address, name, color, canWrite);
+
+    internal Uri Address { get; }
+    public string Id { get; }
+    public string Name { get; }
+    public string? Color { get; }
+    // Apple may append alpha to RGB. Only pass validated six-digit colors to WPF.
+    public string DisplayColor => Color?.Length is 7 or 9 && Color[0] == '#' && Color[1..].All(Uri.IsHexDigit)
+        ? Color[..7] : "#007AFF";
+    public bool CanWrite { get; }
+    public override string ToString() => CanWrite ? Name : Name + "（只读）";
+}
+
+public sealed class CalendarSelection
+{
+    public IReadOnlyList<CloudCalendar> Visible { get; }
+    public CloudCalendar? ConfirmedDefault { get; }
+    public bool IsDefaultHidden => ConfirmedDefault != null && Visible.All(c => c.Id != ConfirmedDefault.Id);
+
+    public CalendarSelection(IEnumerable<CloudCalendar> visible, CloudCalendar? confirmedDefault = null)
+    {
+        Visible = Array.AsReadOnly(visible.DistinctBy(c => c.Id).ToArray());
+        ConfirmedDefault = confirmedDefault;
+    }
+
+    public static CloudCalendar? SuggestDefault(IEnumerable<CloudCalendar> calendars)
+    {
+        var matches = calendars.Where(c => c.Name == "工作").Take(2).ToArray();
+        return matches is [{ CanWrite: true } target] ? target : null;
+    }
+
+    // Rebind by the account-scoped identifier on every refresh. Never fall back to a name or position.
+    public CalendarSelection Rebind(IEnumerable<CloudCalendar> calendars) =>
+        Rebind(calendars.ToDictionary(c => c.Id));
+
+    internal CalendarSelection Rebind(IReadOnlyDictionary<string, CloudCalendar> current)
+    {
+        CloudCalendar? target = null;
+        if (ConfirmedDefault is { } bound && (!current.TryGetValue(bound.Id, out target) ||
+            !target.CanWrite || current.Values.Count(c => c.Name == target.Name) != 1))
+            throw new CalDavException("默认日历已消失、不可写或存在重名，请重新选择。");
+        return new CalendarSelection(Visible.Select(book => current.TryGetValue(book.Id, out var c) ? c :
+            throw new CalDavException("所选日历已不可用，请重新选择。")), target);
+    }
+}
+
+public sealed record CalendarSnapshot(IReadOnlyList<CloudEvent> Events, int UnsupportedCount);
+
+public sealed record CloudEvent(CloudCalendar Calendar, string Title, DateTimeOffset Start,
+    DateTimeOffset End, bool AllDay)
+{
+    public override string ToString() => Title;
+}

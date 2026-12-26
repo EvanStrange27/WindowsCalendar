@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P0.3 已在本机读到经典 Outlook 普通任务。下一步 P0.4 先隔离验证 iCloud。
+按 [验收清单](acceptance.md) 检查实际覆盖。P0.4 已接入两路只读界面。Outlook 读到真实普通任务，iCloud 已完成隔离验证和匿名连通检查。下一步 P0.5 本机样品与复核。
 
 ## 📍 进度与证据
 
@@ -13,7 +13,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | GitHub | 目标为公开仓库 `EvanStrange27/WindowsCalendar`，默认分支 `main` | 公开文件与 Git 历史均要脱敏。进度靠小步提交与推送保存 |
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
 | Outlook 探针 | 在经典 Outlook 已配置个人账户的环境，独立 .NET Framework 探针通过 COM 找到任务文件夹。手机新增 → 电脑原位改名 → 手机看见新名并勾选 → 电脑读回完成。只有一条匹配记录 | 证明基本链路可行。本轮 .NET 10 只读结果见下方，原写入探针不在仓库。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测 |
-| iCloud | 需求为可多选日历，新增默认落入已绑定的「工作」 | 独立 CalDAV 客户端的认证、日历权限、读写与手机往返均待测 |
+| iCloud | 需求为可多选日历，新增默认落入已绑定的「工作」 | 已实现手动发现与读取，真实认证、权限和手机往返待测 |
 | 桌面与发布 | 已有托盘、桌面层、兼容窗口和手动检查更新 | 没有发布标签、现成安装包或下载地址。首个版本前应正常处理 Releases 为空 |
 | MCP 与 CLI | 已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过 | 7 项演示只读运行时已验证。仍须分别验收本机 Codex 和 Dot 发起的本地任务。不要假设云端自动继承本机权限 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
@@ -73,5 +73,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `ff778a2` 继续。在专用 STA 上枚举 Exchange 任务目录，按选择复核存储与文件夹标识。默认连接已运行对象，关闭选择器取消读取，退出不关闭 Outlook。根目录、默认任务目录及其任务子树可见。限制 1,000 个目录、20 层和 500 个条目，截断有提示。
 - 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1`。另在用户要求下用 `dotnet run --project tests/OutlookTasks.Tests -- --probe` 区分未运行和未注册。实际启动经典 Outlook 任务视图后常规 ROT 查询未成功，显式允许 COM 激活后可读。在仅有一张默认「任务」的已核对环境另测 `--probe --activate --read-default`。此命令会访问真实任务，常规构建不运行。窗口中选择同一目标，复核只读标记和 CLI 拒绝。详见 [验收](acceptance.md)。
 - 新版 Outlook、分派、重复、任务备注和提醒不在本轮可读范围内。未发起写入、未重新验收手机。下一步先使用获准的独立临时记录验证 O01。
+
+### P0.4 · iCloud 日历发现与多选只读
+
+- 从已推送的 `fcecf3a` 继续。无参数启动，设置中选择 iCloud。凭据只在本机输入，不保存到磁盘。窗口关闭即释放客户端。按账户和集合地址绑定，默认候选与显示选择分离。正式程序只发送 PROPFIND、REPORT。模拟写探针仅在测试项目内。
+- 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1`，通过 43 项契约、79 项核心、25 项 Outlook 和 73 项 iCloud 检查。真机启动选择窗口验证空输入。另用 `curl.exe -X PROPFIND` 对两区入口发匿名 Depth 0 的 current-user-principal 请求，均返回 401。普通模式从设置检查 GitHub 版本得到「暂无可安装版本」。
+- 待本人在本地窗口使用专用密码发现并选择测试日历。真实写入仍须单独确认目标和临时条目。限制及验证见 [验收](acceptance.md)。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

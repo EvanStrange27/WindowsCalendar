@@ -1,0 +1,134 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Xml.Linq;
+
+internal sealed class FakeServer : HttpMessageHandler
+{
+    internal const string Home = "/test/calendars/";
+    internal string WorkId = "work";
+    internal bool Writable = true;
+    internal bool Duplicate;
+    internal bool LoseResponse;
+    internal bool Conflict;
+    internal int Sent;
+    internal int PutCount;
+    internal string? Stored;
+    internal Uri? Address;
+    internal string Tag = "\"1\"";
+    internal HashSet<string> Queried { get; } = [];
+    internal Func<HttpRequestMessage, HttpResponseMessage?>? Override;
+    internal string? RegionHost;
+    internal string Principal = "/test/";
+    internal string CalendarHome = Home;
+    internal bool Partial;
+    internal bool WrongMember;
+
+    private static string Row(string href, string properties) => $"""
+        <d:response>
+          <d:href>{href}</d:href><d:propstat><d:prop>{properties}</d:prop>
+          <d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+          <d:propstat><d:prop><d:current-user-privilege-set><d:privilege><d:all/></d:privilege>
+          </d:current-user-privilege-set></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>
+        </d:response>
+        """;
+
+    private static HttpResponseMessage Xml(string rows) => new(HttpStatusCode.MultiStatus)
+    {
+        Content = new StringContent($"""
+            <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/">
+            {rows}
+            </d:multistatus>
+            """)
+    };
+
+    private static string Book(string id, string name, bool writable, string component = "VEVENT") =>
+        Row(Home + id + "/", $"""
+            <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+            <d:displayname>{name}</d:displayname><a:calendar-color>#2244CCFF</a:calendar-color>
+            <c:supported-calendar-component-set><c:comp name="{component}"/></c:supported-calendar-component-set>
+            <d:current-user-privilege-set><d:privilege><d:read/></d:privilege>
+            {(writable ? "<d:privilege><d:write/></d:privilege>" : "")}</d:current-user-privilege-set>
+            """);
+
+    private HttpResponseMessage Discover(string path) => path switch
+    {
+        "/" => Xml(Row("/", $"<d:current-user-principal><d:href>{Principal}</d:href></d:current-user-principal>")),
+        "/test/" => Xml(Row(path, $"<c:calendar-home-set><d:href>{CalendarHome}</d:href></c:calendar-home-set>")),
+        Home => Xml(Book("private", "生活", true) + Book(WorkId, "工作", Writable) +
+            Book("shared", "共享", false) + Book("reminders", "待办", true, "VTODO") +
+            (Duplicate ? Book("other", "工作", false) : "")),
+        _ => throw new InvalidOperationException("Unexpected PROPFIND")
+    };
+
+    private HttpResponseMessage Report(string path, XElement body)
+    {
+        Queried.Add(path);
+        const string tag = "<d:getetag>\"sample\"</d:getetag>";
+        var href = (WrongMember ? Home + "other/" : path) + "meeting.ics";
+        if (body.Name.LocalName == "calendar-query")
+        {
+            var range = body.Descendants().Single(p => p.Name.LocalName == "time-range");
+            if ((string?)range.Attribute("start") != "20310101T000000Z")
+                throw new InvalidOperationException("Unexpected query start");
+            return Xml(Row(href, tag));
+        }
+        if (body.Name.LocalName != "calendar-multiget" || body.Element(XName.Get("href", "DAV:"))?.Value != href)
+            throw new InvalidOperationException("Expected multiget of selected member");
+        var recurring = path.EndsWith("/private/", StringComparison.Ordinal);
+        var data = """
+            BEGIN:VCALENDAR
+            BEGIN:VEVENT
+            UID:meeting
+            DTSTART:20310102T080000Z
+            DTEND:20310102T093000Z
+            SUMMARY:Review\,
+             plan
+            BEGIN:VALARM
+            SUMMARY:Alarm
+            END:VALARM
+            END:VEVENT
+            END:VCALENDAR
+            """;
+        if (recurring) data = data.Replace("END:VEVENT", "RRULE:FREQ=DAILY\nEND:VEVENT");
+        return Xml(Partial ? "" : Row(href, $"{tag}<c:calendar-data>{data}</c:calendar-data>"));
+    }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Sent++;
+        if (request.Headers.Authorization?.Scheme != "Basic") throw new InvalidOperationException("Missing auth");
+        if (Override?.Invoke(request) is { } reply) return reply;
+        var uri = request.RequestUri!;
+        if (RegionHost is not null && uri.Host != RegionHost)
+            throw new InvalidOperationException("Unexpected region");
+        switch (request.Method.Method)
+        {
+            case "PROPFIND": return Discover(uri.AbsolutePath);
+            case "REPORT": return Report(uri.AbsolutePath, XElement.Parse(await request.Content!.ReadAsStringAsync(ct)));
+            case "GET" when uri == Address:
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(Stored!),
+                    Headers = { ETag = EntityTagHeaderValue.Parse(Tag) }
+                };
+            case "PUT":
+                PutCount++;
+                if (!uri.AbsolutePath.StartsWith(Home + "work/", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Unexpected write target");
+                if (Address is null)
+                {
+                    if (request.Headers.IfNoneMatch.Single().Tag != "*")
+                        throw new InvalidOperationException("Missing create precondition");
+                    Address = uri;
+                }
+                else if (uri != Address || request.Headers.IfMatch.Single().ToString() != Tag)
+                    throw new InvalidOperationException("Unexpected resource or stale edit");
+                if (Conflict) return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+                Stored = await request.Content!.ReadAsStringAsync(ct);
+                Tag = $"\"{PutCount}\"";
+                if (LoseResponse) throw new TaskCanceledException("Simulated response loss");
+                return new HttpResponseMessage(HttpStatusCode.Created);
+            default: throw new InvalidOperationException("Unexpected request");
+        }
+    }
+}

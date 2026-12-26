@@ -7,18 +7,21 @@ internal partial class SettingsWindow : Window
 {
     private readonly PanelState state;
     private readonly bool demo;
+    private readonly CalendarBook book;
     private readonly UpdateCheck updates;
     private readonly CancellationToken stopping;
     private bool syncing;
     private bool trayFailed;
     internal event Action? OutlookRequested;
+    internal event Action? ICloudRequested;
     private readonly string version = typeof(App).Assembly.GetName().Version!.ToString(3);
 
-    public SettingsWindow(PanelState state, bool demo, bool desktop, Action refresh, Action reset,
+    public SettingsWindow(PanelState state, CalendarBook book, bool desktop, Action refresh, Action reset,
         Action privacy, Action exit, Action restart, UpdateCheck updates, CancellationToken stopping)
     {
         this.state = state;
-        this.demo = demo;
+        this.book = book;
+        demo = book.Demo;
         this.updates = updates;
         this.stopping = stopping;
         InitializeComponent();
@@ -28,6 +31,7 @@ internal partial class SettingsWindow : Window
             "只读取手动选择的来源。内容保留在本次运行的内存中，自动化读取已关闭。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         OutlookButton.Click += (_, _) => OutlookRequested?.Invoke();
+        ICloudButton.Click += (_, _) => ICloudRequested?.Invoke();
         VersionText.Text = $"WindowsCalendar   {version}";
         LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双日时间线", "四日时间线" };
         ThemeChoice.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
@@ -78,9 +82,16 @@ internal partial class SettingsWindow : Window
         SizeText.Text = $"{ScaleChoice.Value:0}%";
         Private.IsChecked = state.Privacy;
         Connections.IsEnabled = !state.Privacy && !state.Paused;
+        LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，请从托盘恢复。" :
+            $"iCloud  {ReadTime(book.EventsReadAt)}" +
+            (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +
+            $"\nOutlook  {ReadTime(book.TasksReadAt)}";
         Compat.IsChecked = state.Compatibility;
         syncing = false;
     }
+
+    private static string ReadTime(DateTimeOffset? value) =>
+        value is { } read ? $"上次读取 {read:M/d HH:mm}" : "尚未读取";
 
     internal async void CheckNow()
     {

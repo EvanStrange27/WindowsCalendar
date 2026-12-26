@@ -17,6 +17,16 @@ public sealed class CalendarBook
     public IReadOnlyList<Todo> Tasks { get; private set; } = [];
     public string? TaskList { get; private set; }
     public DateTimeOffset? TasksReadAt { get; private set; }
+    public DateTimeOffset? EventsReadAt { get; private set; }
+    public int UnsupportedEvents { get; private set; }
+
+    public void DisplayCalendarSnapshot(IEnumerable<Appointment> events, int unsupported)
+    {
+        if (Demo) throw new InvalidOperationException("Demo cannot display account data.");
+        Events = events.ToArray();
+        EventsReadAt = DateTimeOffset.Now;
+        UnsupportedEvents = unsupported;
+    }
 
     public void DisplayOutlookSnapshot(string list, IEnumerable<Todo> tasks)
     {

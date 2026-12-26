@@ -44,6 +44,8 @@ P0.2 经用户确认改用 WinMacCalendar 美术风格。按同一提交选择�
 | `Widget/CalendarCard.cs` | `src/Desktop/Widgets/CalendarCard.cs` 沿用超椭圆、主题、月历和日期布局。待办共用轮廓，替换字体加载和大字数字绘制 |
 | `Widget/AgendaViews.cs`、`Widget/TimelineViews.cs`、`Services/Dates.cs` | 放在 `src/Desktop/Widgets/`，调整命名空间，使用本机只读视图模型 |
 
+P0.4 对照了固定提交的 `CalDAV/ICloud.cs`，重新实现受限读客户端。没有导入上游账户存储、日历正文覆盖逻辑或字体。
+
 ## 🗃️ 第一轮导入顺序
 
 1. 将 `Yummy-He/WinMacCalendar` 的 `bc25401fa23aa8a744419f796ea5c7514e76cdfd` 检出到独立工作目录。记录来源链接、提交、原许可和修改清单。不要导入其 Git 历史、现成程序、个人配置、工作流或字体压缩包。

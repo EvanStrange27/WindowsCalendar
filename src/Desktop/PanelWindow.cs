@@ -100,7 +100,8 @@ internal sealed class PanelWindow : Window
         {
             var widget = new CalendarCard(variant, month, rendered, entries,
                 day => DayDetails(day, entries), item => DayDetails(item.Start.Date, [item]),
-                delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark);
+                delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
+                emptyDay: !book.Demo && book.EventsReadAt == null ? "iCloud 未连接" : "今天无日程");
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
             widget.Root.Height = size.Height;
@@ -126,6 +127,7 @@ internal sealed class PanelWindow : Window
 
     private void DayDetails(DateTime day, IReadOnlyList<Entry> entries)
     {
+        if (!book.Demo && book.EventsReadAt == null) { menu(); return; }
         var lines = entries.Where(e => e.On(day)).OrderBy(e => e.Start)
             .Select(e => $"{e.TimeRange}    {e.Title}  ·  {e.Source.Name}");
         MessageBox.Show(string.Join("\n", lines.DefaultIfEmpty("当日没有日程")), day.ToString("D", Dates.Chinese));

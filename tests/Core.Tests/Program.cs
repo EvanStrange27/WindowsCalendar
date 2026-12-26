@@ -28,4 +28,8 @@ Check(empty.Tasks.Count == 1 && empty.PreviewToggle(task.Id) == null, "Read-only
 Check(new ReadService(empty).Handle("""{"name":"task_list","arguments":{}}""", false, false).Contains("FORBIDDEN"), "No account automation");
 try { book.DisplayOutlookSnapshot("清单", [task]); throw new Exception("Demo accepted real tasks"); }
 catch (InvalidOperationException) { checks++; }
+empty.DisplayCalendarSnapshot(book.Events, 2);
+Check(empty.EventsReadAt.HasValue && empty.UnsupportedEvents == 2 && empty.Tasks.Count == 1, "Independent read snapshots");
+try { book.DisplayCalendarSnapshot([], 0); throw new Exception("Demo accepted real events"); }
+catch (InvalidOperationException) { checks++; }
 Console.WriteLine($"Core: {checks} checks passed.");

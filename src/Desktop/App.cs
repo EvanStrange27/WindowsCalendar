@@ -26,6 +26,7 @@ internal sealed class App : Application
     private SettingsWindow? settings;
     private OutlookTaskReader? outlook;
     private OutlookWindow? outlookWindow;
+    private ICloudWindow? cloudWindow;
     private bool exiting;
     private bool restarting;
 
@@ -176,7 +177,11 @@ internal sealed class App : Application
 
     private void Refresh()
     {
-        if (state.Privacy || state.Paused) outlookWindow?.Close();
+        if (state.Privacy || state.Paused)
+        {
+            outlookWindow?.Close();
+            cloudWindow?.Close();
+        }
         panel.RefreshView();
         settings?.Sync();
         Save();
@@ -200,14 +205,33 @@ internal sealed class App : Application
         outlookWindow.Activate();
     }
 
+    private void OpenICloud()
+    {
+        if (book.Demo || state.Privacy || state.Paused) return;
+        if (cloudWindow == null)
+        {
+            cloudWindow = new ICloudWindow(snapshot =>
+            {
+                var events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
+                    e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.Name, e.AllDay, e.Calendar.DisplayColor));
+                book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount);
+                Refresh();
+            }) { Owner = settings };
+            cloudWindow.Closed += (_, _) => cloudWindow = null;
+        }
+        cloudWindow.Show();
+        cloudWindow.Activate();
+    }
+
     private void OpenSettings()
     {
         if (settings == null)
         {
-            settings = new SettingsWindow(state, book.Demo, panel.OnDesktop, Refresh, Reset,
+            settings = new SettingsWindow(state, book, panel.OnDesktop, Refresh, Reset,
                 TogglePrivacy, () => Finish(false), () => Finish(true), updates, stopping.Token);
             settings.Closed += (_, _) => settings = null;
             settings.OutlookRequested += OpenOutlook;
+            settings.ICloudRequested += OpenICloud;
         }
         settings.Show();
         settings.WindowState = WindowState.Normal;

@@ -56,6 +56,7 @@ public sealed partial class CalendarCard
 
     private readonly Brush paper, ink, muted, subtle, rule, hover, red, borderBrush;
     private readonly bool night;
+    private readonly string emptyDay;
     private DateTime now;
     private readonly IReadOnlyList<Entry> entries;
     private readonly Action<DateTime> openDay;
@@ -111,9 +112,10 @@ public sealed partial class CalendarCard
         TravelDisplayMode travelMode = TravelDisplayMode.TodayOnly,
         double opacity = 1.0,
         bool showMonthDots = false,
-        bool showLunar = true)
+        bool showLunar = true, string emptyDay = "今天无日程")
     {
         this.now = now;
+        this.emptyDay = emptyDay;
         this.entries = entries;
         this.openDay = openDay;
         this.openEvent = openEvent;

@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.3 已在本机读到经典 Outlook 普通任务。下一步 P0.4 先隔离验证 iCloud。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.4 已接入两路只读界面。Outlook 读到真实普通任务，iCloud 已完成隔离验证和匿名连通检查。下一步 P0.5 本机样品与复核。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -246,7 +246,7 @@ article .refs{word-break:break-word}
 <tr>
 <td>iCloud</td>
 <td>需求为可多选日历，新增默认落入已绑定的「工作」</td>
-<td>独立 CalDAV 客户端的认证、日历权限、读写与手机往返均待测</td>
+<td>已实现手动发现与读取，真实认证、权限和手机往返待测</td>
 </tr>
 <tr>
 <td>桌面与发布</td>
@@ -337,6 +337,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从已推送的 <code>ff778a2</code> 继续。在专用 STA 上枚举 Exchange 任务目录，按选择复核存储与文件夹标识。默认连接已运行对象，关闭选择器取消读取，退出不关闭 Outlook。根目录、默认任务目录及其任务子树可见。限制 1,000 个目录、20 层和 500 个条目，截断有提示。</li>
 <li>执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1</code>。另在用户要求下用 <code>dotnet run --project tests/OutlookTasks.Tests -- --probe</code> 区分未运行和未注册。实际启动经典 Outlook 任务视图后常规 ROT 查询未成功，显式允许 COM 激活后可读。在仅有一张默认「任务」的已核对环境另测 <code>--probe --activate --read-default</code>。此命令会访问真实任务，常规构建不运行。窗口中选择同一目标，复核只读标记和 CLI 拒绝。详见 <a href="#tests">验收</a>。</li>
 <li>新版 Outlook、分派、重复、任务备注和提醒不在本轮可读范围内。未发起写入、未重新验收手机。下一步先使用获准的独立临时记录验证 O01。</li>
+</ul>
+<h4>P0.4 · iCloud 日历发现与多选只读</h4>
+<ul>
+<li>从已推送的 <code>fcecf3a</code> 继续。无参数启动，设置中选择 iCloud。凭据只在本机输入，不保存到磁盘。窗口关闭即释放客户端。按账户和集合地址绑定，默认候选与显示选择分离。正式程序只发送 PROPFIND、REPORT。模拟写探针仅在测试项目内。</li>
+<li>执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1</code>，通过 43 项契约、79 项核心、25 项 Outlook 和 73 项 iCloud 检查。真机启动选择窗口验证空输入。另用 <code>curl.exe -X PROPFIND</code> 对两区入口发匿名 Depth 0 的 current-user-principal 请求，均返回 401。普通模式从设置检查 GitHub 版本得到「暂无可安装版本」。</li>
+<li>待本人在本地窗口使用专用密码发现并选择测试日历。真实写入仍须单独确认目标和临时条目。限制及验证见 <a href="#tests">验收</a>。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -690,6 +696,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>SQLite 文件与程序分离。首版默认使用用户范围 DPAPI 对敏感字段或整条载荷加密，仅在内存中筛选明文。数据库旁文件、备份、临时文件和诊断同样纳入隐私测试。保护失败时暂停写入。</li>
 </ol>
 <h3>📆 iCloud 日历</h3>
+<p><strong>P0.4 实际边界。</strong> 桌面只读所勾选日历的快照，每次先按标识重新发现。专用密码仅在选择窗口内使用，关闭后释放连接，不持久化。默认日历须单独确认，绑定仅在本次窗口生效。支持两个地区各自的 CalDAV 主机与同区数字分片，禁止跨区转发凭据。每批最多 32 个资源，校验逐项 ETag 与完整性。只投影有明确起止的普通日程，跳过重复、例外、取消、无确定时区及含糊时间等记录并提示。界面显示本机时区。尚无增量、原件持久化或真实写入。下表是后续目标。</p>
 <p><strong>认证和发现。</strong> 独立客户端先验证启用双重认证的 Apple 账户和 App 专用密码。密码仅在本机设置输入。通过 HTTPS 做 CalDAV 发现，读取 principal、calendar-home-set、日历 URL、显示名、颜色、资源类型和权限。支持地区差异，只允许受信任的 Apple 日历域名及标准 HTTPS 端口，跨域跳转必须先验证，拒绝明文降级。关闭 XML 外部实体，限制响应大小。<sup><a href="#sync-ref-2">[2]</a></sup><sup><a href="#sync-ref-3">[3]</a></sup></p>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1518,6 +1525,31 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>当前 .NET 10 应用只读通过，未复验 E01–E03，O01–O03 仍待真机写入授权与手机核验</td>
 </tr>
 </tbody></table></div>
+<h4>P0.4 · iCloud 与更新检查</h4>
+<div class="table-box" tabindex="0"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>结果</th>
+<th>范围</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>内存模拟服务</td>
+<td>73 项通过，含多选、默认目标失效和重名、隐藏、ETag、412、超时核对、整日与夏令时、跨区重定向、DTD、分批读取与部分响应。另用独立 WPF 夹具验证隐藏、重读、目标替换和撤销确认</td>
+<td>条件创建与模拟手机改期仅由测试项目执行，C01–C04 待真机</td>
+</tr>
+<tr>
+<td>本机连接</td>
+<td>两区匿名 PROPFIND 均为 401。WPF 拒绝空凭据。未取得已登录的日历列表</td>
+<td>不代表认证成功。凭据和日程不进仓库</td>
+</tr>
+<tr>
+<td>U01</td>
+<td>GitHub 公开 latest 接口返回 404，设置中手动检查复核仓库后显示「暂无可安装版本」</td>
+<td>未尝试下载、验签、安装</td>
+</tr>
+</tbody></table></div>
 <h3>⏱️ 发布判断与记录模板</h3>
 <p>建议先以 1,000 条虚构日程和 1,000 条待办测量，记录机器类别、构建版本、样本量及中位数和 P95。目标为热缓存打开面板 300 毫秒内、本地勾选反馈 150 毫秒内、冷启动 3 秒内显示缓存。持续运行 8 小时检查 UI 卡顿、句柄、内存增长和队列重复。网络用时、Outlook 缓存可见时间与手机可见时间分别测量。它们没有共同的固定时延保证。</p>
 <p>发现错账户、无提示丢数据、重复创建、破坏日程系列、未授权写入、凭据泄漏或升级不可恢复时停止稳定发布。未通过字段保持只读，并明确预览限制。每次测试按下表增补脱敏结果。</p>
@@ -1653,6 +1685,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>放在 <code>src/Desktop/Widgets/</code>，调整命名空间，使用本机只读视图模型</td>
 </tr>
 </tbody></table></div>
+<p>P0.4 对照了固定提交的 <code>CalDAV/ICloud.cs</code>，重新实现受限读客户端。没有导入上游账户存储、日历正文覆盖逻辑或字体。</p>
 <h3>🗃️ 第一轮导入顺序</h3>
 <ol>
 <li>将 <code>Yummy-He/WinMacCalendar</code> 的 <code>bc25401fa23aa8a744419f796ea5c7514e76cdfd</code> 检出到独立工作目录。记录来源链接、提交、原许可和修改清单。不要导入其 Git 历史、现成程序、个人配置、工作流或字体压缩包。</li>
