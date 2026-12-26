@@ -3,13 +3,15 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
+    [string]$PreviewDirectory,
     [switch]$ExpectUnavailable
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false  # Error exit codes are part of the contract.
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 $root = Split-Path $PSScriptRoot
-$wcal = (Resolve-Path "$root/src/Automation/bin/$Configuration/net10.0-windows/wcal.exe").Path
+$wcal = if ($PreviewDirectory) { (Resolve-Path -LiteralPath (Join-Path $PreviewDirectory 'wcal.exe')).Path }
+    else { (Resolve-Path "$root/src/Automation/bin/$Configuration/net10.0-windows/wcal.exe").Path }
 $schema = Get-Content "$root/contracts/v1/result.schema.json" -Raw -Encoding utf8
 $definitions = (Get-Content "$root/contracts/v1/tools.json" -Raw -Encoding utf8 | ConvertFrom-Json).tools
 $readNames = 'system_status','source_list','agenda_list','event_list','event_get','task_list','task_get'

@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.4 已接入两路只读界面。Outlook 读到真实普通任务，iCloud 已完成隔离验证和匿名连通检查。下一步 P0.5 本机样品与复核。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.5 已有 Windows 本机预览包。先读下面的实测范围。继续 P1 的本机数据保护与事务队列，保留只读门槛，并在确认目标后单独补 O01 和 C01。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -251,12 +251,12 @@ article .refs{word-break:break-word}
 <tr>
 <td>桌面与发布</td>
 <td>已有托盘、桌面层、兼容窗口和手动检查更新</td>
-<td>没有发布标签、现成安装包或下载地址。首个版本前应正常处理 Releases 为空</td>
+<td>本机 ZIP 依赖 .NET 10 桌面运行时。没有稳定发布或公开下载地址</td>
 </tr>
 <tr>
 <td>MCP 与 CLI</td>
 <td>已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过</td>
-<td>7 项演示只读运行时已验证。仍须分别验收本机 Codex 和 Dot 发起的本地任务。不要假设云端自动继承本机权限</td>
+<td>7 项演示只读运行时已验证。Codex 已在隔离配置中实测，Dot 待验。不要假设云端自动继承本机权限</td>
 </tr>
 <tr>
 <td>开发环境</td>
@@ -343,6 +343,13 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从已推送的 <code>fcecf3a</code> 继续。无参数启动，设置中选择 iCloud。凭据只在本机输入，不保存到磁盘。窗口关闭即释放客户端。按账户和集合地址绑定，默认候选与显示选择分离。正式程序只发送 PROPFIND、REPORT。模拟写探针仅在测试项目内。</li>
 <li>执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1</code>，通过 43 项契约、79 项核心、25 项 Outlook 和 73 项 iCloud 检查。真机启动选择窗口验证空输入。另用 <code>curl.exe -X PROPFIND</code> 对两区入口发匿名 Depth 0 的 current-user-principal 请求，均返回 401。普通模式从设置检查 GitHub 版本得到「暂无可安装版本」。</li>
 <li>待本人在本地窗口使用专用密码发现并选择测试日历。真实写入仍须单独确认目标和临时条目。限制及验证见 <a href="#tests">验收</a>。</li>
+</ul>
+<h4>P0.5 · 本地预览包与 Codex 实测</h4>
+<ul>
+<li>从已推送的 <code>e59de0f</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>。在 Windows x64 完成 Release 编译、离线检查和目录发布。产物位于 Git 忽略的 <code>artifacts/preview-*/</code>，ZIP、校验摘要与展开目录分开。无标签、Actions、Release 或应用内安装。复现见 <a href="#release">本地打包</a>。</li>
+<li>解压后运行 <code>Start-Demo.cmd</code>，执行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -PreviewDirectory &lt;解压目录&gt;</code>。七项查询与契约验证通过。用临时 CODEX_HOME 启动本机 Codex app-server，发现 7 项且查询成功，已整理为 <code>node scripts/Test-Codex.mjs &lt;解压目录&gt;</code>。另执行 <code>node scripts/Test-Codex.mjs</code> 复核 Debug 版本。未修改日常 Codex 配置，未代替 Dot 验收。</li>
+<li>复看样品后修复大字日期笔画交叠处的缺口，避免演示与账户两个桌面实例同时重排彼此的层级。重新编译并启动验证。交付样品需从本提交干净工作区重建后复测。</li>
+<li>风险集中在授权后的真实写入、跨设备身份、时区和恢复。P1 优先做可回滚的加密缓存、队列与统一操作流水。桌面层和托盘继续按 D01–D04 补测，未验项目保持打开。后续估算见 <a href="#plan">方案</a>。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -642,6 +649,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 </tbody></table></div>
 <p><strong>合计约 20–34 人日。</strong> 这是投入量的初估，不包含等待账户验证、上游服务排障或正式签名准备的日历时间。P0 后按复用程度和手机实测调整。</p>
+<p><strong>P0.5 复估。</strong> 七种日历视图和农历可复用，窗口层级需要针对本机重新定位。只读查询与实际 Codex 接入已有验证。P1 暂估 3–5 人日，P2 为 3–5，P3 为 5–7（需补真实认证、事件身份、重复、条件写入与完整原件保护），P4 为 2–4（重点是审批、幂等和 Dot），P5 为 3–5，P6 为 2–4。合计剩余约 18–30 人日，未含等待人工核验的时间。手机往返结果可能改变估算。</p>
 <p>每阶段至少留下可复现命令、通过与未通过项、脱敏测试记录、下一个可直接执行的任务，以及远端分支和提交。发布时见 <a href="#release">本地打包与更新</a>。最终按 <a href="#tests">验收清单</a> 逐项关闭。</p>
 <h3>📚 技术依据</h3>
 <ol class="refs"><li id="plan-ref-1">Microsoft。<a href="https://support.microsoft.com/en-us/outlook/getstarted/feature-comparison-between-new-outlook-and-classic-outlook">经典版与新版 Outlook 功能差异</a> · <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem">TaskItem</a>。</li>
@@ -864,7 +872,8 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 &amp; $wcal mcp serve --stdio --demo
 </code></pre>
 <p>演示仅开放 <code>system_status</code>、<code>source_list</code>、<code>agenda_list</code>、<code>event_list</code>、<code>event_get</code>、<code>task_list</code>、<code>task_get</code>。数据为虚构样例，ready 表示演示数据可读。隐私模式及非演示实例只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。为离线构建，本阶段使用内置 JSON 和 stdio 实现只读协议子集，支持 2025-06-18 与 2025-11-25。P4 再评估官方 SDK。</p>
-<p>下文的实际账户授权、审批与写入仍为设计目标，尚未注册 Codex 或 Dot。</p>
+<p><strong>Codex 实测。</strong> 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 <code>node scripts/Test-Codex.mjs</code>，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。</p>
+<p>下文的实际账户授权、审批与写入仍为设计目标。尚未在 Dot 上调用。</p>
 <h3>🔌 两条接入路径</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1139,6 +1148,10 @@ codex mcp get windowscalendar
 <p><em>发布设计 · 仅供后续实现 · <a href="#plan">主方案</a> · <a href="#tests">更新故障演练</a></em></p>
 <hr>
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。P0 已提供离线构建脚本和匿名稳定版检查。签名、安装与发布脚本仍待实现。</p>
+<h3>P0 Windows 本机预览</h3>
+<pre><code class="language-powershell">pwsh -NoProfile -File scripts/New-Preview.ps1
+</code></pre>
+<p>脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用调试符号，按项目依赖白名单组装桌面与 CLI，复制 MPL 声明。检查 x64 架构、版本、Core 程序集一致性和本机路径，逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 <code>Start-Demo.cmd</code>，使用 <a href="#automation">自动化手册</a> 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。</p>
 <h3>🏷️ 两种交付</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1550,6 +1563,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>未尝试下载、验签、安装</td>
 </tr>
 </tbody></table></div>
+<h4>P0.5 · 本地预览与 Codex</h4>
+<ul>
+<li>Windows x64 Release 编译无错误或警告。43 项契约与 177 项隔离运行时检查通过（Core 79，Outlook 25，iCloud 73）。本机生成框架依赖 ZIP，逐文件校验后解压，演示入口可用，随包 CLI 和 MCP 在同一桌面实例上通过 7 项只读验证。</li>
+<li>本机 Codex 以临时配置注册随包 wcal，app-server 成功发现 7 个工具并查状态和指定样书待办。整理后的脚本又实测当日日程。正式账户自动化关闭，Dot 端和断开电脑场景尚未运行。A02 仍部分待验。</li>
+<li>大字日期改用原创圆头数字路径。首轮发现笔画重叠处透底，改用非零填充后重新检查实窗。实际字形受本机系统字体影响。未使用上游 Apple 字体文件。</li>
+</ul>
 <h3>⏱️ 发布判断与记录模板</h3>
 <p>建议先以 1,000 条虚构日程和 1,000 条待办测量，记录机器类别、构建版本、样本量及中位数和 P95。目标为热缓存打开面板 300 毫秒内、本地勾选反馈 150 毫秒内、冷启动 3 秒内显示缓存。持续运行 8 小时检查 UI 卡顿、句柄、内存增长和队列重复。网络用时、Outlook 缓存可见时间与手机可见时间分别测量。它们没有共同的固定时延保证。</p>
 <p>发现错账户、无提示丢数据、重复创建、破坏日程系列、未授权写入、凭据泄漏或升级不可恢复时停止稳定发布。未通过字段保持只读，并明确预览限制。每次测试按下表增补脱敏结果。</p>

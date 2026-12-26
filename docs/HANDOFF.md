@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P0.4 已接入两路只读界面。Outlook 读到真实普通任务，iCloud 已完成隔离验证和匿名连通检查。下一步 P0.5 本机样品与复核。
+按 [验收清单](acceptance.md) 检查实际覆盖。P0.5 已有 Windows 本机预览包。先读下面的实测范围。继续 P1 的本机数据保护与事务队列，保留只读门槛，并在确认目标后单独补 O01 和 C01。
 
 ## 📍 进度与证据
 
@@ -14,8 +14,8 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
 | Outlook 探针 | 在经典 Outlook 已配置个人账户的环境，独立 .NET Framework 探针通过 COM 找到任务文件夹。手机新增 → 电脑原位改名 → 手机看见新名并勾选 → 电脑读回完成。只有一条匹配记录 | 证明基本链路可行。本轮 .NET 10 只读结果见下方，原写入探针不在仓库。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测 |
 | iCloud | 需求为可多选日历，新增默认落入已绑定的「工作」 | 已实现手动发现与读取，真实认证、权限和手机往返待测 |
-| 桌面与发布 | 已有托盘、桌面层、兼容窗口和手动检查更新 | 没有发布标签、现成安装包或下载地址。首个版本前应正常处理 Releases 为空 |
-| MCP 与 CLI | 已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过 | 7 项演示只读运行时已验证。仍须分别验收本机 Codex 和 Dot 发起的本地任务。不要假设云端自动继承本机权限 |
+| 桌面与发布 | 已有托盘、桌面层、兼容窗口和手动检查更新 | 本机 ZIP 依赖 .NET 10 桌面运行时。没有稳定发布或公开下载地址 |
+| MCP 与 CLI | 已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过 | 7 项演示只读运行时已验证。Codex 已在隔离配置中实测，Dot 待验。不要假设云端自动继承本机权限 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -79,5 +79,12 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `fcecf3a` 继续。无参数启动，设置中选择 iCloud。凭据只在本机输入，不保存到磁盘。窗口关闭即释放客户端。按账户和集合地址绑定，默认候选与显示选择分离。正式程序只发送 PROPFIND、REPORT。模拟写探针仅在测试项目内。
 - 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1`，通过 43 项契约、79 项核心、25 项 Outlook 和 73 项 iCloud 检查。真机启动选择窗口验证空输入。另用 `curl.exe -X PROPFIND` 对两区入口发匿名 Depth 0 的 current-user-principal 请求，均返回 401。普通模式从设置检查 GitHub 版本得到「暂无可安装版本」。
 - 待本人在本地窗口使用专用密码发现并选择测试日历。真实写入仍须单独确认目标和临时条目。限制及验证见 [验收](acceptance.md)。
+
+### P0.5 · 本地预览包与 Codex 实测
+
+- 从已推送的 `e59de0f` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。在 Windows x64 完成 Release 编译、离线检查和目录发布。产物位于 Git 忽略的 `artifacts/preview-*/`，ZIP、校验摘要与展开目录分开。无标签、Actions、Release 或应用内安装。复现见 [本地打包](release.md)。
+- 解压后运行 `Start-Demo.cmd`，执行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -PreviewDirectory <解压目录>`。七项查询与契约验证通过。用临时 CODEX_HOME 启动本机 Codex app-server，发现 7 项且查询成功，已整理为 `node scripts/Test-Codex.mjs <解压目录>`。另执行 `node scripts/Test-Codex.mjs` 复核 Debug 版本。未修改日常 Codex 配置，未代替 Dot 验收。
+- 复看样品后修复大字日期笔画交叠处的缺口，避免演示与账户两个桌面实例同时重排彼此的层级。重新编译并启动验证。交付样品需从本提交干净工作区重建后复测。
+- 风险集中在授权后的真实写入、跨设备身份、时区和恢复。P1 优先做可回滚的加密缓存、队列与统一操作流水。桌面层和托盘继续按 D01–D04 补测，未验项目保持打开。后续估算见 [方案](development-plan.md)。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

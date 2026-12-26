@@ -21,6 +21,8 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 
 iCloud 入口也在无参数模式的设置中。输入 Apple 账户与 App 专用密码，选择适用地区后点「查找日历」，勾选日历并读取。连接仅在当前窗口有效。关闭后保留上次快照至程序退出。重复、浮动时间等暂不显示，设置会提示跳过数量。两路均需手动读取，不会同步改动到手机。
 
+**本机预览包**　在仓库根目录运行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。解压生成的 Windows x64 ZIP，双击 `Start-Demo.cmd` 进入演示，或运行 `WindowsCalendar.exe` 进入只读模式。需要 .NET 10 桌面运行时 x64。不会创建标签或上传产物。
+
 ## 🗺️ 阅读顺序
 
 | 想做什么 | 入口 |

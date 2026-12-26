@@ -508,7 +508,8 @@ public sealed partial class CalendarCard
         line.HorizontalAlignment = HorizontalAlignment.Center;
         string number = now.Day.ToString(Dates.Chinese);
         // Position by ink bounds so the narrow 1 does not introduce extra side bearings.
-        var outlines = new GeometryGroup();
+        // Round stroke caps may overlap at a join. Preserve the widened paths' winding.
+        var outlines = new GeometryGroup { FillRule = FillRule.Nonzero };
         double width = 0;
         foreach (char digit in number)
         {

@@ -21,7 +21,9 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 演示仅开放 `system_status`、`source_list`、`agenda_list`、`event_list`、`event_get`、`task_list`、`task_get`。数据为虚构样例，ready 表示演示数据可读。隐私模式及非演示实例只提供状态诊断。关闭演示后运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable` 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。为离线构建，本阶段使用内置 JSON 和 stdio 实现只读协议子集，支持 2025-06-18 与 2025-11-25。P4 再评估官方 SDK。
 
-下文的实际账户授权、审批与写入仍为设计目标，尚未注册 Codex 或 Dot。
+**Codex 实测。** 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 `node scripts/Test-Codex.mjs`，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。
+
+下文的实际账户授权、审批与写入仍为设计目标。尚未在 Dot 上调用。
 
 ## 🔌 两条接入路径
 

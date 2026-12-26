@@ -7,6 +7,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+
 namespace WindowsCalendar.Desktop;
 
 internal static class DesktopLayer
@@ -26,6 +27,8 @@ internal static class DesktopLayer
     private const int SW_SHOWNOACTIVATE = 4;
     private static readonly nint HWND_NOTOPMOST = -2;
     private const int DWMWA_EXCLUDED_FROM_PEEK = 12;
+    private const string WidgetProperty = "WindowsCalendar.Desktop.Widget.v1";
+
     [StructLayout(LayoutKind.Sequential)]
     private struct WINDOWPOS
     {
@@ -53,6 +56,15 @@ internal static class DesktopLayer
     [DllImport("user32.dll")]
     private static extern nint GetWindow(nint hwnd, uint uCmd);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool SetProp(nint hwnd, string key, nint value);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint GetProp(nint hwnd, string key);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint RemoveProp(nint hwnd, string key);
+
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);
 
@@ -76,7 +88,8 @@ internal static class DesktopLayer
         SetStyle(hwnd, GWL_EXSTYLE, GetStyle(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW);
         int excludeFromPeek = 1;
         _ = DwmSetWindowAttribute(hwnd, DWMWA_EXCLUDED_FROM_PEEK, ref excludeFromPeek, sizeof(int));
-        if (!Lower(w)) return false;
+        if (!Lower(w) || !SetProp(hwnd, WidgetProperty, 1)) return false;
+        w.Closed += (_, _) => RemoveProp(hwnd, WidgetProperty);
         HwndSource.FromHwnd(hwnd)?.AddHook(BlockExternalZOrderHook);
         return true;
     }
@@ -85,6 +98,7 @@ internal static class DesktopLayer
     {
         var hwnd = new WindowInteropHelper(window).Handle;
         HwndSource.FromHwnd(hwnd)?.RemoveHook(BlockExternalZOrderHook);
+        RemoveProp(hwnd, WidgetProperty);
         SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, ZPOS_FLAGS);
     }
 
@@ -121,7 +135,13 @@ internal static class DesktopLayer
         if (hwnd == 0 || desktop == 0 || !IsWindowVisible(desktop)) return false;
         if (IsIconic(hwnd)) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         var previous = GetWindow(desktop, GW_HWNDPREV);
-        if (previous == hwnd) return true;
+        // Demo and account previews can run together. Keep a stable order between them.
+        for (int i = 0; i < 8 && previous != 0; i++)
+        {
+            if (previous == hwnd) return true;
+            if (GetProp(previous, WidgetProperty) == 0) break;
+            previous = GetWindow(previous, GW_HWNDPREV);
+        }
         if (previous == 0 || (GetStyle(previous, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
             previous = HWND_NOTOPMOST;
         return SetWindowPos(hwnd, previous, 0, 0, 0, 0, ZPOS_FLAGS);
@@ -137,5 +157,4 @@ internal static class DesktopLayer
         }
         return nint.Zero;
     }
-
 }

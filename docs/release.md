@@ -6,6 +6,14 @@ _发布设计 · 仅供后续实现 · [主方案](development-plan.md) · [更�
 
 **用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。** GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。P0 已提供离线构建脚本和匿名稳定版检查。签名、安装与发布脚本仍待实现。
 
+## P0 Windows 本机预览
+
+```powershell
+pwsh -NoProfile -File scripts/New-Preview.ps1
+```
+
+脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用调试符号，按项目依赖白名单组装桌面与 CLI，复制 MPL 声明。检查 x64 架构、版本、Core 程序集一致性和本机路径，逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 `Start-Demo.cmd`，使用 [自动化手册](automation.md) 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。
+
 ## 🏷️ 两种交付
 
 | 场景 | 本地动作 | GitHub 上应看到什么 |
