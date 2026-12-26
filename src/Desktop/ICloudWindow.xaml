@@ -1,7 +1,7 @@
 <Window x:Class="WindowsCalendar.Desktop.ICloudWindow" x:ClassModifier="internal"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="iCloud 日历" Width="438" Height="515" MinWidth="390" MinHeight="465"
+    Title="iCloud 日历" Width="438" Height="540" MinWidth="390" MinHeight="480"
     WindowStartupLocation="CenterScreen" Background="White" Foreground="Black"
     FontSize="14" FontFamily="{DynamicResource CalendarTextFont}"
     TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -52,7 +52,7 @@
           </Border>
           <TextBlock Text="iCloud 日历" FontSize="24" FontWeight="SemiBold"/>
         </DockPanel>
-        <TextBlock x:Name="Intro" Text="仅在此窗口连接。专用密码不会保存到磁盘。" Foreground="#636366" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <TextBlock x:Name="Intro" Text="使用 Apple 账户和 App 专用密码连接。" Foreground="#636366" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0"/>
       </StackPanel>
     </Border>
     <DockPanel DockPanel.Dock="Bottom" Margin="22,0,22,20">
@@ -61,26 +61,36 @@
       <Button DockPanel.Dock="Right" x:Name="Proceed" Content="查找日历" IsDefault="True"
               Background="#007AFF" Foreground="White" Click="ProceedClick"/>
       <Button DockPanel.Dock="Right" Content="关闭" Click="CloseClick" Margin="0,0,9,0"/>
+      <Button x:Name="Forget" DockPanel.Dock="Left" Content="忘记连接" Click="ForgetClick"
+              Padding="4,7" Background="Transparent" Visibility="Collapsed" Foreground="#C03535"
+              ToolTip="移除本机保存的账户、专用密码和日历选择。已保存的日程副本不受影响。"/>
       <Border/>
     </DockPanel>
     <Grid x:Name="Inputs" Margin="22,16,22,10">
-      <StackPanel x:Name="Credentials">
-        <Label Content="Apple 账户" Target="{Binding ElementName=Account}" Padding="0,0,0,6"/>
-        <Border Style="{StaticResource Field}" Margin="0,0,0,14">
-          <TextBox x:Name="Account" MaxLength="320" Padding="9,8" BorderThickness="0" Background="Transparent"/>
-        </Border>
-        <Label Content="App 专用密码" Target="{Binding ElementName=Secret}" Padding="0,0,0,6"/>
-        <Border Style="{StaticResource Field}">
-          <PasswordBox x:Name="Secret" MaxLength="128" Padding="9,8" BorderThickness="0" Background="Transparent"/>
-        </Border>
-        <TextBlock Text="请使用为此应用生成的专用密码，勿输入 Apple 账户密码。" FontSize="12"
-                   TextWrapping="Wrap" Foreground="#8A8A8D" Margin="0,6,0,14"/>
-        <CheckBox x:Name="Mainland" Content="使用中国大陆的 iCloud 服务"/>
-      </StackPanel>
+      <ScrollViewer x:Name="Credentials" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <Label Content="Apple 账户" Target="{Binding ElementName=Account}" Padding="0,0,0,6"/>
+          <Border Style="{StaticResource Field}" Margin="0,0,0,14">
+            <TextBox x:Name="Account" MaxLength="320" Padding="9,8" BorderThickness="0" Background="Transparent"/>
+          </Border>
+          <Label Content="App 专用密码" Target="{Binding ElementName=Secret}" Padding="0,0,0,6"/>
+          <Border Style="{StaticResource Field}">
+            <PasswordBox x:Name="Secret" MaxLength="128" Padding="9,8" BorderThickness="0" Background="Transparent"/>
+          </Border>
+          <TextBlock Text="请使用为此应用生成的专用密码，勿输入 Apple 账户密码。" FontSize="12"
+                     TextWrapping="Wrap" Foreground="#8A8A8D" Margin="0,6,0,14"/>
+          <CheckBox x:Name="Mainland" Content="使用中国大陆的 iCloud 服务"/>
+          <CheckBox x:Name="Remember" Margin="0,12,0,0" IsChecked="True" Visibility="Collapsed">
+            <TextBlock TextWrapping="Wrap" Text="为当前 Windows 用户加密保存登录信息，下次启动自动读取所选日历"/>
+          </CheckBox>
+          <Button x:Name="Retry" Margin="0,10,0,0" HorizontalAlignment="Left" Visibility="Collapsed"
+                  Content="用已保存的账户重试" Click="RetryClick"/>
+        </StackPanel>
+      </ScrollViewer>
       <DockPanel x:Name="Choices" Visibility="Collapsed">
         <TextBlock DockPanel.Dock="Top" Text="在桌面显示（可多选）" FontWeight="SemiBold" Margin="0,0,0,6"/>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-          <TextBlock Text="默认日历（可选，仅本次连接）" FontWeight="SemiBold" Margin="0,0,0,5"/>
+          <TextBlock Text="默认日历（可选）" FontWeight="SemiBold" Margin="0,0,0,5"/>
           <ComboBox x:Name="DefaultBook" Padding="7,4" SelectionChanged="DefaultChanged"/>
           <CheckBox x:Name="Confirm" Content="确认此默认日历" IsEnabled="False" Margin="0,8,0,0"
                     Checked="ConfirmChanged" Unchecked="ConfirmChanged"/>

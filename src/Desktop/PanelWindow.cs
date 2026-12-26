@@ -141,7 +141,8 @@ internal sealed class PanelWindow : Window
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
                 opacity: state.Opacity, emptyDay: emptyMessage,
-                connection: connect ? new SourcePrompt(SourceKind.ICloud, dark, () => RequestConnection(SourceKind.ICloud)) : null);
+                connection: connect ? new SourcePrompt(SourceKind.ICloud, dark,
+                    () => RequestConnection(SourceKind.ICloud), accounts?.CloudHint) : null);
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
             widget.Root.Height = size.Height;

@@ -16,10 +16,10 @@ internal sealed partial class App
     private Task UseAccount(AccessSource source, Func<EditorSession, CancellationToken, Task> action)
     {
         if (!AccountActive() || accountEditor != null) throw new ChangeRejected("BUSY");
-        if (source.Kind == SourceKind.Outlook && outlookWindow != null)
+        if (source.Kind == SourceKind.Outlook && connections?.Outlook is { } outlookWindow)
             return outlookWindow.UseVerified((reader, folder, token) =>
                 action(accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount), token));
-        if (source.Kind == SourceKind.ICloud && cloudWindow != null)
+        if (source.Kind == SourceKind.ICloud && connections?.Cloud is { } cloudWindow)
             return cloudWindow.UseVerified((client, selection, token) =>
                 action(accounts!.CalendarEditor(client, selection, AccountActive, RefreshAccount, source.Id), token));
         throw new ChangeRejected("TARGET_REQUIRED");

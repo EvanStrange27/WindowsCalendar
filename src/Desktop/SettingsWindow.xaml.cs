@@ -33,7 +33,7 @@ internal partial class SettingsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         RestoreHeadline(desktop);
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
-            "默认只读。两个来源均可选择本机加密保存和逐条确认编辑。自动化须另行授权。";
+            "已记住的来源会在启动时自动连接。默认只读，编辑需逐条确认，自动化须另行授权。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         Editor.Click += (_, _) => EditorRequested?.Invoke();
@@ -177,7 +177,7 @@ internal partial class SettingsWindow : Window
         Activity.IsEnabled = !state.Privacy && !state.Paused;
         Assistants.IsEnabled = !state.Privacy && !state.Paused;
         if (!Assistants.IsEnabled) assistantWindow?.Close();
-        LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，恢复后请重新连接来源。" :
+        LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，恢复后将自动连接已记住的来源。" :
             $"iCloud  {ReadTime(book.EventsReadAt)}{SnapshotText.Changes(book.CalendarStatus)}" +
             (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +
             $"\nOutlook  {ReadTime(book.TasksReadAt)}{SnapshotText.Changes(book.TaskStatus)}";

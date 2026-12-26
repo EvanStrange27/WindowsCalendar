@@ -60,7 +60,8 @@ public partial class TaskCard : UserControl
         Rows.Children.Clear();
         if (unconnected && !state.Privacy && !state.Paused)
         {
-            Rows.Children.Add(new SourcePrompt(SourceKind.Outlook, dark, () => ConnectRequested?.Invoke()));
+            Rows.Children.Add(new SourcePrompt(SourceKind.Outlook, dark,
+                () => ConnectRequested?.Invoke(), accounts?.OutlookHint));
             return;
         }
         if (!state.Privacy)

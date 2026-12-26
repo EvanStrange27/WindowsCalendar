@@ -13,6 +13,8 @@ internal sealed partial class AccountWorkspace : IDisposable
     private WorkspaceStore? database;
     private ChangeQueue? queue;
     internal SourceBinding? TaskSource { get; private set; }
+    internal string? CloudHint { get; set; }
+    internal string? OutlookHint { get; set; }
     internal AccountScope Access { get; }
     internal bool CanOpenTasks => TaskSource != null && Queue.IsCurrent(TaskSource);
     internal bool CanOpenCalendars => selection != null && visible.Count > 0 && visible.Values.All(Queue.IsCurrent);

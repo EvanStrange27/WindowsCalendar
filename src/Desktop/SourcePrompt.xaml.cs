@@ -9,7 +9,7 @@ internal partial class SourcePrompt : UserControl
 {
     internal SourceKind Kind { get; }
 
-    internal SourcePrompt(SourceKind kind, bool dark, Action connect)
+    internal SourcePrompt(SourceKind kind, bool dark, Action connect, string? hint = null)
     {
         InitializeComponent();
         Kind = kind;
@@ -31,6 +31,7 @@ internal partial class SourcePrompt : UserControl
             List.Visibility = Visibility.Visible;
             Badge.Background = new LinearGradientBrush(Color.FromRgb(255, 141, 100), Color.FromRgb(255, 56, 60), 90);
         }
+        if (hint != null) Hint.Text = hint;
         AutomationProperties.SetName(ConnectButton, Heading.Text);
         AutomationProperties.SetHelpText(ConnectButton, Hint.Text);
         AutomationProperties.SetAutomationId(ConnectButton, kind == SourceKind.ICloud ? "ConnectCalendar" : "ConnectTasks");

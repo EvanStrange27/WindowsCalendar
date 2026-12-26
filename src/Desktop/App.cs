@@ -34,8 +34,7 @@ internal sealed partial class App : Application
     private SettingsWindow? settings;
     private AccessWindow? accessWindow;
     private OutlookTaskReader? outlook;
-    private OutlookWindow? outlookWindow;
-    private ICloudWindow? cloudWindow;
+    private readonly AccountConnections? connections;
     private bool exiting;
     private bool restarting;
 
@@ -141,6 +140,9 @@ internal sealed partial class App : Application
         tray.AddItem("暂停读取", () => { state.Paused = !state.Paused; Refresh(); }, () => state.Paused);
         if (!book.Demo)
         {
+            connections = new AccountConnections(new SavedConnections(PanelState.DirectoryFor(false)),
+                CreateICloud, CreateOutlook, UpdateConnectionHint);
+            Startup += (_, _) => connections.SetActive(AccountActive());
             panel.Edit += OpenFromPanel;
             panel.Connect += kind =>
             {
@@ -306,9 +308,8 @@ internal sealed partial class App : Application
             accountEditor?.FlushChanges();
             accountEditor?.HidePrivate();
             accountEditor?.Close();
-            outlookWindow?.Close();
-            cloudWindow?.Close();
         }
+        connections?.SetActive(AccountActive());
         if (state.Privacy) agenda?.HidePrivate();
         panel.RefreshView();
         ApplyPanelSettings();
@@ -335,44 +336,58 @@ internal sealed partial class App : Application
         if (!AccountActive() || accountEditor != null || accounts == null) return;
         if (request.NewTask || request.Id != null && book.Tasks.Any(task => task.Id == request.Id))
         {
-            if (!accounts.CanOpenTasks || outlookWindow?.TryOpenEditor(request) != true) OpenOutlook();
+            if (!accounts.CanOpenTasks || connections?.Outlook?.TryOpenEditor(request) != true) OpenOutlook();
         }
         else if (request.NewEvent || request.Day != null ||
             request.Id != null && book.Events.Any(item => item.Id == request.Id))
         {
-            if (!accounts.CanOpenCalendars || cloudWindow?.TryOpenEditor(request) != true) OpenICloud();
+            if (!accounts.CanOpenCalendars || connections?.Cloud?.TryOpenEditor(request) != true) OpenICloud();
         }
     }
 
-    private void OpenOutlook()
+    private void OpenOutlook() => connections?.Show(SourceKind.Outlook, settings);
+    private void OpenICloud() => connections?.Show(SourceKind.ICloud, settings);
+
+    private void UpdateConnectionHint(SourceKind kind, string? hint)
     {
-        if (book.Demo || state.Privacy || state.Paused) return;
-        if (outlookWindow == null)
+        if (accounts == null) return;
+        if (kind == SourceKind.ICloud)
         {
-            outlook ??= new OutlookTaskReader();
-            outlookWindow = new OutlookWindow(outlook, (folder, result, track) =>
-            {
-                try { accounts!.ReadOutlook(folder, result, track); }
-                finally { panel.RefreshView(); settings?.Sync(); }
-            }, () =>
-            {
-                accounts!.DetachOutlook();
-                panel.RefreshView();
-                settings?.Sync();
-            }) { Owner = settings };
-            outlookWindow.EditorRequested += (reader, folder, request) =>
-            {
-                if (outlookWindow == null || !AccountActive()) return;
-                var session = accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount);
-                EditAccount(outlookWindow, session, request);
-            };
-            outlookWindow.Track.Unchecked += (_, _) => StopSharing(SourceKind.Outlook);
-            outlookWindow.Activation.Checked += (_, _) => StopSharing(SourceKind.Outlook);
-            outlookWindow.Activation.Unchecked += (_, _) => StopSharing(SourceKind.Outlook);
-            outlookWindow.Closed += (_, _) => { outlookWindow = null; StopSharing(SourceKind.Outlook); };
+            if (book.EventsReadAt != null) hint = null;
+            if (accounts.CloudHint == hint) return;
+            accounts.CloudHint = hint;
         }
-        outlookWindow.Show();
-        outlookWindow.Activate();
+        else
+        {
+            if (book.TasksReadAt != null) hint = null;
+            if (accounts.OutlookHint == hint) return;
+            accounts.OutlookHint = hint;
+        }
+        RefreshAccount();
+    }
+
+    private OutlookWindow CreateOutlook(SavedConnections saved)
+    {
+        outlook ??= new OutlookTaskReader();
+        var window = new OutlookWindow(outlook, (folder, result, track) =>
+        {
+            try { accounts!.ReadOutlook(folder, result, track); }
+            finally { RefreshAccount(); }
+        }, () =>
+        {
+            if (book.TasksReadAt == null) return;
+            accounts!.DetachOutlook();
+            RefreshAccount();
+        }, saved);
+        window.EditorRequested += (reader, folder, request) =>
+        {
+            if (!AccountActive()) return;
+            var session = accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount);
+            EditAccount(window, session, request);
+        };
+        window.Track.Unchecked += (_, _) => StopSharing(SourceKind.Outlook);
+        window.Closed += (_, _) => StopSharing(SourceKind.Outlook);
+        return window;
     }
 
     private bool AccountActive() => !book.Demo && !exiting && !state.Privacy && !state.Paused;
@@ -388,7 +403,8 @@ internal sealed partial class App : Application
     private void EditAccount(Window owner, EditorSession session, EditorRequest request)
     {
         if (!AccountActive() || accountEditor != null) return;
-        accountEditor = new AgendaWindow(session, accounts!.Backup) { Owner = owner };
+        accountEditor = new AgendaWindow(session, accounts!.Backup);
+        if (owner.IsVisible) accountEditor.Owner = owner;
         try
         {
             accountEditor.Open(request);
@@ -397,41 +413,35 @@ internal sealed partial class App : Application
         finally { accountEditor = null; RefreshAccount(); }
     }
 
-    private void OpenICloud()
+    private ICloudWindow CreateICloud(SavedConnections saved)
     {
-        if (book.Demo || state.Privacy || state.Paused) return;
-        if (cloudWindow == null)
+        var window = new ICloudWindow((snapshot, from, until) =>
         {
-            cloudWindow = new ICloudWindow((snapshot, from, until) =>
-            {
-                accounts!.DetachCalendars();
-                var events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
-                    e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.Name, e.AllDay, e.Calendar.DisplayColor,
-                    ReminderMinutes: e.ReminderMinutes, UnresolvedReminder: e.UnresolvedReminder));
-                book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount, from, until);
-                Refresh();
-            }, () =>
-            {
-                if (book.EventsReadAt == null) return;
-                accounts!.DetachCalendars();
-                Refresh();
-            }) { Owner = settings };
-            cloudWindow.TrackedRead += (selection, snapshot, from, until) =>
-            {
-                try { accounts!.ReadCalendars(selection, snapshot, from, until); }
-                finally { RefreshAccount(); }
-            };
-            cloudWindow.EditorRequested += (client, selected, request) =>
-            {
-                if (cloudWindow == null || !AccountActive()) return;
-                var session = accounts!.CalendarEditor(client, selected, AccountActive, RefreshAccount);
-                EditAccount(cloudWindow, session, request);
-            };
-            cloudWindow.TrackingEnded += () => StopSharing(SourceKind.ICloud);
-            cloudWindow.Closed += (_, _) => { cloudWindow = null; StopSharing(SourceKind.ICloud); };
-        }
-        cloudWindow.Show();
-        cloudWindow.Activate();
+            accounts!.DetachCalendars();
+            var events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
+                e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.Name, e.AllDay, e.Calendar.DisplayColor,
+                ReminderMinutes: e.ReminderMinutes, UnresolvedReminder: e.UnresolvedReminder));
+            book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount, from, until);
+            RefreshAccount();
+        }, () =>
+        {
+            accounts!.DetachCalendars();
+            RefreshAccount();
+        }, saved: saved);
+        window.TrackedRead += (selection, snapshot, from, until) =>
+        {
+            try { accounts!.ReadCalendars(selection, snapshot, from, until); }
+            finally { RefreshAccount(); }
+        };
+        window.EditorRequested += (client, selected, request) =>
+        {
+            if (!AccountActive()) return;
+            var session = accounts!.CalendarEditor(client, selected, AccountActive, RefreshAccount);
+            EditAccount(window, session, request);
+        };
+        window.TrackingEnded += () => StopSharing(SourceKind.ICloud);
+        window.Closed += (_, _) => StopSharing(SourceKind.ICloud);
+        return window;
     }
 
     private void StopSharing(SourceKind kind)

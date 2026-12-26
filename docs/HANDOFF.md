@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.10 已复验程序提交 `822fc6a` 的独立预览包和本机字体设置。字体与程序分开存放，源码与包均不附带字体。本机使用当前用户程序目录中的副本，桌面和登录启动快捷方式均指向该副本。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`，助手说明见包内 `Assistants.txt`。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.11 已实现 iCloud 本机加密保存和经典 Outlook 清单恢复。已保存的来源在账户模式启动、关闭隐私和暂停后会自动读取。首次仍由本人在本机设置，详见[使用说明](../README.md)。真实账号重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -15,7 +15,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
 | iCloud | 已验证多选读取、唯一可写默认日历、电脑新建、手机改期、电脑改地点并从服务器读回 | 跳过了部分复杂日程。需区分服务器确认与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 预览可自带 .NET 10 桌面运行时。预览未签名，无稳定版。普通应用的写入路径经虚构服务测试 |
-| MCP 与 CLI | 56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 在隔离配置中实测，Dot 待验。账户模式默认仅状态诊断，授权及密码均不随重启恢复 |
+| MCP 与 CLI | 56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 在隔离配置中实测，Dot 待验。账户模式默认仅状态诊断。记住桌面连接不会恢复助手授权，也不会向助手提供凭据 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -336,5 +336,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 通过 283 项 WPF 检查。用空目录和 Windows 字体验证设置、重开、回退与刷新。用 `--render-widgets` 验证默认渲染，再以本机授权字体调用 `WidgetChecks.Export` 核对深浅色样例。执行 `git check-ignore`、`git ls-files`、`git log --all` 排查字体资源，`node scripts/Build-Docs.cjs` 更新离线版。
 - 从 `822fc6a` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。981 项离线检查、包内 WPF、托盘与启动器、CLI、MCP、隔离 Codex 和模拟授权复验通过。ZIP 共 494 个文件，SHA-256 为 `DF485D7E8F776D0E24C972F5A15656F7C52604B1E2D706BFB5F3D0764B81396F`。逐一检查扩展名及本地字体文件摘要，无字体资源。
 - `Get-FileHash` 核对上次交付副本，正常退出旧程序后原位更新 9 个文件。使用 `Start-Process` 打开桌面快捷方式，复核字体选择、进程版本及自启。重启应用后需自行重新连接来源。未执行账户写入、系统重启或正式发布。
+
+### P6.11 · 记住本机连接，启动时恢复已选日历和任务清单
+
+- 从已推送的 `a61b5a3` 继续。两路连接按当前 Windows 用户分别使用 DPAPI 保护，独立于面板、数据库和备份。iCloud 发现成功后记住登录信息，读取成功后记住可见范围和默认日历。Outlook 复用正在运行的经典版，只记住清单指纹和任务副本选项。关闭来源窗口或暂停会撤销共享，重开不恢复助手授权、定时核对或写入。
+- `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 覆盖虚构服务和临时目录。首次明文检查使用了不适用的字节序列比较，改用 `IndexOf` 后通过。执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 1,025 项通过，含 322 项 WPF 和 72 项 Outlook，零警告与错误。未改变 v1 契约。
+- 另用 `dotnet run --project tests/OutlookTasks.Tests -c Release --no-build -- --probe` 和加 `--activate` 的目录探针检查。仅有后台进程时，按进程判断误触发初始化向导。取消本次向导并改为核对经典版窗口后复验，不再激活。未创建配置或操作任何记录。结果见[验收](acceptance.md)。`node scripts/Build-Docs.cjs` 更新阅读版。下一步从干净提交复验独立包，真实连接需在本人登录经典 Outlook、首次设置 iCloud 后核对。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

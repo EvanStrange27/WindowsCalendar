@@ -70,12 +70,22 @@ internal static class AccountWorkspaceChecks
                 CheckEditor(Path.Combine(folder.FullName, "editor.sqlite"), check);
                 CheckReminder(Path.Combine(folder.FullName, "reminder.sqlite"), check);
                 CheckSelection(check);
+                CheckReconnect(Path.Combine(folder.FullName, "connections"), check);
+                ConnectionChecks.Run(Path.Combine(folder.FullName, "restore"), check);
                 CalendarEditorChecks.Run(Path.Combine(folder.FullName, "calendar.sqlite"), check);
                 AccountApprovalChecks.Run(Path.Combine(folder.FullName, "permission.sqlite"), check);
             }
             finally { SynchronizationContext.SetSynchronizationContext(prior); }
         }
         finally { folder.Delete(true); }
+    }
+
+    private static void WaitForPicker(OutlookWindow picker)
+    {
+        var limit = DateTime.UtcNow.AddSeconds(5);
+        while (!picker.RefreshButton.IsEnabled && DateTime.UtcNow < limit)
+            picker.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+        if (!picker.RefreshButton.IsEnabled) throw new TimeoutException();
     }
 
     private static void CheckSelection(Action<bool, string> check)
@@ -91,22 +101,15 @@ internal static class AccountWorkspaceChecks
             tracked = enabled;
         }, () => { });
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        void Wait()
-        {
-            var limit = DateTime.UtcNow.AddSeconds(5);
-            while (!picker.RefreshButton.IsEnabled && DateTime.UtcNow < limit)
-                picker.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
-            if (!picker.RefreshButton.IsEnabled) throw new TimeoutException();
-        }
         Click(picker.RefreshButton);
-        Wait();
+        WaitForPicker(picker);
         picker.Folders.SelectedIndex = 0;
         Click(picker.ReadButton);
-        Wait();
+        WaitForPicker(picker);
         check(!tracked && pulls == 1 && picker.Editor.Visibility == Visibility.Collapsed, "Browse is read-only by default");
         picker.Track.IsChecked = true;
         Click(picker.ReadButton);
-        Wait();
+        WaitForPicker(picker);
         check(tracked && pulls == 2 && picker.Editor.Visibility == Visibility.Visible,
             "Enable interactive editor only after a verified selection");
         bool opened = false;
@@ -122,7 +125,7 @@ internal static class AccountWorkspaceChecks
             "Forward a panel request only to the verified Outlook session");
         picker.Watch.IsChecked = true;
         picker.Poll();
-        Wait();
+        WaitForPicker(picker);
         check(pulls == 3 && server.Saves == 0, "Opt-in polling only reads");
         picker.Track.IsChecked = false;
         check(!picker.TryOpenEditor(new(NewTask: true)), "No forwarding after unchecking local storage");
@@ -130,6 +133,100 @@ internal static class AccountWorkspaceChecks
         check(picker.Watch.IsChecked == false && picker.Editor.Visibility == Visibility.Collapsed && pulls == 3,
             "Revoking a tracked selection disables refresh and editing");
         picker.Close();
+    }
+
+    private static void CheckReconnect(string path, Action<bool, string> check)
+    {
+        var server = new TaskServer();
+        int connects = 0, reads = 0;
+        bool running = true, tracked = false;
+        using var reader = new OutlookTaskReader(() =>
+        {
+            connects++;
+            if (!running) throw new System.Runtime.InteropServices.COMException(null, unchecked((int)0x800401E3));
+            return server.Connect();
+        });
+        var saved = new SavedConnections(path);
+        OutlookWindow Open() => new(reader, (folder, data, track) =>
+        {
+            if (folder.Identity != server.Selection.Identity || data.State != OutlookState.Empty)
+                throw new Exception("Unexpected folder");
+            reads++;
+            tracked = track;
+        }, () => tracked = false, new SavedConnections(path));
+        static OutlookState? Restore(OutlookWindow window)
+        {
+            var pending = window.RestoreAsync();
+            WaitForPicker(window);
+            return pending.GetAwaiter().GetResult();
+        }
+        static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        var first = Open();
+        first.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        WaitForPicker(first);
+        check(first.Folders.SelectedIndex == -1 && reads == 0 && !saved.HasOutlook,
+            "A single default folder is not consent to read or save");
+        first.Folders.SelectedIndex = 0;
+        Click(first.ReadButton);
+        WaitForPicker(first);
+        check(reads == 1 && !tracked && saved.LoadOutlook() == new SavedOutlook(server.Selection.Identity, false),
+            "First success remembers the verified folder independently of task storage");
+        first.Close();
+
+        var second = Open();
+        running = false;
+        check(Restore(second) == OutlookState.NotRunning && reads == 1 && saved.HasOutlook,
+            "Outlook starting later leaves the binding intact");
+        running = true;
+        check(Restore(second) == OutlookState.Empty && second.Folders.SelectedIndex == 0 && !tracked && reads == 2,
+            "Reconnect to the saved folder without enabling local copies");
+        int prior = connects;
+        second.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        WaitForPicker(second);
+        check(connects == prior && reads == 2, "Showing a restored picker never triggers a second read");
+        second.Track.IsChecked = true;
+        Click(second.ReadButton);
+        WaitForPicker(second);
+        second.Watch.IsChecked = true;
+        second.Close();
+
+        var third = Open();
+        server.Account = "another";
+        prior = connects;
+        check(Restore(third) == OutlookState.FolderChanged && connects == prior + 1 && reads == 3 &&
+            third.Folders.SelectedIndex == -1, "No task read from a replacement account with the same default list");
+        server.Account = "fixture";
+        check(Restore(third) == OutlookState.Empty && tracked && reads == 4 && third.Watch.IsChecked == false &&
+            third.Editor.Visibility == Visibility.Visible && server.Saves == 0,
+            "Restore local storage only after fresh verification without polling or writes");
+        third.Track.IsChecked = false;
+        check(saved.LoadOutlook()?.Track == false, "Disable future local task storage immediately");
+        Click(third.Forget);
+        check(!saved.HasOutlook && third.Folders.SelectedIndex == -1 && third.Remember.IsChecked == false,
+            "Forget removes the selection and disconnects");
+        third.Folders.SelectedIndex = 0;
+        Click(third.ReadButton);
+        WaitForPicker(third);
+        check(reads == 5 && !saved.HasOutlook && !tracked, "Do not re-save while remembering is disabled");
+        third.Close();
+
+        saved.SaveOutlook(new(server.Selection.Identity, true));
+        using var gate = new ManualResetEventSlim();
+        using var delayed = new OutlookTaskReader(() =>
+        {
+            if (!gate.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+            return server.Connect();
+        });
+        var closing = new OutlookWindow(delayed, (_, _, _) => reads++, () => { }, saved);
+        var pending = closing.RestoreAsync();
+        closing.Close();
+        gate.Set();
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!pending.IsCompleted && DateTime.UtcNow < deadline)
+            closing.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+        check(pending.IsCompletedSuccessfully && pending.Result == null && reads == 5 && saved.HasOutlook,
+            "Closing a hidden picker during discovery cancels restoration without losing the binding");
     }
 
     private static void CheckReminder(string path, Action<bool, string> check)

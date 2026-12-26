@@ -133,7 +133,114 @@ internal static class CalendarEditorChecks
         Recovery(path + ".separate", check);
         Series(path + ".series", check);
         Alarms(path + ".alarms", check);
+        RememberConnection(path + ".connections", check);
         AutomationDialog(check);
+    }
+
+    private static void RememberConnection(string directory, Action<bool, string> check)
+    {
+        var store = new SavedConnections(directory);
+        var fake = new FakeServer { OnlyStored = true, RegionHost = "caldav.icloud.com.cn" };
+        CalendarSelection? tracked = null;
+        int opened = 0, reads = 0;
+        ICloudWindow Browser()
+        {
+            var window = new ICloudWindow((_, _, _) => reads++, () => tracked = null,
+                (user, password, mainland) =>
+                {
+                    opened++;
+                    return new ICloudClient(user, password, mainland, fake);
+                }, store);
+            window.TrackedRead += (selection, _, _, _) => tracked = selection;
+            return window;
+        }
+        static void Click(ICloudWindow window, Button button)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var stop = DateTime.UtcNow.AddSeconds(5);
+            while (!window.Proceed.IsEnabled && DateTime.UtcNow < stop)
+                window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            if (!window.Proceed.IsEnabled) throw new TimeoutException("iCloud connection");
+        }
+        static CheckBox Book(ICloudWindow window, int index) => (CheckBox)window.Books.Children[index];
+        var first = Browser();
+        Pump(first.RestoreAsync());
+        check(opened == 0 && first.Remember.IsChecked == true, "Initial setup needs an explicit iCloud login");
+        first.Account.Text = "fixture";
+        first.Mainland.IsChecked = true;
+        first.Secret.Password = "invalid-example";
+        fake.Override = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        Click(first, first.Proceed);
+        check(!store.HasICloud && first.Secret.Password.Length == 0 && first.Notice.Text.Contains("登录失败"),
+            "Do not save rejected credentials");
+        fake.Override = null;
+        first.Secret.Password = "fixture-only";
+        Click(first, first.Proceed);
+        check(store.LoadICloud() is { Account: "fixture", Password: "fixture-only", Mainland: true, Visible.Length: 0 },
+            "Remember only a verified account and region before a read");
+        Book(first, 0).IsChecked = Book(first, 1).IsChecked = true;
+        first.Confirm.IsChecked = first.Track.IsChecked = true;
+        Click(first, first.Proceed);
+        first.Watch.IsChecked = true;
+        first.Close();
+        var saved = store.LoadICloud()!;
+        check(saved.Visible.Length == 2 && saved.DefaultId == saved.Visible[1] && saved.Track,
+            "Remember a successful multi-calendar read and confirmed default by identity");
+
+        var next = Browser();
+        var starts = opened;
+        fake.Queried.Clear();
+        Pump(next.RestoreAsync());
+        next.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        check(opened == starts + 1 && tracked?.ConfirmedDefault?.Id == saved.DefaultId &&
+            tracked?.Visible.Count == 2 && fake.Queried.SetEquals([FakeServer.Home + "private/", FakeServer.Home + "work/"]),
+            "Restore once before showing the window and read only the selected calendars");
+        check(next.Watch.IsChecked == false && next.Secret.Password.Length == 0 && next.Account.Text.Length == 0 &&
+            next.Editor.Visibility == Visibility.Visible && fake.PutCount == 0, "No polling, credential echo or remote writes");
+        next.Confirm.IsChecked = false;
+        check(store.LoadICloud()!.DefaultId == null, "Revoking the default takes effect before the next read");
+        next.Confirm.IsChecked = true;
+        Click(next, next.Proceed);
+        next.Track.IsChecked = false;
+        Book(next, 0).IsChecked = false;
+        next.Close();
+        check(store.LoadICloud() is { Track: false, Visible.Length: 1 }, "Persist revocations even without a new read");
+
+        fake.Writable = false;
+        next = Browser();
+        Pump(next.RestoreAsync());
+        check(reads == 1 && next.DefaultBook.SelectedItem == null && next.Confirm.IsChecked == false &&
+            store.LoadICloud()!.DefaultId == null, "Read visible calendar after losing write access without redirecting");
+        next.Close();
+        fake.WorkId = "replacement";
+        fake.Writable = true;
+        fake.Queried.Clear();
+        next = Browser();
+        Pump(next.RestoreAsync());
+        check(!fake.Queried.Any() && Book(next, 1).IsChecked == false && next.DefaultBook.SelectedItem == null,
+            "A same-name replacement cannot inherit a saved selection");
+        next.Close();
+        fake.Override = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        next = Browser();
+        Pump(next.RestoreAsync());
+        check(store.HasICloud && next.Retry.Visibility == Visibility.Visible, "Transient errors keep the saved connection");
+        fake.Override = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        Click(next, next.Retry);
+        check(next.Credentials.Visibility == Visibility.Visible && next.Account.Text == "fixture" &&
+            next.Secret.Password.Length == 0 && next.Retry.Visibility == Visibility.Collapsed,
+            "A rejected saved password returns to the login form without echoing secrets");
+        Click(next, next.Forget);
+        check(!store.HasICloud && next.Account.Text.Length == 0 && next.Books.Children.Count == 0,
+            "Forgetting clears both credentials and selections");
+        fake.Override = null;
+        next.Remember.IsChecked = false;
+        next.Account.Text = "another";
+        next.Secret.Password = "fixture-only";
+        Click(next, next.Proceed);
+        Book(next, 0).IsChecked = true;
+        Click(next, next.Proceed);
+        check(reads == 2 && !store.HasICloud && fake.PutCount == 0, "Session only never stores connection details");
+        next.Close();
     }
 
     private static void AutomationDialog(Action<bool, string> check)
@@ -257,12 +364,18 @@ internal static class CalendarEditorChecks
             "Match exact path and UID after restart, no duplicate or resubmission");
     }
 
-    private static T Pump<T>(Task<T> operation)
+    private static void Pump(Task operation)
     {
         var stop = DateTime.UtcNow.AddSeconds(5);
         while (!operation.IsCompleted && DateTime.UtcNow < stop)
             Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
         if (!operation.IsCompleted) throw new TimeoutException("Calendar fixture");
+        operation.GetAwaiter().GetResult();
+    }
+
+    private static T Pump<T>(Task<T> operation)
+    {
+        Pump((Task)operation);
         return operation.GetAwaiter().GetResult();
     }
 }

@@ -7,7 +7,7 @@ using Forms = System.Windows.Forms;
 
 namespace WindowsCalendar.Desktop;
 
-// No provider content or identifiers are persisted by the prototype.
+// Provider content, identifiers and credentials never belong in panel.json.
 internal sealed class PanelState
 {
     public double? Left { get; set; }

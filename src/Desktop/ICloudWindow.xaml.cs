@@ -13,35 +13,43 @@ internal partial class ICloudWindow : Window
     private readonly Action<CalendarSnapshot, DateOnly, DateOnly> onRead;
     private readonly Action clearRead;
     private readonly Func<string, string, bool, ICloudClient> openSession;
+    private readonly SavedConnections? saved;
     private readonly CancellationTokenSource lifetime = new();
     private ICloudClient? client;
     private IReadOnlyList<CloudCalendar> catalog = [];
     private CloudCalendar? boundDefault;
     private CalendarSelection? tracked;
-    private bool editing, rebuilding;
+    private bool editing, rebuilding, initialized, remembered;
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(2) };
     internal event Action<CalendarSelection, CalendarSnapshot, DateOnly, DateOnly>? TrackedRead;
     internal event Action<ICloudClient, CalendarSelection, EditorRequest>? EditorRequested;
     internal event Action? TrackingEnded;
 
     internal ICloudWindow(Action<CalendarSnapshot, DateOnly, DateOnly> onRead, Action clearRead,
-        Func<string, string, bool, ICloudClient>? openSession = null)
+        Func<string, string, bool, ICloudClient>? openSession = null, SavedConnections? saved = null)
     {
         this.onRead = onRead;
         this.clearRead = clearRead;
         this.openSession = openSession ?? ((account, password, region) => new ICloudClient(account, password, region));
+        this.saved = saved;
         InitializeComponent();
+        if (saved != null) Remember.Visibility = Visibility.Visible;
         MaxHeight = SystemParameters.WorkArea.Height;
         Track.Checked += (_, _) => Notice.Text = "下一次读取会将所选日历的原件加密保存在本机。";
         Track.Unchecked += (_, _) =>
         {
             ResetEditor();
             Notice.Text = "后续只在内存中显示。已保存的本机副本不会自动删除。";
+            UpdateSelection(s => s with { Track = false }, revoking: true);
         };
         Watch.Checked += (_, _) => poll.Start();
         Watch.Unchecked += (_, _) => poll.Stop();
         poll.Tick += (_, _) => Poll();
-        Loaded += (_, _) => Account.Focus();
+        Loaded += async (_, _) =>
+        {
+            await RestoreAsync();
+            if (Credentials.IsVisible) Account.Focus();
+        };
     }
 
     private void ResetEditor()
@@ -64,12 +72,12 @@ internal partial class ICloudWindow : Window
         if (client == null || tracked == null || !Proceed.IsEnabled || Track.IsChecked != true || editing)
             throw new ChangeRejected("BUSY");
         editing = true;
-        Inputs.IsEnabled = Proceed.IsEnabled = false;
+        Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = false;
         try { await action(client, tracked, lifetime.Token); }
         finally
         {
             editing = false;
-            if (IsLoaded) Inputs.IsEnabled = Proceed.IsEnabled = true;
+            if (!lifetime.IsCancellationRequested) Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = true;
         }
     }
 
@@ -90,16 +98,38 @@ internal partial class ICloudWindow : Window
         return false;
     }
 
-    private async void ProceedClick(object sender, RoutedEventArgs e)
+    internal Task RestoreAsync()
     {
-        if (editing || !Proceed.IsEnabled) return;
+        if (initialized || lifetime.IsCancellationRequested) return Task.CompletedTask;
+        initialized = true;
+        return saved?.HasICloud == true ? RunAsync(restore: true) : Task.CompletedTask;
+    }
+
+    private async void RetryClick(object sender, RoutedEventArgs e) => await RunAsync(restore: true);
+    private async void ProceedClick(object sender, RoutedEventArgs e) => await RunAsync(restore: false);
+
+    private async Task RunAsync(bool restore)
+    {
+        if (editing || !Proceed.IsEnabled || lifetime.IsCancellationRequested) return;
+        initialized = true;
         var ct = lifetime.Token;
-        Inputs.IsEnabled = Proceed.IsEnabled = false;
+        Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = false;
         Notice.Foreground = Brushes.Black;
         try
         {
-            if (client is null) await ConnectAsync(ct);
-            else await ReadAsync(client, ct);
+            if (client != null) await ReadAsync(client, ct);
+            else if (restore)
+            {
+                Forget.Visibility = Visibility.Visible;
+                if (saved?.LoadICloud() is { } login) await ConnectAsync(login, true, ct);
+            }
+            else
+            {
+                var login = new SavedICloud(Account.Text.Trim(), Secret.Password, Mainland.IsChecked == true,
+                    [], null, false);
+                Secret.Clear();
+                await ConnectAsync(login, false, ct);
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception error)
@@ -107,29 +137,42 @@ internal partial class ICloudWindow : Window
             if (ct.IsCancellationRequested) return;
             ResetEditor();
             clearRead();
+            if (error is CalDavException { AuthenticationRequired: true }) ShowCredentials();
+            else if (restore && client == null && error is CalDavException) Retry.Visibility = Visibility.Visible;
             Notice.Foreground = new SolidColorBrush(Color.FromRgb(255, 56, 60));
-            Notice.Text = error is CalDavException ? error.Message : "未能读取 iCloud 日历，请稍后重试。";
+            Notice.Text = error is CalDavException ? error.Message : App.IsStorageError(error)
+                ? "本机加密数据不可用，请检查目录权限或忘记连接后重试。" : "未能读取 iCloud 日历，请稍后重试。";
         }
         finally
         {
-            if (!ct.IsCancellationRequested) Inputs.IsEnabled = Proceed.IsEnabled = true;
+            if (!ct.IsCancellationRequested) Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = true;
         }
     }
 
-    private async Task ConnectAsync(CancellationToken ct)
+    private async Task ConnectAsync(SavedICloud login, bool restore, CancellationToken ct)
     {
         // A new session may belong to a different account. Drop the previous projection first.
         clearRead();
         Notice.Text = "正在查找日历…";
-        ICloudClient session;
-        try { session = openSession(Account.Text, Secret.Password, Mainland.IsChecked == true); }
-        finally { Secret.Clear(); }
+        if (restore)
+        {
+            Account.Text = login.Account;
+            Mainland.IsChecked = login.Mainland;
+            Secret.Clear();
+        }
+        var session = openSession(login.Account, login.Password, login.Mainland);
         IReadOnlyList<CloudCalendar> calendars;
         try
         {
             calendars = await session.DiscoverAsync(ct);
             ct.ThrowIfCancellationRequested();
             if (calendars.Count == 0) throw new CalDavException("没有找到支持日程的日历。");
+            if (saved != null)
+            {
+                remembered = Remember.IsChecked == true;
+                if (!remembered && saved.HasICloud) saved.ForgetICloud();
+                else if (remembered && !restore) saved.SaveICloud(login);
+            }
         }
         catch
         {
@@ -137,7 +180,99 @@ internal partial class ICloudWindow : Window
             throw;
         }
         client = session;
-        ShowCalendars(calendars);
+        Forget.Visibility = Visibility.Visible;
+        Forget.Content = remembered ? "忘记连接" : "切换账户";
+        Height = Math.Min(MaxHeight, 640);
+        if (login.Visible.Length == 0 && login.DefaultId == null)
+        {
+            ShowCalendars(calendars);
+            return;
+        }
+
+        // Reuse only the exact account-scoped IDs returned by fresh discovery.
+        var ids = login.Visible.ToHashSet();
+        var visible = calendars.Where(c => ids.Contains(c.Id)).ToArray();
+        var target = calendars.SingleOrDefault(c => c.Id == login.DefaultId && c.CanWrite &&
+            calendars.Count(other => other.Name == c.Name) == 1);
+        var selection = new CalendarSelection(visible, target);
+        ShowCalendars(calendars, selection);
+        if (visible.Length != login.Visible.Length)
+            throw new CalDavException("部分已保存的日历不再可用，请重新选择。");
+        if (visible.Length == 0)
+        {
+            Notice.Text = "请勾选要读取的日历。";
+            return;
+        }
+        Track.IsChecked = login.Track;
+        await ReadSelectionAsync(session, selection, login.DefaultId != null && target == null, ct);
+    }
+
+    private void UpdateSelection(Func<SavedICloud, SavedICloud> update, bool revoking = false)
+    {
+        if (rebuilding || !remembered || saved == null) return;
+        try
+        {
+            if (saved.LoadICloud() is not { } old) return;
+            var next = update(old);
+            if (old.Track != next.Track || old.DefaultId != next.DefaultId || !old.Visible.SequenceEqual(next.Visible))
+                saved.SaveICloud(next);
+        }
+        catch (Exception error) when (App.IsStorageError(error))
+        {
+            if (!revoking)
+            {
+                Notice.Text += "未能保存新选择，请检查目录权限和磁盘空间。";
+                return;
+            }
+            // Do not silently restore a scope or local copy that was just disabled.
+            try
+            {
+                saved.ForgetICloud();
+                remembered = false;
+                Forget.Content = "切换账户";
+                Intro.Text = "仅本次连接有效。";
+                Notice.Text += "未能更新连接设置，已关闭自动连接。";
+            }
+            catch (Exception removal) when (App.IsStorageError(removal))
+            {
+                Notice.Text += "未能保存新选择，下次启动可能仍使用旧设置。";
+            }
+        }
+    }
+
+    private void ForgetClick(object sender, RoutedEventArgs e)
+    {
+        if (editing || !Forget.IsEnabled) return;
+        try { saved?.ForgetICloud(); }
+        catch (Exception error) when (App.IsStorageError(error))
+        {
+            Notice.Text = "未能移除本机连接，请检查目录权限后重试。";
+            return;
+        }
+        clearRead();
+        ShowCredentials();
+        Account.Clear();
+        Forget.Visibility = Visibility.Collapsed;
+        Notice.Text = "已断开连接。已保存的日程副本不受影响。";
+        Account.Focus();
+    }
+
+    private void ShowCredentials()
+    {
+        remembered = false;
+        ResetEditor();
+        client?.Dispose();
+        client = null;
+        catalog = [];
+        Books.Children.Clear();
+        DefaultBook.ItemsSource = null;
+        boundDefault = null;
+        Track.IsChecked = false;
+        Secret.Clear();
+        Choices.Visibility = Retry.Visibility = Visibility.Collapsed;
+        Credentials.Visibility = Visibility.Visible;
+        Intro.Text = "使用 Apple 账户和 App 专用密码连接。";
+        Proceed.Content = "查找日历";
     }
 
     private void ShowCalendars(IReadOnlyList<CloudCalendar> calendars, CalendarSelection? previous = null)
@@ -150,8 +285,8 @@ internal partial class ICloudWindow : Window
         Account.Clear();
         Credentials.Visibility = Visibility.Collapsed;
         Choices.Visibility = Visibility.Visible;
-        if (previous == null) Height = Math.Min(MaxHeight, 640);
-        Intro.Text = "读取过去 30 天至未来 180 天的日程。默认仅在内存中显示。";
+        Intro.Text = "读取过去 30 天至未来 180 天的日程。" +
+            (remembered ? "下次启动将恢复已读取的日历。" : "仅本次连接有效。");
         Proceed.Content = "读取所选日程";
         foreach (var book in calendars)
         {
@@ -221,16 +356,16 @@ internal partial class ICloudWindow : Window
         if (changed) clearRead();
         Notice.Foreground = Brushes.Black;
         var visible = VisibleBooks();
-        if (visible.Length == 0)
-        {
-            Notice.Text = "未选择日历，桌面不显示日程。";
-            return;
-        }
         var status = boundDefault is null ? "未绑定默认日历。"
             : new CalendarSelection(visible, boundDefault).IsDefaultHidden
                 ? "默认日历已隐藏。"
-                : "已确认默认日历，仅在本次连接中生效。";
-        Notice.Text = status + (changed ? "请读取所选日程。" : "");
+                : "已确认默认日历。";
+        Notice.Text = visible.Length == 0 ? "未选择日历，桌面不显示日程。" : status + (changed ? "请读取所选日程。" : "");
+        // Revocations take effect even if the window closes before the next successful read.
+        if (sender is CheckBox { IsChecked: false, Tag: CloudCalendar hidden })
+            UpdateSelection(s => s with { Visible = s.Visible.Where(id => id != hidden.Id).ToArray() }, revoking: true);
+        else if (sender == Confirm && boundDefault == null)
+            UpdateSelection(s => s with { DefaultId = null }, revoking: true);
     }
 
     private async Task ReadAsync(ICloudClient session, CancellationToken ct)
@@ -242,11 +377,11 @@ internal partial class ICloudWindow : Window
         ct.ThrowIfCancellationRequested();
         // Revoking a write target must not block reads from still-visible calendars.
         CloudCalendar? target = null;
-        string defaultNotice = "";
+        bool defaultLost = false;
         if (boundDefault != null)
         {
             try { target = new CalendarSelection([], boundDefault).Rebind(current).ConfirmedDefault; }
-            catch (CalDavException) { defaultNotice = "默认日历已失效，请重新确认。"; }
+            catch (CalDavException) { defaultLost = true; }
         }
         CalendarSelection selection;
         try
@@ -260,6 +395,12 @@ internal partial class ICloudWindow : Window
             throw;
         }
         ShowCalendars(current, selection);
+        await ReadSelectionAsync(session, selection, defaultLost, ct);
+    }
+
+    private async Task ReadSelectionAsync(ICloudClient session, CalendarSelection selection, bool defaultLost,
+        CancellationToken ct)
+    {
         var today = DateTime.Today;
         Notice.Text = "正在读取所选日程…";
         var from = today.AddDays(-30);
@@ -280,9 +421,11 @@ internal partial class ICloudWindow : Window
             onRead(snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
         }
         Notice.Text = $"已读取 {snapshot.Events.Count} 条日程。" +
-            (selection.IsDefaultHidden ? "默认日历已隐藏。" : defaultNotice) +
+            (selection.IsDefaultHidden ? "默认日历已隐藏。" : defaultLost ? "默认日历已失效，请重新确认。" : "") +
             (track ? "已加密保存。新增需确认可见的默认日历。" : "") +
             SkippedSummary(snapshot);
+        UpdateSelection(s => s with { Visible = selection.Visible.Select(c => c.Id).ToArray(),
+            DefaultId = selection.ConfirmedDefault?.Id, Track = track });
     }
 
     private static string SkippedSummary(CalendarSnapshot snapshot)

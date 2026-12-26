@@ -54,6 +54,28 @@ var primary = new Folder("默认", "任务", selected);
 var search = new Folder("搜索", "搜索") { FolderType = 2 };
 var foreign = new Folder("其他存储", "其他存储") { StoreID = "另一个存储" };
 var store = new Store(primary, other, search, foreign, new { DefaultItemType = 0 });
+var runningApp = Application(Account(store));
+static object MissingRot() => throw new COMException("fixture", unchecked((int)0x800401E3));
+int activations = 0;
+object Attach() { activations++; return runningApp; }
+Check(OutlookTaskReader.ConnectSession(() => runningApp, () => throw new Exception(), Attach) == runningApp &&
+    activations == 0, "Use active Outlook without COM activation");
+Check(OutlookTaskReader.ConnectSession(MissingRot, () => true, Attach) == runningApp && activations == 1,
+    "Running classic Outlook missing from the ROT is attached automatically");
+foreach (var (running, allowed, state) in new[]
+{
+    (false, true, OutlookState.NotRunning), (true, false, OutlookState.NotRegistered)
+})
+{
+    using var disconnected = new OutlookTaskReader(() =>
+        OutlookTaskReader.ConnectSession(MissingRot, () => running, Attach, allowed));
+    Check((await disconnected.DiscoverAsync()).State == state && activations == 1,
+        "Never activate if Outlook is absent or the diagnostic probe is ROT-only");
+}
+using (var unavailable = new OutlookTaskReader(() => OutlookTaskReader.ConnectSession(
+    () => throw new COMException("fixture", unchecked((int)0x80070005)), () => true, Attach)))
+    Check((await unavailable.DiscoverAsync()).State == OutlookState.Unavailable && activations == 1,
+        "Access denied cannot trigger a fallback");
 object current = Application();
 var threads = new HashSet<int>();
 bool sta = true;
