@@ -114,11 +114,16 @@ internal sealed class EditorSession
         return draft;
     }
 
-    internal async Task RefreshAsync(CancellationToken ct)
+    internal async Task RefreshAsync(CancellationToken ct, bool retainSnapshot = false)
     {
         if (refresh == null || !active()) throw new ChangeRejected("FORBIDDEN");
-        foreach (var source in targets.Values) Queue.Suspend(source);
-        await refresh(ct);
+        if (!retainSnapshot) foreach (var source in targets.Values) Queue.Suspend(source);
+        try { await refresh(ct); }
+        catch
+        {
+            foreach (var source in targets.Values) Queue.Suspend(source);
+            throw;
+        }
         ct.ThrowIfCancellationRequested();
         if (!active()) throw new ChangeRejected("FORBIDDEN");
         foreach (var op in Queue.Outstanding.Where(o => o.State == DispatchState.NeedsReview))

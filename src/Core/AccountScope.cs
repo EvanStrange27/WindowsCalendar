@@ -7,6 +7,10 @@ public sealed record AccessSource(string Id, string Name, SourceKind Kind, bool 
 public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
 {
     private readonly Dictionary<string, AccessSource> grants = [];
+    private readonly HashSet<string> writable = [];
+    public event Action? PermissionsChanged;
+    public bool HasWrite => writable.Count > 0;
+    public bool CanWrite(string id) => writable.Contains(id) && grants.TryGetValue(id, out var grant) && grant.CanWrite;
     public bool Notes { get; private set; }
     public bool Locations { get; private set; }
     public long Generation { get; private set; }
@@ -21,44 +25,62 @@ public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
     private Dictionary<string, AccessSource> Unique() => Available.GroupBy(s => (s.Kind, s.Name))
         .Where(g => g.Count() == 1).Select(g => g.Single()).ToDictionary(s => s.Id);
 
-    public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations)
+    public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations, IReadOnlyList<string>? write = null)
     {
         var live = Unique();
         if (chosen.Count == 0 || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
-            chosen.Any(s => !live.TryGetValue(s.Id, out var item) || !SameTarget(s, item)))
+            chosen.Any(s => !live.TryGetValue(s.Id, out var item) || !SameTarget(s, item)) ||
+            write?.Any(id => !chosen.Any(s => s.Id == id && s.CanWrite && live[id].CanWrite &&
+                s.IsDefault == live[id].IsDefault)) == true)
             throw new ChangeRejected("TARGET_REQUIRED");
         Revoke();
         foreach (var item in chosen) grants.Add(item.Id, live[item.Id]);
         Notes = notes;
         Locations = locations;
+        if (write != null) writable.UnionWith(write);
         Generation++;
+        PermissionsChanged?.Invoke();
     }
 
     public void Revoke(SourceKind? kind = null)
     {
+        long before = Generation;
         foreach (var source in Granted.Where(s => kind == null || s.Kind == kind))
+        {
+            writable.Remove(source.Id);
             if (grants.Remove(source.Id)) Generation++;
+        }
         if (grants.Count == 0) Notes = Locations = false;
+        if (before != Generation) PermissionsChanged?.Invoke();
     }
 
     public void Reconcile()
     {
         if (grants.Count == 0) return;
         var live = Unique();
+        bool changed = false;
         foreach (var prior in Granted)
         {
             if (!live.TryGetValue(prior.Id, out var item) || !SameTarget(prior, item))
             {
                 grants.Remove(prior.Id);
+                writable.Remove(prior.Id);
+                changed = true;
                 Generation++;
             }
             else if (prior != item)
             {
+                if (prior.IsDefault != item.IsDefault || prior.CanWrite != item.CanWrite)
+                {
+                    writable.Remove(item.Id);
+                    changed = true;
+                }
                 grants[item.Id] = item;
                 Generation++;
             }
         }
         if (grants.Count == 0) Notes = Locations = false;
+        if (changed) PermissionsChanged?.Invoke();
     }
 
     internal bool Allows(SourceKind kind, string? id) => id != null && grants.TryGetValue(id, out var grant)
@@ -73,6 +95,11 @@ public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
             "agenda_list" or "source_list" => true,
             "task_list" or "task_get" => grants.Values.Any(s => s.Kind == SourceKind.Outlook),
             "event_list" or "event_get" => grants.Values.Any(s => s.Kind == SourceKind.ICloud),
+            "task_create" or "task_update" or "task_complete" or "task_reopen" =>
+                grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanWrite(s.Id)),
+            "event_update" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
+            "event_create" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id) && s.IsDefault),
+            "change_apply" or "change_status" => HasWrite,
             _ => false
         };
     }
@@ -82,5 +109,9 @@ public sealed class AccountScope(Func<IReadOnlyList<AccessSource>> current)
         yield return "read";
         if (Notes) yield return "readNotes";
         if (Locations && source.Kind == SourceKind.ICloud) yield return "readLocation";
+        if (!CanWrite(source.Id)) yield break;
+        if (source.IsDefault) yield return "create";
+        yield return "update";
+        if (source.Kind == SourceKind.Outlook) { yield return "complete"; yield return "reopen"; }
     }
 }

@@ -127,7 +127,7 @@ internal static partial class EventDocument
             When: new(item.Start, item.End, zone, item.AllDay), Location: Decode(values.GetValueOrDefault("LOCATION")?.Value));
         try { data.Validate(); }
         catch (ChangeRejected) { editable = false; }
-        return new RemoteItem(path, tag, data, editable, text, uid);
+        return new RemoteItem(path, tag, data, editable, text.ReplaceLineEndings("\r\n"), uid);
     }
 
     private static string RenderTime(EventSpan span, bool start)

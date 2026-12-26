@@ -41,5 +41,36 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'task_create' @{title='Fixture'} 3 'FORBIDDEN'
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
+    Set-FixtureScope write 15
+    $null = Test-ReadCall 'task_create' @{title='Fixture';dueDate='2031-01-02'} 3 'FORBIDDEN'
+    $null = Test-ReadCall 'task_delete' @{id='anything';ifVersion='v1'} 3 'FORBIDDEN'
+    $created = Test-ScopedChange 'task_create' @{title='Scoped task'} 'outlookSaved'
+    $null = Test-ScopedChange 'task_complete' @{id=$created.id;ifVersion=$created.version} 'conflict' 'phone'
+    $live = Test-ReadCall 'task_get' @{id=$created.id}
+    if ($live.completed -or $live.title -ne 'Phone') { throw 'Stale preview changed a task' }
+    $done = Test-ScopedChange 'task_complete' @{id=$live.id;ifVersion=$live.version} 'outlookSaved'
+    $null = Test-ScopedChange 'task_reopen' @{id=$done.id;ifVersion=$done.version} 'outlookSaved'
+    $day = [DateTime]::Today.AddDays(1).ToString('yyyy-MM-dd')
+    $when = @{start=$day+'T09:00:00+08:00';end=$day+'T10:00:00+08:00';timeZone='Asia/Shanghai'}
+    $newEvent = Test-ScopedChange 'event_create' @{title='Scoped event';when=$when} 'icloudConfirmed'
+    $updated = Test-ScopedChange 'event_update' @{id=$newEvent.id;ifVersion=$newEvent.version;patch=@{location='Studio'}} 'icloudConfirmed'
+    $fetched = Test-ReadCall 'event_get' @{id=$updated.id}
+    if ($fetched.location -ne 'Studio' -or $fetched.version -ne $updated.version) { throw 'Calendar readback mismatch' }
+    Set-FixtureScope off 1
+    $null = Test-ReadCall 'change_status' @{requestId=$created.requestId} 3 'FORBIDDEN'
     'Passed scoped account projection, field access and revocation on both adapters without an account'
+}
+
+function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve') {
+    $preview = Test-ReadCall $Name $Value
+    if ($preview.approval -ne 'local') { throw 'Missing local approval' }
+    $request = @{requestId=[guid]::NewGuid().ToString();previewId=$preview.previewId}
+    $queued = Test-ReadCall 'change_apply' $request
+    if ($queued.state -ne 'awaitingApproval') { throw 'Unexpected initial state' }
+    Set-FixtureScope $Step 15
+    $result = Test-ReadCall 'change_status' @{requestId=$request.requestId}
+    if ($result.state -ne $Expected -or (Test-ReadCall 'change_apply' $request).state -ne $Expected) {
+        throw "Unverified scoped change for $Name"
+    }
+    return $result
 }

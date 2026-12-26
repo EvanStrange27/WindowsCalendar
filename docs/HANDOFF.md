@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。已接入账户查询授权、来源与字段过滤，双端在隔离账户投影中通过。下一步补齐普通记录写入授权、审批复核、刷新和最近操作。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P4.3 已接通会话内的账户修改申请和来源回执，双端与桌面使用隔离的模拟服务验证。下一步接入仅刷新授权来源和本机最近操作，继续本地预览包验收。Dot 尚未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -210,5 +210,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `a929cca` 继续。P4.1 在本机打包，核对 22 个文件、摘要和版本，解压后运行 89 项 WPF 检查和全部 18 个工具、Codex 审批复验。当前会话无可用于实际发起任务的 Dot 入口，未代为开通电脑权限。
 - 先运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 验证新增的快照警告样例。`dotnet run --project tests/Core.Tests --no-restore` 和 `dotnet run --project tests/Desktop.Tests --no-restore` 核对来源、字段与界面。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 637 项通过。`scripts/Test-Automation.ps1 -Configuration Release` 分别追加 `-ExerciseScope` 和 `-ExerciseDemoApprovals -ExerciseCodex`，都通过。`node scripts/Build-Docs.cjs` 更新离线版。
 - 新权限和字段测试没有连接实际账户，未改用户的 MCP 注册。下一步按同一套来源检查接入提交和回执。
+
+### P4.3 · 账户逐条审批、严格版本与双端回执
+
+- 从 `6c8a94f` 继续。账户可按来源单独授权申请修改。桌面批准后先重读，再经同一编辑会话、变更队列和原来源客户端派发。检查审批前、读取中和写入前的变化。取消权限即撤销待批申请，编号与回执受原来源授权约束。
+- 先运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`，47 项通过。`dotnet run --project tests/Desktop.Tests --no-restore` 验证备注控制字符用例先失败，修复后 118 项通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 零警告零错误，共 664 项通过。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 和同脚本 `-ExerciseDemoApprovals -ExerciseCodex` 分别完成模拟账户双端与隔离演示及 Codex。`node scripts/Build-Docs.cjs` 重建阅读版。
+- 普通应用写入使用虚构服务，未新增账户操作。尚未开放账户删除，未验证 Dot 实际调用、真实服务在审批时变更或新包实机写入。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

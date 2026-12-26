@@ -10,31 +10,52 @@ public sealed record LocalApproval(string PreviewId, DateTimeOffset ExpiresAt, s
 public sealed class AutomationRequests
 {
     private sealed record Receipt(Guid RequestId, string PreviewId, string SourceId, string State);
-    private readonly DemoWorkspace demo;
+    private readonly DemoWorkspace? demo;
+    private readonly AccountScope? scope;
+    private readonly Func<AccessSource, ItemChange, Action, Task>? deliver;
+    private readonly HashSet<Guid> checking = [];
     private readonly Func<DateTimeOffset> clock;
     private readonly Dictionary<string, LocalApproval> previews = [];
     private readonly Dictionary<Guid, LocalApproval> waiting = [];
     private readonly Dictionary<Guid, Stored<Receipt>> receipts;
-    private ChangeQueue Queue => demo.Queue;
-    public bool WriteEnabled { get; private set; }
+    private ChangeQueue Queue { get; }
+    private bool enabled;
+    public bool WriteEnabled => scope?.HasWrite ?? enabled;
     public long Generation { get; private set; }
     public event Action? ApprovalRequested;
     public IReadOnlyList<LocalApproval> Pending
     {
-        get { Expire(); return waiting.Values.ToArray(); }
+        get { Expire(); return waiting.Values.Where(p => !checking.Contains(p.Change.RequestId)).ToArray(); }
     }
 
-    public AutomationRequests(DemoWorkspace demo, Func<DateTimeOffset>? clock = null)
+    public AutomationRequests(DemoWorkspace demo, Func<DateTimeOffset>? clock = null) : this(demo.Queue, clock)
+        => this.demo = demo;
+
+    public AutomationRequests(ChangeQueue queue, AccountScope scope, Func<AccessSource, ItemChange, Action, Task> deliver)
+        : this(queue, null)
     {
-        this.demo = demo;
+        this.scope = scope;
+        this.deliver = deliver;
+        scope.PermissionsChanged += CancelPending;
+    }
+
+    private AutomationRequests(ChangeQueue queue, Func<DateTimeOffset>? clock)
+    {
+        Queue = queue;
         this.clock = clock ?? (() => DateTimeOffset.UtcNow);
         receipts = Queue.Store.List<Receipt>(Section.Request).ToDictionary(r => r.Value.RequestId);
     }
 
     public void SetWriteEnabled(bool enabled)
     {
+        if (scope != null) throw new InvalidOperationException("Use the local scope window");
         if (WriteEnabled == enabled) return;
-        WriteEnabled = enabled;
+        this.enabled = enabled;
+        CancelPending();
+    }
+
+    private void CancelPending()
+    {
         Generation++;
         previews.Clear();
         // A receipt without a live local approval or a committed operation is cancelled, including after restart.
@@ -64,10 +85,70 @@ public sealed class AutomationRequests
         if ((item?.Revision ?? 0) != change.ExpectedRevision || item?.Value.Deleted == true ||
             item?.Value.Data != change.Baseline)
             throw new ChangeRejected("CONFLICT");
+        if (scope != null)
+        {
+            VerifyScope(change);
+            if (change.ExpectedRevision > 0 && !CanModify(change.ItemId.ToString("N")))
+                throw new ChangeRejected("CONFLICT");
+        }
+    }
+
+    private AccessSource VerifyScope(ItemChange change)
+    {
+        var data = change.Data;
+        var target = scope!.Granted.SingleOrDefault(row => row.Id == data.SourceId);
+        if (target == null || !scope.CanWrite(target.Id) || (target.Kind == SourceKind.ICloud) != (data.When != null)
+            || change.Delete || change.ExpectedRevision == 0 && !target.IsDefault)
+            throw new ChangeRejected("FORBIDDEN");
+        return target;
+    }
+
+    public bool CanModify(string id) =>
+        Guid.TryParseExact(id, "N", out var key) && Queue.Item(key) is
+            { Value.Deleted: false, Value.Link: { Missing: false, Base: { Editable: true, Recurring: false } } } row &&
+        scope?.CanWrite(row.Value.Data.SourceId) == true && Queue.Source(row.Value.Data.SourceId) is { } source &&
+        Queue.IsCurrent(source) && !Queue.Outstanding.Any(o => o.Change.ItemId == key);
+
+    // No premature local mutation. The callback first pulls the specific source, then invokes check on the
+    // desktop dispatcher immediately before using the same queue as the interactive editor.
+    public async Task DecideAsync(Guid requestId, bool approved)
+    {
+        if (demo != null) { Decide(requestId, approved); return; }
+        Expire();
+        if (!WriteEnabled || !waiting.TryGetValue(requestId, out var approval) || !checking.Add(requestId)) return;
+        try
+        {
+            if (!approved) { End(requestId, "rejected"); return; }
+            void Check()
+            {
+                scope!.Reconcile();
+                if (!waiting.ContainsKey(requestId)) throw new ChangeRejected("FORBIDDEN");
+                if (clock() >= approval.ExpiresAt) throw new ChangeRejected("PREVIEW_EXPIRED");
+                CheckVersion(approval.Change);
+            }
+            Check();
+            await deliver!(VerifyScope(approval.Change), approval.Change, Check);
+            if (Queue.Find(requestId) != null) waiting.Remove(requestId);
+            else if (waiting.ContainsKey(requestId)) End(requestId, "failed");
+        }
+        catch (Exception error)
+        {
+            if (Queue.Find(requestId) != null) waiting.Remove(requestId);
+            else if (waiting.ContainsKey(requestId))
+                End(requestId, error switch
+                {
+                    ChangeRejected { Code: "PREVIEW_EXPIRED" } => "expired",
+                    ChangeRejected { Code: "CONFLICT" or "TARGET_REQUIRED" } => "conflict",
+                    OperationCanceledException or ChangeRejected { Code: "FORBIDDEN" } => "cancelled",
+                    _ => "failed"
+                });
+        }
+        finally { checking.Remove(requestId); }
     }
 
     public void Decide(Guid requestId, bool approved)
     {
+        if (demo == null) throw new InvalidOperationException("Account approvals require a fresh read");
         Expire();
         if (!WriteEnabled || !waiting.TryGetValue(requestId, out var approval)) return;
         if (!approved) { End(requestId, "rejected"); return; }
@@ -88,7 +169,7 @@ public sealed class AutomationRequests
         {
             if (Text(args, "sourceId") is not (null or DemoWorkspace.Work or DemoWorkspace.Life or DemoWorkspace.TaskSource))
                 throw new ChangeRejected("NOT_FOUND");
-            if (!paused) demo.Refresh();
+            if (!paused) demo!.Refresh();
             return new { kind = "refresh", state = paused ? "paused" : "requested" };
         }
         if (name == "change_status") return Status(args.GetProperty("requestId").GetGuid());
@@ -101,15 +182,13 @@ public sealed class AutomationRequests
         string[] fields;
         if (name is "event_create" or "task_create")
         {
-            var source = Text(args, "sourceId") ?? (calendar ? DemoWorkspace.Work : DemoWorkspace.TaskSource);
-            if (calendar ? source is not (DemoWorkspace.Work or DemoWorkspace.Life) : source != DemoWorkspace.TaskSource)
-                throw new ChangeRejected("TARGET_REQUIRED");
+            var source = ResolveSource(Text(args, "sourceId"), calendar);
             change = new(Guid.Empty, Guid.NewGuid(), 0, Patch(new(source, ""), args));
             fields = args.EnumerateObject().Where(p => p.Name != "sourceId").Select(p => p.Name).Order().ToArray();
         }
         else
         {
-            var item = demo.Edit(Text(args, "id")!);
+            var item = Edit(Text(args, "id")!);
             if ((item.Data.When != null) != calendar) throw new ChangeRejected("NOT_FOUND");
             if (Text(args, "ifVersion") != $"v{item.ExpectedRevision}") throw new ChangeRejected("CONFLICT");
             switch (name)
@@ -131,9 +210,42 @@ public sealed class AutomationRequests
             }
             if (item == change) throw new ChangeRejected("CONFLICT");
         }
+        string target;
+        if (scope == null) target = DemoWorkspace.SourceName(change.Data.SourceId);
+        else
+        {
+            var grant = VerifyScope(change);
+            target = grant.Name;
+            change = change with { StrictVersion = true };
+            if (calendar)
+            {
+                if (fields.Contains("reminderMinutes") || fields.Contains("notes") && !scope.Notes ||
+                    fields.Contains("location") && !scope.Locations) throw new ChangeRejected("FORBIDDEN");
+                if (fields.Contains("notes") && change.Data.Notes is { } notes)
+                {
+                    if (notes.Any(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n')))
+                        throw new ChangeRejected("INVALID_INPUT");
+                    change = change with { Data = change.Data with { Notes = notes.ReplaceLineEndings("\n") } };
+                }
+                var span = change.Data.When!;
+                if (!span.AllDay)
+                {
+                    string zone = change.Baseline?.When is { AllDay: false } prior ? prior.Zone : "UTC";
+                    var original = TimeZoneInfo.FindSystemTimeZoneById(zone);
+                    // Validate the supplied offset before normalizing the instant to the resource's original zone.
+                    change.Data.Validate();
+                    if (span.Start.Ticks % TimeSpan.TicksPerSecond != 0 || span.End.Ticks % TimeSpan.TicksPerSecond != 0)
+                        throw new ChangeRejected("INVALID_INPUT");
+                    change = change with { Data = change.Data with { When = new EventSpan(
+                        TimeZoneInfo.ConvertTime(span.Start, original), TimeZoneInfo.ConvertTime(span.End, original), zone) } };
+                }
+            }
+            else if (fields.Any(f => f is not ("title" or "completed")) || change.Data.Title.Length > 255)
+                throw new ChangeRejected("FORBIDDEN");
+        }
         change.Data.Validate();
         var approval = new LocalApproval("pv_" + Guid.NewGuid().ToString("N"), clock().AddMinutes(5), name,
-            DemoWorkspace.SourceName(change.Data.SourceId), change, fields);
+            target, change, fields);
         previews.Add(approval.PreviewId, approval);
         var output = new Dictionary<string, object>
         {
@@ -145,8 +257,31 @@ public sealed class AutomationRequests
         {
             output["targetId"] = change.ItemId.ToString("N");
             output["ifVersion"] = $"v{change.ExpectedRevision}";
+            output["requiresCurrentVersion"] = true;
         }
         return output;
+    }
+
+    private ItemChange Edit(string id)
+    {
+        if (demo != null) return demo.Edit(id);
+        if (!CanModify(id)) throw new ChangeRejected("NOT_FOUND");
+        var row = Queue.Item(Guid.ParseExact(id, "N"))!;
+        return new(Guid.Empty, row.Id, row.Revision, row.Value.Data, Baseline: row.Value.Data);
+    }
+
+    private string ResolveSource(string? explicitId, bool calendar)
+    {
+        if (scope == null)
+        {
+            var id = explicitId ?? (calendar ? DemoWorkspace.Work : DemoWorkspace.TaskSource);
+            if (calendar ? id is not (DemoWorkspace.Work or DemoWorkspace.Life) : id != DemoWorkspace.TaskSource)
+                throw new ChangeRejected("TARGET_REQUIRED");
+            return id;
+        }
+        var matches = scope.Granted.Where(s => (s.Kind == SourceKind.ICloud) == calendar &&
+            scope.CanWrite(s.Id) && s.IsDefault && (explicitId == null || s.Id == explicitId)).ToArray();
+        return matches is [var target] ? target.Id : throw new ChangeRejected("TARGET_REQUIRED");
     }
 
     private static string Summary(LocalApproval approval)
@@ -167,8 +302,11 @@ public sealed class AutomationRequests
     private object Register(string previewId, Guid requestId)
     {
         if (receipts.TryGetValue(requestId, out var known))
+        {
+            if (scope != null && !scope.CanWrite(known.Value.SourceId)) throw new ChangeRejected("NOT_FOUND");
             return known.Value.PreviewId == previewId ? Status(requestId) :
                 throw new ChangeRejected("IDEMPOTENCY_MISMATCH");
+        }
         if (Queue.Find(requestId) != null) throw new ChangeRejected("IDEMPOTENCY_MISMATCH");
         if (receipts.Values.Any(r => r.Value.PreviewId == previewId)) throw new ChangeRejected("CONFLICT");
         if (!previews.TryGetValue(previewId, out var preview)) throw new ChangeRejected("PREVIEW_EXPIRED");
@@ -187,15 +325,34 @@ public sealed class AutomationRequests
     private object Status(Guid requestId)
     {
         if (!receipts.TryGetValue(requestId, out var receipt)) throw new ChangeRejected("NOT_FOUND");
+        if (scope != null && !scope.CanWrite(receipt.Value.SourceId)) throw new ChangeRejected("NOT_FOUND");
         if (Queue.Find(requestId) is { } operation)
         {
             var change = operation.Change;
-            return new { kind = "change", requestId, state = operation.State == DispatchState.Cancelled ? "cancelled" : "localSaved",
-                id = change.ItemId.ToString("N"), version = $"v{change.ExpectedRevision + 1}",
-                detail = operation.State == DispatchState.Cancelled ? "已撤销删除。" : "已保存到本机演示区。" };
+            var result = operation.State switch
+            {
+                DispatchState.Cancelled => "cancelled", DispatchState.Conflict => "conflict",
+                DispatchState.Queued => "queued", DispatchState.Sending => "checking",
+                DispatchState.NeedsReview => "needsReview", DispatchState.LocalOnly => "localSaved",
+                DispatchState.Confirmed => change.Data.When == null ? "outlookSaved" : "icloudConfirmed",
+                _ => "failed"
+            };
+            return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
+                version = $"v{change.ExpectedRevision + (operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
+                detail = result switch
+                {
+                    "localSaved" => "已保存到本机演示区。",
+                    "outlookSaved" => "已从 Outlook 读回，手机同步结果尚未确认。",
+                    "icloudConfirmed" => "已从 iCloud 读回，手机显示仍需核对。",
+                    "queued" => "已保存到本机，尚未确认远端提交。",
+                    "checking" or "needsReview" => "结果待核对，请勿重新创建。",
+                    "conflict" => "来源已改变，请在桌面核对。",
+                    _ => "操作已终止，请在桌面核对。"
+                } };
         }
         var state = receipt.Value.State;
         if (state == "awaitingApproval" && !waiting.ContainsKey(requestId)) state = "cancelled";
+        if (checking.Contains(requestId)) state = "checking";
         return new { kind = "change", requestId, state };
     }
 }

@@ -1,6 +1,10 @@
 using System.Windows.Controls;
+using System.IO;
 using WindowsCalendar.Core;
 using WindowsCalendar.Desktop;
+using WindowsCalendar.ICloud;
+using WindowsCalendar.OutlookTasks;
+using WindowsCalendar.Storage;
 
 // A control channel on test stdin drives only this synthetic host. No account pipe, provider or user storage.
 internal static class ScopeFixture
@@ -26,6 +30,7 @@ internal static class ScopeFixture
         ], 0, day, day.AddDays(2));
         book.DisplayOutlookSnapshot("Tasks", [new("todo", "Fixture task", day, SourceId: "tasks")]);
         var service = new ReadService(book, scope: scope);
+        WritableSource? authorized = null;
         var gate = new object();
         using var stop = new CancellationTokenSource();
         var server = new PipeHost(true, (request, _) =>
@@ -38,10 +43,16 @@ internal static class ScopeFixture
             Console.WriteLine("ready");
             while (Console.ReadLine() is { } step)
             {
-                if (step is not ("work" or "details" or "off")) throw new InvalidOperationException();
                 lock (gate)
                 {
-                    if (step == "off") Click(window.Revoke);
+                    if (step == "write")
+                    {
+                        authorized ??= new WritableSource();
+                        service = authorized.Service;
+                    }
+                    else if (authorized != null) authorized.Step(step);
+                    else if (step == "off") Click(window.Revoke);
+                    else if (step is not ("work" or "details")) throw new InvalidOperationException();
                     else
                     {
                         ((CheckBox)window.Choices.Children[0]).IsChecked = true;
@@ -57,9 +68,73 @@ internal static class ScopeFixture
         {
             stop.Cancel();
             running.GetAwaiter().GetResult();
+            authorized?.Dispose();
             window.Close();
         }
     }
 
     private static void Click(Button button) => button.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+
+    private sealed class WritableSource : IDisposable
+    {
+        private readonly DirectoryInfo temporary = Directory.CreateTempSubdirectory("WindowsCalendar-Scoped-");
+        private readonly TaskServer server = new();
+        private readonly FakeServer fake = new() { OnlyStored = true,
+            ExpectedStart = SimpleEvent.Utc(DateTime.Today.AddDays(-30)) };
+        private readonly AccountWorkspace owner;
+        private readonly ICloudClient client;
+        private readonly OutlookTaskReader reader;
+        private readonly AutomationRequests requests;
+        internal ReadService Service { get; }
+
+        public WritableSource()
+        {
+            var day = DateOnly.FromDateTime(DateTime.Today);
+            var liveBook = new CalendarBook(false, day);
+            owner = new AccountWorkspace(liveBook, () => new WorkspaceStore(Path.Combine(temporary.FullName, "scope.sqlite")));
+            reader = new OutlookTaskReader(server.Connect);
+            owner.ReadOutlook(server.Selection, reader.ReadForSyncAsync(server.Selection).GetAwaiter().GetResult(), true);
+            client = new ICloudClient("fixture", "fixture", false, fake);
+            var work = CalendarSelection.SuggestDefault(client.DiscoverAsync().GetAwaiter().GetResult())!;
+            var selected = new CalendarSelection([work], work);
+            owner.ReadCalendars(selected, client.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
+                DateTime.Today.AddDays(181)).GetAwaiter().GetResult(), day.AddDays(-30), day.AddDays(181));
+            var dialog = new AccessWindow(owner.Access);
+            foreach (CheckBox choice in dialog.Choices.Children) choice.IsChecked = true;
+            foreach (CheckBox write in dialog.WriteChoices.Children) write.IsChecked = true;
+            dialog.Location.IsChecked = true;
+            Click(dialog.Apply);
+            dialog.Close();
+            requests = owner.CreateRequests((source, run) =>
+            {
+                var session = source.Kind == SourceKind.Outlook
+                    ? owner.OutlookEditor(reader, server.Selection, () => true, () => { })
+                    : owner.CalendarEditor(client, selected, () => true, () => { }, source.Id);
+                return run(session, default);
+            });
+            Service = new ReadService(liveBook, requests, owner.Access);
+        }
+
+        internal void Step(string step)
+        {
+            if (step == "off")
+            {
+                if (server.Added != 1 || server.Saves != 3 || fake.PutCount != 2)
+                    throw new InvalidOperationException("Incorrect synthetic operation count");
+                owner.Access.Revoke();
+                return;
+            }
+            if (step == "phone") server.Item!.Subject = "Phone";
+            else if (step != "approve") throw new InvalidOperationException();
+            requests.DecideAsync(requests.Pending.Single().Change.RequestId, true).GetAwaiter().GetResult();
+        }
+
+        public void Dispose()
+        {
+            owner.Dispose();
+            reader.Dispose();
+            client.Dispose();
+            temporary.Delete(true);
+        }
+    }
 }

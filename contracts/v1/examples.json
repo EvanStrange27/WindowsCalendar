@@ -196,6 +196,7 @@
         "sourceId": "list_demo",
         "sourceName": "示例清单",
         "summary": "将「归还样书」标记为完成",
+        "requiresCurrentVersion": true,
         "fields": ["completed"],
         "approval": "local"
       }

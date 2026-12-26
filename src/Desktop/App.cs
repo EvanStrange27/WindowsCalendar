@@ -129,7 +129,12 @@ internal sealed partial class App : Application
         tray.Separator();
         tray.AddItem("隐私模式", TogglePrivacy, () => state.Privacy);
         tray.AddItem("暂停读取", () => { state.Paused = !state.Paused; Refresh(); }, () => state.Paused);
-        if (!book.Demo) tray.AddItem("自动化权限…", OpenAccess);
+        if (!book.Demo)
+        {
+            tray.AddItem("自动化权限…", OpenAccess);
+            tray.AddItem("自动化审批…", () => ShowApproval(true));
+            accounts!.Access.PermissionsChanged += () => Dispatcher.BeginInvoke(RefreshAuthorization);
+        }
         tray.AddItem("设置与布局…", OpenSettings);
         tray.AddItem("检查更新…", () => { OpenSettings(); settings!.CheckNow(); });
         tray.Separator();
@@ -282,6 +287,8 @@ internal sealed partial class App : Application
                 EditAccount(outlookWindow, session);
             };
             outlookWindow.Track.Unchecked += (_, _) => StopSharing(SourceKind.Outlook);
+            outlookWindow.Activation.Checked += (_, _) => StopSharing(SourceKind.Outlook);
+            outlookWindow.Activation.Unchecked += (_, _) => StopSharing(SourceKind.Outlook);
             outlookWindow.Closed += (_, _) => { outlookWindow = null; StopSharing(SourceKind.Outlook); };
         }
         outlookWindow.Show();
@@ -356,10 +363,12 @@ internal sealed partial class App : Application
         {
             accessWindow = new AccessWindow(accounts!.Access);
             if (settings != null) accessWindow.Owner = settings;
-            accessWindow.Changed += service.ClearCursors;
+            accessWindow.Changed += RefreshAuthorization;
+            accessWindow.Approvals.Click += (_, _) => ShowApproval(true);
             accessWindow.Closed += (_, _) => accessWindow = null;
         }
         else accessWindow.Reload();
+        SyncApprovals();
         accessWindow.Show();
         accessWindow.WindowState = WindowState.Normal;
         accessWindow.Activate();

@@ -127,7 +127,7 @@
     },
     {
       "name": "event_create",
-      "description": "预览新增日程及实际写入目标。未提交。",
+      "description": "预览新增日程及实际目标。iCloud 仅支持已选中且获写入授权的默认日历，需本机批准。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -191,7 +191,7 @@
     },
     {
       "name": "event_update",
-      "description": "预览对单条日程的局部修改。未提交。",
+      "description": "预览对单条日程的局部修改。仅接受原版本，无法修改重复实例、邀请或复杂提醒。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -291,7 +291,7 @@
     },
     {
       "name": "task_create",
-      "description": "预览新增待办及实际写入目标。未提交。",
+      "description": "预览新增待办及实际目标。Outlook 仅支持无日期、无提醒的普通任务，需本机批准。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -330,7 +330,7 @@
     },
     {
       "name": "task_update",
-      "description": "预览对单条待办的局部修改。未提交。",
+      "description": "预览对单条待办的局部修改。Outlook 仅允许改普通任务标题，原版本变化需重新预览。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {

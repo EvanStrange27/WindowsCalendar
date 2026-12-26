@@ -50,6 +50,20 @@ internal partial class OutlookWindow : Window
         await QueryAsync(folder);
     }
 
+    internal async Task UseVerified(Func<OutlookTaskReader, OutlookTaskFolder, CancellationToken, Task> action)
+    {
+        if (closed || busy || editing || verified == null || Track.IsChecked != true ||
+            Folders.SelectedItem is not OutlookTaskFolder folder) throw new ChangeRejected("BUSY");
+        editing = true;
+        IsEnabled = false;
+        try { await action(verified, folder, lifetime.Token); }
+        finally
+        {
+            editing = false;
+            if (!closed) IsEnabled = true;
+        }
+    }
+
     private void ResetEditor(bool stop = true)
     {
         verified = null;

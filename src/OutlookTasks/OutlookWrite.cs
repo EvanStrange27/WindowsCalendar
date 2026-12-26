@@ -92,6 +92,7 @@ internal static class OutlookWrite
             VerifyAccount(session.Value, key);
             using var target = new Lease(session.Value.GetFolderFromID(key.EntryId, key.StoreId));
             VerifyFolder(target.Value, key);
+            Require((string)target.Value.Name == attempt.Target.Name);
             token.ThrowIfCancellationRequested();
             string id;
             if (attempt.Remote is { } prior)
@@ -99,6 +100,8 @@ internal static class OutlookWrite
                 id = prior.Id;
                 using var task = new Lease(session.Value.GetItemFromID(id, key.StoreId));
                 RemoteItem latest = Read(task.Value, key, id, desired.SourceId);
+                if (change.StrictVersion && (latest.Version != prior.Version || latest.Data != prior.Data))
+                    return new(Delivery.Conflict, latest);
                 var comparison = ItemMerge.Compare(change.Baseline ?? prior.Data, desired, latest.Data);
                 if (comparison.HasConflict) return new(Delivery.Conflict, latest);
                 desired = comparison.Resolve()!;

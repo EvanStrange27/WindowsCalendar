@@ -56,6 +56,20 @@ internal partial class ICloudWindow : Window
             ProceedClick(Proceed, new RoutedEventArgs());
     }
 
+    internal async Task UseVerified(Func<ICloudClient, CalendarSelection, CancellationToken, Task> action)
+    {
+        if (client == null || tracked == null || !Proceed.IsEnabled || Track.IsChecked != true || editing)
+            throw new ChangeRejected("BUSY");
+        editing = true;
+        Inputs.IsEnabled = Proceed.IsEnabled = false;
+        try { await action(client, tracked, lifetime.Token); }
+        finally
+        {
+            editing = false;
+            if (IsLoaded) Inputs.IsEnabled = Proceed.IsEnabled = true;
+        }
+    }
+
     private void OpenEditor(object sender, RoutedEventArgs args)
     {
         if (client == null || tracked == null || !Proceed.IsEnabled || Track.IsChecked != true || editing) return;

@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using WindowsCalendar.OutlookTasks;
 using WindowsCalendar.Storage;
 
@@ -50,6 +52,20 @@ internal sealed partial class AccountWorkspace : IDisposable
 
     private ChangeQueue Queue => queue ??= new ChangeQueue(database ??= open());
     internal void Backup() => database!.CreateRecoveryPoint();
+
+    internal delegate Task UseSource(AccessSource source, Func<EditorSession, CancellationToken, Task> action);
+
+    internal AutomationRequests CreateRequests(UseSource use) => new(Queue, Access,
+        (source, change, check) => use(source, async (session, token) =>
+        {
+            if (!session.Visible(source.Id) || !session.CanEdit(change)) throw new ChangeRejected("FORBIDDEN");
+            await session.RefreshAsync(token, retainSnapshot: true);
+            token.ThrowIfCancellationRequested();
+            check();
+            var operation = session.Apply(change, DateTimeOffset.UtcNow);
+            await session.DeliverAsync(operation, token);
+            Backup();
+        }));
 
     internal EditorSession OutlookEditor(OutlookTaskReader reader, OutlookTaskFolder folder, Func<bool> enabled,
         Action refreshPanel)

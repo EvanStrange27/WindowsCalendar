@@ -55,6 +55,10 @@ internal static class DeliveryChecks
             .Replace("END:VEVENT", "X-FIXTURE:preserve\r\nEND:VEVENT");
         server.Tag = "\"phone\"";
         var edit = Attempt(data with { Location = "Studio" }, original);
+        var strict = edit with { Operation = edit.Operation with {
+            Change = edit.Operation.Change with { StrictVersion = true } } };
+        check((await Send(strict)).Result == Delivery.Conflict && server.PutCount == 1,
+            "Approved preview cannot merge a new remote time");
         var confirmed = await Send(edit);
         check(confirmed.Result == Delivery.Verified && confirmed.Item!.Data.Location == "Studio" &&
             confirmed.Item.Data.When!.Start == start.AddMinutes(15) && server.Stored.Contains("X-FIXTURE:preserve") &&

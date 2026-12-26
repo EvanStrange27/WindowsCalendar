@@ -23,6 +23,7 @@
       <TextBlock Text="CLI 和 MCP 共用授权。同一 Windows 用户的其他程序也能读取所选内容，结果可能进入助手的对话。"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <Button x:Name="Approvals" Content="查看自动化审批…" Background="White" Margin="0,0,0,9"/>
       <TextBlock Foreground="#616168" FontSize="13" Margin="0,0,0,12"
                  Text="仅本次连接有效。关闭来源窗口、撤销授权、暂停、进入隐私模式或退出应用会停止共享。"/>
       <DockPanel LastChildFill="False">
@@ -39,6 +40,14 @@
             <TextBlock x:Name="Guide" Margin="0,7,0,1" Foreground="#626268" FontSize="13"
                        Text="请先在来源窗口勾选加密保存并完成读取，然后点「重读范围」。"/>
             <StackPanel x:Name="Choices"/>
+          </StackPanel>
+        </Border>
+        <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">
+          <StackPanel>
+            <TextBlock Text="允许申请修改" FontWeight="SemiBold"/>
+            <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
+                       Text="先选择查询来源，再单独勾选。每条都要在本机批准。仅支持普通记录，暂不允许删除。"/>
+            <StackPanel x:Name="WriteChoices"/>
           </StackPanel>
         </Border>
         <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">

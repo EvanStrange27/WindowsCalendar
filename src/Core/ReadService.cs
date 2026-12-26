@@ -17,7 +17,9 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     private IReadOnlyList<Appointment> events = book.Events;
     private long generation;
     private long permission;
-    private bool Writable => book.Demo && automation?.WriteEnabled == true;
+    public AutomationRequests? Actions { get; set; } = automation;
+    private bool Writable => Actions?.WriteEnabled == true && (book.Demo || scope?.HasWrite == true);
+    private bool CanModify(string id) => Writable && (book.Demo || Actions!.CanModify(id));
     private IEnumerable<Appointment> Events => book.Demo ? book.Events :
         book.Events.Where(e => scope!.Allows(SourceKind.ICloud, e.SourceId));
     private IEnumerable<Todo> Todos => book.Demo ? book.Tasks :
@@ -31,17 +33,17 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         scope?.Reconcile();
         var grants = scope?.Granted ?? [];
         bool enabled = (book.Demo || grants.Count > 0) && !privacy;
-        if (!enabled) automation?.SetWriteEnabled(false);
+        if (!enabled && book.Demo) Actions?.SetWriteEnabled(false);
         if (!enabled || snapshot != book.AsOf || !ReferenceEquals(tasks, book.Tasks) ||
             !ReferenceEquals(events, book.Events) || permission != (scope?.Generation ?? 0) ||
-            generation != (automation?.Generation ?? 0))
+            generation != (Actions?.Generation ?? 0))
         {
             ClearCursors();
             snapshot = book.AsOf;
             tasks = book.Tasks;
             events = book.Events;
             permission = scope?.Generation ?? 0;
-            generation = automation?.Generation ?? 0;
+            generation = Actions?.Generation ?? 0;
         }
 
         try
@@ -165,7 +167,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     break;
                 default:
                     if (!Writable) throw new ChangeRejected("READ_ONLY");
-                    return Success(automation!.Call(name, args, paused));
+                    return Success(Actions!.Call(name, args, paused));
             }
             var page = Page(name, args, rows);
             return page == null ? ReadTools.Error("INVALID_INPUT", "游标已失效或查询已改变，请从第一页重新查询。") : Success(page);
@@ -250,7 +252,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         {
             ["kind"] = "task", ["id"] = task.Id, ["version"] = $"v{task.Revision}", ["sourceId"] = task.SourceId ?? TaskSource,
             ["title"] = Title(task.Title), ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
-            ["writable"] = Writable, ["remindAt"] = task.RemindAt
+            ["writable"] = CanModify(task.Id), ["remindAt"] = task.RemindAt
         };
         if (includeNotes) data["notes"] = Detail(task.Notes, 4096);
         return data;
@@ -265,7 +267,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         var data = new Dictionary<string, object?>
         {
             ["kind"] = "event", ["id"] = entry.Id, ["version"] = $"v{entry.Revision}", ["sourceId"] = entry.SourceId,
-            ["title"] = Title(entry.Title), ["writable"] = Writable, ["when"] = when,
+            ["title"] = Title(entry.Title), ["writable"] = CanModify(entry.Id), ["when"] = when,
             ["reminderMinutes"] = entry.ReminderMinutes
         };
         if (book.Demo || scope?.Locations == true) data["location"] = Detail(entry.Location, 256);

@@ -74,6 +74,8 @@ public sealed partial class ICloudClient
                 if (path != prior.Id) return new(Delivery.Conflict);
                 uid = prior.UniqueId;
                 var latest = await ReadOriginalAsync(target, source.Id, path, uid, ct);
+                if (change.StrictVersion && (latest.Version != prior.Version || latest.Data != prior.Data))
+                    return new(Delivery.Conflict, latest);
                 var comparison = ItemMerge.Compare(change.Baseline ?? prior.Data, desired, latest.Data);
                 if (comparison.HasConflict) return new(Delivery.Conflict, latest);
                 desired = comparison.Resolve()!;

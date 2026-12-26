@@ -1,15 +1,59 @@
+using System.Threading;
+using System.Threading.Tasks;
+
 namespace WindowsCalendar.Desktop;
 
 internal sealed partial class App
 {
-    private readonly AutomationRequests? automation;
+    private AutomationRequests? automation;
     private ConfirmWindow? confirmation;
     private DateTimeOffset? nextExpiry;
+    private Guid? showing;
+    private bool approving;
+
+    private Task UseAccount(AccessSource source, Func<EditorSession, CancellationToken, Task> action)
+    {
+        if (!AccountActive() || accountEditor != null) throw new ChangeRejected("BUSY");
+        if (source.Kind == SourceKind.Outlook && outlookWindow != null)
+            return outlookWindow.UseVerified((reader, folder, token) =>
+                action(accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount), token));
+        if (source.Kind == SourceKind.ICloud && cloudWindow != null)
+            return cloudWindow.UseVerified((client, selection, token) =>
+                action(accounts!.CalendarEditor(client, selection, AccountActive, RefreshAccount, source.Id), token));
+        throw new ChangeRejected("TARGET_REQUIRED");
+    }
+
+    private void RefreshAuthorization()
+    {
+        if (exiting || accounts == null) return;
+        if (accounts.Access.HasWrite && automation == null)
+        {
+            try
+            {
+                automation = accounts.CreateRequests(UseAccount);
+                automation.ApprovalRequested += () => Dispatcher.BeginInvoke(() => ShowApproval());
+                service.Actions = automation;
+            }
+            catch (Exception error) when (IsStorageError(error))
+            {
+                accounts.Access.Revoke();
+                MessageBox.Show("无法读取本机操作记录，已停止共享。", "WindowsCalendar");
+            }
+        }
+        if (showing != null && automation?.Pending.Any(p => p.Change.RequestId == showing) != true)
+            confirmation?.Close();
+        service.ClearCursors();
+        SyncApprovals();
+    }
 
     private void SetPermission(bool enabled)
     {
+        if (accounts != null)
+        {
+            if (!enabled) accounts.Access.Revoke();
+        }
+        else automation?.SetWriteEnabled(enabled && !state.Privacy && !state.Paused && !exiting);
         if (automation == null) return;
-        automation.SetWriteEnabled(enabled && !state.Privacy && !state.Paused && !exiting);
         if (!automation.WriteEnabled) confirmation?.Close();
         service.ClearCursors();
         SyncApprovals();
@@ -17,10 +61,14 @@ internal sealed partial class App
 
     private void SyncApprovals()
     {
-        if (automation == null) return;
-        var requests = automation.Pending;
+        var requests = automation?.Pending ?? [];
         nextExpiry = requests.FirstOrDefault()?.ExpiresAt;
-        if (settings == null) return;
+        if (accessWindow != null)
+        {
+            accessWindow.Approvals.IsEnabled = requests.Count > 0;
+            accessWindow.Approvals.Content = requests.Count > 0 ? $"查看待批准的请求（{requests.Count}）" : "暂无待批准的请求";
+        }
+        if (settings == null || automation == null || !book.Demo) return;
         settings.SetAccess(automation.WriteEnabled);
         settings.Requests.IsEnabled = requests.Count > 0;
         settings.Requests.Content = requests.Count > 0 ? $"查看待批准的请求（{requests.Count}）" : "暂无待批准的请求";
@@ -39,7 +87,8 @@ internal sealed partial class App
 
     private void ShowApproval(bool openSettings = false)
     {
-        if (automation == null || state.Privacy || state.Paused || exiting) return;
+        if (state.Privacy || state.Paused || exiting || approving) return;
+        if (automation == null) { if (openSettings) OpenAccess(); return; }
         try
         {
             SyncApprovals();
@@ -50,26 +99,32 @@ internal sealed partial class App
             }
             if (automation.Pending.FirstOrDefault() is not { } approval)
             {
-                if (openSettings) OpenSettings();
+                if (openSettings) { if (book.Demo) OpenSettings(); else OpenAccess(); }
                 return;
             }
-            var dialog = new ConfirmWindow("离线演示", approval.SourceName, approval.Change, approval);
+            string provider = book.Demo ? "离线演示" : approval.Change.Data.When == null ? "Outlook" : "iCloud";
+            var dialog = new ConfirmWindow(provider, approval.SourceName, approval.Change, approval);
             confirmation = dialog;
-            dialog.Closed += (_, _) =>
+            showing = approval.Change.RequestId;
+            dialog.Closed += async (_, _) =>
             {
                 confirmation = null;
+                showing = null;
                 if (state.Privacy || state.Paused || exiting || !automation.WriteEnabled) return;
                 try
                 {
                     if (dialog.Choice is { } choice)
                     {
-                        automation.Decide(approval.Change.RequestId, choice);
-                        if (choice && workspace!.Queue.Find(approval.Change.RequestId) != null)
+                        approving = true;
+                        try { await automation.DecideAsync(approval.Change.RequestId, choice); }
+                        finally { approving = false; }
+                        if (exiting) return;
+                        if (choice && workspace?.Queue.Find(approval.Change.RequestId) != null)
                         {
                             store!.CreateRecoveryPoint();
                             if (approval.Change.Delete && agenda?.IsVisible != true) OpenAgenda(new());
                         }
-                        Dispatcher.BeginInvoke(() => ShowApproval());
+                        _ = Dispatcher.BeginInvoke(() => ShowApproval());
                     }
                     SyncApprovals();
                 }

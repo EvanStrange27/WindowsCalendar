@@ -37,7 +37,7 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
 }
 
 public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
-    bool Delete = false, ItemData? Baseline = null);
+    bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false);
 public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
 public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null);
 public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly }

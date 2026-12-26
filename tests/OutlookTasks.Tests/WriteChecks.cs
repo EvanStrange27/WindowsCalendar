@@ -35,6 +35,15 @@ internal static class WriteChecks
         var first = saved.Item!;
         var rename = Attempt(data with { Title = "desktop" }, first);
         server.Item!.Complete = true;
+        var strict = rename with { Operation = rename.Operation with {
+            Change = rename.Operation.Change with { StrictVersion = true } } };
+        check((await Write(strict)).Result == Delivery.Conflict && server.Saves == 1,
+            "Approved previews cannot rebase even a distinct field");
+        server.Item.Complete = false;
+        server.Item.LastModificationTime = server.Item.LastModificationTime.AddSeconds(1);
+        check((await Write(strict)).Result == Delivery.Conflict && server.Saves == 1,
+            "A changed remote version invalidates approval");
+        server.Item.Complete = true;
         var combined = await Write(rename);
         check(combined.Item?.Data is { Title: "desktop", Completed: true } && server.Saves == 2,
             "Read fresh state and keep independent completion even within the same timestamp");

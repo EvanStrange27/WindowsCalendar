@@ -39,6 +39,13 @@ internal static class AccountWorkspaceChecks
                 permissions.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 check(session.Access.Granted.Single().Id == book.Tasks.Single().SourceId &&
                     !session.Access.Notes, "Explicit approval uses local keys only");
+                var write = (CheckBox)permissions.WriteChoices.Children[0];
+                check(!session.Access.HasWrite && write.IsEnabled && write.IsChecked == false,
+                    "Separate read and approval scopes");
+                write.IsChecked = true;
+                permissions.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                check(session.Access.HasWrite && permissions.Status.Text.Contains("逐条批准"),
+                    "Scoped edit permission still requires approval");
                 session.ReadOutlook(target, data, true);
                 check(session.Access.Granted.Count == 1, "An identical verified target retains access");
                 check(book.Tasks.Single().Id == id && book.Tasks.Single().Revision == 1, "Idempotent manual scan");
@@ -63,6 +70,7 @@ internal static class AccountWorkspaceChecks
                 CheckEditor(Path.Combine(folder.FullName, "editor.sqlite"), check);
                 CheckSelection(check);
                 CalendarEditorChecks.Run(Path.Combine(folder.FullName, "calendar.sqlite"), check);
+                AccountApprovalChecks.Run(Path.Combine(folder.FullName, "permission.sqlite"), check);
             }
             finally { SynchronizationContext.SetSynchronizationContext(prior); }
         }

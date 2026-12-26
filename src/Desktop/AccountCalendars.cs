@@ -83,29 +83,45 @@ internal sealed partial class AccountWorkspace
     }
 
     internal EditorSession CalendarEditor(ICloudClient client, CalendarSelection selected, Func<bool> enabled,
-        Action refreshPanel)
+        Action refreshPanel, string? onlySource = null)
     {
-        if (!ReferenceEquals(selection, selected) || visible.Count == 0 || !visible.Values.All(Queue.IsCurrent))
+        var targets = visible.Values.Where(s => onlySource == null || s.Id == onlySource).ToArray();
+        if (!ReferenceEquals(selection, selected) || targets.Length == 0 || !targets.All(Queue.IsCurrent))
             throw new ChangeRejected("TARGET_REQUIRED");
-        var defaultId = selected.ConfirmedDefault is { } calendar && !selected.IsDefaultHidden
+        var scoped = onlySource == null ? selected : new CalendarSelection(
+            selected.Visible.Where(c => visible[c.Id].Id == onlySource),
+            selected.ConfirmedDefault is { } original && !selected.IsDefaultHidden && visible[original.Id].Id == onlySource
+                ? original : null);
+        var defaultId = scoped.ConfirmedDefault is { } calendar && !scoped.IsDefaultHidden
             ? visible[calendar.Id].Id : null;
         bool Active() => ReferenceEquals(selected, selection) && enabled();
-        return new EditorSession(Queue, visible.Values, defaultId, Active, () =>
+        return new EditorSession(Queue, targets, defaultId, Active, () =>
         {
             if (!Active()) return;
             DisplayEvents();
             refreshPanel();
-        }, (attempt, ct) => client.SaveAsync(selected, attempt, ct), async ct =>
+        }, (attempt, ct) => client.SaveAsync(scoped, attempt, ct), async ct =>
         {
-            var fresh = selected.Rebind(await client.DiscoverAsync(ct));
-            if (fresh.Visible.Any(c => c.Name != visible[c.Id].Name))
+            var available = await client.DiscoverAsync(ct);
+            var fresh = scoped.Rebind(available);
+            if (fresh.Visible.Any(c => c.Name != visible[c.Id].Name || onlySource != null &&
+                    (!c.CanWrite || available.Count(other => other.Name == c.Name) != 1)))
                 throw new ChangeRejected("TARGET_REQUIRED");
             var start = DateTime.Today.AddDays(-30);
             var end = DateTime.Today.AddDays(181);
             var snapshot = await client.ReadForSyncAsync(fresh, start, end, ct);
             ct.ThrowIfCancellationRequested();
             if (!Active()) throw new ChangeRejected("FORBIDDEN");
+            int oldSkipped = unsupported;
+            var previousFrom = from;
+            var previousUntil = until;
             ImportCalendars(fresh, snapshot, DateOnly.FromDateTime(start), DateOnly.FromDateTime(end));
+            if (fresh.Visible.Count < selected.Visible.Count)
+            {
+                unsupported = Math.Max(unsupported, oldSkipped);
+                if (previousFrom > from) from = previousFrom;
+                if (previousUntil < until) until = previousUntil;
+            }
         });
     }
 }

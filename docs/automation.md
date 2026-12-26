@@ -39,7 +39,11 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 服务依据最早一份授权快照报告 `asOf`。若 `stale=true`，检查 `warnings`。其中 `outsideWindow` 表示超出日期范围，`partial` 表示有内容无法显示，`oldSnapshot` 表示快照已超过五分钟，`unconfirmed` 表示有未核对的操作，`paused` 表示已暂停，`syncing` 表示正在刷新。不能凭有这些提示的空列表推断用户空闲。内容较长时会提前分页，按 `nextCursor` 继续。
 
-使用 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 在隔离管道执行虚构账户授权测试，无需运行真实账户窗口。当前尚未通过 Dot 实际发起任务。
+若希望让助手申请修改，再勾选「允许申请修改」中的具体来源。写权限以查询权限为前提。两类来源齐全且默认日历可写时共可用 15 项。以 `availableTools` 及来源的 `capabilities` 为准。界面未启用删除、邀请和批量批准。Outlook 仅处理无日期无提醒的普通任务，支持新增、改名、完成和恢复。iCloud 支持普通日程新增和原日历内修改，新增必须使用已确认的默认日历。修改备注、地点还需对应字段的授权。
+
+修改现有记录的预览包含 `requiresCurrentVersion=true`。提交 `change_apply` 只登记申请。本人在电脑核对来源与字段并批准后，桌面先重读该来源，再次校验授权、有效期和版本。字段或版本变化会停止写入。查看原 `requestId` 的状态，冲突后重新获取详情并生成预览。撤权取消尚未提交的申请，重启不会补发。已向来源发出的操作可能仍有结果要核对。任何时候都不要用新请求编号重试结果不明的操作。
+
+使用 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 在隔离管道执行虚构账户授权及审批测试，无需运行真实账户窗口。测试程序通过自身的测试接口做出本地决策，正式程序不提供对应接口。当前尚未通过 Dot 实际发起任务。
 
 ## 🔌 两条接入路径
 
