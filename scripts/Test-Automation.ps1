@@ -7,6 +7,7 @@ param(
     [switch]$ExpectUnavailable,
     [switch]$ExpectAccountLocked,
     [switch]$ExerciseScope,
+    [switch]$ExerciseLifecycle,
     [switch]$ExerciseDemoApprovals,
     [switch]$ExerciseCodex
 )
@@ -14,6 +15,9 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false  # Error exit codes are part of the contract.
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 if ($ExpectUnavailable -and $ExpectAccountLocked) { throw 'Choose one host check at a time' }
+if ($ExerciseLifecycle -and ($ExerciseScope -or $ExpectUnavailable -or $ExpectAccountLocked)) {
+    throw 'Lifecycle tests require a new isolated demo host'
+}
 if ($ExerciseDemoApprovals -and ($ExpectUnavailable -or $ExpectAccountLocked)) { throw 'Demo approval tests require a new isolated host' }
 if ($ExerciseCodex -and !$ExerciseDemoApprovals) { throw 'Use -ExerciseDemoApprovals to run the Codex smoke test' }
 if ($ExerciseScope -and ($ExerciseDemoApprovals -or $ExpectUnavailable -or $ExpectAccountLocked)) { throw 'Scope tests require an isolated host' }
@@ -100,7 +104,7 @@ try {
             throw 'Scope fixture was not ready'
         }
     }
-    if ($ExerciseDemoApprovals) {
+    if ($ExerciseDemoApprovals -or $ExerciseLifecycle) {
         . "$PSScriptRoot/Demo-ApprovalChecks.ps1"
         $env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString('N')
         $exe = if ($PreviewDirectory) { Join-Path $PreviewDirectory 'WindowsCalendar.exe' }
@@ -116,6 +120,11 @@ try {
     $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
     $tools = (Invoke-WcalRpc 'tools/list' @{}).result.tools
     if ($ExerciseScope) { Test-ScopedOperations; return }
+    if ($ExerciseLifecycle -and !$ExerciseDemoApprovals) {
+        . "$PSScriptRoot/LifecycleChecks.ps1"
+        Test-DemoLifecycle
+        return
+    }
     if ($ExpectAccountLocked) {
         if ($tools.Count -ne 1 -or $tools[0].name -ne 'system_status') { throw 'Expected diagnostics only' }
         $status = Test-ReadCall 'system_status' @{}
@@ -170,6 +179,10 @@ try {
     'Passed 7 demo queries, discovery, error handling and v1 schema checks via CLI and MCP'
     if ($ExerciseDemoApprovals) { Test-DemoApprovals }
     if ($ExerciseCodex) { Test-CodexDemoApproval }
+    if ($ExerciseLifecycle) {
+        . "$PSScriptRoot/LifecycleChecks.ps1"
+        Test-DemoLifecycle
+    }
 } finally {
     $env:WCAL_DEMO_SESSION = $sessionBefore
     try {

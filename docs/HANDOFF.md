@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P4.6 已从面板进入原日程和待办，真实保存前仍需确认。下一步按验收矩阵补齐桌面设置与跨会话测试，并继续 Windows 本地更新和恢复演练。Dot 客户端、跨屏和部分字段仍未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。从 P4.6 先补 P6.1 演示生命周期测试，接下来完善位置、透明度、点击穿透和托盘失效恢复，仍需本地升级和回滚演练。Dot 尚未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -234,5 +234,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 在干净的 `b816636` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1`，682 项通过。`Get-FileHash` 与 `Expand-Archive` 核对 533009 字节、22 文件、程序集提交号和 SHA-256。使用解压后的程序通过 122 项 WPF 检查及 `scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <解压目录>` 的 `-ExerciseDemoApprovals -ExerciseCodex` 与 `-ExerciseScope` 两组运行时验证。此记录只对应 P4.5。
 - 为已跟踪的来源增加桌面编辑入口和托盘新建。只使用已核对的来源会话，待办勾选按原 ID 和版本进入预览。部分日期提示缺口，切换默认日历时撤销原会话授权。
 - `dotnet run --project tests/Desktop.Tests --no-restore` 首次发现演示恢复操作被拦截，修复后 134 项通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 694 项通过，零警告零错误。`scripts/Test-Automation.ps1 -Configuration Release` 两组运行时验证通过。`node scripts/Build-Docs.cjs` 重建阅读版。尚未用真实账户操作这些快捷入口。
+
+### P6.1 · 单实例、权限、暂停与草稿跨进程恢复
+
+- 从 `e723b6d` 继续。设置与托盘同步暂停和锁定位置，系统结束会话时尝试刷新未保存的草稿。新增 `-ExerciseLifecycle`，独立演示会话通过原进程的子进程和精确可执行路径识别重启实例。
+- `dotnet run --project tests/Desktop.Tests --no-restore` 137 项通过。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseLifecycle` 首次未取得替换进程的退出码，改为提前保留句柄后通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 697 项，零警告零错误。`scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex -ExerciseLifecycle` 及同脚本 `-ExerciseScope` 均通过。`node scripts/Build-Docs.cjs` 更新离线版。
+- 未重启 Explorer、注销、调整显示器或触碰用户的 Outlook 和 iCloud。尚无物理多屏、长时休眠或 Dot 端到端证据。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

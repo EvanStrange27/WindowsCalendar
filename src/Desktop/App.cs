@@ -126,7 +126,7 @@ internal sealed partial class App : Application
         tray.Toggle += Toggle;
         tray.Failed += Rescue;
         tray.AddItem("显示 / 隐藏面板", Toggle);
-        tray.AddItem("锁定位置", () => { state.Locked = !state.Locked; Save(); }, () => state.Locked);
+        tray.AddItem("锁定位置", () => { state.Locked = !state.Locked; settings?.Sync(); Save(); }, () => state.Locked);
         tray.AddItem("重置布局", Reset);
         tray.Separator();
         tray.AddItem("隐私模式", TogglePrivacy, () => state.Privacy);
@@ -167,7 +167,15 @@ internal sealed partial class App : Application
         };
         timer.Start();
         SystemEvents.DisplaySettingsChanged += OnDisplayChange;
-        SessionEnding += (_, _) => { restarting = false; exiting = true; Save(); };
+        SessionEnding += (_, _) =>
+        {
+            restarting = false;
+            exiting = true;
+            agenda?.FlushChanges();
+            accountEditor?.FlushChanges();
+            SetPermission(false);
+            Save();
+        };
         var server = new PipeHost(book.Demo, (request, token) =>
             Dispatcher.InvokeAsync(() => Dispatch(request), DispatcherPriority.Normal, token).Task);
         _ = Task.Run(() => server.ListenAsync(stopping.Token));

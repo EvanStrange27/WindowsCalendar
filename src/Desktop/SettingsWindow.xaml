@@ -49,6 +49,8 @@
             <Slider x:Name="ScaleChoice" Minimum="60" Maximum="130" TickFrequency="5" IsSnapToTickEnabled="True"/>
           </DockPanel>
           <CheckBox x:Name="Private" Content="隐私模式 · 隐藏详情并关闭自动化" Margin="0,14,0,10"/>
+          <CheckBox x:Name="Pause" Content="暂停读取 · 断开来源并撤销自动化授权" Margin="0,0,0,10"/>
+          <CheckBox x:Name="LockPosition" Content="锁定面板位置" Margin="0,0,0,10"/>
           <CheckBox x:Name="Compat" Content="使用兼容窗口（重启生效）"/>
         </StackPanel>
       </Border>

@@ -1,0 +1,118 @@
+# Called from Test-Automation only. Every UI operation uses the PID of the newly launched demo.
+function Switch-FixtureSetting([string]$Name) {
+    (Get-FixtureControl $settings $Name).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Start-Sleep -Milliseconds 200
+}
+
+function Test-FixtureForwarding {
+    $forwarder = Start-Process -FilePath $exe -ArgumentList '--demo','--settings' -WindowStyle Hidden -PassThru
+    try {
+        if (!$forwarder.WaitForExit(7500) -or $forwarder.ExitCode -ne 0 -or $desktop.HasExited) {
+            throw 'Second launch did not forward the settings request'
+        }
+        $script:settings = Find-FixtureWindow 'WindowsCalendar · 设置与布局'
+    } finally {
+        if (!$forwarder.HasExited) { $forwarder.Kill() }
+        $forwarder.Dispose()
+    }
+}
+
+function Restart-FixtureHost {
+    $original = $desktop
+    $script:settings = $null
+    $oldWindow = Find-FixtureWindow 'WindowsCalendar · 设置与布局'
+    Invoke-FixtureButton $oldWindow Restart
+    if (!$original.WaitForExit(6500) -or $original.ExitCode -ne 0) { throw 'Original process did not stop' }
+    $rootPath = (Resolve-Path -LiteralPath $exe).Path
+    $limit = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        $children = @(Get-CimInstance -ClassName Win32_Process -Filter (
+            "ParentProcessId = " + $original.Id + " AND Name = 'WindowsCalendar.exe'") |
+            Where-Object { $_.ExecutablePath -eq $rootPath -and $_.CommandLine -match '--demo --restart$' })
+        if ($children.Count -eq 1) { break }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $limit)
+    if ($children.Count -ne 1) { throw 'Expected exactly one replacement from this isolated PID' }
+    $replacement = Get-Process -Id $children[0].ProcessId
+    if ($replacement.Path -ne $rootPath) { throw 'Replacement process mismatch' }
+    # Hold the process handle while it is still alive so ExitCode remains available after shutdown.
+    $null = $replacement.Handle
+    $script:desktop = $replacement
+    $original.Dispose()
+    # Wait for the new instance to own its demo pipe before testing forwarding.
+    do {
+        $answer = & $wcal system status --demo --json | ConvertFrom-Json
+        if ($answer.ok -and $answer.data.mode -eq 'demo') { break }
+        Start-Sleep -Milliseconds 120
+    } while ([DateTime]::UtcNow -lt $limit)
+    if (!$answer.ok -or $answer.data.mode -ne 'demo') { throw 'No replacement demo host' }
+    Test-FixtureForwarding
+}
+
+function Test-DemoLifecycle {
+    if ($env:WCAL_DEMO_SESSION -notmatch '^[0-9a-f]{32}$' -or !$desktop -or $desktop.HasExited) {
+        throw 'Requires an isolated running demo'
+    }
+    Test-FixtureForwarding
+    $status = Test-ReadCall 'system_status' @{}
+    if ($status.mode -ne 'demo' -or $status.paused) { throw 'Unexpected initial state' }
+    if ($status.access -eq 'read') { Switch-FixturePermission }
+    if ((Test-ReadCall 'system_status' @{}).access -ne 'write') { throw 'Demo grants not ready' }
+    $unapproved = '隔离申请' + [guid]::NewGuid().ToString('N')
+    $proposal = Test-ReadCall 'task_create' @{title=$unapproved}
+    $request = @{requestId=[guid]::NewGuid().ToString();previewId=$proposal.previewId}
+    if ((Test-ReadCall 'change_apply' $request).state -ne 'awaitingApproval') { throw 'Missing pending application' }
+    $dialog = Find-FixtureWindow 'WindowsCalendar · 自动化审批'
+    Invoke-FixtureButton $dialog Back
+    $marker = '隔离草稿' + [guid]::NewGuid().ToString('N')
+    Invoke-FixtureButton $settings Editor
+    $editor = Find-FixtureWindow 'WindowsCalendar · 日程与待办'
+    Invoke-FixtureButton $editor NewTask
+    $box = (Get-FixtureControl $editor Subject).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    $box.SetValue($marker)
+    if ($box.Current.Value -ne $marker) { throw 'Fixture typing failed' }
+    Switch-FixtureSetting LockPosition
+    Switch-FixtureSetting Pause
+    $paused = Test-ReadCall 'system_status' @{}
+    if (!$paused.paused -or $paused.access -ne 'read' -or (Get-FixtureControl $settings AllowChanges).Current.IsEnabled) {
+        throw 'Pause did not stop demo write requests'
+    }
+    $null = Test-ReadCall 'task_create' @{title='fixture'} 3 'READ_ONLY'
+    if ((Test-ReadCall 'task_list' @{query=$marker}).items.Count) { throw 'Draft visible to tools' }
+    Switch-FixtureSetting Private
+    if ((Test-ReadCall 'system_status' @{}).access -ne 'disabled') { throw 'Privacy did not revoke data access' }
+    Restart-FixtureHost
+    $restored = Test-ReadCall 'system_status' @{}
+    if (!$restored.paused -or $restored.access -ne 'disabled' -or
+        (Get-FixtureControl $settings LockPosition).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'On') {
+        throw 'Restart lost pause, privacy or position lock'
+    }
+    Switch-FixtureSetting Private
+    Switch-FixtureSetting Pause
+    if ((Test-ReadCall 'system_status' @{}).access -ne 'read' -or
+        (Test-ReadCall 'task_list' @{query=$marker}).items.Count) { throw 'Restart restored write grants or published a draft' }
+    Switch-FixturePermission
+    if ((Test-ReadCall 'change_status' @{requestId=$request.requestId}).state -ne 'cancelled' -or
+        (Test-ReadCall 'change_apply' $request).state -ne 'cancelled' -or
+        (Test-ReadCall 'task_list' @{query=$unapproved}).items.Count) { throw 'Restart resurrected a deferred request' }
+    Switch-FixturePermission
+    Invoke-FixtureButton $settings Editor
+    $editor = Find-FixtureWindow 'WindowsCalendar · 日程与待办'
+    $match = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::NameProperty, '草稿 ' + $marker)
+    $draft = $editor.FindFirst([Windows.Automation.TreeScope]::Descendants, $match)
+    if (!$draft) { throw 'Cannot recover the original local draft' }
+    $draft.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 200
+    if ((Get-FixtureControl $editor Subject).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value -ne $marker) {
+        throw 'Draft contents not restored'
+    }
+    Invoke-FixtureButton $editor Save
+    if ((Test-ReadCall 'task_list' @{query=$marker}).items.Count -ne 1) { throw 'Save did not produce exactly one task' }
+    Invoke-FixtureButton $settings Exit
+    if (!$desktop.WaitForExit(6000)) { throw 'Demo is still running' }
+    if ($null -eq $desktop.ExitCode) { throw 'Missing exit code from replacement' }
+    if ($desktop.ExitCode -ne 0) { throw "Unexpected demo exit code $($desktop.ExitCode)" }
+    $null = Test-ReadCall 'system_status' @{} 6 'HOST_UNAVAILABLE'
+    'Passed second launch, pause, privacy, lock, restart, draft recovery, live MCP reconnect, save and exit'
+}

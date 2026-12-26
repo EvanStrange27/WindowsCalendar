@@ -9,6 +9,24 @@ internal static class AgendaChecks
 {
     internal static void Run(Action<bool, string> check)
     {
+        var state = new PanelState();
+        var settingsBook = new CalendarBook(true, new DateOnly(2031, 10, 1));
+        using var updates = new UpdateCheck();
+        int refreshes = 0;
+        var settings = new SettingsWindow(state, settingsBook, false, () => refreshes++,
+            () => { }, () => { }, () => { }, () => { }, updates, default);
+        settings.Pause.IsChecked = true;
+        settings.Sync();
+        check(state.Paused && !settings.DemoAccess.IsEnabled && !settings.Activity.IsEnabled &&
+            refreshes == 1, "Pause in settings disables assistant access");
+        state.Paused = false;
+        state.Locked = true;
+        settings.Sync();
+        check(settings.Pause.IsChecked == false && settings.LockPosition.IsChecked == true &&
+            refreshes == 1 && settings.DemoAccess.IsEnabled, "Tray and settings share the same pause and lock state");
+        settings.LockPosition.IsChecked = false;
+        check(!state.Locked && refreshes == 2, "Unlocking never toggles pause");
+        settings.Close();
         var directory = Directory.CreateTempSubdirectory("WindowsCalendar-Agenda-");
         try { Test(Path.Combine(directory.FullName, "test.sqlite"), check); }
         finally { directory.Delete(true); }

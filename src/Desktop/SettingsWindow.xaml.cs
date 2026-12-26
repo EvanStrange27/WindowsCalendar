@@ -36,6 +36,7 @@ internal partial class SettingsWindow : Window
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         Editor.Click += (_, _) => EditorRequested?.Invoke();
         DemoAccess.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+        if (demo) Pause.Content = "暂停读取 · 停止接受修改申请";
         AllowChanges.Checked += (_, _) => { if (!syncing) PermissionChanged?.Invoke(true); };
         AllowChanges.Unchecked += (_, _) => { if (!syncing) PermissionChanged?.Invoke(false); };
         Requests.Click += (_, _) => RequestsOpened?.Invoke();
@@ -60,6 +61,22 @@ internal partial class SettingsWindow : Window
         }
         Private.Checked += ApplyPrivacy;
         Private.Unchecked += ApplyPrivacy;
+        void ApplyPause(object sender, RoutedEventArgs args)
+        {
+            if (syncing) return;
+            state.Paused = Pause.IsChecked == true;
+            refresh();
+        }
+        void ApplyLock(object sender, RoutedEventArgs args)
+        {
+            if (syncing) return;
+            state.Locked = LockPosition.IsChecked == true;
+            refresh();
+        }
+        Pause.Checked += ApplyPause;
+        Pause.Unchecked += ApplyPause;
+        LockPosition.Checked += ApplyLock;
+        LockPosition.Unchecked += ApplyLock;
         Compat.Checked += ApplyCompatibility;
         Compat.Unchecked += ApplyCompatibility;
         Update.Click += (_, _) => CheckNow();
@@ -97,11 +114,13 @@ internal partial class SettingsWindow : Window
         ScaleChoice.Value = state.Scale * 100;
         SizeText.Text = $"{ScaleChoice.Value:0}%";
         Private.IsChecked = state.Privacy;
+        Pause.IsChecked = state.Paused;
+        LockPosition.IsChecked = state.Locked;
         Connections.IsEnabled = !state.Privacy && !state.Paused;
         Editor.IsEnabled = !state.Privacy;
         DemoAccess.IsEnabled = !state.Privacy && !state.Paused;
         Activity.IsEnabled = !state.Privacy && !state.Paused;
-        LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，请从托盘恢复。" :
+        LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，恢复后请重新连接来源。" :
             $"iCloud  {ReadTime(book.EventsReadAt)}" +
             (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +
             $"\nOutlook  {ReadTime(book.TasksReadAt)}";

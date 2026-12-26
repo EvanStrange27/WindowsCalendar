@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P4.6 已从面板进入原日程和待办，真实保存前仍需确认。下一步按验收矩阵补齐桌面设置与跨会话测试，并继续 Windows 本地更新和恢复演练。Dot 客户端、跨屏和部分字段仍未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。从 P4.6 先补 P6.1 演示生命周期测试，接下来完善位置、透明度、点击穿透和托盘失效恢复，仍需本地升级和回滚演练。Dot 尚未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -498,6 +498,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>在干净的 <code>b816636</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>，682 项通过。<code>Get-FileHash</code> 与 <code>Expand-Archive</code> 核对 533009 字节、22 文件、程序集提交号和 SHA-256。使用解压后的程序通过 122 项 WPF 检查及 <code>scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory &lt;解压目录&gt;</code> 的 <code>-ExerciseDemoApprovals -ExerciseCodex</code> 与 <code>-ExerciseScope</code> 两组运行时验证。此记录只对应 P4.5。</li>
 <li>为已跟踪的来源增加桌面编辑入口和托盘新建。只使用已核对的来源会话，待办勾选按原 ID 和版本进入预览。部分日期提示缺口，切换默认日历时撤销原会话授权。</li>
 <li><code>dotnet run --project tests/Desktop.Tests --no-restore</code> 首次发现演示恢复操作被拦截，修复后 134 项通过。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 694 项通过，零警告零错误。<code>scripts/Test-Automation.ps1 -Configuration Release</code> 两组运行时验证通过。<code>node scripts/Build-Docs.cjs</code> 重建阅读版。尚未用真实账户操作这些快捷入口。</li>
+</ul>
+<h4>P6.1 · 单实例、权限、暂停与草稿跨进程恢复</h4>
+<ul>
+<li>从 <code>e723b6d</code> 继续。设置与托盘同步暂停和锁定位置，系统结束会话时尝试刷新未保存的草稿。新增 <code>-ExerciseLifecycle</code>，独立演示会话通过原进程的子进程和精确可执行路径识别重启实例。</li>
+<li><code>dotnet run --project tests/Desktop.Tests --no-restore</code> 137 项通过。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseLifecycle</code> 首次未取得替换进程的退出码，改为提前保留句柄后通过。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 697 项，零警告零错误。<code>scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex -ExerciseLifecycle</code> 及同脚本 <code>-ExerciseScope</code> 均通过。<code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
+<li>未重启 Explorer、注销、调整显示器或触碰用户的 Outlook 和 iCloud。尚无物理多屏、长时休眠或 Dot 端到端证据。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1067,6 +1073,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 <h4>在电脑上核对结果</h4>
 <p>在托盘或设置打开「最近操作」，查看本机最近 20 条已登记的修改申请。列表按申请时间排列，显示动作、状态、来源类型和请求号前八位。短编号只是识别提示，工具查状态仍用完整的 <code>requestId</code>。列表不会显示标题、清单名、地点或备注。待批准的请求可从此窗口打开。隐私模式和暂停会关闭该窗口。</p>
 <p>演示区和账户区分开保存回执。重启后仍可从本机查看结果，不会自动开启共享。早期版本没有记录的时间和操作类型会显示为未知。旧的未批准申请显示已取消。此列表没有远程查询或批准接口。来源读回只表示已在对应服务或 Outlook 本机接口核对，手机同步另行确认。</p>
+<p><strong>隔离重启测试</strong>　在 Windows 交互会话运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle</code>。脚本只启动新的随机演示会话，验证第二次启动转发、锁定、暂停、隐私、重启、草稿、撤回的申请、同一 MCP 进程再次查询和退出后的离线错误。可加 <code>-PreviewDirectory &lt;解压目录&gt;</code> 复验本机 ZIP。测试不会关闭其他正在运行的桌面实例。</p>
 <h4>账户权限</h4>
 <p>无参数桌面和不带 <code>--demo</code> 的工具连接账户会话。默认只允许诊断。先在来源窗口选择加密保存并完整读取，保留窗口，在设置或托盘打开「自动化权限」。逐个勾选日历和清单，可另选允许返回地点或备注。点「应用选择」后生效。只读授权不会启用写入。同一 Windows 用户的程序也可使用该授权，内容可能进入助手的对话。请按需授权。</p>
 <p>只选一种来源时可见状态、来源、汇总和该类型的列表与详情。授权两种来源后可用七项查询。备注还要求单条详情显式传入 <code>includeNotes=true</code>。未授权的地点字段不返回。清单与日历不可根据名称自动替换。失效、重名或关闭某个来源窗口会移除该来源的权限。进入隐私模式、暂停或点「撤销全部」会停止共享，重新启动仍需授权。</p>
@@ -1544,7 +1551,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>D01</td>
 <td>同一会话连续启动两次，隐藏，单击托盘，关闭设置，重启，退出</td>
 <td>单实例、一个托盘图标，显示状态正确，退出后无本应用常驻写入者，用户 Outlook 不被关闭</td>
-<td>待测</td>
+<td>单实例、重启与退出通过，托盘图标和人工点击待联合复核，见 P6.1</td>
 </tr>
 <tr>
 <td>D02</td>
@@ -1562,7 +1569,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>D04</td>
 <td>演示模式下开启隐私、暂停、改动、重启、恢复</td>
 <td>不显示敏感文字，演示和真实数据隔离，草稿可找回，暂停不发请求</td>
-<td>隐私与草稿已验证，暂停待联合测试，见 P1.3</td>
+<td>演示区联合复验通过，见 P6.1。真实来源的网络观察待验</td>
 </tr>
 <tr>
 <td>O01</td>
@@ -1805,6 +1812,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P6.1 · 单实例、权限、暂停与草稿跨进程恢复</h4>
+<ul>
+<li>使用独立随机演示目录，第二次启动转发设置请求后退出。暂停拒绝修改申请，进入隐私后仅可查状态。应用自行重启后只有一个匹配的替换进程，暂停、隐私和位置锁定保持。原 MCP 进程可重新查询，关闭隐私和暂停仍只读。</li>
+<li>待批申请延后并撤权，重启后查询与重放都返回取消，未出现对应待办。未提交的虚构草稿不向客户端展示，重启后打开草稿仍有原内容，手动保存后只出现一次。退出码为零，此后 CLI 和已有 MCP 进程都返回宿主不可用。</li>
 </ul>
 <h4>P4.6 · 账户面板快捷编辑和状态预览</h4>
 <ul>
