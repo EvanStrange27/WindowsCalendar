@@ -39,6 +39,15 @@ internal static class AgendaChecks
             created = added.Id;
             check(added.Location == "Room 1" && model.Queue.Drafts.Count == 0 && book.Events.Count == 7,
                 "Save the latest event from controls");
+            window.Place.Text = "temporary";
+            window.Place.Text = "Room 1";
+            check(window.FlushChanges() && model.Queue.Drafts.Count == 0, "No draft for unchanged form values");
+            Click(window.Save);
+            check(book.Events.Single(e => e.Id == created).Revision == added.Revision, "No revision for a no-op");
+            window.Place.Text = "temporary";
+            window.FlushChanges();
+            window.Place.Text = "Room 1";
+            check(window.FlushChanges() && model.Queue.Drafts.Count == 0, "Discard reverted autosave");
             check(!window.Source.IsEnabled && window.Delete.Visibility == Visibility.Visible, "Lock source on existing item");
             window.AllDay.IsChecked = true;
             window.EndDate.SelectedDate = day.AddDays(2);

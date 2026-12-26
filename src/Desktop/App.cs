@@ -307,7 +307,14 @@ internal sealed class App : Application
 
     private void Finish(bool restart)
     {
-        if (exiting || agenda?.FlushChanges() == false || !Save()) return;
+        if (exiting) return;
+        if (agenda?.FlushChanges() == false)
+        {
+            if (state.Privacy) MessageBox.Show("有尚未保存的输入，请退出隐私模式后检查编辑器。", "WindowsCalendar");
+            else { agenda.Show(); agenda.Activate(); }
+            return;
+        }
+        if (!Save()) return;
         exiting = true;
         restarting = restart;
         Shutdown();

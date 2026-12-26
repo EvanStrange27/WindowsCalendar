@@ -410,6 +410,11 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，无警告和错误，共 368 项。用独立演示会话运行 <code>WindowsCalendar.exe --demo --settings</code>，窗口操作见验收。另运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1</code>、<code>node scripts/Test-Codex.mjs</code>，退出后用 <code>-ExpectUnavailable</code> 核对离线错误。</li>
 <li>本机用 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code> 初验依赖校验、许可复制和 ZIP。推送后需从干净提交重新构建并检验解压件。下一步补三方比较及并发冲突的恢复。此阶段尚无后台同步和自动化写入。</li>
 </ul>
+<h4>P1.3.1 · 消除打开即保存的问题</h4>
+<ul>
+<li>用 <code>scripts/New-Preview.ps1</code> 从干净的 <code>33dec36</code> 生成 ZIP，校验 22 个文件、版本与摘要。解压后 33 项窗口检查、<code>scripts/Test-Automation.ps1 -PreviewDirectory &lt;解压目录&gt;</code>、同命令加 <code>-ExpectAccountLocked</code>、<code>node scripts/Test-Codex.mjs &lt;解压目录&gt;</code> 通过。</li>
+<li>实际解压件激活日期模板时偶尔出现重复草稿。改为只监听编辑字段，并判断净变化。运行 <code>dotnet run --project tests/Desktop.Tests --no-restore</code>，36 项通过，另走实际窗口复验。退出时若无效输入阻塞保存，会显示编辑器或隐私提示。后续用本提交重打包。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -1682,9 +1687,14 @@ git push origin &quot;refs/tags/$tag&quot;
 </ul>
 <h4>P1.3 · 桌面本机编辑与重启</h4>
 <ul>
-<li>专用演示会话在 Windows 实际窗口新建日程、改地点和备注，另输入待办等待草稿保存。从设置退出并重启，日程和待办草稿各保留一条。选择器可切换日历，日期弹窗可以展开。隐私模式下编辑器隐藏，面板辅助功能树中无原测试标题，CLI 拒绝查询，恢复后草稿仍可选择。</li>
-<li>33 项离线 WPF 测试覆盖日期筛选、时间逆序、全天最后一天、草稿、重启、放弃、删除撤销及原有 iCloud 读取。56 项存储测试含重启不重复导入、自动保存后继续输入立即提交、外部勾选不清理编辑稿。演示操作不进入账户发送队列。</li>
-<li>同一演示会话中 CLI、MCP 的七项查询通过，隔离 Codex 客户端可发现和调用，桌面退出后两端报告不可用。未验证 Dot、真实账户编辑或持续同步。</li>
+<li><p>P1.3.1 复验。在解压件中发现日期控件显示时可能触发未编辑的草稿。增加未修改保存、撤回输入与自动保存后恢复原值三项测试。修正后实际重启并打开原日程，等待超过自动保存周期，无多余草稿，原样保存不递增版本，原待办草稿仍存在。</p>
+</li>
+<li><p>专用演示会话在 Windows 实际窗口新建日程、改地点和备注，另输入待办等待草稿保存。从设置退出并重启，日程和待办草稿各保留一条。选择器可切换日历，日期弹窗可以展开。隐私模式下编辑器隐藏，面板辅助功能树中无原测试标题，CLI 拒绝查询，恢复后草稿仍可选择。</p>
+</li>
+<li><p>33 项离线 WPF 测试覆盖日期筛选、时间逆序、全天最后一天、草稿、重启、放弃、删除撤销及原有 iCloud 读取。56 项存储测试含重启不重复导入、自动保存后继续输入立即提交、外部勾选不清理编辑稿。演示操作不进入账户发送队列。</p>
+</li>
+<li><p>同一演示会话中 CLI、MCP 的七项查询通过，隔离 Codex 客户端可发现和调用，桌面退出后两端报告不可用。未验证 Dot、真实账户编辑或持续同步。</p>
+</li>
 </ul>
 <h4>P0.10 · 经授权的两条真实记录</h4>
 <ul>

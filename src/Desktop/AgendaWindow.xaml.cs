@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -33,9 +32,14 @@ internal partial class AgendaWindow : Window
         MaxWidth = SystemParameters.WorkArea.Width;
         Message.Text = Hint;
         Search.TextChanged += (_, _) => RefreshList();
-        Fields.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => Edited()));
-        Fields.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => Edited()));
-        Fields.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => Edited()));
+        // Ignore template controls (date display, popup toggle) that change when first rendered.
+        foreach (var text in new[] { Subject, Notes, Place, StartTime, EndTime })
+            text.TextChanged += (_, _) => Edited();
+        foreach (var box in new[] { AllDay, HasDue, Done })
+        {
+            box.Checked += (_, _) => Edited();
+            box.Unchecked += (_, _) => Edited();
+        }
         Source.SelectionChanged += (_, _) => Edited();
         foreach (var picker in new[] { StartDate, EndDate, Due })
             picker.SelectedDateChanged += (_, _) => Edited();
@@ -286,6 +290,8 @@ internal partial class AgendaWindow : Window
         return Protect(() =>
         {
             var draft = ReadForm();
+            if (Unchanged(draft)) return;
+            if (draft == current) { dirty = false; return; }
             workspace.Queue.SaveDraft(draft);
             dirty = false;
             current = draft;
@@ -295,11 +301,29 @@ internal partial class AgendaWindow : Window
         });
     }
 
+    private bool Unchanged(ItemChange edit)
+    {
+        var row = workspace.Queue.Item(edit.ItemId);
+        if (row == null || row.Value.Deleted || row.Revision != edit.ExpectedRevision ||
+            row.Value.Data != edit.Data) return false;
+        if (workspace.Queue.Drafts.Any(d => d.ItemId == edit.ItemId && d.RequestId == edit.RequestId))
+        {
+            workspace.Queue.DiscardDraft(edit.ItemId);
+            RefreshList();
+        }
+        current = edit;
+        dirty = false;
+        saveTimer.Stop();
+        Message.Text = "内容未改变。";
+        return true;
+    }
+
     private void SaveClick(object sender, RoutedEventArgs e) => Protect(() =>
     {
         if (current == null) return;
         var change = ReadForm();
         if (string.IsNullOrWhiteSpace(change.Data.Title)) throw new FormatException("请填写标题。");
+        if (Unchanged(change)) return;
         workspace.Apply(change, DateTimeOffset.UtcNow);
         saveTimer.Stop();
         LoadForm(workspace.Edit(change.ItemId.ToString("N")));

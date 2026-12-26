@@ -146,4 +146,9 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，无警告和错误，共 368 项。用独立演示会话运行 `WindowsCalendar.exe --demo --settings`，窗口操作见验收。另运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1`、`node scripts/Test-Codex.mjs`，退出后用 `-ExpectUnavailable` 核对离线错误。
 - 本机用 `pwsh -NoProfile -File scripts/New-Preview.ps1` 初验依赖校验、许可复制和 ZIP。推送后需从干净提交重新构建并检验解压件。下一步补三方比较及并发冲突的恢复。此阶段尚无后台同步和自动化写入。
 
+### P1.3.1 · 消除打开即保存的问题
+
+- 用 `scripts/New-Preview.ps1` 从干净的 `33dec36` 生成 ZIP，校验 22 个文件、版本与摘要。解压后 33 项窗口检查、`scripts/Test-Automation.ps1 -PreviewDirectory <解压目录>`、同命令加 `-ExpectAccountLocked`、`node scripts/Test-Codex.mjs <解压目录>` 通过。
+- 实际解压件激活日期模板时偶尔出现重复草稿。改为只监听编辑字段，并判断净变化。运行 `dotnet run --project tests/Desktop.Tests --no-restore`，36 项通过，另走实际窗口复验。退出时若无效输入阻塞保存，会显示编辑器或隐私提示。后续用本提交重打包。
+
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
