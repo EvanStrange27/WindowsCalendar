@@ -76,6 +76,17 @@ internal static class MultiListChecks
         Read();
         check(owner.CanOpenTasks && owner.TaskSource == null && owner.Access.Available.Count == 2 &&
             !owner.Access.Available.Any(s => s.IsDefault), "Read multiple lists with no default");
+        var noDefault = owner.OutlookEditor(reader, new OutlookSelection(
+            view.Folders.SelectedItems.Cast<OutlookTaskFolder>().ToArray(), null), () => true, () => { });
+        var choose = new AgendaWindow(noDefault, owner.Backup);
+        choose.Open(new(NewTask: true));
+        check(choose.NewTask.Visibility == Visibility.Visible && choose.Source.IsEnabled &&
+            choose.Source.SelectedIndex == -1 && !choose.Fields.IsEnabled && !choose.Save.IsEnabled,
+            "With no default the new task waits for a deliberate selection");
+        choose.Source.SelectedItem = "House";
+        check(choose.Fields.IsEnabled && choose.Save.IsEnabled && first.Added + second.Added == 0 &&
+            noDefault.TaskList == null, "Choosing a new-task destination never assigns a default or sends a write");
+        choose.Close();
         view.NewList.SelectedItem = target;
         check(!owner.CanOpenTasks && book.Tasks.Count == 0 && view.Track.IsChecked == true,
             "Default change requires a fresh read before opening an editor");

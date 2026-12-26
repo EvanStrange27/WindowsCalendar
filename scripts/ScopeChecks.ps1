@@ -192,7 +192,47 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'event_get' @{id=$instance.id} 3 'FORBIDDEN'
     $null = Test-ReadCall 'event_get' @{id=$entry.id} 3 'FORBIDDEN'
     Test-ScopedAutoApproval
-    'Passed scoped projection, same-name calendars, recurrence, pull, permission restore, independent automatic changes and deletions, and durable revocation on both adapters without an account'
+    Test-ExplicitCreation
+    'Passed scoped projection, same-name calendars, explicit creation on both providers, recurrence, pull, permission restore, automatic changes and deletions, and durable revocation on both adapters without an account'
+}
+
+function Test-ExplicitCreation {
+    Set-FixtureScope target-tests 16
+    $all = (Test-ReadCall 'source_list' @{}).items
+    $calendar = $all | Where-Object { $_.sourceType -eq 'calendar' -and !$_.isDefault }
+    $list = $all | Where-Object { $_.sourceType -eq 'taskList' -and !$_.isDefault }
+    $primary = $all | Where-Object { $_.sourceType -eq 'calendar' -and $_.isDefault }
+    $tasks = $all | Where-Object { $_.sourceType -eq 'taskList' -and $_.isDefault }
+    if ($all.Count -ne 4 -or $calendar.name -ne '账户 2 · 工作' -or $list.name -ne 'Projects' -or
+        @($all | Where-Object { $_.capabilities -notcontains 'create' }).Count) {
+        throw 'All four authorized sources must support explicit creation'
+    }
+    $day = [DateTime]::Today
+    $when = @{startDate=$day.ToString('yyyy-MM-dd'); endDateExclusive=$day.AddDays(1).ToString('yyyy-MM-dd')}
+    if ((Test-ReadCall 'event_create' @{title='Default';when=$when}).sourceId -ne $primary.id -or
+        (Test-ReadCall 'task_create' @{title='Default'}).sourceId -ne $tasks.id -or
+        (Test-ReadCall 'event_create' @{title='Explicit';when=$when;sourceId=$calendar.id}).sourceId -ne $calendar.id -or
+        (Test-ReadCall 'task_create' @{title='Explicit';sourceId=$list.id}).sourceId -ne $list.id) {
+        throw 'Defaults should only apply when no source ID is supplied'
+    }
+    $null = Test-ReadCall 'task_create' @{title='Wrong kind';sourceId=$calendar.id} 4 'TARGET_REQUIRED'
+    $null = Test-ReadCall 'event_create' @{title='Missing';when=$when;sourceId='missing'} 4 'TARGET_REQUIRED'
+    Set-FixtureScope other-write 16
+    $limited = (Test-ReadCall 'source_list' @{}).items
+    if (@($limited | Where-Object { ($_.capabilities -contains 'create') -eq $_.isDefault }).Count) {
+        throw 'Only non-default destinations should now be writable'
+    }
+    $null = Test-ReadCall 'task_create' @{title='No fallback'} 4 'TARGET_REQUIRED'
+    $null = Test-ReadCall 'event_create' @{title='No fallback';when=$when} 4 'TARGET_REQUIRED'
+    $null = Test-ReadCall 'task_create' @{title='Read only';sourceId=$tasks.id} 4 'TARGET_REQUIRED'
+    $null = Test-ReadCall 'event_create' @{title='Read only';when=$when;sourceId=$primary.id} 4 'TARGET_REQUIRED'
+    $task = Test-ScopedChange 'task_create' @{title='Project task';sourceId=$list.id} 'outlookSaved' -ExpectedSource $list
+    $event = Test-ScopedChange 'event_create' @{title='Peer event';sourceId=$calendar.id;when=$when} 'icloudConfirmed' -ExpectedSource $calendar
+    if ((Test-ReadCall 'task_get' @{id=$task.id}).sourceId -ne $list.id -or
+        (Test-ReadCall 'event_get' @{id=$event.id}).sourceId -ne $calendar.id) {
+        throw 'Explicit creation reached a different source'
+    }
+    Set-FixtureScope check-targets 16
 }
 
 function Test-ScopedAutoApproval {

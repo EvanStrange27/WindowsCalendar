@@ -22,9 +22,24 @@ internal static class DeliveryChecks
         }
         var create = Attempt(data);
         Task<DeliveryReceipt> Send(DeliveryAttempt item) => client.SaveAsync(selection, item);
-        check((await client.SaveAsync(new CalendarSelection(available), create)).Result == Delivery.Conflict &&
-            (await client.SaveAsync(new CalendarSelection([], work), create)).Result == Delivery.Conflict,
-            "No creation without a confirmed visible default");
+        check((await client.SaveAsync(new CalendarSelection([], work), create)).Result == Delivery.Conflict &&
+            server.PutCount == 0, "A hidden default cannot receive a creation");
+        var personal = available.Single(c => c.Name == "生活");
+        var nonDefault = new FakeServer { ExpectedWritePath = personal.Address.AbsolutePath };
+        using var explicitClient = new ICloudClient("fixture", "fixture-only", false, nonDefault);
+        var targeted = create with { Target = target with { Identity = personal.Id, Name = personal.Name } };
+        check((await explicitClient.SaveAsync(selection, targeted)).Result == Delivery.Verified &&
+            nonDefault.PutCount == 1 && nonDefault.Address!.AbsolutePath.StartsWith(personal.Address.AbsolutePath) &&
+            selection.ConfirmedDefault == work, "An explicitly selected collection overrides the default for one creation");
+        var duplicate = new FakeServer { Duplicate = true };
+        using var byId = new ICloudClient("fixture", "fixture-only", false, duplicate);
+        var choices = new CalendarSelection(await byId.DiscoverAsync());
+        var readOnly = choices.Visible.Single(c => c.Name == work.Name && !c.CanWrite);
+        check((await byId.SaveAsync(choices, create with { Target = target with { Identity = readOnly.Id } })).Result ==
+            Delivery.Conflict && duplicate.PutCount == 0, "Never substitute a writable namesake for a read-only target");
+        check((await byId.SaveAsync(choices, create)).Result == Delivery.Verified && duplicate.PutCount == 1 &&
+            duplicate.Address!.AbsolutePath.StartsWith(work.Address.AbsolutePath),
+            "An exact writable calendar ID works without a default even with a duplicate name");
         server.Writable = false;
         check((await Send(create)).Result == Delivery.Conflict && server.PutCount == 0, "Recheck privileges");
         server.Writable = true;

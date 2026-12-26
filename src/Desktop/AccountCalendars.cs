@@ -128,6 +128,7 @@ internal sealed partial class AccountWorkspace
             }
         })
         {
+            WritableCalendars = scoped.Visible.Where(c => c.CanWrite).Select(c => visible[c.Id].Id).ToArray(),
             CalendarColors = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayColor),
             DisplayNames = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayName)
         };

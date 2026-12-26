@@ -25,6 +25,7 @@ internal partial class AgendaWindow : Window
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(550) };
     private readonly DispatcherTimer undoTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private ItemChange? current;
+    private string[] sourceIds = [];
     private DateTime? filter;
     private Guid? undoId;
     private bool loading, dirty;
@@ -46,8 +47,8 @@ internal partial class AgendaWindow : Window
         if (!workspace.Local)
         {
             Reload.Visibility = Visibility.Visible;
-            NewEvent.Visibility = workspace.Calendar == null ? Visibility.Collapsed : Visibility.Visible;
-            NewTask.Visibility = workspace.TaskList == null ? Visibility.Collapsed : Visibility.Visible;
+            NewEvent.Visibility = workspace.WritableCalendars.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            NewTask.Visibility = workspace.TaskLists.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             NewEvent.Margin = new Thickness(8, 0, 0, 0);
             Save.Content = "核对并保存";
             if (workspace.TaskLists.Length > 0)
@@ -69,7 +70,17 @@ internal partial class AgendaWindow : Window
             box.Checked += (_, _) => Edited();
             box.Unchecked += (_, _) => Edited();
         }
-        Source.SelectionChanged += (_, _) => Edited();
+        Source.SelectionChanged += (_, _) =>
+        {
+            if (loading || current == null || Source.SelectedIndex < 0) return;
+            if (current.Data.SourceId.Length != 0) { Edited(); return; }
+            // Without a default, choose a destination before starting a draft.
+            current = current with { Data = current.Data with { SourceId = sourceIds[Source.SelectedIndex] } };
+            SourceHint.Text = "";
+            Fields.IsEnabled = Save.IsEnabled = workspace.CanEdit(current);
+            Message.Text = Fields.IsEnabled ? Hint : "来源已变化，请重新核对。";
+            if (Fields.IsEnabled) Dispatcher.BeginInvoke(() => Subject.Focus());
+        };
         foreach (var picker in new[] { StartDate, EndDate, Due })
             picker.SelectedDateChanged += (_, _) => Edited();
         saveTimer.Tick += (_, _) => FlushChanges();
@@ -149,7 +160,7 @@ internal partial class AgendaWindow : Window
                     return;
                 }
                 Message.Text = workspace.Local ? "点选记录查看详情，或在这一天新增日程与待办。" :
-                    workspace.Calendar == null ? "点选记录查看详情。新增前请先确认默认日历。" :
+                    workspace.WritableCalendars.Length == 0 ? "点选记录查看详情。当前没有可写日历。" :
                     "点选日程查看详情，或在这一天新增日程。";
                 if (workspace.Calendar != null && !VisibleItems().Any()) New(true);
             }
@@ -258,19 +269,19 @@ internal partial class AgendaWindow : Window
     {
         if (!FlushChanges()) return;
         var target = calendar ? workspace.Calendar : workspace.TaskList;
-        if (target == null)
+        if ((calendar ? workspace.WritableCalendars : workspace.TaskLists).Length == 0)
         {
-            Message.Text = calendar ? "请在 iCloud 窗口确认一个可见、可写的默认日历。" : "请先在 Outlook 清单窗口指定默认新增清单。";
+            Message.Text = calendar ? "请在 iCloud 窗口勾选可写日历并读取。" : "请先勾选 Outlook 清单并读取。";
             RefreshList();
             return;
         }
         var day = filter ?? DateTime.Today;
         var start = day.AddHours(9);
         var data = calendar
-            ? new ItemData(target, "", When: new(start, start.AddHours(1), DemoWorkspace.Zone))
-            : new ItemData(target, "", DueDate: !workspace.Local || filter == null ? null : DateOnly.FromDateTime(day));
+            ? new ItemData(target ?? "", "", When: new(start, start.AddHours(1), DemoWorkspace.Zone))
+            : new ItemData(target ?? "", "", DueDate: !workspace.Local || filter == null ? null : DateOnly.FromDateTime(day));
         LoadForm(new(Guid.NewGuid(), Guid.NewGuid(), 0, data));
-        Dispatcher.BeginInvoke(() => Subject.Focus());
+        Dispatcher.BeginInvoke(() => target == null ? Source.Focus() : Subject.Focus());
     }
 
     private bool IsRecurring(ItemChange item) =>
@@ -285,12 +296,15 @@ internal partial class AgendaWindow : Window
         bool calendar = data.When != null;
         bool newItem = item.ExpectedRevision == 0;
         Heading.Text = IsRecurring(item) ? "查看重复日程" : (newItem ? "新建" : "编辑") + (calendar ? "日程" : "待办");
-        var choices = calendar ? workspace.Calendars : workspace.TaskLists;
-        Source.ItemsSource = choices.Select(workspace.Name).ToArray();
-        Source.SelectedIndex = Array.IndexOf(choices, data.SourceId);
-        Source.IsEnabled = newItem && (calendar ? workspace.Local : choices.Length > 1);
+        bool choosing = newItem && data.SourceId.Length == 0;
+        sourceIds = newItem ? calendar ? workspace.WritableCalendars : workspace.TaskLists : [data.SourceId];
+        if (!choosing && !sourceIds.Contains(data.SourceId)) sourceIds = [data.SourceId];
+        Source.ItemsSource = sourceIds.Select(workspace.Name).ToArray();
+        Source.SelectedIndex = Array.IndexOf(sourceIds, data.SourceId);
+        SourceHint.Text = choosing ? calendar ? "请选择日历" : "请选择清单" : "";
         var pending = workspace.Pending(item.ItemId);
         Fields.IsEnabled = workspace.CanEdit(item);
+        Source.IsEnabled = choosing || newItem && Fields.IsEnabled && sourceIds.Length > 1;
         Save.IsEnabled = Fields.IsEnabled || pending?.State == DispatchState.Queued;
         if (!workspace.Local) Save.Content = pending?.State == DispatchState.Queued ? "确认重试" : "核对并保存";
         Done.IsEnabled = workspace.Local || !newItem;
@@ -317,7 +331,8 @@ internal partial class AgendaWindow : Window
             StartTime.Text = w.AllDay ? "09:00" : w.Start.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
             EndTime.Text = w.AllDay ? "10:00" : w.End.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
-        Message.Text = pending != null ? StateText(pending.State) : Fields.IsEnabled ? Hint :
+        Message.Text = choosing ? "请先选择要保存到的" + (calendar ? "日历。" : "清单。") :
+            pending != null ? StateText(pending.State) : Fields.IsEnabled ? Hint :
             IsRecurring(item) ? "重复日程仅供查看，请在原日历中修改。" : "此项暂不支持编辑。";
         Hints();
         loading = false;
@@ -374,7 +389,7 @@ internal partial class AgendaWindow : Window
                 from = ConvertTime(from, prior.Start);
                 until = ConvertTime(until, prior.End);
             }
-            data = data with { SourceId = workspace.Calendars[Source.SelectedIndex],
+            data = data with { SourceId = sourceIds[Source.SelectedIndex],
                 Location = Place.Text == (old.Location ?? "") ? old.Location :
                     string.IsNullOrWhiteSpace(Place.Text) ? null : Place.Text.Trim(),
                 When = new(from, until, zone, full) };
@@ -383,7 +398,7 @@ internal partial class AgendaWindow : Window
         {
             if (HasDue.IsChecked == true && Due.SelectedDate == null) throw new FormatException("请选择截止日期。");
             if (Source.SelectedIndex < 0) throw new ChangeRejected("TARGET_REQUIRED");
-            data = data with { SourceId = workspace.TaskLists[Source.SelectedIndex], Completed = Done.IsChecked == true,
+            data = data with { SourceId = sourceIds[Source.SelectedIndex], Completed = Done.IsChecked == true,
                 DueDate = HasDue.IsChecked == true ? DateOnly.FromDateTime(Due.SelectedDate!.Value) : null };
         }
         return current with { Data = data };
@@ -525,7 +540,7 @@ internal partial class AgendaWindow : Window
         catch (Exception)
         {
             if (closed) return;
-            Fields.IsEnabled = Save.IsEnabled = false;
+            Fields.IsEnabled = Save.IsEnabled = Source.IsEnabled = false;
             Message.Text = "无法完整核对来源，已暂停写入。请检查连接后重新核对。";
         }
         finally { SetBusy(false); }

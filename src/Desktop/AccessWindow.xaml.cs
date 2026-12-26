@@ -99,7 +99,7 @@ internal partial class AccessWindow : Window
             {
                 Tag = source.Id, IsEnabled = box.IsChecked == true, IsChecked = unique && scope.CanWrite(source.Id),
                 Margin = new Thickness(0, 10, 0, 0),
-                Content = new TextBlock { Text = name + (source.IsDefault ? "（可新增）" : "（仅原日程）"),
+                Content = new TextBlock { Text = name + (source.IsDefault ? "（可新增 · 默认）" : "（可新增）"),
                     TextWrapping = TextWrapping.Wrap }
             };
             box.Checked += (_, _) => write.IsEnabled = true;

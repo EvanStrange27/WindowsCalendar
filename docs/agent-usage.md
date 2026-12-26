@@ -10,6 +10,8 @@ _这是一份可以直接转交的操作约定。先从状态中检查当前模�
 
 先运行 `system_status`。若 `mode=demo`，只处理用户指定的虚构数据，`localSaved` 仅表示保存到本机演示区。账户模式下只对 `source_list` 的授权来源操作。检查 `stale` 和 `warnings`，查询不完整时说明缺口。遇到 `awaitingApproval`，请用户在 Windows 桌面核对，助手不得操作审批控件。若客户端看不到新授权的工具，重新连接 stdio 后再查询。切勿为解决权限问题而自行开启写入。
 
+新增前用 `source_list` 查找具有 `create` 能力的来源。用户指定日历或清单时，传对应的 `sourceId`，无需改默认设置。未指定时仅使用已获授权的默认目标。若无法确定，先让用户选择，不能按顺序或名称猜测。核对预览返回的目标再提交。
+
 编辑或删除现有条目之前读取详情，按当前 `ifVersion` 生成预览。`system_status` 中的 `data.autoApprove` 仅针对非删除修改，删除单独看 `data.autoApproveDeletes`。具体操作以预览的 `approval` 为准。默认 `local` 需要用户逐条批准。`preauthorized` 表示调用 `change_apply` 后由桌面自动批准，不再弹窗。只提交用户要求的改动，助手不得自行更改审批设置。
 
 确认来源与改动后使用同一个请求编号申请和查状态。遇到 `conflict` 重新了解变化，遇到 `queued`、`checking` 或 `needsReview` 用原 `requestId` 调用 `change_status`，不要重复提交。`outlookSaved` 和 `icloudConfirmed` 表示对应来源保存后已读回。`outlookDeleted` 和 `icloudDeleted` 表示对应来源删除已核对。手机显示另行核对。
@@ -25,7 +27,7 @@ _这是一份可以直接转交的操作约定。先从状态中检查当前模�
 | 用户说 | 使用的 MCP 工具，按顺序 | 需要注意 |
 |---|---|---|
 | 明天有哪些安排和待办 | `system_status` → `agenda_list` | 取本机时区，将明天到后天作为左闭右开区间。提醒用户缓存是否过期 |
-| 明天下午三点安排半小时讨论 | `source_list` → `event_list` → `event_create` | 说明可能的重叠，预览默认日历、时区与起止。不能把讨论自动变成邀请 |
+| 明天下午三点安排半小时讨论 | `source_list` → `event_list` → `event_create` | 说明可能的重叠，预览目标日历、时区与起止。不能把讨论自动变成邀请 |
 | 把下午的评审推迟半小时 | `event_list` → `event_get` → `event_update` | 保留原时长、未修改字段和原日历。重复实例不可安全修改就停止 |
 | 周五前归还样书 | `source_list` → 核对能力 → `task_create` | 截止日和提醒时刻分开。账户模式暂不允许写入日期，不得擅自改为无日期任务 |
 | 把归还样书标记为完成 | `task_list` → `task_get` → `task_complete` | 只处理用户明确的那一项 |

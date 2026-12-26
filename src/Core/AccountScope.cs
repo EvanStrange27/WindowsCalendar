@@ -137,13 +137,11 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             "sync_refresh" => pull != null,
             "task_list" or "task_get" => grants.Values.Any(s => s.Kind == SourceKind.Outlook),
             "event_list" or "event_get" => grants.Values.Any(s => s.Kind == SourceKind.ICloud),
-            "task_create" => grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanWrite(s.Id) && s.IsDefault),
-            "task_update" or "task_complete" or "task_reopen" =>
+            "task_create" or "task_update" or "task_complete" or "task_reopen" =>
                 grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanWrite(s.Id)),
-            "event_update" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
+            "event_create" or "event_update" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
             "event_delete" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanDelete(s.Id)),
             "task_delete" => grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanDelete(s.Id)),
-            "event_create" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id) && s.IsDefault),
             "change_apply" or "change_status" => HasWrite,
             _ => false
         };
@@ -155,7 +153,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         if (Notes) yield return "readNotes";
         if (Locations && source.Kind == SourceKind.ICloud) yield return "readLocation";
         if (!CanWrite(source.Id)) yield break;
-        if (source.IsDefault) yield return "create";
+        yield return "create";
         yield return "update";
         if (CanDelete(source.Id)) yield return "delete";
         if (source.Kind == SourceKind.Outlook) { yield return "complete"; yield return "reopen"; }

@@ -665,7 +665,8 @@ internal partial class ICloudWindow : Window
         if (track)
         {
             status += "已加密保存。";
-            if (selection.ConfirmedDefault == null || selection.IsDefaultHidden) status += "新增需确认可见的默认日历。";
+            if (!selection.Visible.Any(c => c.CanWrite)) status += "所选日历均为只读。";
+            else if (selection.ConfirmedDefault == null || selection.IsDefaultHidden) status += "新建时请选择目标日历。";
         }
         else if (trackingPending) status += "请点「读取所选日程」启用本机保存。";
         Notice.Text = $"已读取 {snapshot.Events.Count} 条日程（普通日程 {snapshot.Events.Count - recurring} 条，重复日程 {recurring} 次）。\n" +

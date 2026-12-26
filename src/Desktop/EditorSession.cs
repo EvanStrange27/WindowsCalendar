@@ -19,7 +19,7 @@ internal sealed class EditorSession
     internal string? TaskList { get; }
     internal string[] TaskLists => targets.Values.Where(t => t.Kind == SourceKind.Outlook).Select(t => t.Id).ToArray();
     internal IReadOnlyDictionary<string, string>? DisplayNames { get; init; }
-    internal string[] Calendars => targets.Values.Where(t => t.Kind == SourceKind.ICloud).Select(t => t.Id).ToArray();
+    internal string[] WritableCalendars { get; init; } = [];
     internal string Provider => Local ? "离线演示" : TaskLists.Length > 0 ? "Outlook" : "iCloud";
     internal string Name(string id) => targets.TryGetValue(id, out var value) ? DisplayNames?.GetValueOrDefault(id) ?? value.Name :
         throw new ChangeRejected("TARGET_REQUIRED");
@@ -31,6 +31,7 @@ internal sealed class EditorSession
         Queue = workspace.Queue;
         TaskList = DemoWorkspace.TaskSource;
         Calendar = DemoWorkspace.Work;
+        WritableCalendars = [Calendar, DemoWorkspace.Life];
         targets = new[] { Calendar, DemoWorkspace.Life, TaskList }.ToDictionary(id => id, id =>
             new SourceBinding(id, id == TaskList ? SourceKind.Outlook : SourceKind.ICloud, id, DemoWorkspace.SourceName(id)));
         active = () => true;
@@ -45,7 +46,8 @@ internal sealed class EditorSession
         targets = sources.ToDictionary(t => t.Id);
         if (defaultTask != null && !TaskLists.Contains(defaultTask)) throw new ChangeRejected("TARGET_REQUIRED");
         TaskList = defaultTask;
-        if (calendar != null && !Calendars.Contains(calendar)) throw new ChangeRejected("TARGET_REQUIRED");
+        if (calendar != null && (!targets.TryGetValue(calendar, out var target) || target.Kind != SourceKind.ICloud))
+            throw new ChangeRejected("TARGET_REQUIRED");
         Calendar = calendar;
         this.active = active;
         this.changed = changed;
@@ -68,10 +70,11 @@ internal sealed class EditorSession
         if (!targets.TryGetValue(edit.Data.SourceId, out var source)) return false;
         if (Local) return true;
         if (!active() || !Queue.IsCurrent(source) || Pending(edit.ItemId) != null) return false;
-        if (source.Kind == SourceKind.ICloud && edit.ExpectedRevision == 0 && edit.Data.SourceId != Calendar)
-            return false;
-        return edit.ExpectedRevision == 0 || Queue.Item(edit.ItemId) is
-            { Value.Deleted: false, Value.Link: { Base.Editable: true, Missing: false } };
+        if (edit.ExpectedRevision == 0)
+            return source.Kind == SourceKind.Outlook || WritableCalendars.Contains(source.Id);
+        return Queue.Item(edit.ItemId) is
+            { Value.Deleted: false, Value.Link: { Base.Editable: true, Missing: false } } row &&
+            row.Value.Data.SourceId == source.Id;
     }
 
     internal Operation Apply(ItemChange edit, DateTimeOffset now)

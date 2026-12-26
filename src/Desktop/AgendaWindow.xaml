@@ -99,12 +99,16 @@
               <Button DockPanel.Dock="Right" x:Name="Cancel" Margin="0,0,9,0" Content="放弃修改" Background="#F2F2F7" Click="CancelClick"/>
               <Button x:Name="Delete" Content="删除" Foreground="#D52B32" HorizontalAlignment="Left" Padding="3,6" Click="DeleteClick"/>
             </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,3,10">
+              <TextBlock x:Name="Heading" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#D33238" Margin="0,0,18,0"/>
+              <Grid MaxWidth="246" HorizontalAlignment="Right">
+                <ComboBox x:Name="Source" Padding="7,4" MinWidth="166" AutomationProperties.Name="日历或清单"
+                          ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}"/>
+                <TextBlock x:Name="SourceHint" Foreground="#626268" Margin="10,0,28,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+              </Grid>
+            </DockPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <StackPanel x:Name="Fields" Margin="0,0,3,0">
-                <DockPanel Margin="0,0,0,10">
-                  <ComboBox x:Name="Source" DockPanel.Dock="Right" Padding="7,4" Width="120" AutomationProperties.Name="日历或清单"/>
-                  <TextBlock x:Name="Heading" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#D33238"/>
-                </DockPanel>
                 <Border Style="{StaticResource Field}">
                   <Grid>
                     <TextBlock x:Name="TitleHint" Text="标题" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="18" Foreground="#76767E" IsHitTestVisible="False"/>

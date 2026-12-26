@@ -55,7 +55,7 @@
               <TextBlock Text="允许申请修改" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
             <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
-                       Text="先选择查询来源，再勾选允许修改的来源。仅支持普通记录。"/>
+                       Text="勾选后可在该来源新增和修改普通记录。未指定来源时，使用已授权的默认日历或清单。"/>
             <StackPanel x:Name="WriteChoices"/>
           </StackPanel>
         </Border>

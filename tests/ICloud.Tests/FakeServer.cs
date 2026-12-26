@@ -6,6 +6,7 @@ internal sealed class FakeServer : HttpMessageHandler
 {
     internal const string Home = "/test/calendars/";
     internal string WorkId = "work";
+    internal string ExpectedWritePath { get; init; } = Home + "work/";
     internal bool Writable = true;
     internal bool BindOnly { get; set; }
     internal bool Duplicate { get; set; }
@@ -169,7 +170,7 @@ internal sealed class FakeServer : HttpMessageHandler
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             case "PUT":
                 PutCount++;
-                if (!uri.AbsolutePath.StartsWith(Home + "work/", StringComparison.Ordinal))
+                if (!uri.AbsolutePath.StartsWith(ExpectedWritePath, StringComparison.Ordinal))
                     throw new InvalidOperationException("Unexpected write target");
                 if (Address is null)
                 {

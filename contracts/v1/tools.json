@@ -8,7 +8,7 @@
     },
     {
       "name": "source_list",
-      "description": "列出本机授权的日历或待办清单、默认标志与可用操作。重名日历可分别授权。按返回的 id 指定 sourceId，勿用名称或账户编号定位。readNotes 允许按需返回备注，readLocation 允许返回地点，delete 允许申请删除该来源的可编辑记录。",
+      "description": "列出本机授权的日历或待办清单、默认标志与可用操作。create 表示可指定该来源新增，包括非默认来源。重名日历可分别授权。按返回的 id 指定 sourceId，勿用名称或账户编号定位。readNotes 允许按需返回备注，readLocation 允许返回地点，delete 允许申请删除该来源的可编辑记录。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -127,7 +127,7 @@
     },
     {
       "name": "event_create",
-      "description": "预览新增日程及实际目标。iCloud 仅支持已选中且获写入授权的默认日历。提醒设置仅限演示区。未提交。",
+      "description": "预览新增日程及实际目标。可用 sourceId 指定任一具有 create 权限的日历。省略时只使用已获授权的默认日历。提醒设置仅限演示区。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -291,7 +291,7 @@
     },
     {
       "name": "task_create",
-      "description": "预览新增待办及实际目标。Outlook 仅支持无日期、无提醒的普通任务。未提交。",
+      "description": "预览新增待办及实际目标。可用 sourceId 指定任一具有 create 权限的清单。省略时只使用已获授权的默认清单。Outlook 仅支持无日期、无提醒的普通任务。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {

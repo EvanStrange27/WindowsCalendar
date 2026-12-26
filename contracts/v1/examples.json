@@ -6,7 +6,7 @@
     "event_list": {"from":"2031-06-10T00:00:00+08:00","toExclusive":"2031-06-11T00:00:00+08:00"},
     "task_list": {"query":"样书","state":"open"},
     "event_get": {"id":"evt_sample"},
-    "event_create": {"title":"示例开放日","when":{"startDate":"2031-06-10","endDateExclusive":"2031-06-11"}},
+    "event_create": {"sourceId":"cal_other","title":"示例开放日","when":{"startDate":"2031-06-10","endDateExclusive":"2031-06-11"}},
     "event_update": {
       "id": "evt_sample",
       "ifVersion": "v2",
@@ -39,6 +39,8 @@
     ["task_delete",{"id":"tsk_sample","ifVersion":"v1","force":true}],
     ["event_update",{"id":"evt_sample","ifVersion":"v2","patch":{}}],
     ["task_create",{"title":" "}],
+    ["task_create",{"title":"示例待办","sourceId":""}],
+    ["event_create",{"title":"示例日程","sourceId":"账户 2 · 工作","when":{"startDate":"2031-06-10","endDateExclusive":"2031-06-11"}}],
     ["task_update",{"id":"tsk_sample","ifVersion":"v1","patch":{"completed":true}}],
     [
       "event_create",
@@ -187,7 +189,14 @@
             "name": "账户 2 · 工作",
             "sourceType": "calendar",
             "isDefault": false,
-            "capabilities": ["read"]
+            "capabilities": ["read","create","update"]
+          },
+          {
+            "id": "list_other",
+            "name": "示例项目",
+            "sourceType": "taskList",
+            "isDefault": false,
+            "capabilities": ["read","create","update","complete","reopen"]
           }
         ],
         "nextCursor": null

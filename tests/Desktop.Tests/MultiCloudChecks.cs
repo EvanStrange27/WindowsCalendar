@@ -129,7 +129,8 @@ internal static class MultiCloudChecks
         {
             var read = Read(entry.SourceId);
             check(read.IsEnabled && read.IsChecked == false && Label(read).Contains(entry.SourceName) &&
-                !Write(entry.SourceId).IsEnabled && Label(Write(entry.SourceId)).Contains(entry.SourceName),
+                !Write(entry.SourceId).IsEnabled && Label(Write(entry.SourceId)).Contains(entry.SourceName) &&
+                Label(Write(entry.SourceId)).Contains("可新增") && Label(Write(entry.SourceId)).Contains("默认") == (entry == b),
                 "Query and approval choices both use the calendar label shown on the desktop");
         }
         Read(allowed.Id).IsChecked = false;
@@ -163,8 +164,8 @@ internal static class MultiCloudChecks
         ItemChange Create(string source) => new(Guid.NewGuid(), Guid.NewGuid(), 0,
             new(source, "Draft", When: new(start, start.AddHours(1), "UTC")));
         check(editor.Calendar == b.SourceId && editor.Name(a.SourceId) != editor.Name(b.SourceId) &&
-            editor.CanEdit(Create(b.SourceId)) && !editor.CanEdit(Create(a.SourceId)),
-            "The confirmed second account is the only creation target");
+            editor.CanEdit(Create(b.SourceId)) && editor.CanEdit(Create(a.SourceId)),
+            "Both named accounts accept creation while the second remains the default");
         void Rename(Appointment item, string title)
         {
             var draft = editor.Edit(item.Id);

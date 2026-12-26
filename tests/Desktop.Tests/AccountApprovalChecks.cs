@@ -210,6 +210,22 @@ internal static class AccountApprovalChecks
             rows.Any(r => r.Status == "版本冲突") && !JsonSerializer.Serialize(rows).Contains("Mobile") &&
             !JsonSerializer.Serialize(rows).Contains("Calendar"), "Redacted local history outlives the sharing grant");
         activity.Close();
+
+        // Reconnect with no confirmed default and submit by ID through automatic approval.
+        fake.Stored = null;
+        fake.Address = null;
+        selected = new CalendarSelection(selected.Visible);
+        owner.ReadCalendars(selected, Pump(client.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
+            DateTime.Today.AddDays(181))), day.AddDays(-30), day.AddDays(181));
+        var destination = owner.Access.Available.Single(t => t.Id == calendar.Id);
+        owner.Access.Grant([destination], false, false, [destination.Id], autoApprove: true);
+        check(!destination.IsDefault && Blocked("event_create", new { title = "No fallback", when }),
+            "Without a default even a sole authorized calendar must be explicitly requested");
+        var explicitId = QueueAutomatic("event_create", new { sourceId = destination.Id, title = "Chosen", when });
+        Wait(requests.DrainPreauthorizedAsync());
+        check(State(explicitId) == "icloudConfirmed" && fake.PutCount == 3 &&
+            book.Events.Single().SourceId == destination.Id && fake.Stored!.Contains("SUMMARY:Chosen"),
+            "Automatic approval sends to the explicit calendar without requiring a default");
     }
 
     private static T Pump<T>(Task<T> task) { Wait(task); return task.Result; }

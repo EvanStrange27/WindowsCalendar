@@ -140,7 +140,7 @@ public sealed class AutomationRequests
         var target = scope!.Granted.SingleOrDefault(row => row.Id == data.SourceId);
         if (target == null || !scope.CanWrite(target.Id) || (target.Kind == SourceKind.ICloud) != (data.When != null)
             || change.Delete && (!scope.CanDelete(target.Id) || change.ExpectedRevision <= 0 ||
-                Queue.Drafts.Any(d => d.ItemId == change.ItemId)) || change.ExpectedRevision == 0 && !target.IsDefault)
+                Queue.Drafts.Any(d => d.ItemId == change.ItemId)))
             throw new ChangeRejected("FORBIDDEN");
         return target;
     }
@@ -375,8 +375,9 @@ public sealed class AutomationRequests
                 throw new ChangeRejected("TARGET_REQUIRED");
             return id;
         }
+        // Resolve once for the preview. An explicit ID never falls back to a different source.
         var matches = scope.Granted.Where(s => (s.Kind == SourceKind.ICloud) == calendar &&
-            scope.CanWrite(s.Id) && s.IsDefault && (explicitId == null || s.Id == explicitId)).ToArray();
+            scope.CanWrite(s.Id) && (explicitId == null ? s.IsDefault : s.Id == explicitId)).ToArray();
         return matches is [var target] ? target.Id : throw new ChangeRejected("TARGET_REQUIRED");
     }
 

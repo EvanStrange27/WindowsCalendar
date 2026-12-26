@@ -344,8 +344,7 @@ internal sealed partial class App : Application
         if (!AccountActive() || accountEditor != null || accounts == null) return;
         if (request.NewTask || request.Id != null && book.Tasks.Any(task => task.Id == request.Id))
         {
-            if (!accounts.CanOpenTasks || request.NewTask && accounts.TaskSource == null ||
-                connections?.Outlook?.TryOpenEditor(request) != true) OpenOutlook();
+            if (!accounts.CanOpenTasks || connections?.Outlook?.TryOpenEditor(request) != true) OpenOutlook();
         }
         else if (request.NewEvent || request.Day != null ||
             request.Id != null && book.Events.Any(item => item.Id == request.Id))

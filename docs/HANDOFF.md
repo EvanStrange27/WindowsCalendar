@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.18 已通过隔离测试。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
+
 **本机已原位更新并重启到 P6.17 独立预览包 `3cc8c6c`。** 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
 
 **本机 Codex 已接入账户模式的 `windowscalendar`。** WindowsCalendar 重启前后，新会话均发现 16 项工具并成功调用 `system_status`。仅验证连接和已有授权的恢复，未查询个人记录。接入步骤见[自动化手册](automation.md)。
@@ -29,7 +31,7 @@ iCloud 原名保留。多账户或同一账户的重名日历可用不同显示�
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
 | iCloud | 已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示 | 复杂例外仍需单独验证。区分服务端读回与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
-| MCP 与 CLI | 72 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
+| MCP 与 CLI | 74 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -460,5 +462,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从干净提交 `3cc8c6c` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。包内程序的界面、更新、CLI、MCP、Codex、重启恢复与启动器检查均通过。用虚构数据渲染权限界面，核对分组全选、半选横线与数量。
 - 用 `Get-FileHash` 对照两版 ZIP 与安装目录，备份 10 个变更文件。通过 Windows UI Automation 核对编辑和审批窗口，从设置正常退出，按原路径原位更新并以 `--restart --settings` 重启。未中断 Outlook 或已有的 Codex stdio 连接。重启后复核 494 个程序文件和回退副本，见[验收记录](acceptance.md)。
 - 分别用 `wcal.exe system status --json` 和 `codex app-server --listen stdio://` 的新临时会话核对工具发现与状态。授权保持原样，两个自动批准开关均关闭。未调用真实日程或待办的查询、写入与删除工具。后续仅在明确的测试范围内验证真实读写，Dot 仍待验。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs` 补记结果。
+
+### P6.18 · 指定任一获授权的日历或清单新增
+
+- 从已推送的 `473e02c` 继续。先更新 v1 工具说明、结果结构说明和样例。运行 `pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1`，通过 74 项。过去工具发现、来源能力、预览、桌面编辑和 CalDAV 提交均限制了新建目标。现在按来源 ID 解析，只有省略目标时才要求已授权的默认来源。
+- 已有修改授权可直接用于在该来源新增，沿用原审批设置。没有修改授权的来源仍不可新增，删除权限独立。桌面新建窗口提供已核对的可写选项，无默认时等待明确选择。草稿和预览保留实际目标，核对和写入使用原账户及该日历或清单的标识。
+- 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope`。1,491 项检查通过，零警告和错误。模拟账户双端测试覆盖指定非默认来源、无默认授权、只读拒绝和重复申请。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。下一步从干净提交构建独立包并核对本机来源能力，不创建真实记录。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

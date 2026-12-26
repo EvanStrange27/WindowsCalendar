@@ -81,14 +81,15 @@ public sealed partial class ICloudClient
         try
         {
             desired.Validate();
+            // A creation already has an exact source binding, whether explicitly selected or
+            // resolved from the default. Both the selected and freshly read target must allow it.
+            if (!selection.Visible.Any(c => c.Id == source.Identity && c.Name == source.Name && c.CanWrite))
+                return new(Delivery.Conflict);
             var fresh = await DiscoverAsync(ct);
             var bound = selection.Rebind(fresh);
             var calendar = bound.Visible.SingleOrDefault(c => c.Id == source.Identity);
-            // Existing events stay on their bound calendar even if another one has the same name.
-            // Rebind separately checks the confirmed default for new events.
             if (calendar == null || calendar.Name != source.Name || !calendar.CanWrite ||
-                change.Delete && !calendar.CanDelete ||
-                (prior == null && bound.ConfirmedDefault?.Id != calendar.Id))
+                change.Delete && !calendar.CanDelete)
                 return new(Delivery.Conflict);
             target = calendar;
             if (prior == null)

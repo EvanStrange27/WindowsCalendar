@@ -63,12 +63,12 @@ internal static class ScopeFixture
             {
                 lock (gate)
                 {
-                    if (step is "write" or "reopen" or "auto-tests")
+                    if (step is "write" or "reopen" or "auto-tests" or "target-tests")
                     {
                         authorized?.Dispose();
-                        // The fake providers reuse their record IDs. Give the second scenario its own store.
-                        var directory = step == "auto-tests" ? temporary.CreateSubdirectory("auto") : temporary;
-                        authorized = new WritableSource(directory.FullName, grant: step != "reopen");
+                        // The fake providers reuse record IDs, so only a restart shares a store.
+                        var directory = step.EndsWith("-tests") ? temporary.CreateSubdirectory(step) : temporary;
+                        authorized = new WritableSource(directory.FullName, grant: step != "reopen", multi: step == "target-tests");
                         service = authorized.Service;
                     }
                     else if (authorized != null) authorized.Step(step);
@@ -134,6 +134,8 @@ internal static class ScopeFixture
             END:VCALENDAR
             """;
         private readonly TaskServer server = new();
+        private readonly TaskServer secondary = new("extra", "Projects");
+        private readonly OutlookSelection lists;
         private readonly FakeServer fake = new() { OnlyStored = true,
             ExpectedStart = SimpleEvent.Utc(DateTime.Today.AddDays(-30)) };
         // Same calendar name, path and resource UID, but a different account.
@@ -152,18 +154,25 @@ internal static class ScopeFixture
         private bool deletionScheduled;
         internal ReadService Service { get; }
 
-        public WritableSource(string directory, bool grant)
+        public WritableSource(string directory, bool grant, bool multi)
         {
             var liveBook = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
             owner = new AccountWorkspace(liveBook, () => new WorkspaceStore(Path.Combine(directory, "scope.sqlite")),
                 new SavedConnections(directory));
+            if (multi)
+            {
+                server.Siblings = [secondary];
+                peer.Address = null;
+                peer.Stored = null;
+            }
+            lists = new(multi ? [server.Selection, secondary.Selection] : [server.Selection], server.Selection.Identity);
             reader = new OutlookTaskReader(server.Connect);
             client.AddAsync("fixture", new ICloudClient("fixture", "fixture", false, fake), default).GetAwaiter().GetResult();
             client.AddAsync("peer", new ICloudClient("peer", "fixture", false, peer), default).GetAwaiter().GetResult();
             AccountWorkspace.UseSource use = (source, run) =>
             {
                 var session = source.Kind == SourceKind.Outlook
-                    ? owner.OutlookEditor(reader, server.Selection, () => true, () => { })
+                    ? owner.OutlookEditor(reader, lists, () => true, () => { }, source.Id)
                     : owner.CalendarEditor(client, selected, () => true, () => { }, source.Id);
                 return run(session, default);
             };
@@ -179,8 +188,8 @@ internal static class ScopeFixture
             Service = new ReadService(liveBook, requests, owner.Access);
             if (!grant) return;
             Step("tasks");
-            Step("calendar");
-            SelectSources("default");
+            Step(multi ? "empty" : "calendar");
+            SelectSources(multi ? "pair-write" : "default");
         }
 
         private void SelectSources(string step)
@@ -190,10 +199,11 @@ internal static class ScopeFixture
             foreach (CheckBox choice in dialog.Choices.Children)
             {
                 var source = (AccessSource)choice.Tag;
-                bool sibling = source.Kind == SourceKind.ICloud && !source.IsDefault;
+                bool sibling = !source.IsDefault;
                 choice.IsChecked = step == "peer" ? sibling : !sibling || step != "default";
                 var write = dialog.WriteChoices.Children.OfType<CheckBox>().Single(box => (string)box.Tag == source.Id);
-                write.IsChecked = choice.IsChecked == true && (!sibling || step == "pair-write" || grantDeletion);
+                write.IsChecked = choice.IsChecked == true && (step == "other-write" ? sibling :
+                    !sibling || step == "pair-write" || grantDeletion);
                 var delete = dialog.DeleteChoices.Children.OfType<CheckBox>().Single(box => (string)box.Tag == source.Id);
                 delete.IsChecked = grantDeletion && !sibling;
             }
@@ -206,9 +216,17 @@ internal static class ScopeFixture
 
         internal void Step(string step)
         {
-            if (step is "pair" or "peer" or "pair-write" or "automatic" or "manual-delete" or "auto-delete")
+            if (step is "pair" or "peer" or "pair-write" or "other-write" or "automatic" or "manual-delete" or "auto-delete")
             {
                 SelectSources(step);
+                return;
+            }
+            if (step == "check-targets")
+            {
+                if (server.Added != 0 || fake.PutCount != 0 || secondary.Added != 1 || secondary.Saves != 1 ||
+                    secondary.Item?.Subject != "Project task" || peer.PutCount != 1 ||
+                    peer.Stored?.Contains("SUMMARY:Peer event") != true || requests.Pending.Count != 0)
+                    throw new InvalidOperationException("Incorrect explicit creation target or duplicate write");
                 return;
             }
             if (step == "run-delete")
@@ -234,7 +252,8 @@ internal static class ScopeFixture
             }
             if (step == "tasks")
             {
-                owner.ReadOutlook(server.Selection, reader.ReadForSyncAsync(server.Selection).GetAwaiter().GetResult(), true);
+                owner.ReadOutlook(new OutlookBatch(lists, lists.Folders.Select(folder =>
+                    reader.ReadForSyncAsync(folder).GetAwaiter().GetResult()).ToArray()), true);
                 return;
             }
             if (step is "calendar" or "replacement" or "empty")

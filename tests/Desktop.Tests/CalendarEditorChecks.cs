@@ -64,8 +64,9 @@ internal static class CalendarEditorChecks
         window.Open(new(NewEvent: true));
         check(owner.CanOpenCalendars && browser.TryOpenEditor(new(Day: DateTime.Today)) && fake.PutCount == 0,
             "Calendar shortcut uses the verified connection without modifying any event");
-        check(window.NewTask.Visibility == Visibility.Collapsed && !window.Source.IsEnabled,
-            "Calendar session has no task access or source switching");
+        check(window.NewTask.Visibility == Visibility.Collapsed && window.Source.IsEnabled &&
+            window.Source.Items.Count == 2 && window.Source.SelectedItem as string == "工作",
+            "New events start on the default calendar and allow other writable calendars");
         window.Subject.Text = "Morning";
         window.Place.Text = "Cafe";
         window.Notes.Text = "test";
@@ -81,7 +82,8 @@ internal static class CalendarEditorChecks
         }
         var scanned = owner.Access.Available.Min(s => s.LastRead);
         Save();
-        check(book.EventsReadAt == scanned, "A single verified resource cannot refresh an entire calendar");
+        check(book.EventsReadAt == scanned && !window.Source.IsEnabled,
+            "Saving a new event locks its calendar and cannot advance the full read time");
         check(pendingShown && book.CalendarStatus is { Pending: 0, Uncertain: 0 } && book.TaskStatus == null,
             "Calendar pending count clears after a verified result without touching Outlook");
         check(window.Message.Text.Contains("iCloud 已确认") && fake.PutCount == 1 &&
@@ -121,6 +123,14 @@ internal static class CalendarEditorChecks
         details.Open(new(Day: DateTime.Today, Partial: true));
         check(details.Form.Visibility != Visibility.Visible && details.Message.Text.Contains("部分"),
             "A partial day does not open a new event or imply that the day is free");
+        details.Open(new(NewEvent: true));
+        check(details.Source.SelectedIndex == -1 && details.Source.IsEnabled && !details.Save.IsEnabled &&
+            !details.Fields.IsEnabled && details.Source.Items.Count == 1 && details.SourceHint.Text.Contains("日历"),
+            "A hidden default requires a deliberate choice even with a single writable calendar");
+        details.Source.SelectedIndex = 0;
+        check(details.Fields.IsEnabled && details.Save.IsEnabled && details.SourceHint.Text.Length == 0 &&
+            details.Source.SelectedItem as string == "生活" && fake.PutCount == 4 && editor.Calendar == null,
+            "Picking the destination only enables editing and never changes the default");
         details.Close();
         check(browser.Watch is { IsChecked: true, Visibility: Visibility.Visible }, "Calendar polls default to enabled");
         var sent = fake.Sent;
@@ -137,11 +147,51 @@ internal static class CalendarEditorChecks
         check(fake.Sent == sent && browser.Editor.Visibility == Visibility.Collapsed,
             "A pending default change cannot be committed by background reads");
         browser.Close();
+        SelectDestination(path + ".destination", check);
         Recovery(path + ".separate", check);
         Series(path + ".series", check);
         Alarms(path + ".alarms", check);
         RememberConnection(path + ".connections", check);
         AutomationDialog(check);
+    }
+
+    private static void SelectDestination(string path, Action<bool, string> check)
+    {
+        var fake = new FakeServer { OnlyStored = true, ExpectedWritePath = FakeServer.Home + "private/" };
+        using var client = new ICloudClient("fixture", "fixture-only", false, fake);
+        var day = DateOnly.FromDateTime(DateTime.Today);
+        var book = new CalendarBook(false, day);
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        var calendars = Pump(client.DiscoverAsync());
+        var selection = new CalendarSelection(calendars, CalendarSelection.SuggestDefault(calendars));
+        owner.ReadCalendars(selection, Pump(client.ReadForSyncAsync(selection, DateTime.Today.AddDays(-30),
+            DateTime.Today.AddDays(181))), day.AddDays(-30), day.AddDays(181));
+        var destination = owner.Access.Available.Single(t => t.Name == "生活");
+        var editor = owner.CalendarEditor(client, selection, () => true, () => { });
+        string? reviewed = null;
+        var window = new AgendaWindow(editor, owner.Backup, confirm: change =>
+        {
+            reviewed = change.Data.SourceId;
+            return true;
+        });
+        window.Open(new(NewEvent: true));
+        check(window.Source.Items.Count == 2 && !window.Source.Items.Contains("共享") &&
+            window.Source.SelectedItem as string == "工作", "Do not offer read-only calendars in the new-event picker");
+        window.Source.SelectedItem = "生活";
+        window.Subject.Text = "Explicit destination";
+        check(window.FlushChanges() && editor.Queue.Drafts.Single().Data.SourceId == destination.Id && fake.PutCount == 0,
+            "A draft keeps the chosen destination without sending anything");
+        window.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (window.Busy && DateTime.UtcNow < deadline)
+            window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+        if (window.Busy) throw new TimeoutException("Calendar write did not finish");
+        check(reviewed == destination.Id && book.Events.Single().SourceId == destination.Id &&
+            fake.PutCount == 1 && fake.Address!.AbsolutePath.StartsWith(fake.ExpectedWritePath) && !window.Source.IsEnabled,
+            "Approval and verified delivery use the selected calendar even when the default differs");
+        window.Open(new(NewEvent: true));
+        check(window.Source.SelectedItem as string == "工作", "A one-time destination never changes the next default");
+        window.Close();
     }
 
     private static void RememberConnection(string directory, Action<bool, string> check)
