@@ -1,11 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
+using WindowsCalendar.Core;
 
 namespace WindowsCalendar.ICloud;
 
 /// <summary>Session-scoped. The desktop host explicitly chooses the visible calendars.</summary>
-public sealed class ICloudClient : IDisposable
+public sealed partial class ICloudClient : IDisposable
 {
     private static readonly XNamespace Dav = "DAV:";
     private static readonly XNamespace Cal = "urn:ietf:params:xml:ns:caldav";
@@ -13,6 +14,7 @@ public sealed class ICloudClient : IDisposable
     private readonly string accountKey;
     private readonly DavTransport transport;
     private IReadOnlyDictionary<string, CloudCalendar> calendars = new Dictionary<string, CloudCalendar>();
+    private Dictionary<Uri, (string Tag, string Text)> cache = [];
 
     public ICloudClient(string account, string appPassword, bool mainlandChina = false)
         : this(account, appPassword, mainlandChina, null) { }
@@ -86,8 +88,14 @@ public sealed class ICloudClient : IDisposable
         return found.Values.ToArray();
     }
 
-    public async Task<CalendarSnapshot> ReadAsync(CalendarSelection selection, DateTimeOffset from,
-        DateTimeOffset toExclusive, CancellationToken ct = default)
+    public Task<CalendarSnapshot> ReadAsync(CalendarSelection selection, DateTimeOffset from,
+        DateTimeOffset toExclusive, CancellationToken ct = default) => ReadCoreAsync(selection, from, toExclusive, false, ct);
+
+    public Task<CalendarSnapshot> ReadForSyncAsync(CalendarSelection selection, DateTimeOffset from,
+        DateTimeOffset toExclusive, CancellationToken ct = default) => ReadCoreAsync(selection, from, toExclusive, true, ct);
+
+    private async Task<CalendarSnapshot> ReadCoreAsync(CalendarSelection selection, DateTimeOffset from,
+        DateTimeOffset toExclusive, bool track, CancellationToken ct)
     {
         if (from >= toExclusive || toExclusive - from > TimeSpan.FromDays(212))
             throw new CalDavException("请选择不超过 212 天的有效日期范围。");
@@ -101,8 +109,29 @@ public sealed class ICloudClient : IDisposable
 
         var events = new List<CloudEvent>();
         var skipped = Enum.GetValues<SkipReason>().ToDictionary(reason => reason, _ => 0);
+        var verified = track ? new Dictionary<string, List<RemoteItem>>() : null;
+        var next = new Dictionary<Uri, (string, string)>();
+        int remaining = 8 * 1024 * 1024;
         foreach (var calendar in selection.Rebind(calendars).Visible)
         {
+            verified?.Add(calendar.Id, []);
+            var uids = new HashSet<string>();
+            void Record(Uri address, string tag, string text)
+            {
+                var item = SimpleEvent.Parse(calendar, text, out var reason);
+                if (item is null) { skipped[reason]++; return; }
+                if (item.Start >= toExclusive || item.End <= from) return;
+                events.Add(item);
+                if (verified == null) return;
+                if (Encoding.UTF8.GetByteCount(text) > remaining)
+                    throw new CalDavException("日程原件超过本机核对上限，请减少所选日历。");
+                remaining -= Encoding.UTF8.GetByteCount(text);
+                var original = EventDocument.Read(calendar, calendar.Id, address.AbsolutePath, tag, text);
+                if (original.UniqueId != null && !uids.Add(original.UniqueId))
+                    throw new CalDavException("同一日历的日程标识不唯一，已停止核对。");
+                verified[calendar.Id].Add(original);
+                if (EventDocument.Strong(tag)) next.Add(address, (tag, text));
+            }
             var (_, rows) = await transport.ReportAsync(calendar.Address, query, "1", ct);
             var members = new Dictionary<Uri, string>();
             foreach (var row in rows)
@@ -112,7 +141,14 @@ public sealed class ICloudClient : IDisposable
                 if (string.IsNullOrEmpty(tag) || !members.TryAdd(address, tag))
                     throw new CalDavException("日程版本缺失或条目重复，请重新读取。");
             }
-            foreach (var batch in members.Keys.Chunk(32))
+            var fetch = new List<Uri>();
+            foreach (var (address, tag) in members)
+            {
+                if (track && cache.TryGetValue(address, out var stored) && stored.Tag == tag)
+                    Record(address, tag, stored.Text);
+                else fetch.Add(address);
+            }
+            foreach (var batch in fetch.Chunk(32))
             {
                 var request = new XElement(Cal + "calendar-multiget",
                     new XElement(Dav + "prop", new XElement(Dav + "getetag"), new XElement(Cal + "calendar-data")),
@@ -127,18 +163,20 @@ public sealed class ICloudClient : IDisposable
                         props.GetValueOrDefault(Dav + "getetag")?.Value != members[address] ||
                         !props.TryGetValue(Cal + "calendar-data", out var body))
                         throw new CalDavException("日程在读取期间变动，请重新读取。");
-                    var item = SimpleEvent.Parse(calendar, body.Value, out var reason);
-                    if (item is null)
-                        skipped[reason]++;
-                    else if (item.Start < toExclusive && item.End > from)
-                        events.Add(item);
+                    Record(address, members[address], body.Value);
                 }
                 if (expected.Count != 0)
                     throw new CalDavException("日历服务器仅返回部分日程，请重新读取。");
             }
         }
-        return new CalendarSnapshot(events.OrderBy(e => e.Start).ToArray(), skipped);
+        ct.ThrowIfCancellationRequested();
+        cache = next;
+        return new CalendarSnapshot(events.OrderBy(e => e.Start).ToArray(), skipped) { Resources = verified };
     }
 
-    public void Dispose() => transport.Dispose();
+    public void Dispose()
+    {
+        cache.Clear();
+        transport.Dispose();
+    }
 }

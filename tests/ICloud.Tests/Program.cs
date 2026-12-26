@@ -215,4 +215,6 @@ using (var oversized = Client(new FakeServer
     }
 }))
     await Reject(() => oversized.DiscoverAsync(), "响应过大");
+EventDocumentChecks.Run(Check);
+await ResourceChecks.Run(Check);
 Console.WriteLine($"Passed {passed} isolated iCloud checks");

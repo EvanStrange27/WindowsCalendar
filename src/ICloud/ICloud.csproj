@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>WindowsCalendar.ICloud</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
     <InternalsVisibleTo Include="ICloud.Tests" />
     <InternalsVisibleTo Include="Desktop.Tests" />
     <InternalsVisibleTo Include="AccountChecks" />

@@ -1,3 +1,5 @@
+using WindowsCalendar.Core;
+
 namespace WindowsCalendar.ICloud;
 
 public sealed class CalDavException(string message) : Exception(message);
@@ -55,6 +57,14 @@ public enum SkipReason { Recurrence, Cancelled, Time, Structure }
 
 public sealed record CalendarSnapshot(IReadOnlyList<CloudEvent> Events, int UnsupportedCount)
 {
+    internal Dictionary<string, List<RemoteItem>>? Resources { get; init; }
+    public IReadOnlyList<RemoteItem> ForSync(SourceBinding target)
+    {
+        if (target.Kind != SourceKind.ICloud || Resources == null ||
+            !Resources.TryGetValue(target.Identity, out var originals)) throw new ChangeRejected("TARGET_REQUIRED");
+        return originals.Select(item => item with { Data = item.Data with { SourceId = target.Id } }).ToArray();
+    }
+
     // Legacy snapshots contain only a total. Unclassified resources belong to Structure.
     public IReadOnlyDictionary<SkipReason, int> SkipCounts { get; } =
         Enum.GetValues<SkipReason>().ToDictionary(r => r, r => r == SkipReason.Structure ? UnsupportedCount : 0)

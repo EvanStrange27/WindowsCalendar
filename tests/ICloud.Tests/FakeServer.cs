@@ -15,6 +15,7 @@ internal sealed class FakeServer : HttpMessageHandler
     internal string? Stored;
     internal Uri? Address;
     internal string Tag = "\"1\"";
+    internal string QueryTag = "\"sample\"";
     internal HashSet<string> Queried { get; } = [];
     internal Func<HttpRequestMessage, HttpResponseMessage?>? Override { get; set; }
     internal string? RegionHost { get; set; }
@@ -65,7 +66,7 @@ internal sealed class FakeServer : HttpMessageHandler
     private HttpResponseMessage Report(string path, XElement body)
     {
         Queried.Add(path);
-        const string tag = "<d:getetag>\"sample\"</d:getetag>";
+        string tag = $"<d:getetag>{QueryTag}</d:getetag>";
         var href = (WrongMember ? Home + "other/" : path) + "meeting.ics";
         string ExtraRows(bool withData) => string.Concat(ExtraResources.Select((ics, i) =>
             Row(path + $"sample-{i}.ics", tag + (withData ?
