@@ -103,6 +103,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从 `aa8a9d0` 继续。重新连接、改变勾选范围或读取失败会清除桌面日程。日期详情区分超范围和部分读取。默认日历绑定失效会提示重新确认，可独立读取仍有效的可见日历。保留只读模式。
 - 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，零警告、零错误。43 项契约、88 项核心、25 项 Outlook、82 项 iCloud 和 18 项 WPF 检查通过。新增 WPF 测试使用内存服务与虚构数据，默认构建不访问账户。
-- 旧窗口的跳过总数无法追溯具体原因。保留已有连接，未用新版本重新登录。新包需下次连接后再验证分类显示。P1 之前不得把内存中的随机展示标识用作远端事件标识。
+- 旧窗口的跳过总数无法追溯具体原因。保留已有连接，未用新版本重新登录。新包需下次连接后再验证分类显示。内存中的随机展示标识不能用作远端事件标识。
+
+### P0.7 · 本机预览包复验
+
+- 在已推送的干净提交 [c7a18c2](https://github.com/EvanStrange27/WindowsCalendar/commit/c7a18c2659e65bfb2149b17a63c9892e2aa43091) 上执行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。以 `Get-FileHash`、`Expand-Archive` 和程序集信息版本复核产物。把解压的四个桌面程序集与 Release 测试宿主放进独立目录，用 `dotnet Desktop.Tests.dll` 运行，18 项通过。测试文件不进包。
+- 执行 P0.6 的两条 CLI 与 MCP 验证命令及 `node scripts/Test-Codex.mjs <解压目录>`。新包的自动化程序分别连到原先运行的账户和演示实例，账户隔离与演示读均通过。没有重启当前已登录的窗口。后续用新包登录复验跳过原因和日期详情。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
