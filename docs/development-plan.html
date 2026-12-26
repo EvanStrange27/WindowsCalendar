@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">v0.1.1 已正式发布</a></strong>。标签与发布时的 main 指向 <code>f97fffe</code>，已核对匿名 Latest 和下载内容。维护者本机仍运行 0.1.0 预览，更新需另行选择。以后发布使用新版本号，不替换已发布资产。</p>
 <p>首个 Windows x64 正式版使用 <code>v0.1.1</code>，见<a href="#release">发布流程</a>和<a href="#tests">验收清单</a>。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。真实账号授权重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
@@ -627,6 +628,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>从 <code>4ee9299</code> 继续。首次核对 GitHub 未发现标签、草稿或公开版本，默认分支 main 可快进。为区别 0.1.0 本机预览，使用 0.1.1。核对运行时、存储依赖与第三方声明，增加本机正式包、源码归档、清单签名及复验。发布密钥仅存于本机 Windows 密钥存储，验签脚本内置公钥。</li>
 <li><code>dotnet restore WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false</code> 和 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过，含 1,051 项离线检查，零警告与错误。<code>node scripts/Build-Docs.cjs</code> 同步阅读版。下一步从干净提交构建、下载草稿复验，发布后再匿名核对。勿替换用户正在运行的版本。</li>
+</ul>
+<h4>v0.1.1 · 正式发布与公开下载复验</h4>
+<ul>
+<li><code>git merge --ff-only codex/p0-desktop</code> 快进 main。核对远端后用 <code>git tag -a v0.1.1</code> 固定提交，在干净的 main 运行 <code>pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName &lt;本机签名密钥名&gt;</code>。1,051 项离线检查、包内桌面、托盘、CLI、MCP、模拟账户权限及隔离 Codex 验证通过。核对源码 187 个文件及运行包 494 个文件，仅推送这一枚标签。</li>
+<li>用 GitHub Releases API 建立草稿并上传五件资产。分别下载草稿和公开版，在空目录用 <code>pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory &lt;下载目录&gt; -CheckSource</code> 验签、重建源码归档并验证暂存。两个阶段均执行 <code>Test-PreviewLauncher</code> 和一次性隔离脚本 <code>Test-ManualUpgrade.ps1</code>，草稿另执行 <code>scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory &lt;解压目录&gt; -ExerciseLifecycle</code>。草稿通过后原样发布，匿名 Latest、运行包链接和应用内检查通过，详见<a href="#tests">验收</a>。未使用 Actions、未操作实际账户内容或替换正在使用的安装。</li>
+<li>切回开发分支，运行 <code>node scripts/Build-Docs.cjs</code> 记录结果。后续关注真实授权跨登录恢复、Dot、D02 和 D03。EXE 暂无 Authenticode，仍需手动解压更新。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1882,7 +1889,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>U01</td>
 <td>模拟无 Release、旧版、同版、预发布、限流、断网与新稳定版</td>
 <td>提示准确，检查不会自动安装或阻断两路同步</td>
-<td>模拟响应和公开仓库无版本提示通过，双路持续同步时待验</td>
+<td>模拟响应、无版本及 v0.1.1 实际版本检查通过，双路持续同步时待验</td>
 </tr>
 <tr>
 <td>U02</td>
@@ -1900,7 +1907,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>U04</td>
 <td>在干净 Windows 工作目录本地构建并下载草稿复验，发布后从托盘检查</td>
 <td>标签、源码、版本、摘要和运行实例一致。匿名检查成功，无云端构建任务</td>
-<td>待测</td>
+<td>本机发布、两次下载与设置页共用检查通过，托盘右键入口未单独点击</td>
 </tr>
 <tr>
 <td>N01</td>
@@ -1909,6 +1916,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>v0.1.1 · 首次正式发布</h4>
+<ul>
+<li><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">GitHub Release</a> 的匿名最新版本接口返回 v0.1.1，草稿和预发布标志均为 false。标签解析为 <code>f97fffe</code>。运行包 76,607,763 字节，SHA-256 为 <code>B89A792AC8ADF305781C12A72AFD972BABC3C5CC9F1E208F81EEAA531382822F</code>。README 的最新运行包链接返回 HTTP 200 和相同大小。</li>
+<li>Windows x64 本机构建。下载的草稿及匿名公开版五件资产均匹配本机摘要。清单签名、Git 标签对应源码、494 个运行文件、程序集版本、CLI 及隔离升级演练通过。草稿解压后实测托盘、CLI、MCP、重启和草稿恢复。再次以公开运行包从相同临时路径更新 0.1.0 演示版，虚构任务唯一且标识、内容与版本不变，权限回到演示只读，两次均正常退出。</li>
+<li>正在运行的 0.1.0 预览版从设置页检查更新，显示发现稳定版 v0.1.1。公开包的版本检查组件报告当前已是最新稳定版。未覆盖用户安装，未测试真实账户升级或未安装 .NET 的干净系统。更新清单签名与 EXE 的 Authenticode 签名分开，首版只提供前者。</li>
+</ul>
 <h4>P0.2 · Windows x64 桌面实测</h4>
 <div class="table-box" tabindex="0"><table>
 <thead>
