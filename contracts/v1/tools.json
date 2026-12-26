@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "system_status",
-      "description": "检查桌面宿主、两路连接、权限、时区、待核对数量及快照时间。",
+      "description": "检查桌面宿主、演示或账户模式、授权工具、时区、两路连接、待核对数量及快照时间。",
       "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
       "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
     },
@@ -419,7 +419,7 @@
     },
     {
       "name": "change_apply",
-      "description": "提交一份已预览的变更。复用同一 requestId 查询重试结果，缺少授权时等待本机确认。",
+      "description": "登记已预览的变更。awaitingApproval 表示等待电脑上的用户批准，不能代为确认。重复调用必须保留原请求号和预览号。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -437,7 +437,7 @@
     },
     {
       "name": "change_status",
-      "description": "按 requestId 查看审批、待提交、已写入、冲突或待核对状态。",
+      "description": "按 requestId 查看审批、提交、冲突或待核对状态。localSaved 仅表示已保存到本机演示区。所有状态均不能证明手机已同步。",
       "inputSchema": {
         "type": "object",
         "properties": {

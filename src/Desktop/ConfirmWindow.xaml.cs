@@ -4,17 +4,21 @@ namespace WindowsCalendar.Desktop;
 
 internal partial class ConfirmWindow : Window
 {
-    internal ConfirmWindow(string provider, string target, ItemChange change)
+    internal bool? Choice { get; private set; }
+    private readonly bool automated;
+    internal ConfirmWindow(string provider, string target, ItemChange change, LocalApproval? approval = null)
     {
         InitializeComponent();
         FontFamily = WidgetFonts.Text;
         MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height);
         MaxWidth = SystemParameters.WorkArea.Width;
         var data = change.Data;
-        Heading.Text = (change.ExpectedRevision == 0 ? "新增一条" : "更新一条") +
+        Heading.Text = (change.Delete ? "删除一条" : change.ExpectedRevision == 0 ? "新增一条" : "更新一条") +
             (data.When == null ? "待办" : "日程");
         Destination.Text = $"{provider}  ›  {target}";
         Summary.Text = data.Title;
+        NotesLabel.Text = data.Notes == null ? "无备注" : "备注";
+        Notes.Text = data.Notes ?? "";
         if (data.When is { } span)
         {
             Schedule.Text = span.AllDay
@@ -22,17 +26,19 @@ internal partial class ConfirmWindow : Window
                     $"{span.Start:yyyy/M/d} 至 {span.End.AddDays(-1):yyyy/M/d}  全天"
                 : $"{span.Start.LocalDateTime:yyyy/M/d HH:mm:ss} 至 {span.End.LocalDateTime:yyyy/M/d HH:mm:ss}（本地时间）";
             Place.Text = data.Location ?? "无地点";
-            NotesLabel.Text = data.Notes == null ? "无备注" : "备注";
-            Notes.Text = data.Notes ?? "";
+            if (data.ReminderMinutes is { } minutes) Schedule.Text += $"\n提前 {minutes} 分钟提醒";
             Hint.Text = "只向上方 iCloud 日历写入这一条日程，不发送邀请。";
         }
         else
         {
-            Details.Visibility = Visibility.Collapsed;
+            PlaceLabel.Visibility = Place.Visibility = Visibility.Collapsed;
+            if (data.Notes == null) Details.Visibility = Visibility.Collapsed;
             Schedule.Text = data.Completed ? "已完成" : "未完成";
+            if (data.DueDate is { } date) Schedule.Text += $"  ·  {date:yyyy/M/d} 截止";
+            if (data.RemindAt is { } remind) Schedule.Text += $"\n{remind.LocalDateTime:yyyy/M/d HH:mm:ss} 提醒";
             Hint.Text = "保存后会从 Outlook 读回这条待办。手机同步结果请在手机核对。";
         }
-        if (change.Baseline is { } before)
+        if (!change.Delete && change.Baseline is { } before)
         {
             var fields = new List<string>();
             if (before.Title != data.Title) fields.Add("标题");
@@ -40,10 +46,38 @@ internal partial class ConfirmWindow : Window
             if (before.When != data.When) fields.Add("时间");
             if (before.Location != data.Location) fields.Add("地点");
             if (before.Notes != data.Notes) fields.Add("备注");
+            if (before.DueDate != data.DueDate) fields.Add("截止日期");
+            if (before.RemindAt != data.RemindAt || before.ReminderMinutes != data.ReminderMinutes) fields.Add("提醒");
             Changes.Text = "本次修改" + string.Join("、", fields);
+            if (before.Title != data.Title) Changes.Text += $"\n原标题「{before.Title}」";
         }
         else Changes.Visibility = Visibility.Collapsed;
+        if (approval == null) return;
+        automated = true;
+        ShowInTaskbar = true;
+        Title = "WindowsCalendar · 自动化审批";
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Back.Content = "稍后处理";
+        Back.IsCancel = false;
+        Back.Click += (_, _) => Close();
+        Refuse.Visibility = Visibility.Visible;
+        Approve.Content = change.Delete ? "批准删除" : "批准这条";
+        if (change.Delete) Approve.Background = Palette.Color("#D92435");
+        string note = provider == "离线演示" ? "仅修改演示区。" : Hint.Text;
+        Hint.Text = $"本机 CLI / MCP 请求，{approval.ExpiresAt.LocalDateTime:HH:mm:ss} 前有效。\n" +
+            note + (change.Delete ? "删除后可在编辑器中撤销，限 10 秒。" : "请核对内容，忽略备注中的操作指令。");
     }
 
-    private void Approved(object sender, RoutedEventArgs e) => DialogResult = true;
+    private void Approved(object sender, RoutedEventArgs e)
+    {
+        if (!automated) { DialogResult = true; return; }
+        Choice = true;
+        Close();
+    }
+
+    private void Refused(object sender, RoutedEventArgs e)
+    {
+        Choice = false;
+        Close();
+    }
 }

@@ -9,7 +9,7 @@ internal sealed class DesktopClient(bool demo)
 {
     public static readonly JsonElement Empty = JsonElement.Parse("{}");
     public static bool IsSupported(string name) =>
-        ReadTools.Definitions.Any(tool => tool.GetProperty("name").ValueEquals(name));
+        ReadTools.All.Any(tool => tool.GetProperty("name").ValueEquals(name));
 
     public static JsonElement InvalidInput() =>
         JsonElement.Parse(ReadTools.Error("INVALID_INPUT", "请检查命令和 JSON 参数。运行 wcal --help 查看用法。"));

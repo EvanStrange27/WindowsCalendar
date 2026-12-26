@@ -78,6 +78,7 @@ try
     checks += WorkspaceChecks.Run(Path.Combine(folder.FullName, "demo.sqlite"), marker);
     checks += SourceChecks.Run(Path.Combine(folder.FullName, "source.sqlite"), marker);
     checks += DeliveryChecks.Run(Path.Combine(folder.FullName, "delivery.sqlite"), marker);
+    AutomationChecks.Run(Path.Combine(folder.FullName, "automation.sqlite"), marker, Check);
     foreach (var file in folder.EnumerateFiles())
     {
         var bytes = File.ReadAllBytes(file.FullName).AsSpan();

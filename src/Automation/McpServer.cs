@@ -3,7 +3,7 @@ using WindowsCalendar.Core;
 
 namespace WindowsCalendar.Automation;
 
-// Read-only stdio subset. No listener, background queries, or transport-specific data store.
+// No listener, background queries, or transport-specific data store.
 internal sealed class McpServer(DesktopClient client)
 {
     private enum Phase { New, Initializing, Ready }
@@ -80,9 +80,16 @@ internal sealed class McpServer(DesktopClient client)
             case "tools/list":
                 if (parameters.TryGetProperty("cursor", out _)) return InvalidParams();
                 var status = await client.CallAsync("system_status", DesktopClient.Empty);
-                bool enabled = status.GetProperty("ok").GetBoolean() &&
-                    StringProperty(status.GetProperty("data"), "access") is "read" or "write";
-                var tools = ReadTools.Definitions.Where(t => enabled || t.GetProperty("name").ValueEquals("system_status"));
+                var names = new HashSet<string?> { "system_status" };
+                if (status.GetProperty("ok").GetBoolean())
+                {
+                    var data = status.GetProperty("data");
+                    if (data.TryGetProperty("availableTools", out var available))
+                        names.UnionWith(available.EnumerateArray().Select(t => t.GetString()));
+                    else if (StringProperty(data, "access") == "read")
+                        names.UnionWith(ReadTools.Definitions.Select(t => t.GetProperty("name").GetString()));
+                }
+                var tools = ReadTools.All.Where(t => names.Contains(t.GetProperty("name").GetString()));
                 return Success(new { tools });
             case "tools/call":
                 if (StringProperty(parameters, "name") is not string name || !DesktopClient.IsSupported(name))

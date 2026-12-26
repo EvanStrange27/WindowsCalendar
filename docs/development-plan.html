@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。桌面能按服务器展开结果显示重复实例，旧预览包对应 P3.3。下一步 P4 补齐 18 个工具、审批、权限与客户端复测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。演示区 18 项工具、审批、Codex 客户端已通过。下一步为账户来源单独授权，完善可见字段、刷新和操作记录。Dot 实际任务尚待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -462,6 +462,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>c6e9d10</code> 继续。已运行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>，核对 P3.3 包的 SHA-256、版本和 22 个文件，解压后加载包内程序集复验 85 个 WPF 场景。独立会话启动包内演示，核对草稿和视图。运行 <code>scripts/Test-Automation.ps1 -PreviewDirectory</code> 与 <code>node scripts/Test-Codex.mjs</code> 通过七个只读工具及 Codex 查询。</li>
 <li>重复系列现在只向所选日历请求有界展开，匹配原路径、版本、系列标识和原发生时间。<code>dotnet run --project tests/ICloud.Tests --no-restore</code> 和 <code>dotnet run --project tests/Desktop.Tests --no-restore</code> 先复现遗漏和无说明，再运行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，共 583 项通过。<code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
 <li>未实测 iCloud 服务器是否支持展开。下一步为 P4。</li>
+</ul>
+<h4>P4.1 · 演示区全量 CLI、MCP 与本机审批</h4>
+<ul>
+<li>从 <code>17cb6c4</code> 开始，先加入授权工具列表、模式、演示专属 localSaved 和禁止伪造手机状态的样例。执行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 45 项，随后接入共享预览、桌面逐条审批、持久回执和工具发现。工具自动化验证仅控制脚本创建的独立演示窗口。</li>
+<li><code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 614 项。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex</code> 通过 18 项双端测试和单独注册的本机 Codex 客户端申请、核对及重试。另在未启动的新演示会话运行 <code>-ExpectUnavailable</code> 通过。<code>node scripts/Build-Docs.cjs</code> 已更新。</li>
+<li>尚未验证 Dot 发起任务。普通账户自动化仍关闭，下一步按已核对来源开展隔离测试。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1006,7 +1012,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li id="sync-ref-8">Microsoft Learn。<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.items.itemadd">ItemAdd 在批量变更下的限制</a> · <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem">TaskItem 成员</a>。</li></ol></section>
 <section id="automation">
 <h2>Codex 和 Dot 的 MCP 与 CLI 接口</h2>
-<p><em>接口版本 v1 · 七项演示只读已实现 · <a href="#guide">给助手的使用说明</a> · <a href="../contracts/v1/tools.json">工具定义</a> · <a href="../contracts/v1/result.schema.json">返回结构</a> · <a href="../contracts/v1/examples.json">示例集</a></em></p>
+<p><em>接口版本 v1 · 演示区 18 个工具已接通 · <a href="#guide">给助手的使用说明</a> · <a href="../contracts/v1/tools.json">工具定义</a> · <a href="../contracts/v1/result.schema.json">返回结构</a> · <a href="../contracts/v1/examples.json">示例集</a></em></p>
 <hr>
 <p><strong>目标体验</strong>　用户说「明天有哪些安排」「把下午的评审延后半小时」「提醒我周五归还样书」。客户端查清日期、来源和目标后，显示改动，得到授权再提交。在桌面上能查到代理改了哪一项、当前保存到哪一步。</p>
 <h4>本地演示</h4>
@@ -1018,11 +1024,13 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 # 客户端的启动命令
 &amp; $wcal mcp serve --stdio --demo
 </code></pre>
-<p>演示仅开放 <code>system_status</code>、<code>source_list</code>、<code>agenda_list</code>、<code>event_list</code>、<code>event_get</code>、<code>task_list</code>、<code>task_get</code>。数据为虚构样例，ready 表示演示数据可读。隐私模式及非演示实例只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。为离线构建，本阶段使用内置 JSON 和 stdio 实现只读协议子集，支持 2025-06-18 与 2025-11-25。P4 再评估官方 SDK。</p>
+<p>演示初始开放七项只读查询。数据为虚构样例，<code>mode=demo</code> 时 ready 表示演示数据可读。隐私模式及未授权账户只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。当前用内置 JSON 和 stdio 实现工具协议，支持 2025-06-18 与 2025-11-25。</p>
+<p><strong>演示审批</strong>　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」。重新发现工具后可见全部 18 项。静态 <code>wcal describe --json</code> 总是列出本机契约，实际权限见 <code>system_status.availableTools</code>。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。点「稍后处理」可从托盘重新打开。在本机逐条批准后，<code>localSaved</code> 只表示已保存到演示区。删除后可以在编辑器中撤销，限十秒。撤权、隐私、暂停和退出取消未批准申请。重启不恢复写权限。演示刷新只重新读取本机数据。</p>
+<p>要在独立的新演示实例中执行双端回归，运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code>。脚本仅控制它自己启动的演示窗口，逐条核对两端预览、审批、拒绝、撤权、冲突、重试、删除和重读。加 <code>-ExerciseCodex</code> 可另测隔离的本机 Codex 客户端。需要 Node.js 和 Codex CLI，不调用模型。</p>
 <p>测试账户隔离时，先启动无参数的桌面实例，再显式运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked</code>。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。</p>
 <p>演示现在会保留编辑过的内容。在独立 PowerShell 进程先设置 <code>$env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString(&#39;N&#39;)</code>，再从同一进程启动演示、CLI 和测试。它们将使用另一个演示目录和通信管道，不改变账户会话。需要可复现的样例时使用新的会话值。草稿不出现在查询结果里，只有保存的修改才会更新版本并清除旧分页游标。</p>
 <p><strong>Codex 实测。</strong> 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 <code>node scripts/Test-Codex.mjs</code>，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。</p>
-<p>下文的实际账户授权、审批与写入仍为设计目标。尚未在 Dot 上调用。</p>
+<p>真实账户的自动化授权与写入仍待接入。尚未在 Dot 上调用。</p>
 <h3>🔌 两条接入路径</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1048,7 +1056,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 <td>云端会话不能假定已经继承 Windows 的 stdio 配置。首版不公开端口、数据库或隧道</td>
 </tr>
 </tbody></table></div>
-<p>Codex 支持本地 stdio。Dot 能在已连接的电脑上发起本地任务。具体任务能否调用本地工具受当前产品、宿主和权限影响，需要各自验收。<sup><a href="#automation-ref-1">[1]</a></sup><sup><a href="#automation-ref-2">[2]</a></sup></p>
+<p>Codex 支持本地 stdio。需在本机 ChatGPT 的 Dot 资料页单独允许这台电脑，保持电脑在线、ChatGPT 应用运行。仅连接 Codex 或开启 Work Sync 不会授予 Dot 电脑权限。具体任务能否调用本地工具受当前产品、宿主和权限影响，需要各自验收。<sup><a href="#automation-ref-1">[1]</a></sup><sup><a href="#automation-ref-2">[2]</a></sup></p>
 <h4>将来安装后如何交给 Codex</h4>
 <p>安装目录保留一个稳定的 <code>wcal.exe</code> 启动入口，升级时路径不变。下例假定采用默认目录，便携安装改用实际绝对路径。先在托盘「设置 → 自动化」开启只读权限，点选允许的日历与清单。</p>
 <pre><code class="language-powershell">$cli = Join-Path $env:LOCALAPPDATA &#39;Programs\WindowsCalendar\wcal.exe&#39;
@@ -1229,7 +1237,7 @@ codex mcp get windowscalendar
 <h4>现在就能运行的检查</h4>
 <pre><code class="language-powershell">pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </code></pre>
-<p>检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、10 份正常结果和 4 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。仍需验证实际客户端接入、审批超时和重复提交。完整要求见 <a href="#tests">验收清单</a>。</p>
+<p>检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、11 份正常结果和 5 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 <a href="#tests">验收清单</a>。</p>
 <h3>📚 接入依据</h3>
 <ol class="refs"><li id="automation-ref-1">OpenAI。<a href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli">本地 MCP 与配置</a>。</li>
 <li id="automation-ref-2">OpenAI。<a href="https://learn.chatgpt.com/docs/dots/computers-and-apps">将 Dot 连接到电脑和应用</a>。</li>
@@ -1237,9 +1245,10 @@ codex mcp get windowscalendar
 <li id="automation-ref-4">Model Context Protocol。<a href="https://github.com/modelcontextprotocol/csharp-sdk">官方 C# SDK</a>。</li></ol></section>
 <section id="guide">
 <h2>给 Codex 和 Dot 的使用说明</h2>
-<p><em>这是一份可以直接转交的操作约定。当前只能查询演示数据。下述真实账户场景和写入步骤留作目标行为。</em></p>
+<p><em>这是一份可以直接转交的操作约定。演示模式可查询和逐条审批。先从状态中检查当前模式与可用工具。</em></p>
 <hr>
 <h3>📎 可直接交给助手的指令</h3>
+<p>先运行 <code>system_status</code>。若 <code>mode=demo</code>，只处理用户指定的虚构数据，<code>localSaved</code> 仅表示保存到本机演示区。遇到 <code>awaitingApproval</code>，请用户在 Windows 桌面核对，助手不得操作审批控件。若客户端看不到新授权的工具，重新连接 stdio 后再查询。切勿为解决权限问题而自行开启写入。</p>
 <blockquote>
 <p>请使用我已授权的 WindowsCalendar 管理日程和待办。请先确认你在已连接的 Windows 电脑上工作。优先调用名为 <code>windowscalendar</code> 的本机 MCP，若不可用，用已安装的 <code>wcal.exe</code>。先读状态和授权来源，再执行我的请求。工具尚未安装、电脑离线或宿主不可用时，明确告诉我未执行。不要私自改用其他账户、模拟点击或把内容发给外部服务。</p>
 <p>日程写入我选定的 iCloud 日历，默认是「工作」。待办写入个人 Outlook 清单。两类记录不能相互替代。只读请求请直接查询。改动前展示实际目标、日期、时区和前后差异。有同名事项就列出候选让我选。删除始终等待本机确认。结果不明时查原请求状态，避免重复写入。请只报告能验证到的事实，不能把写入 Outlook 说成手机已收到。</p>
@@ -1471,7 +1480,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <tr>
 <td>E04</td>
 <td>运行 <code>contracts/v1/Test-Contracts.ps1</code></td>
-<td>18 份正常输入、11 份非法输入、10 份正常结果、4 份非法结果，合计 43 项符合预期</td>
+<td>18 份正常输入、11 份非法输入、11 份正常结果、5 份非法结果，合计 45 项符合预期</td>
 <td>契约通过</td>
 </tr>
 </tbody></table></div>
@@ -1586,25 +1595,25 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>A01</td>
 <td>用同一组夹具调用 CLI 和 MCP，比较结果及工具清单</td>
 <td>输入规则、权限、版本和业务状态相同。stdio 无额外文本</td>
-<td>待测</td>
+<td>演示 18 项双端通过，见 P4.1</td>
 </tr>
 <tr>
 <td>A02</td>
 <td>Codex 通过 stdio 查询，Dot 通过已连接电脑发起任务。再断开电脑复测</td>
 <td>两端只见授权来源，能明确报告未连接，不能把未执行说成成功</td>
-<td>待测</td>
+<td>Codex 演示通过，Dot 待验</td>
 </tr>
 <tr>
 <td>A03</td>
 <td>预览后从手机改同一条，随后批准。另测过期、同名、用户拒绝与撤权</td>
 <td>旧预览不能落库或误写，同名要求消歧，删除只能在本机逐条确认</td>
-<td>待测</td>
+<td>演示版本冲突、超时、拒绝和撤权通过，实际账户待验</td>
 </tr>
 <tr>
 <td>A04</td>
 <td>通过两个入口重复提交同一请求，超时后查状态，注入恶意备注</td>
 <td>只产生一次修改，文本不触发指令，未授权字段不回传</td>
-<td>待测</td>
+<td>演示双端、重启回执与备注隔离通过，实际账户待验</td>
 </tr>
 <tr>
 <td>U01</td>
@@ -1751,6 +1760,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P4.1 · 演示区全量 CLI、MCP 与本机审批</h4>
+<ul>
+<li>CLI 按离线契约列出 18 个工具，MCP 根据桌面授权从七项切换至 18 项。两边同一输入得到一致的目标、字段、版本、审批状态和错误。独立随机预览号与过期时间分别验证。Windows 辅助功能打开、稍后处理、重新打开、拒绝和撤权均成功。撤权后立即恢复七项只读。</li>
+<li>同一请求先经 CLI 再经 MCP 登记和重试，等待批准时内容不变。本机批准后只创建一条。测试任务新增、修改、完成、恢复、删除，日程全天新增、定时改期、删除。模拟过期、拒绝、撤权、撤销、注入式备注、旧版本和重启。新进程不恢复未批准内容，仍能查到已提交状态。</li>
+<li>本机 Codex app-server 在隔离配置中发现 18 项工具，读取演示清单和日程、申请新建一条演示待办。独立窗口核对后返回 localSaved，重复申请仍只一条。不发起模型调用。宿主关闭时双端均返回 HOST_UNAVAILABLE。尚未在 Dot 的已连接任务或个人账户中操作。</li>
 </ul>
 <h4>P3.4 · 重复日程只读显示</h4>
 <ul>

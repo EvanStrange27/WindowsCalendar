@@ -48,6 +48,7 @@ public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
 /// <summary>Owned by the desktop dispatcher. No network or user interaction occurs inside a transaction.</summary>
 public sealed partial class ChangeQueue
 {
+    internal IWorkspaceStore Store => store;
     private readonly IWorkspaceStore store;
     private readonly Dictionary<Guid, Stored<LocalItem>> entries;
     private readonly Dictionary<Guid, Stored<ItemChange>> drafts;

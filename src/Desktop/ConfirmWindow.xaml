@@ -20,7 +20,8 @@
     <StackPanel DockPanel.Dock="Bottom">
       <TextBlock x:Name="Hint" Foreground="#606068" FontSize="13" Margin="0,11,0,16"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-        <Button Content="返回编辑" IsCancel="True" Style="{StaticResource DialogButton}"/>
+        <Button x:Name="Back" Content="返回编辑" IsCancel="True" Style="{StaticResource DialogButton}"/>
+        <Button x:Name="Refuse" Content="拒绝" Visibility="Collapsed" Click="Refused" Style="{StaticResource DialogButton}"/>
         <Button x:Name="Approve" Content="确认写入" Style="{StaticResource DialogButton}"
                 Background="#087AFF" Foreground="White" Click="Approved"/>
       </StackPanel>
@@ -33,7 +34,7 @@
           <TextBlock x:Name="Summary" FontSize="18" FontWeight="SemiBold"/>
           <TextBlock x:Name="Schedule" Margin="0,5,0,0"/>
           <StackPanel x:Name="Details">
-            <TextBlock Foreground="#6A6A70" Margin="0,13,0,3" Text="地点"/>
+            <TextBlock x:Name="PlaceLabel" Foreground="#6A6A70" Margin="0,13,0,3" Text="地点"/>
             <TextBlock x:Name="Place"/>
             <TextBlock x:Name="NotesLabel" Foreground="#6A6A70" Margin="0,13,0,3"/>
             <TextBlock x:Name="Notes"/>

@@ -1,12 +1,10 @@
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using static WindowsCalendar.Core.ToolInput;
 
 namespace WindowsCalendar.Core;
 
 /// <summary>One instance on the desktop dispatcher. Both CLI and MCP queries pass through here.</summary>
-public sealed class ReadService(CalendarBook book)
+public sealed class ReadService(CalendarBook book, AutomationRequests? automation = null)
 {
     private const string TaskSource = DemoWorkspace.TaskSource;
     private static readonly string Version = typeof(ReadService).Assembly.GetName().Version!.ToString(3);
@@ -16,17 +14,22 @@ public sealed class ReadService(CalendarBook book)
     private readonly List<Cursor> cursors = [];
     private DateTimeOffset snapshot = book.AsOf;
     private IReadOnlyList<Todo> tasks = book.Tasks;
+    private long generation;
+    private bool Writable => book.Demo && automation?.WriteEnabled == true;
 
     public void ClearCursors() => cursors.Clear();
 
     public string Handle(string request, bool privacy, bool paused)
     {
         bool enabled = book.Demo && !privacy;
-        if (!enabled || snapshot != book.AsOf || !ReferenceEquals(tasks, book.Tasks))
+        if (!enabled) automation?.SetWriteEnabled(false);
+        if (!enabled || snapshot != book.AsOf || !ReferenceEquals(tasks, book.Tasks) ||
+            generation != (automation?.Generation ?? 0))
         {
             ClearCursors();
             snapshot = book.AsOf;
             tasks = book.Tasks;
+            generation = automation?.Generation ?? 0;
         }
 
         try
@@ -40,7 +43,7 @@ public sealed class ReadService(CalendarBook book)
             string name = tool.GetString()!;
             if (!enabled && name != "system_status")
                 return ReadTools.Error("FORBIDDEN", "当前模式未开放自动化查询。");
-            var definition = ReadTools.Definitions.FirstOrDefault(t => t.GetProperty("name").ValueEquals(name));
+            var definition = ReadTools.All.FirstOrDefault(t => t.GetProperty("name").ValueEquals(name));
             if (definition.ValueKind == JsonValueKind.Undefined || !Valid(args, definition.GetProperty("inputSchema")))
                 return Invalid();
 
@@ -53,7 +56,10 @@ public sealed class ReadService(CalendarBook book)
                 var providers = enabled ? new[] { "icloud", "outlook" } : [];
                 return Success(new
                 {
-                    kind = "status", appVersion = Version, timeZone = Zone, paused, access = enabled ? "read" : "disabled",
+                    kind = "status", appVersion = Version, timeZone = Zone, paused, mode = book.Demo ? "demo" : "account",
+                    access = !enabled ? "disabled" : Writable ? "write" : "read",
+                    availableTools = (Writable ? ReadTools.All : ReadTools.Definitions)
+                        .Select(t => t.GetProperty("name").GetString()).Where(t => enabled || t == "system_status"),
                     sources = providers.Select(provider => new { provider, state = "ready", pending = 0, uncertain = 0, lastRead = book.AsOf })
                 });
             }
@@ -102,10 +108,25 @@ public sealed class ReadService(CalendarBook book)
                     rows = Tasks(args, from, until);
                     break;
                 default:
-                    return Invalid();
+                    if (!Writable) throw new ChangeRejected("READ_ONLY");
+                    return Success(automation!.Call(name, args, paused));
             }
             var page = Page(name, args, rows);
             return page == null ? ReadTools.Error("INVALID_INPUT", "游标已失效或查询已改变，请从第一页重新查询。") : Success(page);
+        }
+        catch (ChangeRejected ex)
+        {
+            return ReadTools.Error(ex.Code, ex.Code switch
+            {
+                "CONFLICT" => "目标、版本或预览已改变，请重新读取后核对。",
+                "NOT_FOUND" => "在授权范围内未找到该记录、来源或请求。",
+                "TARGET_REQUIRED" => "请选择可用的目标清单或日历。",
+                "PREVIEW_EXPIRED" => "预览已过期或授权已变更，请重新预览。",
+                "IDEMPOTENCY_MISMATCH" => "同一请求号不能用于其他预览。",
+                "READ_ONLY" => "当前只允许查询，请在桌面检查授权。",
+                "BUSY" => "桌面暂停或等待核对的请求过多。",
+                _ => "请检查操作参数或在电脑上重新核对。"
+            }, ex.Code == "BUSY");
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException or FormatException)
         {
@@ -115,8 +136,9 @@ public sealed class ReadService(CalendarBook book)
 
     private IEnumerable<object> Sources(string? kind)
     {
-        static object Source(string id, string name, string sourceType) =>
-            new { id, name, sourceType, isDefault = false, capabilities = new[] { "read" } };
+        object Source(string id, string name, string sourceType) =>
+            new { id, name, sourceType, isDefault = Writable && id != DemoWorkspace.Life,
+                capabilities = Writable ? new[] { "read", "create", "update", "delete" } : ["read"] };
         if (kind != "taskList")
             foreach (var id in new[] { DemoWorkspace.Work, DemoWorkspace.Life })
                 yield return Source(id, DemoWorkspace.SourceName(id), "calendar");
@@ -139,21 +161,21 @@ public sealed class ReadService(CalendarBook book)
     private static bool NotesRequested(JsonElement args) =>
         args.TryGetProperty("includeNotes", out var value) && value.ValueKind == JsonValueKind.True;
 
-    private static object TaskData(Todo task) => TaskData(task, false);
-    private static object TaskData(Todo task, bool includeNotes)
+    private object TaskData(Todo task) => TaskData(task, false);
+    private object TaskData(Todo task, bool includeNotes)
     {
         var data = new Dictionary<string, object?>
         {
             ["kind"] = "task", ["id"] = task.Id, ["version"] = $"v{task.Revision}", ["sourceId"] = TaskSource,
             ["title"] = task.Title, ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
-            ["writable"] = false, ["remindAt"] = task.RemindAt
+            ["writable"] = Writable, ["remindAt"] = task.RemindAt
         };
         if (includeNotes) data["notes"] = task.Notes;
         return data;
     }
 
-    private static object EventData(Appointment entry) => EventData(entry, false);
-    private static object EventData(Appointment entry, bool includeNotes)
+    private object EventData(Appointment entry) => EventData(entry, false);
+    private object EventData(Appointment entry, bool includeNotes)
     {
         object when = entry.AllDay
             ? new { startDate = DateOnly.FromDateTime(entry.Start.Date), endDateExclusive = DateOnly.FromDateTime(entry.End.Date) }
@@ -161,7 +183,7 @@ public sealed class ReadService(CalendarBook book)
         var data = new Dictionary<string, object?>
         {
             ["kind"] = "event", ["id"] = entry.Id, ["version"] = $"v{entry.Revision}", ["sourceId"] = entry.SourceId,
-            ["title"] = entry.Title, ["writable"] = false, ["when"] = when, ["location"] = entry.Location,
+            ["title"] = entry.Title, ["writable"] = Writable, ["when"] = when, ["location"] = entry.Location,
             ["reminderMinutes"] = entry.ReminderMinutes
         };
         if (includeNotes) data["notes"] = entry.Notes;
@@ -209,49 +231,6 @@ public sealed class ReadService(CalendarBook book)
         return new { kind = "page", items, nextCursor };
     }
 
-    private static string Invalid() => ReadTools.Error("INVALID_INPUT", "请检查只读工具名、字段和查询范围。");
+    private static string Invalid() => ReadTools.Error("INVALID_INPUT", "请检查工具名、字段和日期范围。");
     private static string Missing() => ReadTools.Error("NOT_FOUND", "在可读范围内未找到该条目或来源。");
-    private static string? Text(JsonElement args, string key) => args.TryGetProperty(key, out var value) ? value.GetString() : null;
-
-    // v1's seven read schemas only use flat primitive fields. Reject unknown types and fields.
-    private static bool Valid(JsonElement args, JsonElement schema)
-    {
-        if (schema.TryGetProperty("required", out var required) &&
-            required.EnumerateArray().Any(key => !args.TryGetProperty(key.GetString()!, out _))) return false;
-        var properties = schema.GetProperty("properties");
-        foreach (var field in args.EnumerateObject())
-        {
-            if (!properties.TryGetProperty(field.Name, out var rule)) return false;
-            var value = field.Value;
-            if (rule.TryGetProperty("enum", out var choices))
-            {
-                if (!choices.EnumerateArray().Any(v => JsonElement.DeepEquals(v, value))) return false;
-                continue;
-            }
-            switch (Text(rule, "type"))
-            {
-                case "boolean":
-                    if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
-                    break;
-                case "integer":
-                    if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var n) ||
-                        n < rule.GetProperty("minimum").GetInt32() || n > rule.GetProperty("maximum").GetInt32()) return false;
-                    break;
-                case "string":
-                    if (value.ValueKind != JsonValueKind.String) return false;
-                    var text = value.GetString()!;
-                    int length = text.EnumerateRunes().Count();
-                    if (length < rule.GetProperty("minLength").GetInt32() || length > rule.GetProperty("maxLength").GetInt32()) return false;
-                    if (Text(rule, "pattern") is { } pattern && !Regex.IsMatch(text, pattern + @"\z", RegexOptions.CultureInvariant)) return false;
-                    if (Text(rule, "format") == "date" &&
-                        !DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)) return false;
-                    if (Text(rule, "format") == "date-time" &&
-                        (text.Length < 20 || text[16] != ':' || !value.TryGetDateTimeOffset(out _))) return false;
-                    break;
-                default:
-                    return false;
-            }
-        }
-        return true;
-    }
 }

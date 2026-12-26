@@ -132,6 +132,8 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
   .\wcal.exe system status --demo --json
   .\wcal.exe task list --demo --json
 供本地 MCP 客户端启动的命令为 .\wcal.exe mcp serve --stdio --demo
+要试用 18 个工具，请在演示设置勾选「允许 CLI 和 MCP 申请修改演示区」。每条仍需在本机批准。
+审批窗口可稍后处理，从托盘「自动化审批」重新打开。重启后恢复只读。localSaved 仅表示离线演示已保存。
 
 此开发样品未经签名，不提供自动安装。桌面层等复用源码遵循 MPL-2.0。
 许可和说明见 third-party/WinMacCalendar 与 third-party/Storage。

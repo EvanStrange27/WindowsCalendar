@@ -69,6 +69,8 @@ public sealed class DemoWorkspace
         Apply(current with { Data = current.Data with { Completed = !task.Completed } }, now);
     }
 
+    internal void Refresh() => Project();
+
     private void Project()
     {
         var events = new List<Appointment>();

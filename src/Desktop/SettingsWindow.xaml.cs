@@ -15,6 +15,8 @@ internal partial class SettingsWindow : Window
     internal event Action? OutlookRequested;
     internal event Action? ICloudRequested;
     internal event Action? EditorRequested;
+    internal event Action<bool>? PermissionChanged;
+    internal event Action? RequestsOpened;
     private readonly string version = typeof(App).Assembly.GetName().Version!.ToString(3);
 
     public SettingsWindow(PanelState state, CalendarBook book, bool desktop, Action refresh, Action reset,
@@ -33,6 +35,10 @@ internal partial class SettingsWindow : Window
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         Editor.Click += (_, _) => EditorRequested?.Invoke();
+        DemoAccess.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+        AllowChanges.Checked += (_, _) => { if (!syncing) PermissionChanged?.Invoke(true); };
+        AllowChanges.Unchecked += (_, _) => { if (!syncing) PermissionChanged?.Invoke(false); };
+        Requests.Click += (_, _) => RequestsOpened?.Invoke();
         OutlookButton.Click += (_, _) => OutlookRequested?.Invoke();
         ICloudButton.Click += (_, _) => ICloudRequested?.Invoke();
         VersionText.Text = $"WindowsCalendar   {version}";
@@ -76,6 +82,13 @@ internal partial class SettingsWindow : Window
         Headline.Text = "托盘不可用，请从此窗口重启或退出。";
     }
 
+    internal void SetAccess(bool enabled)
+    {
+        syncing = true;
+        AllowChanges.IsChecked = enabled;
+        syncing = false;
+    }
+
     internal void Sync()
     {
         syncing = true;
@@ -86,6 +99,7 @@ internal partial class SettingsWindow : Window
         Private.IsChecked = state.Privacy;
         Connections.IsEnabled = !state.Privacy && !state.Paused;
         Editor.IsEnabled = !state.Privacy;
+        DemoAccess.IsEnabled = !state.Privacy && !state.Paused;
         LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，请从托盘恢复。" :
             $"iCloud  {ReadTime(book.EventsReadAt)}" +
             (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +

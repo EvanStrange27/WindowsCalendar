@@ -215,6 +215,20 @@
       "data": {
         "kind": "change",
         "requestId": "0c7560c4-b922-4375-b572-e1e9cc17910c",
+        "state": "localSaved",
+        "detail": "已保存到本机演示区。",
+        "id": "tsk_sample",
+        "version": "v2"
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "change",
+        "requestId": "10272650-7165-496b-bcb3-3ea375ca8abb",
         "state": "outlookSaved",
         "id": "tsk_sample",
         "version": "v2"
@@ -236,6 +250,10 @@
     }
   ],
   "invalidResults": [
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"change","requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c","state":"phoneConfirmed"}
+    },
     {"apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false},
     {
       "apiVersion": "1",

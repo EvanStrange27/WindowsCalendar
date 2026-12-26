@@ -5,12 +5,16 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [string]$PreviewDirectory,
     [switch]$ExpectUnavailable,
-    [switch]$ExpectAccountLocked
+    [switch]$ExpectAccountLocked,
+    [switch]$ExerciseDemoApprovals,
+    [switch]$ExerciseCodex
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false  # Error exit codes are part of the contract.
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 if ($ExpectUnavailable -and $ExpectAccountLocked) { throw 'Choose one host check at a time' }
+if ($ExerciseDemoApprovals -and ($ExpectUnavailable -or $ExpectAccountLocked)) { throw 'Demo approval tests require a new isolated host' }
+if ($ExerciseCodex -and !$ExerciseDemoApprovals) { throw 'Use -ExerciseDemoApprovals to run the Codex smoke test' }
 $mode = @(if (!$ExpectAccountLocked) { '--demo' })
 $root = Split-Path $PSScriptRoot
 $wcal = if ($PreviewDirectory) { (Resolve-Path -LiteralPath (Join-Path $PreviewDirectory 'wcal.exe')).Path }
@@ -61,7 +65,15 @@ function Test-ReadCall([string]$Name, $Arguments, [int]$ExitCode = 0, [string]$E
             throw "Expected $ErrorCode for $Name on both transports"
         }
     } else {
-        Assert-EquivalentJson "$Name CLI and MCP data" (ConvertTo-WcalJson $cli.data) (ConvertTo-WcalJson $result.structuredContent.data)
+        if ($cli.data.kind -eq 'preview') {
+            $other = $result.structuredContent.data
+            if ($cli.data.previewId -eq $other.previewId) { throw 'Expected independent single-use previews' }
+            Assert-EquivalentJson "$Name normalized preview" `
+                (ConvertTo-WcalJson ($cli.data | Select-Object -ExcludeProperty previewId,expiresAt)) `
+                (ConvertTo-WcalJson ($other | Select-Object -ExcludeProperty previewId,expiresAt))
+        } else {
+            Assert-EquivalentJson "$Name CLI and MCP data" (ConvertTo-WcalJson $cli.data) (ConvertTo-WcalJson $result.structuredContent.data)
+        }
         if ($cli.stale -ne $result.structuredContent.stale) { throw "Inconsistent freshness for $Name" }
     }
     return $cli.data
@@ -74,8 +86,18 @@ $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.RedirectStandardInput = $start.RedirectStandardOutput = $true
 $start.StandardInputEncoding = $start.StandardOutputEncoding = $OutputEncoding
-$mcp = [Diagnostics.Process]::Start($start)
+$sessionBefore = $env:WCAL_DEMO_SESSION
+$desktop = $mcp = $null
 try {
+    if ($ExerciseDemoApprovals) {
+        . "$PSScriptRoot/Demo-ApprovalChecks.ps1"
+        $env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString('N')
+        $exe = if ($PreviewDirectory) { Join-Path $PreviewDirectory 'WindowsCalendar.exe' }
+            else { "$root/src/Desktop/bin/$Configuration/net10.0-windows/WindowsCalendar.exe" }
+        $desktop = Start-Process -FilePath (Resolve-Path -LiteralPath $exe).Path -ArgumentList '--demo','--settings' -WindowStyle Hidden -PassThru
+        $settings = Find-FixtureWindow 'WindowsCalendar · 设置与布局'
+    }
+    $mcp = [Diagnostics.Process]::Start($start)
     $init = Invoke-WcalRpc 'initialize' @{
         protocolVersion = '2025-11-25'; capabilities = @{}; clientInfo = @{ name='offline-test'; version='1' }
     }
@@ -104,7 +126,7 @@ try {
 
     $expected = @($definitions | Where-Object name -In $readNames)
     $local = (& $wcal describe --json | ConvertFrom-Json).tools
-    Assert-EquivalentJson 'CLI describe' (ConvertTo-WcalJson $expected) (ConvertTo-WcalJson $local)
+    Assert-EquivalentJson 'CLI describe' (ConvertTo-WcalJson $definitions) (ConvertTo-WcalJson $local)
     Assert-EquivalentJson 'MCP discovery' (ConvertTo-WcalJson $expected) (ConvertTo-WcalJson $tools)
     $status = Test-ReadCall 'system_status' @{}
     if ($status.access -ne 'read') { throw 'Start an authorized, non-private demo session' }
@@ -131,14 +153,31 @@ try {
     Test-ReadCall 'task_list' @{limit=500} 2 'INVALID_INPUT'
     Test-ReadCall 'source_list' @{accountEmail='demo'} 2 'INVALID_INPUT'
     $blocked = Invoke-WcalRpc 'tools/call' @{name='change_apply'; arguments=@{}}
-    if ($blocked.error.code -ne -32602) { throw 'Unexpected write capability' }
+    if (!$blocked.result.isError -or $blocked.result.structuredContent.error.code -ne 'INVALID_INPUT') { throw 'Unexpected write capability' }
+    $null = Test-ReadCall 'task_create' @{title='fixture'} 3 'READ_ONLY'
     'Passed 7 demo queries, discovery, error handling and v1 schema checks via CLI and MCP'
+    if ($ExerciseDemoApprovals) { Test-DemoApprovals }
+    if ($ExerciseCodex) { Test-CodexDemoApproval }
 } finally {
-    $mcp.StandardInput.Close()
-    if (!$mcp.WaitForExit(3000)) {
-        $mcp.Kill()
-        throw 'Test MCP process failed to close after EOF'
+    $env:WCAL_DEMO_SESSION = $sessionBefore
+    try {
+        if ($desktop) {
+            try {
+                if (!$desktop.HasExited -and $settings) { Invoke-FixtureButton $settings Exit }
+            } finally {
+                if (!$desktop.WaitForExit(4500)) { $desktop.Kill() }
+                $desktop.Dispose()
+            }
+        }
+    } finally {
+        if ($mcp) {
+            $mcp.StandardInput.Close()
+            if (!$mcp.WaitForExit(3000)) {
+                $mcp.Kill()
+                throw 'Test MCP process failed to close after EOF'
+            }
+            if ($mcp.ExitCode -ne 0 -or $mcp.StandardOutput.ReadToEnd()) { throw 'Unexpected MCP output or exit code' }
+            $mcp.Dispose()
+        }
     }
-    if ($mcp.ExitCode -ne 0 -or $mcp.StandardOutput.ReadToEnd()) { throw 'Unexpected MCP output or exit code' }
-    $mcp.Dispose()
 }

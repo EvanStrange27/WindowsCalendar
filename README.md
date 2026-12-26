@@ -1,6 +1,6 @@
 # WindowsCalendar
 
-_Windows 11 桌面日程与待办小组件 · P3 本地预览 · [从这里接手开发](docs/HANDOFF.md)_
+_Windows 11 桌面日程与待办小组件 · P4 本地预览 · [从这里接手开发](docs/HANDOFF.md)_
 
 ---
 
@@ -21,6 +21,8 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 演示区支持本机编辑。点待办右上角的「＋」新建，点标题编辑，点月历日期看当天，在托盘进入「日程、待办与草稿」。输入后停顿片刻会自动保存草稿。按 **Ctrl+S** 或「保存」提交到本机，删除后有 10 秒可撤销。演示内容可由同一会话的本机 CLI 与 MCP 读取，切勿录入真实信息。
 
 日历视图改编自 [WinMacCalendar](third-party/WinMacCalendar/NOTICE.md)，保留原组件比例、连续圆角、农历和日历色。字体由系统提供，大字日期使用自绘数字。CLI 与 MCP 演示见 [接入手册](docs/automation.md)。
+
+**用 Codex 或 Dot 测试演示区**　在同一 Windows 会话使用 `wcal.exe mcp serve --stdio --demo` 或 `wcal.exe system status --demo --json`。默认七个只读工具。要测试全部 18 个工具，勾选设置里的「允许 CLI 和 MCP 申请修改演示区」，申请提交后到 电脑上核对。可在托盘「自动化审批」找回稍后处理的申请。每条单独批准，重启恢复只读。Dot 需要单独连接此电脑，具体客户端实测见[验收记录](docs/acceptance.md)。
 
 在无参数模式，点「⋯ → 选择经典 Outlook 任务清单」，核对个人账户并选择清单后点「读取待办」。若已启动经典 Outlook 但接口尚不可用，可勾选「允许激活」后刷新清单。此选项可能启动进程，仅本次窗口有效。面板只读，默认仅在内存中显示。可另选将清单加密保存在当前用户的本机目录，重新启动应用后仍需重新选择和核对。隐私或暂停状态下不会发起读取。
 
@@ -58,7 +60,7 @@ iCloud 入口也在无参数模式的设置中。输入 Apple 账户与 App 专�
 
 ## 🧪 当前可以验证的内容
 
-在仓库根目录运行下列命令，使用 PowerShell 7.5 或更高版本离线检查输入和输出契约。预期通过 43 项。不会注册 MCP、启动 Outlook、登录账户或修改记录。
+在仓库根目录运行下列命令，使用 PowerShell 7.5 或更高版本离线检查输入和输出契约。预期通过 45 项。不会注册 MCP、启动 Outlook、登录账户或修改记录。
 
 ```powershell
 pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1

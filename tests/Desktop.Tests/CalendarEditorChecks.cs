@@ -112,6 +112,21 @@ internal static class CalendarEditorChecks
         browser.Close();
         Recovery(path + ".separate", check);
         Series(path + ".series", check);
+        AutomationDialog(check);
+    }
+
+    private static void AutomationDialog(Action<bool, string> check)
+    {
+        var data = new ItemData("list_demo", "Fixture", "Untrusted text", new DateOnly(2031, 1, 2));
+        var change = new ItemChange(Guid.NewGuid(), Guid.NewGuid(), 2, data, Delete: true, Baseline: data);
+        var request = new LocalApproval("pv_demo", DateTimeOffset.UtcNow.AddMinutes(5), "task_delete",
+            "Personal", change, ["delete"]);
+        var window = new ConfirmWindow("离线演示", request.SourceName, change, request);
+        check(window.Destination.Text.Contains("Personal") && window.Heading.Text.Contains("删除") &&
+            window.Notes.Text == data.Notes && window.Schedule.Text.Contains("2031") && !window.Approve.IsDefault &&
+            window.Choice == null && window.Refuse.Visibility == Visibility.Visible, "Approval preview and inert content");
+        window.Refuse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(window.Choice == false, "Explicit local refusal");
     }
 
     private static void Series(string path, Action<bool, string> check)

@@ -1,6 +1,6 @@
 # Codex 和 Dot 的 MCP 与 CLI 接口
 
-_接口版本 v1 · 七项演示只读已实现 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
+_接口版本 v1 · 演示区 18 个工具已接通 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
 
 ---
 
@@ -19,7 +19,11 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 & $wcal mcp serve --stdio --demo
 ```
 
-演示仅开放 `system_status`、`source_list`、`agenda_list`、`event_list`、`event_get`、`task_list`、`task_get`。数据为虚构样例，ready 表示演示数据可读。隐私模式及非演示实例只提供状态诊断。关闭演示后运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable` 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。为离线构建，本阶段使用内置 JSON 和 stdio 实现只读协议子集，支持 2025-06-18 与 2025-11-25。P4 再评估官方 SDK。
+演示初始开放七项只读查询。数据为虚构样例，`mode=demo` 时 ready 表示演示数据可读。隐私模式及未授权账户只提供状态诊断。关闭演示后运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable` 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。当前用内置 JSON 和 stdio 实现工具协议，支持 2025-06-18 与 2025-11-25。
+
+**演示审批**　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」。重新发现工具后可见全部 18 项。静态 `wcal describe --json` 总是列出本机契约，实际权限见 `system_status.availableTools`。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。点「稍后处理」可从托盘重新打开。在本机逐条批准后，`localSaved` 只表示已保存到演示区。删除后可以在编辑器中撤销，限十秒。撤权、隐私、暂停和退出取消未批准申请。重启不恢复写权限。演示刷新只重新读取本机数据。
+
+要在独立的新演示实例中执行双端回归，运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseDemoApprovals`。脚本仅控制它自己启动的演示窗口，逐条核对两端预览、审批、拒绝、撤权、冲突、重试、删除和重读。加 `-ExerciseCodex` 可另测隔离的本机 Codex 客户端。需要 Node.js 和 Codex CLI，不调用模型。
 
 测试账户隔离时，先启动无参数的桌面实例，再显式运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked`。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。
 
@@ -27,7 +31,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 **Codex 实测。** 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 `node scripts/Test-Codex.mjs`，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。
 
-下文的实际账户授权、审批与写入仍为设计目标。尚未在 Dot 上调用。
+真实账户的自动化授权与写入仍待接入。尚未在 Dot 上调用。
 
 ## 🔌 两条接入路径
 
@@ -37,7 +41,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 | Dot | 将 Windows 电脑连接到 Dot，指定由这台电脑上的本地 Codex 任务使用已配置的 WindowsCalendar MCP。若任务只能使用命令行，则按相同约定调用 CLI | 电脑在线、桌面应用运行、ChatGPT 打开、目标任务有本机权限。在目标任务内实测发现和调用 |
 | 远端或未连接的会话 | 返回「需要连接已授权的 Windows 电脑」，不提交、不自动重试写入 | 云端会话不能假定已经继承 Windows 的 stdio 配置。首版不公开端口、数据库或隧道 |
 
-Codex 支持本地 stdio。Dot 能在已连接的电脑上发起本地任务。具体任务能否调用本地工具受当前产品、宿主和权限影响，需要各自验收。[^1][^2]
+Codex 支持本地 stdio。需在本机 ChatGPT 的 Dot 资料页单独允许这台电脑，保持电脑在线、ChatGPT 应用运行。仅连接 Codex 或开启 Work Sync 不会授予 Dot 电脑权限。具体任务能否调用本地工具受当前产品、宿主和权限影响，需要各自验收。[^1][^2]
 
 ### 将来安装后如何交给 Codex
 
@@ -148,7 +152,7 @@ MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输
 pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 ```
 
-检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、10 份正常结果和 4 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。仍需验证实际客户端接入、审批超时和重复提交。完整要求见 [验收清单](acceptance.md)。
+检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、11 份正常结果和 5 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 [验收清单](acceptance.md)。
 
 ## 📚 接入依据
 

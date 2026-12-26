@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。桌面能按服务器展开结果显示重复实例，旧预览包对应 P3.3。下一步 P4 补齐 18 个工具、审批、权限与客户端复测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。演示区 18 项工具、审批、Codex 客户端已通过。下一步为账户来源单独授权，完善可见字段、刷新和操作记录。Dot 实际任务尚待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -198,5 +198,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `c6e9d10` 继续。已运行 `pwsh -NoProfile -File scripts/New-Preview.ps1`，核对 P3.3 包的 SHA-256、版本和 22 个文件，解压后加载包内程序集复验 85 个 WPF 场景。独立会话启动包内演示，核对草稿和视图。运行 `scripts/Test-Automation.ps1 -PreviewDirectory` 与 `node scripts/Test-Codex.mjs` 通过七个只读工具及 Codex 查询。
 - 重复系列现在只向所选日历请求有界展开，匹配原路径、版本、系列标识和原发生时间。`dotnet run --project tests/ICloud.Tests --no-restore` 和 `dotnet run --project tests/Desktop.Tests --no-restore` 先复现遗漏和无说明，再运行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，共 583 项通过。`node scripts/Build-Docs.cjs` 更新离线版。
 - 未实测 iCloud 服务器是否支持展开。下一步为 P4。
+
+### P4.1 · 演示区全量 CLI、MCP 与本机审批
+
+- 从 `17cb6c4` 开始，先加入授权工具列表、模式、演示专属 localSaved 和禁止伪造手机状态的样例。执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 45 项，随后接入共享预览、桌面逐条审批、持久回执和工具发现。工具自动化验证仅控制脚本创建的独立演示窗口。
+- `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 614 项。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex` 通过 18 项双端测试和单独注册的本机 Codex 客户端申请、核对及重试。另在未启动的新演示会话运行 `-ExpectUnavailable` 通过。`node scripts/Build-Docs.cjs` 已更新。
+- 尚未验证 Dot 发起任务。普通账户自动化仍关闭，下一步按已核对来源开展隔离测试。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

@@ -168,6 +168,15 @@
         "timeZone": {"type":"string","minLength":1,"maxLength":100},
         "paused": {"type":"boolean"},
         "access": {"enum":["disabled","read","write"]},
+        "mode": {"enum":["demo","account"]},
+        "availableTools": {
+          "type": "array",
+          "maxItems": 18,
+          "uniqueItems": true,
+          "items": {"enum":["system_status","source_list","agenda_list","event_list","event_get","event_create",
+            "event_update","event_delete","task_list","task_get","task_create","task_update","task_complete",
+            "task_reopen","task_delete","change_apply","change_status","sync_refresh"]}
+        },
         "sources": {
           "type": "array",
           "items": {
@@ -255,6 +264,7 @@
         "state": {
           "enum": [
             "awaitingApproval",
+            "localSaved",
             "queued",
             "checking",
             "outlookSaved",

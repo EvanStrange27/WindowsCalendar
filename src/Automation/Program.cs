@@ -35,9 +35,9 @@ internal static class Program
                 wcal mcp serve --stdio [--demo]
                 wcal describe --json | --version | --help
                 --demo 仅连接同一会话中运行的演示桌面。--input - 从标准输入读取 UTF-8 JSON。
-                只读命令
+                可用命令取决于桌面授权。变更需要先预览，申请后在本机批准。
                 """);
-            foreach (var tool in ReadTools.Definitions)
+            foreach (var tool in ReadTools.All)
                 Console.WriteLine($"  {tool.GetProperty("name").GetString()!.Replace('_', ' ')}    {tool.GetProperty("description")}");
             return 0;
         }
@@ -45,7 +45,7 @@ internal static class Program
         options.Remove("--json");
         if (options is ["describe"])
         {
-            Console.WriteLine(ToJson(new { tools = ReadTools.Definitions }));
+            Console.WriteLine(ToJson(new { tools = ReadTools.All }));
             return 0;
         }
 

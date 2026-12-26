@@ -5,9 +5,12 @@ import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const root = path.resolve(import.meta.dirname, '..')
-const folder = process.argv[2] ?? path.join(root, 'src/Automation/bin/Debug/net10.0-windows')
+const requestDemo = process.argv.includes('--request-demo')
+const folder = process.argv.slice(2).find(arg => arg !== '--request-demo') ?? path.join(root, 'src/Automation/bin/Debug/net10.0-windows')
 const cli = realpathSync(path.join(folder, 'wcal.exe'))
 const server = 'windowscalendar-preview'
 const artifacts = path.join(root, 'artifacts')
@@ -15,6 +18,7 @@ mkdirSync(artifacts, { recursive: true })
 const home = mkdtempSync(path.join(artifacts, 'codex-smoke-'))
 const options = { env: { ...process.env, CODEX_HOME: home }, cwd: home, windowsHide: true }
 const demo = process.env.WCAL_DEMO_SESSION
+if (requestDemo) assert(demo, 'Use Test-Automation.ps1 -ExerciseDemoApprovals -ExerciseCodex')
 if (demo) assert.match(demo, /^[a-f0-9]{32}$/)
 const session = demo ? ['--env', 'WCAL_DEMO_SESSION=' + demo] : []
 execFileSync('codex.exe', ['mcp', 'add', server, ...session, '--', cli, 'mcp', 'serve', '--stdio', '--demo'], options)
@@ -54,7 +58,7 @@ try {
   send({ method: 'initialized' })
   const status = await request('mcpServerStatus/list', { serverName: server })
   const tools = Object.keys(status.data.find(s => s.name === server)?.tools ?? {})
-  assert.equal(tools.length, 7, 'Start WindowsCalendar --demo and turn off privacy mode.')
+  assert.equal(tools.length, requestDemo ? 18 : 7, 'Check the desktop demo and its permissions.')
   const { thread } = await request('thread/start', { cwd: home, ephemeral: true })
   async function call(tool, args) {
     const result = await request('mcpServer/tool/call', { threadId: thread.id, server, tool, arguments: args })
@@ -62,7 +66,8 @@ try {
     return result.structuredContent.data
   }
   const info = await call('system_status', {})
-  assert.equal(info.access, 'read')
+  assert.equal(info.mode, 'demo')
+  assert.equal(info.access, requestDemo ? 'write' : 'read')
   const tasks = await call('task_list', { query: '样书', state: 'all' })
   assert(tasks.items.some(item => item.title === '归还图书馆的样书' && item.kind === 'task' && item.id))
   const date = new Date()
@@ -71,7 +76,25 @@ try {
   date.setDate(date.getDate() + 1)
   const agenda = await call('agenda_list', { from, toExclusive: localDay(date), timeZone: info.timeZone })
   assert(agenda.items.some(item => item.title === '春季展览设计评审' && item.kind === 'event' && item.id))
-  console.log('Codex discovered 7 tools and read demo status, task and agenda.')
+  if (requestDemo) {
+    const title = 'Codex 本机演示核对'
+    const preview = await call('task_create', { title })
+    assert.equal(preview.approval, 'local')
+    const requestId = randomUUID()
+    const command = { previewId: preview.previewId, requestId }
+    const queued = await call('change_apply', command)
+    assert.equal(queued.state, 'awaitingApproval')
+    let state = queued
+    for (let count = 0; count < 40 && state.state === 'awaitingApproval'; count++) {
+      await delay(350)
+      state = await call('change_status', { requestId })
+    }
+    assert.equal(state.state, 'localSaved')
+    assert.equal((await call('change_apply', command)).id, state.id)
+    assert.equal((await call('task_get', { id: state.id })).title, title)
+    assert.equal((await call('task_list', { query: title })).items.length, 1)
+    console.log('Codex discovered 18 tools, requested a demo task and verified local approval, status and replay.')
+  } else console.log('Codex discovered 7 tools and read demo status, task and agenda.')
 } finally {
   child.stdin.end()
   setTimeout(() => child.kill(), 3000).unref()

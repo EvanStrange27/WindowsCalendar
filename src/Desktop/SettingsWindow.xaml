@@ -53,6 +53,15 @@
         </StackPanel>
       </Border>
       <Button x:Name="Editor" Content="日程、待办与草稿…" Margin="0,12,0,0" Visibility="Collapsed"/>
+      <Border x:Name="DemoAccess" Background="White" CornerRadius="13" Padding="15,12" Margin="0,12,0,0"
+              Visibility="Collapsed">
+        <StackPanel>
+          <CheckBox x:Name="AllowChanges" Content="允许 CLI 和 MCP 申请修改演示区"/>
+          <TextBlock Text="同一 Windows 用户下的程序都能申请。每条均需本机批准，重启后恢复只读。"
+                     Foreground="#626268" TextWrapping="Wrap" FontSize="13" Margin="0,6,0,0"/>
+          <Button x:Name="Requests" Content="查看待批准的请求…" Margin="0,7,0,0" Background="#F2F2F7"/>
+        </StackPanel>
+      </Border>
       <StackPanel x:Name="Connections" Margin="0,12,0,0">
         <Button x:Name="ICloudButton" Content="连接 iCloud 日历…" Margin="0,0,0,8"/>
         <Button x:Name="OutlookButton" Content="选择经典 Outlook 任务清单…"/>

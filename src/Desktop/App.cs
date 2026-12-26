@@ -16,7 +16,7 @@ using Microsoft.Data.Sqlite;
 
 namespace WindowsCalendar.Desktop;
 
-internal sealed class App : Application
+internal sealed partial class App : Application
 {
     private readonly CancellationTokenSource stopping = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -89,7 +89,8 @@ internal sealed class App : Application
         if (store != null) workspace = new DemoWorkspace(book, store);
         else accounts = new AccountWorkspace(book, () =>
             new WorkspaceStore(Path.Combine(PanelState.DirectoryFor(false), "workspace.sqlite")));
-        service = new ReadService(book);
+        if (workspace != null) automation = new AutomationRequests(workspace);
+        service = new ReadService(book, automation);
         this.state = state;
         tray = new Tray(book.Demo);
         panel = new PanelWindow(book, state, OpenSettings, tray.Ready);
@@ -115,6 +116,8 @@ internal sealed class App : Application
             tray.AddItem("新建日程…", () => OpenAgenda(new(NewEvent: true)));
             tray.AddItem("新建待办…", () => OpenAgenda(new(NewTask: true)));
             tray.AddItem("日程、待办与草稿…", () => OpenAgenda(new()));
+            automation!.ApprovalRequested += () => Dispatcher.BeginInvoke(() => ShowApproval());
+            tray.AddItem("自动化审批…", () => ShowApproval(true));
             tray.Separator();
         }
         tray.Toggle += Toggle;
@@ -144,6 +147,7 @@ internal sealed class App : Application
 
         timer.Tick += (_, _) =>
         {
+            CheckExpiration();
             if (!panel.IsVisible) return;
             panel.CheckLayer();
             panel.Tick();
@@ -162,7 +166,12 @@ internal sealed class App : Application
         {
             case "show": ShowPanel(); return "ok";
             case "settings": OpenSettings(); return "ok";
-            default: return service.Handle(request, state.Privacy, state.Paused);
+            default:
+                try { return service.Handle(request, state.Privacy, state.Paused); }
+                catch (Exception e) when (IsStorageError(e))
+                {
+                    return ReadTools.Error("INTERNAL_ERROR", "本机存储不可用，请先按请求号核对结果。");
+                }
         }
     }
 
@@ -219,6 +228,7 @@ internal sealed class App : Application
     {
         if (state.Privacy || state.Paused)
         {
+            SetPermission(false);
             accountEditor?.FlushChanges();
             accountEditor?.HidePrivate();
             accountEditor?.Close();
@@ -336,6 +346,9 @@ internal sealed class App : Application
             settings.OutlookRequested += OpenOutlook;
             settings.ICloudRequested += OpenICloud;
             settings.EditorRequested += () => OpenAgenda(new());
+            settings.PermissionChanged += SetPermission;
+            settings.RequestsOpened += () => ShowApproval(true);
+            SyncApprovals();
         }
         settings.Show();
         settings.WindowState = WindowState.Normal;
@@ -363,6 +376,7 @@ internal sealed class App : Application
         }
         if (accountEditor?.FlushChanges() == false || !Save()) return;
         exiting = true;
+        SetPermission(false);
         restarting = restart;
         Shutdown();
     }
