@@ -213,17 +213,12 @@ article .refs{word-break:break-word}
 <main id="read">
 <nav aria-label="开发文档目录"><h2>开发文档</h2><a href="#handoff">开发交接</a><a href="#plan">桌面与托盘</a><a href="#sync">两路同步</a><a href="#automation">Codex 与 Dot</a><a href="#guide">给助手的指令</a><a href="#release">本地打包与更新</a><a href="#tests">验收记录</a><a href="#reuse">上游代码与许可</a><a href="#terms">术语</a><a href="#rules">仓库约定</a><a href="#start">返回页首 ↑</a></nav>
 <article>
-<div class="summary"><p><strong>下一步从 P0.1 开始。</strong> 经典 Outlook 与手机的基本往返已经独立验证。桌面面板、两路同步与自动化服务仍待实现。</p><p>本页由同一仓库的 Markdown 生成。上方可勾选或改期，演示数据不会写入任何账户。</p></div>
+<div class="summary"><p><strong>P0 桌面原型已可本地运行。</strong> 具体测试结果和未完成项见开发交接与验收记录。</p><p>本页由同一仓库的 Markdown 生成。上方可勾选或改期，演示数据不会写入任何账户。</p></div>
 <section id="handoff">
 <h2>开发交接</h2>
-<p><em>2026-12-26 · 方案 2.0 · 当前处于 P0，下一轮从 P0.1 开始 · <a href="#start">仓库首页</a></em></p>
-<hr>
-<p><strong>给接手者的第一句话</strong>　先交付一个可运行的 Windows 桌面原型。用演示数据证明 Win+D 后能勾选待办，托盘能隐藏、恢复和真正退出。然后接入经典 Outlook 只读清单，单独验证 iCloud。当前仓库里还没有应用程序源码。</p>
-<h3>▶️ 可以直接发给下一轮的指令</h3>
-<blockquote>
-<p>请接手 <a href="https://github.com/EvanStrange27/WindowsCalendar">EvanStrange27/WindowsCalendar</a>，从默认分支最新提交开始，先读 AGENTS.md、docs/HANDOFF.md 和 docs/development-plan.md。按 P0.1～P0.5 推进，先跑通带托盘的演示面板，按 docs/automation.md 和 contracts/v1 给 Codex 和 Dot 提供 CLI 与 MCP 共用接口，再做只读 Outlook 接入和隔离的 iCloud 往返验证。需要账号交互时保留可运行的演示版，继续做独立任务。不要重新申请微软应用，不要对真实日程或待办做批量试写。每个可验收步骤都更新交接与验收记录，提交、推送到我的 GitHub 并核对远端。托盘和设置从 GitHub 稳定版检查更新，打包只在 Windows 本地进行，首轮原型无需发布正式版。</p>
-</blockquote>
-<p>请从 P0.1 就为 <a href="#automation">Codex 和 Dot 的 MCP 与 CLI 接口</a> 留出共用查询、预览、提交与结果核对入口。工具清单与用例见 <a href="../contracts/v1/tools.json">v1 契约</a>。首轮使用演示数据跑通一次只读查询，完整接入属于 P4。</p>
+<p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
+<h3>▶️ 当前进度</h3>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.1 已建立离线构建入口与可交互的 WPF 面板，下一步 P0.2 接入桌面层、托盘、单实例和演示查询。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -240,7 +235,7 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>桌面基础</td>
-<td>已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。未导入、未编译</td>
+<td>已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已在隔离目录复核，P0.1 尚未导入</td>
 <td>优先复用桌面与 CalDAV 部分。先看 <a href="#reuse">文件清单</a></td>
 </tr>
 <tr>
@@ -255,7 +250,7 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>桌面与发布</td>
-<td>尚未实现托盘、桌面宿主、存储、更新器和打包脚本</td>
+<td>WPF 基础面板可启动，托盘和桌面层待接入</td>
 <td>没有发布标签、现成安装包或下载地址。首个版本前应正常处理 Releases 为空</td>
 </tr>
 <tr>
@@ -265,8 +260,8 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>开发环境</td>
-<td>上一次预检发现 .NET 10 桌面运行时，SDK 列表为空</td>
-<td>下轮在实际机器上重查。运行时不能编译程序</td>
+<td>在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512</td>
+<td>global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet</td>
 </tr>
 </tbody></table></div>
 <h4>已定的产品选择</h4>
@@ -323,40 +318,13 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 </tbody></table></div>
 <p>P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。只使用模拟数据通过的用例保持「待真机」状态。</p>
-<h3>🔁 每次交接的最小记录</h3>
-<p>写入新的记录时覆盖下面的当前状态，保留重要决定的原因，过往详情通过 Git 追溯。请勿把个人测试内容、账号或设备信息填入模板。</p>
-<div class="table-box" tabindex="0"><table>
-<thead>
-<tr>
-<th>项目</th>
-<th>当前值</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>最近完成</td>
-<td>公开开发计划、架构与托盘、同步约定、自动化接口定义、本地发版计划和匿名实测摘要</td>
-</tr>
-<tr>
-<td>当前分支与定位</td>
-<td><code>main</code> 的文档起点，具体提交使用 <code>git rev-parse HEAD</code> 核对</td>
-</tr>
-<tr>
-<td>本轮运行过的应用测试</td>
-<td>无。上表中的 Outlook 结果来自前期单独实验</td>
-</tr>
-<tr>
-<td>最早未完成项</td>
-<td>P0.1，准备 SDK，建立可运行骨架</td>
-</tr>
-<tr>
-<td>风险</td>
-<td>WPF 桌面层、.NET 10 COM 互操作和 iCloud CalDAV 尚未联合验证</td>
-</tr>
-<tr>
-<td>下一次交付</td>
-<td>本地可运行的演示面板、测试结果和已推送分支。后续阶段见 <a href="#plan">主计划</a></td>
-</tr>
-</tbody></table></div>
+<h3>🔁 已执行与下一步</h3>
+<h4>P0.1 · 建立离线构建和演示面板</h4>
+<ul>
+<li>从 <code>main</code> 的 <code>4629ef8</code> 快进检查后建立上述分支。执行 <code>git ls-remote --symref origin HEAD</code>、<code>dotnet --list-sdks</code>、<code>dotnet --list-runtimes</code>、<code>git pull --ff-only</code>。固定上游与许可核对见 <a href="#reuse">复用清单</a>。</li>
+<li><code>pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1</code> 完成离线 restore、build、43 项契约和 8 项 Core 检查。无警告。用 <a href="#start">首页</a> 命令跑演示与无参数空账户模式。勾选只改内存，关闭窗口退出。观察见 <a href="#tests">验收证据</a>。</li>
+<li>离线文档用 Node.js 24，在隔离工具目录安装 <code>marked@17.0.5</code>，设置 <code>NODE_PATH</code> 为对应 node_modules 后运行 <code>node scripts/Build-Docs.cjs</code>。未发布版本。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -364,7 +332,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p><em>设计版 2.0 · 2026 年 12 月 · 本文描述目标行为 · <a href="#handoff">实际进度与接手指令</a></em></p>
 <hr>
 <p><strong>第一版要让用户在显示桌面时直接处理今天的安排。</strong> 在电脑把会议推迟半小时，手机「日历」里原有的会议跟着改期。在 iPhone 的 Outlook 清单里完成一项待办，Windows 桌面也打上勾。两种操作都要换个方向再测。</p>
-<p>目前只有独立探针验证了 Outlook 的部分操作。以下是开发和验收依据，不能当作已实现功能清单。首轮证据见 <a href="#tests">验收记录</a>。</p>
+<p>P0 已有可运行原型，早期 Outlook 往返证据来自独立探针。以下是开发和验收依据，不能当作已实现功能清单。首轮证据见 <a href="#tests">验收记录</a>。</p>
 <h3>🎯 首版范围和取舍</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1458,10 +1426,10 @@ git push origin &quot;refs/tags/$tag&quot;
 </tr>
 </thead>
 <tbody><tr>
-<td>待填写</td>
-<td>只写必要的平台类别和模式</td>
-<td>记录可复现步骤，不附个人数据</td>
-<td>通过、失败、阻塞或待真机，附修复任务</td>
+<td>P0.1 建立离线构建和演示面板</td>
+<td>Windows x64、.NET 10.0.405，运行构建脚本，分别无参数和 <code>--demo</code> 启动</td>
+<td>还原和编译零警告，43 项契约、8 项核心检查通过。Windows UI Automation 读取空账户两处未连接，演示面板勾选首条后未完成由 3 降至 2，两个进程分别正常退出</td>
+<td>基础窗口通过，尚未验证 D01、D02</td>
 </tr>
 </tbody></table></div>
 </section>
@@ -1557,6 +1525,8 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>保存原版、本机修改和云端当前版，发生冲突时显示差异，再选择保留哪一版</td>
 </tr>
 </tbody></table></div>
+<h4>实际复核记录</h4>
+<p>P0.1 在 Git 忽略的隔离检出区用 <code>git checkout --detach bc25401fa23aa8a744419f796ea5c7514e76cdfd</code> 和 <code>git rev-parse HEAD</code> 核对固定版本，检查 LICENSE、README、项目文件、桌面层、窗口与 CalDAV 代码。上游为 .NET 9 WPF + WinForms，引用 Microsoft.Data.Sqlite 9.0.11 与 Ical.Net 5.2.4。基础面板由本项目实现，使用 Windows 系统字体，未引入上述依赖、资源和工作流。</p>
 <h3>🗃️ 第一轮导入顺序</h3>
 <ol>
 <li>将 <code>Yummy-He/WinMacCalendar</code> 的 <code>bc25401fa23aa8a744419f796ea5c7514e76cdfd</code> 检出到独立工作目录。记录来源链接、提交、原许可和修改清单。不要导入其 Git 历史、现成程序、个人配置、工作流或字体压缩包。</li>

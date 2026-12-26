@@ -1,12 +1,17 @@
 # WindowsCalendar
 
-_Windows 11 桌面日程与待办小组件 · 开发规划阶段 · [从这里接手开发](docs/HANDOFF.md)_
+_Windows 11 桌面日程与待办小组件 · P0 本地预览 · [从这里接手开发](docs/HANDOFF.md)_
 
 ---
 
 希望按下 **Win+D** 就能看清下一场会议，在桌面勾掉一件待办，再回到 iPhone 查看同一条记录。日程保留在原来的 iCloud 日历，待办保留在个人 Outlook 清单。两个来源只在本机界面汇合。
 
-**当前仓库提供设计、验证记录和开发计划。** 经典 Outlook 与 iPhone 的最小双向往返已用独立探针实测。桌面应用、安装包和自动更新功能仍待开发。当前没有可下载的稳定版。
+**已可在 Windows x64 运行演示面板。** 需要 .NET 10 SDK（10.0.405 或更高的同功能带补丁）和 PowerShell 7.5+。在仓库根目录执行下列命令。第一次启动带 `--demo`，只显示虚构内容。省略参数进入空账户模式。当前没有稳定版安装包。
+
+```powershell
+pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
+.\src\Desktop\bin\Debug\net10.0-windows\WindowsCalendar.exe --demo
+```
 
 ## 🗺️ 阅读顺序
 

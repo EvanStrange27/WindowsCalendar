@@ -1,0 +1,62 @@
+namespace WindowsCalendar.Core;
+
+public sealed record Appointment(string Id, string Title, DateTimeOffset Start, DateTimeOffset End,
+    string SourceId, string SourceName, bool AllDay = false);
+
+public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
+    int Revision = 1, string List = "个人任务");
+
+public sealed record TaskPreview(string Id, int ExpectedRevision, bool Completed);
+
+/// <summary>Owned by the desktop dispatcher. Only the demo supports local changes in P0.</summary>
+public sealed class CalendarBook
+{
+    public bool Demo { get; }
+    public DateTimeOffset AsOf { get; private set; } = DateTimeOffset.UtcNow;
+    public IReadOnlyList<Appointment> Events { get; private set; } = [];
+    public IReadOnlyList<Todo> Tasks { get; private set; } = [];
+
+    public CalendarBook(bool demo, DateOnly today)
+    {
+        Demo = demo;
+        if (!demo) return;
+
+        Appointment Create(string id, string title, int day, int hour, int minute, int duration, bool work)
+        {
+            DateTimeOffset start = today.AddDays(day).ToDateTime(new TimeOnly(hour, minute), DateTimeKind.Local);
+            return new(id, title, start, start.AddMinutes(duration),
+                work ? "cal_work" : "cal_life", work ? "工作" : "生活");
+        }
+
+        Events = [
+            Create("evt_review", "春季展览设计评审", 0, 9, 30, 60, true),
+            Create("evt_coffee", "与小林喝咖啡", 0, 15, 0, 45, false),
+            Create("evt_plan", "每周项目例会", 1, 10, 0, 30, true),
+            Create("evt_walk", "沿河慢跑", 2, 18, 30, 45, false)
+        ];
+        Tasks = [
+            new("tsk_book", "归还图书馆的样书", today.AddDays(-1)),
+            new("tsk_notes", "整理展览评审笔记", today),
+            new("tsk_ticket", "预订周末车票", today.AddDays(1)),
+            new("tsk_plant", "给绿植浇水", null, true)
+        ];
+    }
+
+    public IEnumerable<Appointment> Between(DateTimeOffset start, DateTimeOffset end) =>
+        Events.Where(e => e.Start < end && e.End > start).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start);
+
+    public TaskPreview? PreviewToggle(string id) =>
+        Demo && Tasks.FirstOrDefault(t => t.Id == id) is { } item
+            ? new(item.Id, item.Revision, !item.Completed) : null;
+
+    public Todo? Apply(TaskPreview preview)
+    {
+        var task = Tasks.FirstOrDefault(t => t.Id == preview.Id);
+        if (!Demo || task == null || task.Revision != preview.ExpectedRevision || task.Completed == preview.Completed)
+            return null;
+        var changed = task with { Completed = preview.Completed, Revision = task.Revision + 1 };
+        Tasks = Tasks.Select(t => t == task ? changed : t).ToArray();
+        AsOf = DateTimeOffset.UtcNow;
+        return changed;
+    }
+}

@@ -1,28 +1,22 @@
 # 开发交接
 
-_2026-12-26 · 方案 2.0 · 当前处于 P0，下一轮从 P0.1 开始 · [仓库首页](../README.md)_
+_2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../README.md)_
 
----
+## ▶️ 当前进度
 
-**给接手者的第一句话**　先交付一个可运行的 Windows 桌面原型。用演示数据证明 Win+D 后能勾选待办，托盘能隐藏、恢复和真正退出。然后接入经典 Outlook 只读清单，单独验证 iCloud。当前仓库里还没有应用程序源码。
-
-## ▶️ 可以直接发给下一轮的指令
-
-> 请接手 [EvanStrange27/WindowsCalendar](https://github.com/EvanStrange27/WindowsCalendar)，从默认分支最新提交开始，先读 AGENTS.md、docs/HANDOFF.md 和 docs/development-plan.md。按 P0.1～P0.5 推进，先跑通带托盘的演示面板，按 docs/automation.md 和 contracts/v1 给 Codex 和 Dot 提供 CLI 与 MCP 共用接口，再做只读 Outlook 接入和隔离的 iCloud 往返验证。需要账号交互时保留可运行的演示版，继续做独立任务。不要重新申请微软应用，不要对真实日程或待办做批量试写。每个可验收步骤都更新交接与验收记录，提交、推送到我的 GitHub 并核对远端。托盘和设置从 GitHub 稳定版检查更新，打包只在 Windows 本地进行，首轮原型无需发布正式版。
-
-请从 P0.1 就为 [Codex 和 Dot 的 MCP 与 CLI 接口](automation.md) 留出共用查询、预览、提交与结果核对入口。工具清单与用例见 [v1 契约](../contracts/v1/tools.json)。首轮使用演示数据跑通一次只读查询，完整接入属于 P4。
+按 [验收清单](acceptance.md) 检查实际覆盖。P0.1 已建立离线构建入口与可交互的 WPF 面板，下一步 P0.2 接入桌面层、托盘、单实例和演示查询。
 
 ## 📍 进度与证据
 
 | 项目 | 截止本次交接的事实 | 对开发的影响 |
 |---|---|---|
 | GitHub | 目标为公开仓库 `EvanStrange27/WindowsCalendar`，默认分支 `main` | 公开文件与 Git 历史均要脱敏。进度靠小步提交与推送保存 |
-| 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。未导入、未编译 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
+| 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已在隔离目录复核，P0.1 尚未导入 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
 | Outlook 探针 | 在经典 Outlook 已配置个人账户的环境，独立 .NET Framework 探针通过 COM 找到任务文件夹。手机新增 → 电脑原位改名 → 手机看见新名并勾选 → 电脑读回完成。只有一条匹配记录 | 证明基本链路可行。探针不在仓库，需用 .NET 10 实现。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测 |
 | iCloud | 需求为可多选日历，新增默认落入已绑定的「工作」 | 独立 CalDAV 客户端的认证、日历权限、读写与手机往返均待测 |
-| 桌面与发布 | 尚未实现托盘、桌面宿主、存储、更新器和打包脚本 | 没有发布标签、现成安装包或下载地址。首个版本前应正常处理 Releases 为空 |
+| 桌面与发布 | WPF 基础面板可启动，托盘和桌面层待接入 | 没有发布标签、现成安装包或下载地址。首个版本前应正常处理 Releases 为空 |
 | MCP 与 CLI | 已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过 | 尚无运行时。分别验收本机 Codex 和 Dot 发起的本地任务。不要假设云端自动继承本机权限 |
-| 开发环境 | 上一次预检发现 .NET 10 桌面运行时，SDK 列表为空 | 下轮在实际机器上重查。运行时不能编译程序 |
+| 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
 
@@ -59,17 +53,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 
 P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。只使用模拟数据通过的用例保持「待真机」状态。
 
-## 🔁 每次交接的最小记录
+## 🔁 已执行与下一步
 
-写入新的记录时覆盖下面的当前状态，保留重要决定的原因，过往详情通过 Git 追溯。请勿把个人测试内容、账号或设备信息填入模板。
+### P0.1 · 建立离线构建和演示面板
 
-| 项目 | 当前值 |
-|---|---|
-| 最近完成 | 公开开发计划、架构与托盘、同步约定、自动化接口定义、本地发版计划和匿名实测摘要 |
-| 当前分支与定位 | `main` 的文档起点，具体提交使用 `git rev-parse HEAD` 核对 |
-| 本轮运行过的应用测试 | 无。上表中的 Outlook 结果来自前期单独实验 |
-| 最早未完成项 | P0.1，准备 SDK，建立可运行骨架 |
-| 风险 | WPF 桌面层、.NET 10 COM 互操作和 iCloud CalDAV 尚未联合验证 |
-| 下一次交付 | 本地可运行的演示面板、测试结果和已推送分支。后续阶段见 [主计划](development-plan.md) |
+- 从 `main` 的 `4629ef8` 快进检查后建立上述分支。执行 `git ls-remote --symref origin HEAD`、`dotnet --list-sdks`、`dotnet --list-runtimes`、`git pull --ff-only`。固定上游与许可核对见 [复用清单](github-reuse-assessment.md)。
+- `pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1` 完成离线 restore、build、43 项契约和 8 项 Core 检查。无警告。用 [首页](../README.md) 命令跑演示与无参数空账户模式。勾选只改内存，关闭窗口退出。观察见 [验收证据](acceptance.md)。
+- 离线文档用 Node.js 24，在隔离工具目录安装 `marked@17.0.5`，设置 `NODE_PATH` 为对应 node_modules 后运行 `node scripts/Build-Docs.cjs`。未发布版本。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

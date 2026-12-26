@@ -51,7 +51,7 @@ function render([id,,file]) {
   return '<section id="'+id+'">\n'+body+'</section>'
 }
 const toc = '<nav aria-label="开发文档目录"><h2>开发文档</h2>'+chapters.map(([id,short])=>'<a href="#'+id+'">'+short+'</a>').join('')+'<a href="#start">返回页首 ↑</a></nav>'
-const summary = '<div class="summary"><p><strong>下一步从 P0.1 开始。</strong> 经典 Outlook 与手机的基本往返已经独立验证。桌面面板、两路同步与自动化服务仍待实现。</p><p>本页由同一仓库的 Markdown 生成。上方可勾选或改期，演示数据不会写入任何账户。</p></div>'
+const summary = '<div class="summary"><p><strong>P0 桌面原型已可本地运行。</strong> 具体测试结果和未完成项见开发交接与验收记录。</p><p>本页由同一仓库的 Markdown 生成。上方可勾选或改期，演示数据不会写入任何账户。</p></div>'
 const main = ['<main id="read">',toc,'<article>',summary,...chapters.map(render),'</article>'].join('\n')
 fs.writeFileSync(path.join(root,htmlFile),base.slice(0,first)+main+'\n'+base.slice(last))
 console.log('Rendered '+chapters.length+' chapters from Markdown.')
