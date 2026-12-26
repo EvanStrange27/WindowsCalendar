@@ -45,6 +45,8 @@ _设计版 2.0 · 2026 年 12 月 · 本文描述目标行为 · [实际进度�
 
 **P6.2 面板操作。** 背景不透明度可在 55% 至 100% 间调整。穿透只改变本程序分层面板的鼠标命中行为，设置与托盘不受影响。托盘异常时撤销穿透。重置布局可恢复正常点击、缩放和不透明度，保留隐私与暂停状态。参见 [Windows 分层窗口](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows)与[更新窗口样式](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongw)。
 
+**P6.4 换屏恢复。** 启动时启用 [每显示器 DPI 模式](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.application.sethighdpimode?view=windowsdesktop-10.0)。拖动结束后按与面板重叠面积最大的显示器工作区，记录靠近的边和逻辑间距。切换布局、[窗口 DPI 变化](https://learn.microsoft.com/en-us/dotnet/api/system.windows.window.dpichanged?view=windowsdesktop-10.0)、显示变化、唤醒或解锁时重新适配工作区。暂时找不到原屏时先回主屏右上角，原显示器名称仍保留到用户再次拖动或重置。Windows 重新编号的显示器需手动确认位置。
+
 ### 首次连接
 
 1. **先显示面板。** 无账户时显示两个独立连接入口。演示模式只操作虚构记录，使用独立数据目录，禁用网络、正式账户、开机启动和真实更新安装。

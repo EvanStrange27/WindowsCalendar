@@ -19,6 +19,7 @@ internal sealed class PanelWindow : Window
     private bool dark;
     public Size LogicalSize => new(state.Layout == 4 ? 819 : 395, 607);
     public bool OnDesktop { get; private set; }
+    internal bool Dragging { get; private set; }
     public event Action? Changed;
     public event Action<EditorRequest>? Edit;
     public event Action<Todo>? ToggleTask;
@@ -46,6 +47,10 @@ internal sealed class PanelWindow : Window
         };
         MouseRightButtonUp += (_, e) => { e.Handled = true; menu(); };
         MouseLeftButtonDown += DragPanel;
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            if (new WindowInteropHelper(this).Handle != 0) state.Position(this);
+        });
         StateChanged += (_, _) =>
         {
             if (OnDesktop && WindowState == WindowState.Minimized)
@@ -58,9 +63,10 @@ internal sealed class PanelWindow : Window
     private void DragPanel(object sender, MouseButtonEventArgs e)
     {
         if (state.Locked || e.LeftButton != MouseButtonState.Pressed) return;
-        DragMove();
-        state.Left = Left;
-        state.Top = Top;
+        Dragging = true;
+        try { DragMove(); }
+        finally { Dragging = false; }
+        state.Capture(this);
         state.Position(this);
         if (OnDesktop) DesktopLayer.Lower(this);
         Changed?.Invoke();

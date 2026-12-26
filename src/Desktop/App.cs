@@ -42,6 +42,7 @@ internal sealed partial class App : Application
     [STAThread]
     private static int Main(string[] args)
     {
+        System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
         bool demo = args.Contains("--demo");
         using var gate = new Mutex(false, DesktopPipe.Name(demo),
             new NamedWaitHandleOptions { CurrentSessionOnly = true, CurrentUserOnly = true });
@@ -173,6 +174,8 @@ internal sealed partial class App : Application
         };
         timer.Start();
         SystemEvents.DisplaySettingsChanged += OnDisplayChange;
+        SystemEvents.PowerModeChanged += OnPowerChange;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
         SessionEnding += (_, _) =>
         {
             restarting = false;
@@ -202,8 +205,23 @@ internal sealed partial class App : Application
         }
     }
 
+    private void OnPowerChange(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) OnDisplayChange(sender, e);
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionUnlock) OnDisplayChange(sender, e);
+    }
+
     private void OnDisplayChange(object? sender, EventArgs e) =>
-        Dispatcher.BeginInvoke(() => state.Position(panel));
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (exiting) return;
+            state.Position(panel);
+            if (panel.IsVisible) panel.Tick();
+        });
 
     private void ShowPanel()
     {
@@ -492,6 +510,8 @@ internal sealed partial class App : Application
         accounts?.Dispose();
         timer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
+        SystemEvents.PowerModeChanged -= OnPowerChange;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
         tray.Dispose();
         if (restarting && Environment.ProcessPath is { } path)
         {

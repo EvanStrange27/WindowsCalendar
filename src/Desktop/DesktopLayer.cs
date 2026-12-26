@@ -50,6 +50,13 @@ internal static class DesktopLayer
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
 
+    internal static bool Place(PanelWindow panel, Rect pixels)
+    {
+        var handle = new WindowInteropHelper(panel).Handle;
+        return handle != 0 && SetWindowPos(handle, 0, (int)pixels.Left, (int)pixels.Top,
+            (int)pixels.Width, (int)pixels.Height, SWP_NOACTIVATE | SWP_NOZORDER);
+    }
+
     [DllImport("user32.dll")]
     private static extern nint GetShellWindow();
 

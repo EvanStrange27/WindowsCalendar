@@ -1,5 +1,7 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Forms = System.Windows.Forms;
 
@@ -10,6 +12,7 @@ internal sealed class PanelState
 {
     public double? Left { get; set; }
     public double? Top { get; set; }
+    public PanelAnchor? Anchor { get; set; }
     public bool Hidden { get; set; }
     public bool HintShown { get; set; }
     public bool Locked { get; set; }
@@ -56,24 +59,52 @@ internal sealed class PanelState
         File.Move(path + ".tmp", path, true);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(nint window, out NativeRect rect);
+
+    internal static Rect? Bounds(PanelWindow panel)
+    {
+        var handle = new WindowInteropHelper(panel).Handle;
+        if (handle == 0 || !GetWindowRect(handle, out var rect) || rect.Right <= rect.Left || rect.Bottom <= rect.Top)
+            return null;
+        return new Rect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+    }
+
+    internal static ScreenArea[] Screens() => Forms.Screen.AllScreens.OrderByDescending(s => s.Primary)
+        .Select(s => new ScreenArea(s.DeviceName,
+            new Rect(s.WorkingArea.Left, s.WorkingArea.Top, s.WorkingArea.Width, s.WorkingArea.Height)))
+        .Where(s => s.Area.Width >= 1 && s.Area.Height >= 1).ToArray();
+
+    public void Capture(PanelWindow panel)
+    {
+        var screens = Screens();
+        if (screens.Length != 0 && Bounds(panel) is { } pixels)
+            Anchor = PanelAnchor.Capture(screens, pixels, VisualTreeHelper.GetDpi(panel).DpiScaleX);
+    }
+
     public void Position(PanelWindow panel, bool reset = false)
     {
-        var dpi = VisualTreeHelper.GetDpi(panel);
-        var x = reset ? null : Left;
-        var y = reset ? null : Top;
-        var area = x is not null && y is not null
-            ? Forms.Screen.FromPoint(new((int)(x * dpi.DpiScaleX), (int)(y * dpi.DpiScaleY))).WorkingArea
-            : Forms.Screen.PrimaryScreen!.WorkingArea;
-        var l = area.Left / dpi.DpiScaleX;
-        var t = area.Top / dpi.DpiScaleY;
-        var w = area.Width / dpi.DpiScaleX;
-        var h = area.Height / dpi.DpiScaleY;
-        var size = panel.LogicalSize;
-        var scale = Math.Min(Math.Clamp(Scale, 0.6, 1.3), Math.Min(w / size.Width, h / size.Height));
-        panel.Width = size.Width * scale;
-        panel.Height = size.Height * scale;
-        panel.Left = Math.Clamp(x ?? l + w - panel.Width - 24, l, Math.Max(l, l + w - panel.Width));
-        panel.Top = Math.Clamp(y ?? t + 32, t, Math.Max(t, t + h - panel.Height));
+        if (panel.Dragging || panel.WindowState == WindowState.Minimized) return;
+        var screens = Screens();
+        if (screens.Length == 0) return;
+        double dpi = VisualTreeHelper.GetDpi(panel).DpiScaleX;
+        if (reset) Anchor = PanelAnchor.Default(screens[0]);
+        // Migrate only on first placement. A temporary fallback must never overwrite the saved anchor.
+        Anchor ??= Left is { } x && Top is { } y && double.IsFinite(x) && double.IsFinite(y)
+            ? PanelAnchor.Capture(screens, new Rect(x * dpi, y * dpi,
+                panel.LogicalSize.Width * Scale * dpi, panel.LogicalSize.Height * Scale * dpi), dpi)
+            : PanelAnchor.Default(screens[0]);
+        var target = Anchor.Fit(screens, panel.LogicalSize, Scale, dpi);
+        panel.Width = target.Width / dpi;
+        panel.Height = target.Height / dpi;
+        if (Bounds(panel) is not { } current || current != target && !DesktopLayer.Place(panel, target))
+        {
+            panel.Left = target.Left / dpi;
+            panel.Top = target.Top / dpi;
+        }
         Left = panel.Left;
         Top = panel.Top;
     }

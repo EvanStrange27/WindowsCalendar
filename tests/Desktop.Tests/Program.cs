@@ -100,6 +100,7 @@ internal static class Program
         window.Close();
         AgendaChecks.Run(Check);
         WidgetChecks.Run(Check);
+        PlacementChecks.Run(Check);
         AccountWorkspaceChecks.Run(Check);
         Console.WriteLine($"Passed {checks} isolated WPF checks");
     }

@@ -1,4 +1,26 @@
 # Called from Test-Automation only. Every UI operation uses the PID of the newly launched demo.
+function Test-FixtureDpi {
+    if (!('CalendarFixture.DpiCheck' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace CalendarFixture {
+    public static class DpiCheck {
+        [DllImport("user32.dll")] private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
+        public static bool IsPerMonitorV2(IntPtr window) =>
+            AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), new IntPtr(-4));
+    }
+}
+'@
+    }
+    $panel = Find-FixtureWindow 'WindowsCalendar · 离线演示'
+    if ($panel.Current.ProcessId -ne $desktop.Id -or
+        ![CalendarFixture.DpiCheck]::IsPerMonitorV2($panel.Current.NativeWindowHandle)) {
+        throw 'Expected a per-monitor V2 desktop panel'
+    }
+}
+
 function Switch-FixtureSetting([string]$Name) {
     (Get-FixtureControl $settings $Name).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     Start-Sleep -Milliseconds 200
@@ -47,6 +69,7 @@ function Restart-FixtureHost {
     } while ([DateTime]::UtcNow -lt $limit)
     if (!$answer.ok -or $answer.data.mode -ne 'demo') { throw 'No replacement demo host' }
     Test-FixtureForwarding
+    Test-FixtureDpi
 }
 
 function Test-DemoLifecycle {
@@ -54,6 +77,7 @@ function Test-DemoLifecycle {
         throw 'Requires an isolated running demo'
     }
     Test-FixtureForwarding
+    Test-FixtureDpi
     $status = Test-ReadCall 'system_status' @{}
     if ($status.mode -ne 'demo' -or $status.paused) { throw 'Unexpected initial state' }
     if ($status.access -eq 'read') { Switch-FixturePermission }
@@ -151,5 +175,5 @@ function Test-DemoLifecycle {
     if ($null -eq $desktop.ExitCode) { throw 'Missing exit code from replacement' }
     if ($desktop.ExitCode -ne 0) { throw "Unexpected demo exit code $($desktop.ExitCode)" }
     $null = Test-ReadCall 'system_status' @{} 6 'HOST_UNAVAILABLE'
-    'Passed second launch, pause, privacy, lock, opacity, click-through, reset, restart, draft recovery, MCP reconnect, save and exit'
+    'Passed per-monitor DPI, second launch, pause, privacy, lock, opacity, click-through, reset, restart, draft recovery, MCP reconnect, save and exit'
 }

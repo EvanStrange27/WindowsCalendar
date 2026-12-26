@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P3.5 补齐普通 iCloud 定时日程的单个相对提醒显示。含提醒的原件继续只读，不能确认的提醒回到原日历核对。下一步从最新提交复验包内程序，继续检查助手和桌面使用体验。Dot 实际端、正式签名与稳定升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.4 改用每屏缩放和相对工作区边缘定位。本机窗口实际缩放模式与模拟工作区验证通过。下一项评估可选自带运行时的 Windows x64 预览。物理换屏、Dot、生产签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -545,6 +545,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><code>dotnet run -c Release --project tests/ICloud.Tests --no-restore</code> 从缺少数据属性到 191 项通过。<code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 首次缺少界面字段。补齐后 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 869 项（含 184 项 WPF），零警告零错误。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 通过双端测试。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。</li>
 <li>仅用虚构记录和临时目录，未发送或设置提醒、未修改账户。仍需在单独授权和限定的用例中验证真实设备提醒显示。</li>
 </ul>
+<h4>P6.4 · 桌面换屏与 DPI 恢复</h4>
+<ul>
+<li>从 <code>1af3cbb</code> 干净提交运行 <code>scripts/New-Preview.ps1 -VerifyApps -VerifyCodex</code>。共 869 项检查，实际 ZIP 内 23 文件、184 项 WPF、7 项更新演练、演示与虚构来源双端、接入窗口、重启和隔离 Codex 全部通过。<code>dotnet run -c Release --no-build --project tests/Desktop.Tests -- --render-widgets</code> 复看虚构内容的浅色与深色组件。</li>
+<li>捕获拖动后的真实窗口矩形，按工作区内最大覆盖面积和逻辑间距保存位置。旧绝对坐标首次使用时迁移。显示变化、唤醒和解锁时重新适配。<code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 从缺少位置模型开始，按 WFO0003 将清单设置改为启动前的 Windows Forms API，最终 228 项通过。</li>
+<li><code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle</code> 首次启动及重启后都实际核对窗口的 PerMonitorV2 模式。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 913 项通过，零警告零错误。<code>node scripts/Build-Docs.cjs</code> 更新离线版。没有切换显示器、锁屏、休眠或重启资源管理器。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -634,6 +640,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>锁定位置只禁用拖动。点击穿透单独开启，并先确认托盘可用。隐私模式隐藏标题、地点、备注与任务详情，托盘提示和通知也须遵守。</li>
 </ul>
 <p><strong>P6.2 面板操作。</strong> 背景不透明度可在 55% 至 100% 间调整。穿透只改变本程序分层面板的鼠标命中行为，设置与托盘不受影响。托盘异常时撤销穿透。重置布局可恢复正常点击、缩放和不透明度，保留隐私与暂停状态。参见 <a href="https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows">Windows 分层窗口</a>与<a href="https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongw">更新窗口样式</a>。</p>
+<p><strong>P6.4 换屏恢复。</strong> 启动时启用 <a href="https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.application.sethighdpimode?view=windowsdesktop-10.0">每显示器 DPI 模式</a>。拖动结束后按与面板重叠面积最大的显示器工作区，记录靠近的边和逻辑间距。切换布局、<a href="https://learn.microsoft.com/en-us/dotnet/api/system.windows.window.dpichanged?view=windowsdesktop-10.0">窗口 DPI 变化</a>、显示变化、唤醒或解锁时重新适配工作区。暂时找不到原屏时先回主屏右上角，原显示器名称仍保留到用户再次拖动或重置。Windows 重新编号的显示器需手动确认位置。</p>
 <h4>首次连接</h4>
 <ol>
 <li><strong>先显示面板。</strong> 无账户时显示两个独立连接入口。演示模式只操作虚构记录，使用独立数据目录，禁用网络、正式账户、开机启动和真实更新安装。</li>
@@ -1634,7 +1641,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>D03</td>
 <td>两个显示器使用不同缩放，移除副屏，锁屏恢复，在测试环境重建任务栏</td>
 <td>面板回到可见区，托盘可恢复位置和穿透，图标不重复</td>
-<td>待测</td>
+<td>虚构工作区及本机窗口 DPI 检查通过，物理拔插、解锁和重建任务栏待验，见 P6.4</td>
 </tr>
 <tr>
 <td>D04</td>
@@ -1883,6 +1890,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P6.4 · 桌面换屏与 DPI 恢复</h4>
+<ul>
+<li>新增 44 项位置检查，包含上下及左右虚拟工作区、负坐标、顶部任务栏、两种尺寸、五档缩放、跨屏拖动、显示器临时缺失、恢复与边缘约束。用独立隐藏窗口核对真实工作区内的像素矩形。</li>
+<li>在隔离演示进程启动与重启后，通过 Windows 窗口上下文核对实际启用 PerMonitorV2。混合缩放的多显示器物理拔插、锁屏解锁、系统休眠和任务栏重建仍待实测。</li>
 </ul>
 <h4>P3.5 · 单次提醒只读显示与复杂日程保护</h4>
 <ul>

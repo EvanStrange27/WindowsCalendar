@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P3.5 补齐普通 iCloud 定时日程的单个相对提醒显示。含提醒的原件继续只读，不能确认的提醒回到原日历核对。下一步从最新提交复验包内程序，继续检查助手和桌面使用体验。Dot 实际端、正式签名与稳定升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.4 改用每屏缩放和相对工作区边缘定位。本机窗口实际缩放模式与模拟工作区验证通过。下一项评估可选自带运行时的 Windows x64 预览。物理换屏、Dot、生产签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -280,5 +280,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `73c8fe8` 继续。先修改 v1 工具说明、结果和样例，`pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1` 通过 53 项。保持原可选字段，区分提前分钟、原件无提醒和无法确认三种情况。补齐非跟踪读取、原件保护、加密工作区、桌面提示与双端详情。
 - `dotnet run -c Release --project tests/ICloud.Tests --no-restore` 从缺少数据属性到 191 项通过。`dotnet run --project tests/Desktop.Tests -c Release --no-restore` 首次缺少界面字段。补齐后 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 869 项（含 184 项 WPF），零警告零错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过双端测试。`node scripts/Build-Docs.cjs` 刷新离线版。
 - 仅用虚构记录和临时目录，未发送或设置提醒、未修改账户。仍需在单独授权和限定的用例中验证真实设备提醒显示。
+
+### P6.4 · 桌面换屏与 DPI 恢复
+
+- 从 `1af3cbb` 干净提交运行 `scripts/New-Preview.ps1 -VerifyApps -VerifyCodex`。共 869 项检查，实际 ZIP 内 23 文件、184 项 WPF、7 项更新演练、演示与虚构来源双端、接入窗口、重启和隔离 Codex 全部通过。`dotnet run -c Release --no-build --project tests/Desktop.Tests -- --render-widgets` 复看虚构内容的浅色与深色组件。
+- 捕获拖动后的真实窗口矩形，按工作区内最大覆盖面积和逻辑间距保存位置。旧绝对坐标首次使用时迁移。显示变化、唤醒和解锁时重新适配。`dotnet run --project tests/Desktop.Tests -c Release --no-restore` 从缺少位置模型开始，按 WFO0003 将清单设置改为启动前的 Windows Forms API，最终 228 项通过。
+- `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle` 首次启动及重启后都实际核对窗口的 PerMonitorV2 模式。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 913 项通过，零警告零错误。`node scripts/Build-Docs.cjs` 更新离线版。没有切换显示器、锁屏、休眠或重启资源管理器。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
