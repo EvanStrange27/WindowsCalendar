@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.9 已复验程序提交 `2a31add` 的独立预览包。本机使用当前用户程序目录中的副本，桌面和登录启动快捷方式均指向该副本。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`，助手说明见包内 `Assistants.txt`。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.10 已复验程序提交 `822fc6a` 的独立预览包和本机字体设置。字体与程序分开存放，源码与包均不附带字体。本机使用当前用户程序目录中的副本，桌面和登录启动快捷方式均指向该副本。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`，助手说明见包内 `Assistants.txt`。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -333,6 +333,8 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 ### P6.10 · 本机字体设置与大字日期回退
 
 - 从 `f99a9f3` 继续。按复用清单核对上游固定提交。新增四项字体选择、动态刷新和一键恢复。复用日期卡的竖排笔画边界检查，宽字体按可用区域等比缩小。用户字体存放于程序与仓库以外，不加入 Git 或预览包。
-- `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 通过 283 项 WPF 检查。用空目录和 Windows 字体验证设置、重开、回退与刷新。用 `--render-widgets` 验证默认渲染，再以本机授权字体调用 `WidgetChecks.Export` 核对深浅色样例。执行 `git check-ignore`、`git ls-files`、`git log --all` 排查字体资源，`node scripts/Build-Docs.cjs` 更新离线版。下一步核对独立预览包并复验本机设置。
+- `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 通过 283 项 WPF 检查。用空目录和 Windows 字体验证设置、重开、回退与刷新。用 `--render-widgets` 验证默认渲染，再以本机授权字体调用 `WidgetChecks.Export` 核对深浅色样例。执行 `git check-ignore`、`git ls-files`、`git log --all` 排查字体资源，`node scripts/Build-Docs.cjs` 更新离线版。
+- 从 `822fc6a` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。981 项离线检查、包内 WPF、托盘与启动器、CLI、MCP、隔离 Codex 和模拟授权复验通过。ZIP 共 494 个文件，SHA-256 为 `DF485D7E8F776D0E24C972F5A15656F7C52604B1E2D706BFB5F3D0764B81396F`。逐一检查扩展名及本地字体文件摘要，无字体资源。
+- `Get-FileHash` 核对上次交付副本，正常退出旧程序后原位更新 9 个文件。使用 `Start-Process` 打开桌面快捷方式，复核字体选择、进程版本及自启。重启应用后需自行重新连接来源。未执行账户写入、系统重启或正式发布。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

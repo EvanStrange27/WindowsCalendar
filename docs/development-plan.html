@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.9 已复验程序提交 <code>2a31add</code> 的独立预览包。本机使用当前用户程序目录中的副本，桌面和登录启动快捷方式均指向该副本。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>，助手说明见包内 <code>Assistants.txt</code>。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.10 已复验程序提交 <code>822fc6a</code> 的独立预览包和本机字体设置。字体与程序分开存放，源码与包均不附带字体。本机使用当前用户程序目录中的副本，桌面和登录启动快捷方式均指向该副本。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>，助手说明见包内 <code>Assistants.txt</code>。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -597,7 +597,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P6.10 · 本机字体设置与大字日期回退</h4>
 <ul>
 <li>从 <code>f99a9f3</code> 继续。按复用清单核对上游固定提交。新增四项字体选择、动态刷新和一键恢复。复用日期卡的竖排笔画边界检查，宽字体按可用区域等比缩小。用户字体存放于程序与仓库以外，不加入 Git 或预览包。</li>
-<li><code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 通过 283 项 WPF 检查。用空目录和 Windows 字体验证设置、重开、回退与刷新。用 <code>--render-widgets</code> 验证默认渲染，再以本机授权字体调用 <code>WidgetChecks.Export</code> 核对深浅色样例。执行 <code>git check-ignore</code>、<code>git ls-files</code>、<code>git log --all</code> 排查字体资源，<code>node scripts/Build-Docs.cjs</code> 更新离线版。下一步核对独立预览包并复验本机设置。</li>
+<li><code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 通过 283 项 WPF 检查。用空目录和 Windows 字体验证设置、重开、回退与刷新。用 <code>--render-widgets</code> 验证默认渲染，再以本机授权字体调用 <code>WidgetChecks.Export</code> 核对深浅色样例。执行 <code>git check-ignore</code>、<code>git ls-files</code>、<code>git log --all</code> 排查字体资源，<code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
+<li>从 <code>822fc6a</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。981 项离线检查、包内 WPF、托盘与启动器、CLI、MCP、隔离 Codex 和模拟授权复验通过。ZIP 共 494 个文件，SHA-256 为 <code>DF485D7E8F776D0E24C972F5A15656F7C52604B1E2D706BFB5F3D0764B81396F</code>。逐一检查扩展名及本地字体文件摘要，无字体资源。</li>
+<li><code>Get-FileHash</code> 核对上次交付副本，正常退出旧程序后原位更新 9 个文件。使用 <code>Start-Process</code> 打开桌面快捷方式，复核字体选择、进程版本及自启。重启应用后需自行重新连接来源。未执行账户写入、系统重启或正式发布。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1964,6 +1966,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <ul>
 <li>Windows x64 隔离验证默认字体、无效名称和路径回退、已显示的待办卡更新、选择保存及恢复默认。用系统字体验证 0–9 轮廓，单独放大日期标题及数字后检查不重叠。普通月、闰月和星期的竖排边界检查通过。</li>
 <li>另用授权的本机字体离屏渲染虚构内容，复核中文、英文与普通数字、大号文字及圆体日期。该项手动验证独立于默认测试，字体与预览图均不提交。</li>
+<li>独立包 <code>822fc6a</code> 的 WPF 绘制结果中，中文用 PingFang SC，拉丁正文和大号文字分别用 SF Pro Text、SF Pro Display，大字日期取 SF Pro Rounded 的数字轮廓。本机启动后展开「设置与布局 → 字体」，四项均识别为本地字体。保留原布局、位置锁定、桌面快捷方式和登录启动项。没有向系统安装字体。</li>
 </ul>
 <h4>P6.9 · 登录启动、竖排日期和应用图标</h4>
 <ul>
