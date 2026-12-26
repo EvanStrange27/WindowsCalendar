@@ -35,17 +35,26 @@ internal sealed partial class AccountWorkspace : IDisposable
         Access = new AccountScope(AccessSources);
     }
 
+    // A conditional write verifies one item. Only a complete source refresh moves LastFullRead.
+    private SnapshotStatus StatusFor(IEnumerable<SourceBinding> sources)
+    {
+        var ids = sources.Select(s => s.Id).ToHashSet();
+        var read = ids.Min(id => Queue.Source(id)?.LastFullRead ?? throw new ChangeRejected("SOURCE_UNAVAILABLE"));
+        var pending = Queue.Outstanding.Where(o => ids.Contains(o.Change.Data.SourceId)).ToArray();
+        int uncertain = pending.Count(o => o.State is DispatchState.Conflict or DispatchState.NeedsReview);
+        return new(read, pending.Length - uncertain, uncertain);
+    }
+
     private IReadOnlyList<AccessSource> AccessSources()
     {
         if (queue == null) return [];
         var choices = new List<AccessSource>();
         void Add(SourceBinding source, bool standard, bool canWrite)
         {
-            if (!Queue.IsCurrent(source) || Queue.Source(source.Id)?.LastFullRead is not { } read) return;
-            var pending = Queue.Outstanding.Where(o => o.Change.Data.SourceId == source.Id).ToArray();
-            int uncertain = pending.Count(o => o.State is DispatchState.Conflict or DispatchState.NeedsReview);
-            choices.Add(new(source.Id, source.Name, source.Kind, standard, read, pending.Length - uncertain,
-                uncertain, canWrite));
+            if (!Queue.IsCurrent(source)) return;
+            var status = StatusFor([source]);
+            choices.Add(new(source.Id, source.Name, source.Kind, standard, status.ReadAt, status.Pending,
+                status.Uncertain, canWrite));
         }
         if (selection != null)
             foreach (var calendar in selection.Visible)
@@ -157,9 +166,7 @@ internal sealed partial class AccountWorkspace : IDisposable
             return new Todo(row.Id.ToString("N"), d.Title, d.DueDate, d.Completed, checked((int)row.Revision),
                 source.Name, d.Notes, d.RemindAt, source.Id, d.UnresolvedReminder);
         });
-        var pending = Queue.Outstanding.Where(op => op.Change.Data.SourceId == source.Id).ToArray();
-        var label = pending.Length == 0 ? source.Name : $"{source.Name}（本机 {pending.Length} 项待核对）";
-        book.DisplayOutlookSnapshot(label, tasks);
+        book.DisplayOutlookSnapshot(source.Name, tasks, StatusFor([source]));
     }
 
     public void Dispose()

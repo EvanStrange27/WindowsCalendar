@@ -175,8 +175,18 @@ internal static class AccountWorkspaceChecks
         var target = server.Selection;
         var snapshot = reader.ReadForSyncAsync(target).GetAwaiter().GetResult();
         owner.ReadOutlook(target, snapshot, true);
+        var scanned = owner.Access.Available.Single().LastRead;
         bool active = true, confirm = false;
-        var session = owner.OutlookEditor(reader, target, () => active, () => { });
+        var view = new PanelState();
+        using var updates = new UpdateCheck();
+        var settings = new SettingsWindow(view, book, false, () => { }, () => { }, () => { }, () => { },
+            () => { }, updates, default);
+        bool pendingShown = false;
+        var session = owner.OutlookEditor(reader, target, () => active, () =>
+        {
+            settings.Sync();
+            pendingShown |= settings.LastRead.Text.Contains("待处理 1");
+        });
         var window = new AgendaWindow(session, owner.Backup, _ => ReviewAction.Local, _ => confirm);
         void Click(Button button)
         {
@@ -196,6 +206,9 @@ internal static class AccountWorkspaceChecks
         Click(window.Save);
         check(server.Saves == 1 && server.Added == 1 && window.Message.Text.Contains("已写入 Outlook") &&
             session.Queue.Outstanding.Count == 0 && book.Tasks.Count == 1, "Confirm then read back original");
+        check(book.TasksReadAt == scanned, "Saving a task must not advance the last complete Outlook scan");
+        check(pendingShown && !settings.LastRead.Text.Contains("待处理"),
+            "A pending change clears after a verified response");
         var id = book.Tasks.Single().Id;
         var state = new PanelState();
         var card = new TaskCard(book, state, () => { }, owner);
@@ -227,6 +240,8 @@ internal static class AccountWorkspaceChecks
         check(card.Add.Visibility == Visibility.Collapsed, "Paused accounts cannot offer a writable task shortcut");
         server.Item!.Subject = "phone";
         Click(window.Reload);
+        check(book.TasksReadAt > scanned && book.TasksReadAt == owner.Access.Available.Single().LastRead,
+            "Only a successful Outlook pull advances the displayed scan time");
         check(book.Tasks.Single(t => t.Id == id).Title == "phone", "Refresh original with a phone change");
         window.Open(new(id));
         window.Subject.Text = "new value";
@@ -243,10 +258,28 @@ internal static class AccountWorkspaceChecks
         window.Subject.Text = "lost response";
         Click(window.Save);
         check(server.Saves == 4 && window.Message.Text.Contains("待核对"), "Explicit uncertain state");
+        check(settings.LastRead.Text.Contains("待核对 1") && !settings.LastRead.Text.Contains("待处理") &&
+            !settings.LastRead.Text.Contains("lost response"), "Uncertain changes have a separate, redacted count");
+        state.Paused = false;
+        card.Render();
+        check(card.Origin.Text.Contains("待核对 1") && card.Origin.Text.Contains($"{book.TasksReadAt:M/d HH:mm}"),
+            "Task header retains the last scan and highlights uncertainty");
+        state.Privacy = true;
+        card.Render();
+        check(!card.Origin.Text.Contains("待核对") && !card.Origin.ToolTip.ToString()!.Contains("待核对"),
+            "No task counts remain on the private card or in its tooltip");
+        view.Privacy = true;
+        settings.Sync();
+        check(!settings.LastRead.Text.Contains("待核对") && !settings.LastRead.Text.Contains("上次读取"),
+            "Privacy hides snapshot times and change counts");
+        view.Privacy = false;
         server.LoseReply = false;
         Click(window.Reload);
         check(server.Saves == 4 && session.Queue.Outstanding.Count == 0 &&
             book.Tasks.Single().Title == "lost response", "Refresh verifies a lost reply without another save");
+        check(!settings.LastRead.Text.Contains("待核对") && settings.LastRead.Text.Contains("上次读取"),
+            "Reconciliation clears the uncertainty indicator without a second send");
+        settings.Close();
         window.Close();
     }
 }

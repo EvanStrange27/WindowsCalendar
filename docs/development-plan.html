@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.6 从干净提交构建了自带运行时的 x64 预览，实际解压启动，检查了托盘、重启和隔离 Codex。下一步在可控桌面补齐 D02、D03，另需连接 Dot 的电脑和正式发布演练。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.7 修正了桌面重绘导致读取时间虚高的问题。设置分开显示两路待处理、待核对数量，助手仅汇总授权范围。下一步从干净提交重建本地预览。仍需物理多屏、实际托盘点击、Dot 与正式升级演练。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -574,6 +574,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>a87b956</code> 继续。干净分支执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。494 个文件通过，ZIP SHA-256 为 <code>AB11094CCA63713D17DCA940B71AB0D72FF0B387AD4882B1655830B18E4E4DE9</code>。已核对程序与提交、运行时、WPF、CLI、MCP、审批、模拟来源、重启和隔离 Codex。仅本机预览，未创建标签或上传包。</li>
 <li>新增启动验收最初找不到托盘测试程序，补齐后按上述 SHA 核对同一 ZIP 和每个解压文件，执行 <code>Test-PreviewLauncher</code> 通过，现已纳入 <code>-VerifyApps</code>。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 946 项，零警告和错误。<code>node scripts/Build-Docs.cjs</code> 更新阅读版。下一步在新提交完整串跑。</li>
 </ul>
+<h4>P6.7 · 上次读取时间和本机待核对提示</h4>
+<ul>
+<li>从 <code>65bd27d</code> 继续。该提交的 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code> 整轮通过 494 个文件、包内托盘与启动器联测，SHA-256 为 <code>38F2A1C485203A0B76C28C191A85C331FCC71DD2224039ED795EA9B968B37434</code>。</li>
+<li><code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 先复现单条保存改变整表读取时间，再复现待处理数量缺失。改用已保存的来源读取时刻，桌面按可见范围保守汇总。界面和授权查询复用队列分类，未变更 CLI 或 MCP 契约。</li>
+<li><code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 958 项，含 WPF 260 项，无警告与错误。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 通过双端模拟来源复验。<code>node scripts/Build-Docs.cjs</code> 重建离线阅读版。未访问真实账户。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -887,6 +893,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p><em>实现依据 · <a href="#plan">主方案</a> · <a href="#tests">字段和故障验收</a> · <a href="#automation">自动化接口</a></em></p>
 <hr>
 <p><strong>同步结果要说清楚证据来自哪里。</strong> 保存到桌面数据库、Outlook 缓存读回、iCloud 服务器读回、在手机看到变化是不同的事实。界面、CLI 和 MCP 必须给出一致的状态。</p>
+<p><strong>读取时间与队列。</strong> 只读预览记录取得快照的时间。启用本机加密保存后，按各来源已成功读入的范围记录时间。只读回一条记录、提交本机更改或重新绘制面板均不推进整本日历或整张清单的读取时间。合并视图取所有可见日历中最早的读取时间。助手仍只在已授权来源内汇总。设置中的「待处理」包含已排队和发送中的改动，「待核对」包含冲突和结果不明的改动。两者不重复计数，不含草稿。若有待核对的操作，先重新读取原来源，避免重复新建。</p>
 <h3>🧱 本机数据和写入顺序</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1748,7 +1755,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>S02</td>
 <td>注入超时、断网、保存后丢响应、进程中断、增量位置失效</td>
 <td>重新核对后只存在一条。无可靠证据时保留待核对状态</td>
-<td>待测</td>
+<td>模拟丢响应、同一条目回查和读取时间通过，真实断网及增量位置失效待验，见 P6.7</td>
 </tr>
 <tr>
 <td>S03</td>
@@ -1790,7 +1797,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>U01</td>
 <td>模拟无 Release、旧版、同版、预发布、限流、断网与新稳定版</td>
 <td>提示准确，检查不会自动安装或阻断两路同步</td>
-<td>待测</td>
+<td>模拟响应和公开仓库无版本提示通过，双路持续同步时待验</td>
 </tr>
 <tr>
 <td>U02</td>
@@ -1931,6 +1938,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P6.7 · 上次读取时间和本机待核对提示</h4>
+<ul>
+<li>S02、D04 在虚构来源中验证。单条 Outlook 保存、单个 iCloud 资源条件写入与回执均未推进完整读取时间。重新拉取才能更新时间。只刷新共享日历时，合并视图保留另一本的较早时间，Outlook 不变。</li>
+<li>发送中的改动计入待处理，确认后清零。模拟 Outlook 保存后丢回执，设置及任务卡显示待核对 1。隐私模式隐藏时间、数量和悬浮提示中的数据。读取同一条后清除待核对，保存次数不增加。未模拟实际断网或跨设备多日历持续同步。</li>
 </ul>
 <h4>P6.6 · 预览包快捷入口和托盘联测</h4>
 <ul>

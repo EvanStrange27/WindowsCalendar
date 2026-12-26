@@ -70,6 +70,8 @@ internal static class AccountApprovalChecks
         check(fake.Queried.SetEquals([FakeServer.Home + "shared/"]) && fake.PutCount == 0 && server.Saves == 0 &&
             owner.Access.Granted.Count == 2 && owner.Access.Granted.Single(s => s.Id == shared.Id).LastRead > shared.LastRead,
             "Pull reads only the shared calendar, without submitting any writes");
+        check(book.EventsReadAt == calendar.LastRead && book.TasksReadAt == list.LastRead,
+            "A targeted pull cannot advance the other sources' displayed read times");
         owner.Access.Grant([list, calendar], false, true);
         check(Blocked("task_create", new { title = "fixture" }), "Read permission does not grant write");
         Grant();

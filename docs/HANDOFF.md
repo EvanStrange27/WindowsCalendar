@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.6 从干净提交构建了自带运行时的 x64 预览，实际解压启动，检查了托盘、重启和隔离 Codex。下一步在可控桌面补齐 D02、D03，另需连接 Dot 的电脑和正式发布演练。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.7 修正了桌面重绘导致读取时间虚高的问题。设置分开显示两路待处理、待核对数量，助手仅汇总授权范围。下一步从干净提交重建本地预览。仍需物理多屏、实际托盘点击、Dot 与正式升级演练。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -309,5 +309,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从 `a87b956` 继续。干净分支执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。494 个文件通过，ZIP SHA-256 为 `AB11094CCA63713D17DCA940B71AB0D72FF0B387AD4882B1655830B18E4E4DE9`。已核对程序与提交、运行时、WPF、CLI、MCP、审批、模拟来源、重启和隔离 Codex。仅本机预览，未创建标签或上传包。
 - 新增启动验收最初找不到托盘测试程序，补齐后按上述 SHA 核对同一 ZIP 和每个解压文件，执行 `Test-PreviewLauncher` 通过，现已纳入 `-VerifyApps`。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 946 项，零警告和错误。`node scripts/Build-Docs.cjs` 更新阅读版。下一步在新提交完整串跑。
+
+### P6.7 · 上次读取时间和本机待核对提示
+
+- 从 `65bd27d` 继续。该提交的 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 整轮通过 494 个文件、包内托盘与启动器联测，SHA-256 为 `38F2A1C485203A0B76C28C191A85C331FCC71DD2224039ED795EA9B968B37434`。
+- `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 先复现单条保存改变整表读取时间，再复现待处理数量缺失。改用已保存的来源读取时刻，桌面按可见范围保守汇总。界面和授权查询复用队列分类，未变更 CLI 或 MCP 契约。
+- `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 958 项，含 WPF 260 项，无警告与错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过双端模拟来源复验。`node scripts/Build-Docs.cjs` 重建离线阅读版。未访问真实账户。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

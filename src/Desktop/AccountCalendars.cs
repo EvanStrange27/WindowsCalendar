@@ -79,7 +79,7 @@ internal sealed partial class AccountWorkspace
                 calendar.Name, when.AllDay, calendar.DisplayColor, checked((int)row.Revision),
                 item.Location, item.Notes, item.ReminderMinutes, when.Zone, item.UnresolvedReminder);
         });
-        book.DisplayCalendarSnapshot(local.OrderBy(e => e.Start), unsupported, from, until);
+        book.DisplayCalendarSnapshot(local.OrderBy(e => e.Start), unsupported, from, until, StatusFor(visible.Values));
     }
 
     internal EditorSession CalendarEditor(ICloudClient client, CalendarSelection selected, Func<bool> enabled,

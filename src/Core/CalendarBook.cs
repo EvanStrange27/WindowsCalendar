@@ -13,7 +13,9 @@ public sealed record TaskPreview(string Id, int ExpectedRevision, bool Completed
 
 public enum CalendarCoverage { NotRead, OutsideRange, Partial, Complete }
 
-/// <summary>Owned by the desktop dispatcher. Only the demo supports local changes in P0.</summary>
+public sealed record SnapshotStatus(DateTimeOffset ReadAt, int Pending = 0, int Uncertain = 0);
+
+/// <summary>Owned by the desktop dispatcher. Updating the view does not imply a new provider read.</summary>
 public sealed class CalendarBook
 {
     public bool Demo { get; }
@@ -21,8 +23,10 @@ public sealed class CalendarBook
     public IReadOnlyList<Appointment> Events { get; private set; } = [];
     public IReadOnlyList<Todo> Tasks { get; private set; } = [];
     public string? TaskList { get; private set; }
-    public DateTimeOffset? TasksReadAt { get; private set; }
-    public DateTimeOffset? EventsReadAt { get; private set; }
+    public SnapshotStatus? TaskStatus { get; private set; }
+    public SnapshotStatus? CalendarStatus { get; private set; }
+    public DateTimeOffset? TasksReadAt => TaskStatus?.ReadAt.ToLocalTime();
+    public DateTimeOffset? EventsReadAt => CalendarStatus?.ReadAt.ToLocalTime();
     public int UnsupportedEvents { get; private set; }
 
     private DateOnly eventsFrom, eventsUntil;
@@ -39,13 +43,13 @@ public sealed class CalendarBook
     {
         if (Demo) throw new InvalidOperationException("Demo cannot clear account data.");
         Events = [];
-        EventsReadAt = null;
+        CalendarStatus = null;
         UnsupportedEvents = 0;
         eventsFrom = eventsUntil = default;
     }
 
     public void DisplayCalendarSnapshot(IEnumerable<Appointment> events, int unsupported,
-        DateOnly from, DateOnly untilExclusive)
+        DateOnly from, DateOnly untilExclusive, SnapshotStatus? status = null)
     {
         if (Demo) throw new InvalidOperationException("Demo cannot display account data.");
         if (from >= untilExclusive) throw new ArgumentOutOfRangeException(nameof(untilExclusive));
@@ -53,16 +57,16 @@ public sealed class CalendarBook
         Events = events.ToArray();
         eventsFrom = from;
         eventsUntil = untilExclusive;
-        EventsReadAt = DateTimeOffset.Now;
+        CalendarStatus = status ?? new(DateTimeOffset.UtcNow);
         UnsupportedEvents = unsupported;
     }
 
-    public void DisplayOutlookSnapshot(string list, IEnumerable<Todo> tasks)
+    public void DisplayOutlookSnapshot(string list, IEnumerable<Todo> tasks, SnapshotStatus? status = null)
     {
         if (Demo) throw new InvalidOperationException("Demo cannot display account data.");
         Tasks = tasks.ToArray();
         TaskList = list;
-        TasksReadAt = DateTimeOffset.Now;
+        TaskStatus = status ?? new(DateTimeOffset.UtcNow);
     }
 
     public void ClearOutlookSnapshot()
@@ -70,7 +74,7 @@ public sealed class CalendarBook
         if (Demo) throw new InvalidOperationException("Demo cannot clear account data.");
         Tasks = [];
         TaskList = null;
-        TasksReadAt = null;
+        TaskStatus = null;
     }
 
     public CalendarBook(bool demo, DateOnly today)

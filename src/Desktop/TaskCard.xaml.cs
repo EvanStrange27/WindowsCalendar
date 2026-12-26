@@ -51,7 +51,7 @@ public partial class TaskCard : UserControl
         Add.Foreground = red;
         Origin.Text = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" :
             book.TaskList == null ? "尚未连接" :
-            $"{(tracked ? "Outlook" : "只读")} · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
+            $"{(tracked ? "Outlook" : "只读")}{SnapshotText.Changes(book.TaskStatus)} · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
         Origin.ToolTip = Origin.Text;
         if (Window.GetWindow(this) is PanelWindow { OnDesktop: false }) Origin.Text += " · 兼容窗口";
         if (state.Paused) Origin.Text += " · 暂停";

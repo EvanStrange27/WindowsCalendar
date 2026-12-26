@@ -160,9 +160,9 @@ internal partial class SettingsWindow : Window
         Assistants.IsEnabled = !state.Privacy && !state.Paused;
         if (!Assistants.IsEnabled) assistantWindow?.Close();
         LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，恢复后请重新连接来源。" :
-            $"iCloud  {ReadTime(book.EventsReadAt)}" +
+            $"iCloud  {ReadTime(book.EventsReadAt)}{SnapshotText.Changes(book.CalendarStatus)}" +
             (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +
-            $"\nOutlook  {ReadTime(book.TasksReadAt)}";
+            $"\nOutlook  {ReadTime(book.TasksReadAt)}{SnapshotText.Changes(book.TaskStatus)}";
         Compat.IsChecked = state.Compatibility;
         syncing = false;
     }

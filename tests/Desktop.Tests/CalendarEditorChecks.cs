@@ -19,8 +19,10 @@ internal static class CalendarEditorChecks
         browser.TrackedRead += owner.ReadCalendars;
         browser.TrackingEnded += () => owner.StopSharing(SourceKind.ICloud);
         EditorSession? editor = null;
+        bool pendingShown = false;
         browser.EditorRequested += (session, selected, _) =>
-            editor = owner.CalendarEditor(session, selected, () => true, () => { });
+            editor = owner.CalendarEditor(session, selected, () => true,
+                () => pendingShown |= book.CalendarStatus is { Pending: 1, Uncertain: 0 });
         void Wait(Func<bool> busy)
         {
             var timeout = DateTime.UtcNow.AddSeconds(5);
@@ -72,7 +74,11 @@ internal static class CalendarEditorChecks
             Click(window.Reload);
             Wait(() => window.Busy);
         }
+        var scanned = owner.Access.Available.Min(s => s.LastRead);
         Save();
+        check(book.EventsReadAt == scanned, "A single verified resource cannot refresh an entire calendar");
+        check(pendingShown && book.CalendarStatus is { Pending: 0, Uncertain: 0 } && book.TaskStatus == null,
+            "Calendar pending count clears after a verified result without touching Outlook");
         check(window.Message.Text.Contains("iCloud 已确认") && fake.PutCount == 1 &&
             book.Events.Single().Start.LocalDateTime.Hour == 9, "Desktop conditional submit and readback");
         string original = book.Events.Single().Id;
@@ -83,6 +89,8 @@ internal static class CalendarEditorChecks
         check(fake.PutCount == 2 && book.Events.Single() is { Title: "Mobile", Location: "Desk" } item &&
             item.Id == original && window.Subject.Text == "Mobile", "Merge external title and original key");
         Refresh();
+        check(book.EventsReadAt > scanned && book.EventsReadAt == owner.Access.Available.Min(s => s.LastRead),
+            "A complete calendar refresh advances the displayed read time");
         check(book.Events.Single().Id == original && fake.PutCount == 2, "Pull never echoes a change");
         var old = book.Events.Single();
         fake.Stored = fake.Stored.Replace(SimpleEvent.Utc(old.Start), SimpleEvent.Utc(old.Start.AddSeconds(22)));
