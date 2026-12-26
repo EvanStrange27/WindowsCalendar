@@ -78,6 +78,8 @@ function Test-BuiltPreview {
         if ($WithCodex) { $modes += '-ExerciseCodex' }
         pwsh @arguments @modes
         pwsh @arguments -ExerciseScope
+        . "$PSScriptRoot/LauncherChecks.ps1"
+        Test-PreviewLauncher $target
     } finally {
         $env:DOTNET_ROOT = $oldRoot
         $env:PATH = $oldPath

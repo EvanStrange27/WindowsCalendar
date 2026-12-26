@@ -54,7 +54,7 @@ iCloud 入口也在无参数模式的设置中。输入 Apple 账户与 App 专�
 
 **暂停与隐私**　托盘和设置里的「暂停读取」会断开账户连接并撤销共享，恢复后请重新连接。离线演示可以继续看和编辑虚构样例，暂停时助手只读。「隐私模式」隐藏内容，关闭审批与最近操作，工具仅可查询诊断。重启保留暂停、隐私和位置锁定，助手写入权限需要重新开启。
 
-**本机预览包**　在仓库根目录运行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。解压生成的 Windows x64 ZIP，双击 `Start-Demo.cmd` 进入演示，或运行 `WindowsCalendar.exe` 进入账户模式。需要 .NET 10 桌面运行时 x64。不会创建标签或上传产物。
+**本机预览包**　在仓库根目录运行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。默认的精简包需要 .NET 10 桌面运行时 x64。准备好[运行时依赖](docs/release.md)后加 `-SelfContained` 可生成自带运行时的版本。解压整个 ZIP，双击 `Start-Demo.cmd` 进入演示，或运行 `WindowsCalendar.exe` 进入账户模式。脚本不会创建标签或上传产物。
 
 需要一起验证解压后的运行程序时，加 `-VerifyApps`。已安装 Codex 的环境还可加 `-VerifyCodex`。详见[本机预览与复验](docs/release.md)。
 
@@ -84,7 +84,7 @@ iCloud 入口也在无参数模式的设置中。输入 Apple 账户与 App 专�
 
 ## 🧪 当前可以验证的内容
 
-在仓库根目录运行下列命令，使用 PowerShell 7.5 或更高版本离线检查输入和输出契约。预期通过 49 项。不会注册 MCP、启动 Outlook、登录账户或修改记录。
+在仓库根目录运行下列命令，使用 PowerShell 7.5 或更高版本离线检查输入和输出契约。预期通过 56 项。不会注册 MCP、启动 Outlook、登录账户或修改记录。
 
 ```powershell
 pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1

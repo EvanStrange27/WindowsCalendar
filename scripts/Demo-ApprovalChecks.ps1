@@ -1,4 +1,4 @@
-# Sourced only by Test-Automation.ps1 for its own short-lived, isolated offline demo.
+# Only operate on the isolated demo process started by this test.
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 
 function Find-FixtureWindow([string]$Title, [int]$TimeoutSeconds=8) {

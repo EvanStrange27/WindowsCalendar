@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P2.4 将 Outlook 提醒时刻与截止日分开展示。带日期、提醒或时刻无法确认的任务均只读。下一步复验干净提交的 Windows 本地包、桌面状态和连接步骤。真实时区、物理换屏、Dot 与正式升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.6 从干净提交构建了自带运行时的 x64 预览，实际解压启动，检查了托盘、重启和隔离 Codex。下一步在可控桌面补齐 D02、D03，另需连接 Dot 的电脑和正式发布演练。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -14,8 +14,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
 | iCloud | 已验证多选读取、唯一可写默认日历、电脑新建、手机改期、电脑改地点并从服务器读回 | 跳过了部分复杂日程。需区分服务器确认与手机显示 |
-| 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows 本机 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，无稳定版。普通应用的写入路径经虚构服务测试 |
-| MCP 与 CLI | 49 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 在隔离配置中实测，Dot 待验。账户模式默认仅状态诊断，授权及密码均不随重启恢复 |
+| 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 预览可自带 .NET 10 桌面运行时。预览未签名，无稳定版。普通应用的写入路径经虚构服务测试 |
+| MCP 与 CLI | 56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 在隔离配置中实测，Dot 待验。账户模式默认仅状态诊断，授权及密码均不随重启恢复 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -304,5 +304,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `60fb8b9` 继续。先更新 v1 工具、结果和样例。`pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1` 通过 56 项。日期筛选仍以截止日为准，提醒时刻可单独存在，区分关闭提醒和无法确认。
 - `dotnet run -c Release --project tests/OutlookTasks.Tests --no-restore` 从缺少时区投影接口及测试名冲突开始，最终 67 项通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 946 项（含 248 项 WPF），零警告零错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过 CLI 和 MCP 的授权夹具测试。`node scripts/Build-Docs.cjs` 重建离线版。
 - 未读取真实账户、任务或邮件正文，未设置提醒。下一步复验干净包。真实 Outlook 的无时区时间解释仍需专门的实机验证。
+
+### P6.6 · 预览包快捷入口和托盘联测
+
+- 从 `a87b956` 继续。干净分支执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。494 个文件通过，ZIP SHA-256 为 `AB11094CCA63713D17DCA940B71AB0D72FF0B387AD4882B1655830B18E4E4DE9`。已核对程序与提交、运行时、WPF、CLI、MCP、审批、模拟来源、重启和隔离 Codex。仅本机预览，未创建标签或上传包。
+- 新增启动验收最初找不到托盘测试程序，补齐后按上述 SHA 核对同一 ZIP 和每个解压文件，执行 `Test-PreviewLauncher` 通过，现已纳入 `-VerifyApps`。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 946 项，零警告和错误。`node scripts/Build-Docs.cjs` 更新阅读版。下一步在新提交完整串跑。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

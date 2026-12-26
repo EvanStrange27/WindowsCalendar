@@ -1,4 +1,4 @@
-# Called from Test-Automation only. Every UI operation uses the PID of the newly launched demo.
+# Every UI operation uses the PID of the newly launched demo.
 function Test-FixtureDpi {
     if (!('CalendarFixture.DpiCheck' -as [type])) {
         Add-Type -TypeDefinition @'
