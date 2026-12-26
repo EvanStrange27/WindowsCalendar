@@ -8,6 +8,15 @@ _Windows x64 自包含 ZIP · [主方案](development-plan.md) · [更新故障�
 
 ## Windows 本机预览
 
+### 每轮开发结束时更新运行中的预览
+
+1. 用 `Get-Process` 确认运行路径与完整产品版本，用 `wcal.exe system status --json` 核对账户模式与权限。演示模式使用对应的 `--demo` 参数。记录面板可见性、隐私或暂停状态，不读取记录内容。
+2. 对照最近一次程序改动和已验证预览的提交号。若本轮程序有变化，从干净的源码提交运行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。仅补充文档时复用已验证的独立预览包。用 `Get-FileHash` 对照 ZIP 校验值，按包内清单核对待安装文件和旧版安装目录。短版本号可能相同。
+3. 在本机保留旧包和需替换程序文件的可回退副本。核对当前编辑、审批与文件占用情况，从 WindowsCalendar 设置正常退出。确认旧实例退出后仅更新已核对的程序文件，逐个比对新包。保留原安装位置、快捷方式及独立用户目录。若更新失败，恢复已替换的程序文件并核实旧版。不要强行终止占用进程或覆盖未知文件。
+4. 用原路径、原模式和 `--restart` 重启，按需加 `--settings` 核对读取状态。若已运行最新预览，直接使用应用内「重启应用」。验证单实例、完整提交号、权限和原有连接，保持用户原有的暂停或隐私设置。将脱敏结果写入交接和验收。结果记录不触发又一次打包和重启。
+
+### 构建与隔离验证
+
 首次在联网环境运行 `pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download`，按固定 SHA-512 校验三个源包并放入隔离目录。已有相同包源即可离线构建。默认脚本只复核文件，发现缺失或不匹配时停止。正式发版前另行检查依赖安全公告与第三方许可。
 
 ```powershell
@@ -45,7 +54,7 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 
 | 场景 | 本地动作 | GitHub 上应看到什么 |
 |---|---|---|
-| 普通开发与交接 | 测试、更新交接记录、检查隐私、提交并推送工作分支、比对 SHA | 最新源码、测试、文档和下一步。无新标签或安装包 |
+| 普通开发与交接 | 测试、提交并推送工作分支、核对 SHA，原位更新并重启本机预览，记录验收结果 | 最新源码、测试、文档和本机预览。无新标签或公开发布 |
 | 明确发版 | 固定源码、打标签、本机打包、校验草稿、手动发布、从稳定版实际升级验证 | `vX.Y.Z` 指向同一提交，Release 有说明、运行包、源码、校验与签名 |
 
 首版建议使用自包含 Windows x64 ZIP，免管理员安装。默认程序目录为 `%LOCALAPPDATA%\Programs\WindowsCalendar\`，便携用户可选可写目录。配置、数据库和日志统一放在 `%LOCALAPPDATA%\WindowsCalendar\`。无须用户另外安装 SDK。经典 Outlook 仍是待办同步依赖。[^1]

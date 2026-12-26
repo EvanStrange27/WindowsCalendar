@@ -4,9 +4,9 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.14 开发预览**　双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。主机、CLI 和 MCP 已用隔离数据联测。此轮没有替换用户安装或更新公开 Release。界面入口见[使用说明](../README.md)，限制与下一步见文末。
+**本机已更新并重启到 P6.14 独立预览包 `dcb6f39`。** iCloud 和经典 Outlook 已按原配置自动读取，设置页可见 ICS 订阅入口。双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见[使用说明](../README.md)。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见[本机预览流程](release.md)。
 
-**本机已安装 P6.13 独立预览包 `d8c207a`。** 真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。两路已记住的连接均可在本次 Windows 会话内自动恢复。尚未实测手机界面、真实系列的单次改期和取消，详见[验收](acceptance.md)。后续测试仍优先用虚构数据，勿修改已有真实记录。
+**此前的 P6.13 验收**　真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。尚未实测手机界面、真实系列的单次改期和取消，详见[验收](acceptance.md)。后续测试仍优先用虚构数据，勿修改已有真实记录。
 
 **[v0.1.1 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1)**。标签与发布时的 main 指向 `f97fffe`，已核对匿名 Latest 和下载内容。设置页同样显示 0.1.1 的本机预览版包含更新的重复日程逻辑。核对时请查看可执行文件的完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。
 
@@ -403,5 +403,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从已推送的 `dcb6f39` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。1,268 项离线检查再次通过。解压后复验桌面、两端模拟账户筛选、独立 Codex 注册与审批、暂停、重启、草稿、启动器与托盘通过。另以 `Get-FileHash` 逐一比对 494 个文件，摘要见[验收记录](acceptance.md)。
 - 执行 `node scripts/Build-Docs.cjs` 重建离线版。本次保留本机运行版本，未在 GitHub 发版。后续若在真机验证，先核对程序完整产品版本，选定可用的账户与订阅。未获单独授权前不写真实记录。
+
+### P6.14 · 原位更新和重启
+
+- 从已推送的 `34fe934` 继续。用 `Get-Process`、`wcal.exe system status --json` 核对运行实例与权限。用 `Get-FileHash` 和 ZIP 条目摘要核对旧版 `d8c207a` 和新版 `dcb6f39`。备份 8 个有变化的程序文件，从设置正常退出，确认进程已退出和文件可独占后，用 `Copy-Item` 原位替换。安装目录 494 个文件均匹配新版。
+- 通过 `Start-Process` 以 `--restart --settings` 重启，复核提交、单实例、两路读取、权限、快捷方式、原配置和数据库，结果见[验收](acceptance.md)。仅更新本机程序，未修改真实记录、退出 Outlook 或发布版本。用 `node scripts/Build-Docs.cjs` 重建离线版。后续仍需在合适的测试来源验证跨账户、多个清单及公网订阅。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

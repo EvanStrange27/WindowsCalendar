@@ -218,8 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>P6.14 开发预览</strong>　双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。主机、CLI 和 MCP 已用隔离数据联测。此轮没有替换用户安装或更新公开 Release。界面入口见<a href="#start">使用说明</a>，限制与下一步见文末。</p>
-<p><strong>本机已安装 P6.13 独立预览包 <code>d8c207a</code>。</strong> 真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。两路已记住的连接均可在本次 Windows 会话内自动恢复。尚未实测手机界面、真实系列的单次改期和取消，详见<a href="#tests">验收</a>。后续测试仍优先用虚构数据，勿修改已有真实记录。</p>
+<p><strong>本机已更新并重启到 P6.14 独立预览包 <code>dcb6f39</code>。</strong> iCloud 和经典 Outlook 已按原配置自动读取，设置页可见 ICS 订阅入口。双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见<a href="#start">使用说明</a>。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见<a href="#release">本机预览流程</a>。</p>
+<p><strong>此前的 P6.13 验收</strong>　真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。尚未实测手机界面、真实系列的单次改期和取消，详见<a href="#tests">验收</a>。后续测试仍优先用虚构数据，勿修改已有真实记录。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">v0.1.1 已正式发布</a></strong>。标签与发布时的 main 指向 <code>f97fffe</code>，已核对匿名 Latest 和下载内容。设置页同样显示 0.1.1 的本机预览版包含更新的重复日程逻辑。核对时请查看可执行文件的完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。</p>
 <p>首个 Windows x64 正式版使用 <code>v0.1.1</code>，见<a href="#release">发布流程</a>和<a href="#tests">验收清单</a>。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。真实账号授权重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
@@ -664,6 +664,11 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>从已推送的 <code>dcb6f39</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。1,268 项离线检查再次通过。解压后复验桌面、两端模拟账户筛选、独立 Codex 注册与审批、暂停、重启、草稿、启动器与托盘通过。另以 <code>Get-FileHash</code> 逐一比对 494 个文件，摘要见<a href="#tests">验收记录</a>。</li>
 <li>执行 <code>node scripts/Build-Docs.cjs</code> 重建离线版。本次保留本机运行版本，未在 GitHub 发版。后续若在真机验证，先核对程序完整产品版本，选定可用的账户与订阅。未获单独授权前不写真实记录。</li>
+</ul>
+<h4>P6.14 · 原位更新和重启</h4>
+<ul>
+<li>从已推送的 <code>34fe934</code> 继续。用 <code>Get-Process</code>、<code>wcal.exe system status --json</code> 核对运行实例与权限。用 <code>Get-FileHash</code> 和 ZIP 条目摘要核对旧版 <code>d8c207a</code> 和新版 <code>dcb6f39</code>。备份 8 个有变化的程序文件，从设置正常退出，确认进程已退出和文件可独占后，用 <code>Copy-Item</code> 原位替换。安装目录 494 个文件均匹配新版。</li>
+<li>通过 <code>Start-Process</code> 以 <code>--restart --settings</code> 重启，复核提交、单实例、两路读取、权限、快捷方式、原配置和数据库，结果见<a href="#tests">验收</a>。仅更新本机程序，未修改真实记录、退出 Outlook 或发布版本。用 <code>node scripts/Build-Docs.cjs</code> 重建离线版。后续仍需在合适的测试来源验证跨账户、多个清单及公网订阅。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1607,6 +1612,14 @@ codex mcp get windowscalendar
 <hr>
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。首版提供签名更新清单和手动解压安装。应用只检查版本，不下载或替换正在运行的程序。可执行文件没有 Authenticode 签名。</p>
 <h3>Windows 本机预览</h3>
+<h4>每轮开发结束时更新运行中的预览</h4>
+<ol>
+<li>用 <code>Get-Process</code> 确认运行路径与完整产品版本，用 <code>wcal.exe system status --json</code> 核对账户模式与权限。演示模式使用对应的 <code>--demo</code> 参数。记录面板可见性、隐私或暂停状态，不读取记录内容。</li>
+<li>对照最近一次程序改动和已验证预览的提交号。若本轮程序有变化，从干净的源码提交运行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。仅补充文档时复用已验证的独立预览包。用 <code>Get-FileHash</code> 对照 ZIP 校验值，按包内清单核对待安装文件和旧版安装目录。短版本号可能相同。</li>
+<li>在本机保留旧包和需替换程序文件的可回退副本。核对当前编辑、审批与文件占用情况，从 WindowsCalendar 设置正常退出。确认旧实例退出后仅更新已核对的程序文件，逐个比对新包。保留原安装位置、快捷方式及独立用户目录。若更新失败，恢复已替换的程序文件并核实旧版。不要强行终止占用进程或覆盖未知文件。</li>
+<li>用原路径、原模式和 <code>--restart</code> 重启，按需加 <code>--settings</code> 核对读取状态。若已运行最新预览，直接使用应用内「重启应用」。验证单实例、完整提交号、权限和原有连接，保持用户原有的暂停或隐私设置。将脱敏结果写入交接和验收。结果记录不触发又一次打包和重启。</li>
+</ol>
+<h4>构建与隔离验证</h4>
 <p>首次在联网环境运行 <code>pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download</code>，按固定 SHA-512 校验三个源包并放入隔离目录。已有相同包源即可离线构建。默认脚本只复核文件，发现缺失或不匹配时停止。正式发版前另行检查依赖安全公告与第三方许可。</p>
 <pre><code class="language-powershell">pwsh -NoProfile -File scripts/New-Preview.ps1
 </code></pre>
@@ -1638,8 +1651,8 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 </thead>
 <tbody><tr>
 <td>普通开发与交接</td>
-<td>测试、更新交接记录、检查隐私、提交并推送工作分支、比对 SHA</td>
-<td>最新源码、测试、文档和下一步。无新标签或安装包</td>
+<td>测试、提交并推送工作分支、核对 SHA，原位更新并重启本机预览，记录验收结果</td>
+<td>最新源码、测试、文档和本机预览。无新标签或公开发布</td>
 </tr>
 <tr>
 <td>明确发版</td>
@@ -2022,6 +2035,9 @@ git push origin &quot;refs/tags/$tag&quot;
 </tbody></table></div>
 <p>Release 离线构建通过 56 项契约、126 项核心、72 项 Outlook、313 项日历与订阅、443 项 WPF、41 项账户、134 项存储及 83 项更新检查。另以模拟账户在 CLI 和 MCP 两端验证清单范围、单来源拉取、审批、重启恢复和持续撤权，均通过。没有读取或改动真实账户。</p>
 <p><strong>本机独立包</strong>　从 <code>dcb6f39</code> 构建 Windows x64 预览，包含 .NET 10.0.16。ZIP 为 76,650,202 字节，SHA-256 为 <code>28A1EA5F7767773A093B500CA1A3AF307B3673B2BE126B07186E6774485F889C</code>。逐文件比对解压内容与打包目录，494 个文件全部相符。解压后 443 项 WPF、7 项本地 ZIP 校验、演示区 18 项工具和独立 Codex 配置的注册、审批、回执复查及移除通过。暂停、隐私、重启、草稿恢复和 MCP 重连通过。全程使用隔离的虚构数据。</p>
+<h4>P6.14 · 本机原位更新</h4>
+<p>从 <code>d8c207a</code> 升级至 <code>dcb6f39</code>，两个独立包和替换前后的各 494 个文件均通过摘要核对。本机已备份 8 个差异程序文件。WindowsCalendar 从设置正常退出并在原路径以账户模式重启，保持单实例。面板配置、iCloud 与 Outlook 加密连接文件的摘要均与更新前相同，原数据库文件保留，桌面及登录启动快捷方式仍指向同一程序。</p>
+<p>设置页的 iCloud 和 Outlook 上次读取时间均已更新，可见「订阅 ICS 日历」入口。自动化仍关闭，暂停状态未变，经典 Outlook 进程未退出。此项仅核对原连接的恢复，未逐条读取或比较内容，未新增账户、清单或订阅，未向真实来源写入。</p>
 <h4>v0.1.1 · 首次正式发布</h4>
 <ul>
 <li><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">GitHub Release</a> 的匿名最新版本接口返回 v0.1.1，草稿和预发布标志均为 false。标签解析为 <code>f97fffe</code>。运行包 76,607,763 字节，SHA-256 为 <code>B89A792AC8ADF305781C12A72AFD972BABC3C5CC9F1E208F81EEAA531382822F</code>。README 的最新运行包链接返回 HTTP 200 和相同大小。</li>
@@ -2566,6 +2582,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>提交前检查 <code>git diff --cached --check</code> 和实际暂存内容。公开仓库只提交源码、说明和脱敏样例。检查作者邮箱、补丁、二进制及其历史。使用 GitHub 的 noreply 地址，避免提交账户、真实记录、设备路径、截图、配置导出、日志、令牌和签名材料。</li>
 <li>用户要求将开发进度备份到 GitHub。将本轮相关变更提交并推送<strong>当前工作分支</strong>，用 <code>git ls-remote</code> 对照 <code>git rev-parse HEAD</code>。交接时给出远端分支、提交链接和未完成项。推送失败要明确说明，不能仅报告本地提交。不要强推，也不要批量推送本地分支和标签。</li>
 <li>任务涉及产品或同步约定时，更新相关 Markdown 与离线阅读版。离线版使用 Node.js 24 和 marked 17.0.5 生成。在隔离的工具目录安装依赖后，以 NODE_PATH 指向该目录的 node_modules，运行 <code>node scripts/Build-Docs.cjs</code>。默认测试不得依赖真实邮箱、Apple 账户或网络。</li>
+</ul>
+<h3>🔄 每轮更新本机预览</h3>
+<ul>
+<li>用户已明确要求每轮开发结束时，把正在运行的 WindowsCalendar 原位更新到最新通过验证的本机预览版，保留现有配置和数据，再按原模式重启。按<a href="#release">本机预览流程</a>执行，无需每轮重新确认。若程序已是最新版本，保留现有文件，仍正常重启一次。</li>
+<li>先核对完整产品版本、提交和预览包，备份需替换的程序文件。检查编辑与待确认窗口，从应用内正常退出。遇到未保存内容、退出失败或文件占用时保护原数据，不强杀进程。保留账户连接、自动化权限、草稿、数据库、字体、布局和快捷方式。不得退出 Outlook。</li>
+<li>重启后检查单实例、版本、运行模式及原连接状态。将实际结果和未验证项写入验收与交接，随后仅补记本轮结果无需重复重启。这项约定不授权写入真实账户、打版本标签或公开发版。</li>
 </ul>
 <h3>📦 发布版本</h3>
 <p>代码备份和正式发布分开。用户要求发版时，按 <a href="#release">本地发布流程</a> 执行。在本机生成 Windows x64 候选包、测试、核对版本和标签、上传 Release 草稿、下载复验，通过后再发布。<strong>不使用 GitHub Actions 打包或自动发布。</strong> 仅修改文档或保存进度时不打版本标签，不发布空包。</p>
