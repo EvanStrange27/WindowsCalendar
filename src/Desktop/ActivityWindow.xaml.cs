@@ -1,0 +1,57 @@
+namespace WindowsCalendar.Desktop;
+
+internal sealed record ActivityRow(string Action, string Status, string Detail, string Ink, string Tint)
+{
+    internal static ActivityRow From(LocalActivity entry)
+    {
+        var action = entry.Action switch
+        {
+            "task_create" => "新增待办", "task_update" => "修改待办", "task_complete" => "完成待办",
+            "task_reopen" => "恢复待办", "task_delete" => "删除待办",
+            "event_create" => "新增日程", "event_update" => "修改日程", "event_delete" => "删除日程",
+            _ => "早期版本的申请"
+        };
+        var provider = entry.Provider switch
+        {
+            "icloud" => "iCloud", "outlook" => "Outlook", "demo" => "离线演示", _ => "账户"
+        };
+        var status = entry.State switch
+        {
+            "awaitingApproval" => "待批准", "checking" => "正在核对", "queued" => "等待提交",
+            "localSaved" => "本机已保存", "outlookSaved" => "Outlook 已读回", "icloudConfirmed" => "iCloud 已读回",
+            "cancelled" => "已取消", "rejected" => "已拒绝", "conflict" => "版本冲突", "expired" => "已过期",
+            "failed" => "未完成", _ => "结果待核对"
+        };
+        var (ink, tint) = entry.State switch
+        {
+            "localSaved" or "outlookSaved" or "icloudConfirmed" => ("#147642", "#E6F7EC"),
+            "awaitingApproval" or "checking" or "queued" => ("#045FC8", "#EAF4FF"),
+            "expired" or "cancelled" or "rejected" => ("#585861", "#F1F1F4"),
+            _ => ("#B32232", "#FFF0F0")
+        };
+        var time = entry.RequestedAt?.ToLocalTime().ToString("yyyy/M/d HH:mm") ?? "时间未知";
+        return new(action, status, $"{time}   ·   {provider}   ·   #{entry.ShortId}", ink, tint);
+    }
+}
+
+internal partial class ActivityWindow : Window
+{
+    internal ActivityWindow()
+    {
+        InitializeComponent();
+        MaxWidth = SystemParameters.WorkArea.Width;
+        MaxHeight = SystemParameters.WorkArea.Height;
+    }
+
+    internal void Present(IReadOnlyList<LocalActivity> entries, int pending)
+    {
+        Rows.ItemsSource = entries.Select(ActivityRow.From).ToArray();
+        Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Caption.Text = entries.Count == 0 ? "仅显示此电脑上提交的自动化申请" :
+            $"最近 {entries.Count} 条自动化申请 · 编号取自请求号前八位";
+        Review.IsEnabled = pending > 0;
+        Review.Content = pending == 0 ? "暂无待批准的请求" : $"查看待批准的请求（{pending}）";
+    }
+
+    private void DoneClick(object sender, RoutedEventArgs e) => Close();
+}

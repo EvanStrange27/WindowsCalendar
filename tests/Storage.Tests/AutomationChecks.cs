@@ -35,6 +35,10 @@ internal static class AutomationChecks
             check(Apply(task, first) == "awaitingApproval" && Apply(task, first) == "awaitingApproval" &&
                 State(first) == "awaitingApproval" && access.Pending.Single().Change.RequestId == first,
                 "Idempotent registration before local approval");
+            var recent = access.Recent.Single();
+            check(recent.State == "awaitingApproval" && recent.Action == "task_create" && recent.RequestedAt == now &&
+                recent.ShortId == first.ToString("N")[..8] && recent.Provider == "demo" &&
+                !JsonSerializer.Serialize(recent).Contains(marker), "One redacted receipt for a replayed request");
             check(Error("change_apply", new { previewId = task, requestId = Guid.NewGuid() }, "CONFLICT"),
                 "Single use preview");
             check(Error("change_apply", new { previewId = "different", requestId = first }, "IDEMPOTENCY_MISMATCH"),
@@ -87,6 +91,9 @@ internal static class AutomationChecks
             work.Undo(deletion, now.AddSeconds(1));
             check(State(deletion) == "cancelled" && book.Tasks.Single(t => t.Id == entry.Id).Title == marker,
                 "Status reflects undo");
+            check(access.Recent.Any(item => item.Action == "task_delete" && item.State == "cancelled") &&
+                access.Recent.Any(item => item.State == "rejected") && access.Recent.Any(item => item.State == "conflict") &&
+                access.Recent.Any(item => item.State == "expired"), "Activity reports distinct local outcomes");
             check(Error("event_create", new { title = "t", when = new { start = "2031-03-09T02:30:00-08:00",
                 end = "2031-03-09T03:45:00-07:00", timeZone = "America/Los_Angeles" } }, "INVALID_INPUT"),
                 "Reject DST gap and inconsistent offset");
@@ -115,8 +122,21 @@ internal static class AutomationChecks
         var restarted = new AutomationRequests(new DemoWorkspace(nextBook, restored), () => now);
         service = new ReadService(nextBook, restarted);
         check(!restarted.WriteEnabled, "Write access is never restored");
+        check(restarted.Recent.Any(r => r.ShortId == interrupted.ToString("N")[..8] && r.State == "cancelled") &&
+            restarted.Recent.Any(r => r.Action == "task_create" && r.State == "localSaved") &&
+            !restarted.WriteEnabled, "Local history is available after restart without granting write access");
         restarted.SetWriteEnabled(true);
         check(State(first) == "localSaved" && State(interrupted) == "cancelled" && restarted.Pending.Count == 0 &&
             nextBook.Events.Count(e => e.Title == marker) == 1, "Restart recovers receipts without replay");
+        for (var i = 0; i < 21; i++)
+        {
+            now = now.AddSeconds(1);
+            var id = Guid.NewGuid();
+            Apply(Preview("task_create", new { title = marker }), id);
+            restarted.Decide(id, false);
+        }
+        check(restarted.Recent is { Count: 20 } history && history[0].RequestedAt == now &&
+            history[^1].RequestedAt == now.AddSeconds(-19) && history.All(r => r.State == "rejected") &&
+            State(first) == "localSaved", "Bounded recent projection never forgets old request IDs");
     }
 }

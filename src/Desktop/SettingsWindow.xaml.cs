@@ -100,6 +100,7 @@ internal partial class SettingsWindow : Window
         Connections.IsEnabled = !state.Privacy && !state.Paused;
         Editor.IsEnabled = !state.Privacy;
         DemoAccess.IsEnabled = !state.Privacy && !state.Paused;
+        Activity.IsEnabled = !state.Privacy && !state.Paused;
         LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，请从托盘恢复。" :
             $"iCloud  {ReadTime(book.EventsReadAt)}" +
             (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +

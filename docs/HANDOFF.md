@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P4.4 的账户刷新只使用现有来源连接并尊重撤权。下一步补本机最近操作，再复验最新 ZIP。Dot 尚无可操作客户端。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P4.5 已将最近 20 条申请放入设置和托盘。下一步在干净分支打包并复验，再检查账户面板到编辑器的操作路径。Dot 仍待有可连接客户端的环境。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -222,5 +222,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 接续 `dfeeafe`。`sync_refresh` 只拉取授权范围。按来源限制频率，合并进行中的同范围请求，撤权中止后续读取。失败且仍有旧快照时报告 `refreshFailed`，丢失来源立即移除权限。共享只读日历也能单独读取。
 - `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 49 项。`dotnet run --project tests/Core.Tests --no-restore` 126 项。`dotnet run --project tests/Desktop.Tests --no-restore` 先发现只读共享日历刷新被错误拦截，修复后 120 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 676 项，零警告零错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过。`node scripts/Build-Docs.cjs` 更新离线版。
 - 本阶段仅用虚构来源。尚未做真实账户的助手刷新、断网或限流恢复联合测试。
+
+### P4.5 · 桌面最近操作、重启回执与隐私
+
+- 从 `d4f88a0` 继续。回执增加本机申请时间和动作类型，状态从同一操作计算。托盘、设置提供独立最近操作窗口，可回到逐项批准，重启与撤权后只在本机查看脱敏结果。旧回执缺失的字段不推测。
+- `dotnet run --project tests/Storage.Tests --no-restore` 先验证缺少最近操作，再实现并通过 133 项。`dotnet run --project tests/Desktop.Tests --no-restore` 122 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 681 项，零警告零错误。随后补上 20 条边界并运行 `dotnet run --project tests/Storage.Tests --no-restore -c Release`，134 项通过。
+- `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex` 首次用旧窗口对象判断关闭产生误报，改查该测试进程当前顶层窗口后通过。另跑 `-ExerciseScope` 通过。`node scripts/Build-Docs.cjs` 刷新离线版。没有实机账户读写或 Dot 测试。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

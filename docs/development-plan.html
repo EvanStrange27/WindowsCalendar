@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P4.4 的账户刷新只使用现有来源连接并尊重撤权。下一步补本机最近操作，再复验最新 ZIP。Dot 尚无可操作客户端。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P4.5 已将最近 20 条申请放入设置和托盘。下一步在干净分支打包并复验，再检查账户面板到编辑器的操作路径。Dot 仍待有可连接客户端的环境。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -486,6 +486,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>接续 <code>dfeeafe</code>。<code>sync_refresh</code> 只拉取授权范围。按来源限制频率，合并进行中的同范围请求，撤权中止后续读取。失败且仍有旧快照时报告 <code>refreshFailed</code>，丢失来源立即移除权限。共享只读日历也能单独读取。</li>
 <li><code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 49 项。<code>dotnet run --project tests/Core.Tests --no-restore</code> 126 项。<code>dotnet run --project tests/Desktop.Tests --no-restore</code> 先发现只读共享日历刷新被错误拦截，修复后 120 项。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 676 项，零警告零错误。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 通过。<code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
 <li>本阶段仅用虚构来源。尚未做真实账户的助手刷新、断网或限流恢复联合测试。</li>
+</ul>
+<h4>P4.5 · 桌面最近操作、重启回执与隐私</h4>
+<ul>
+<li>从 <code>d4f88a0</code> 继续。回执增加本机申请时间和动作类型，状态从同一操作计算。托盘、设置提供独立最近操作窗口，可回到逐项批准，重启与撤权后只在本机查看脱敏结果。旧回执缺失的字段不推测。</li>
+<li><code>dotnet run --project tests/Storage.Tests --no-restore</code> 先验证缺少最近操作，再实现并通过 133 项。<code>dotnet run --project tests/Desktop.Tests --no-restore</code> 122 项。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 681 项，零警告零错误。随后补上 20 条边界并运行 <code>dotnet run --project tests/Storage.Tests --no-restore -c Release</code>，134 项通过。</li>
+<li><code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex</code> 首次用旧窗口对象判断关闭产生误报，改查该测试进程当前顶层窗口后通过。另跑 <code>-ExerciseScope</code> 通过。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。没有实机账户读写或 Dot 测试。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1052,6 +1058,9 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 <p>测试账户隔离时，先启动无参数的桌面实例，再显式运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked</code>。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。</p>
 <p>演示现在会保留编辑过的内容。在独立 PowerShell 进程先设置 <code>$env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString(&#39;N&#39;)</code>，再从同一进程启动演示、CLI 和测试。它们将使用另一个演示目录和通信管道，不改变账户会话。需要可复现的样例时使用新的会话值。草稿不出现在查询结果里，只有保存的修改才会更新版本并清除旧分页游标。</p>
 <p><strong>Codex 实测。</strong> 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 <code>node scripts/Test-Codex.mjs</code>，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。</p>
+<h4>在电脑上核对结果</h4>
+<p>在托盘或设置打开「最近操作」，查看本机最近 20 条已登记的修改申请。列表按申请时间排列，显示动作、状态、来源类型和请求号前八位。短编号只是识别提示，工具查状态仍用完整的 <code>requestId</code>。列表不会显示标题、清单名、地点或备注。待批准的请求可从此窗口打开。隐私模式和暂停会关闭该窗口。</p>
+<p>演示区和账户区分开保存回执。重启后仍可从本机查看结果，不会自动开启共享。早期版本没有记录的时间和操作类型会显示为未知。旧的未批准申请显示已取消。此列表没有远程查询或批准接口。来源读回只表示已在对应服务或 Outlook 本机接口核对，手机同步另行确认。</p>
 <h4>账户权限</h4>
 <p>无参数桌面和不带 <code>--demo</code> 的工具连接账户会话。默认只允许诊断。先在来源窗口选择加密保存并完整读取，保留窗口，在设置或托盘打开「自动化权限」。逐个勾选日历和清单，可另选允许返回地点或备注。点「应用选择」后生效。只读授权不会启用写入。同一 Windows 用户的程序也可使用该授权，内容可能进入助手的对话。请按需授权。</p>
 <p>只选一种来源时可见状态、来源、汇总和该类型的列表与详情。授权两种来源后可用七项查询。备注还要求单条详情显式传入 <code>includeNotes=true</code>。未授权的地点字段不返回。清单与日历不可根据名称自动替换。失效、重名或关闭某个来源窗口会移除该来源的权限。进入隐私模式、暂停或点「撤销全部」会停止共享，重新启动仍需授权。</p>
@@ -1790,6 +1799,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P4.5 · 桌面最近操作、重启回执与隐私</h4>
+<ul>
+<li>独立进程录入十笔演示申请，界面显示保存、拒绝和撤销三类结果，未出现标题、地点及备注。隐私模式关闭历史窗口并停用入口，双端仅保留状态，解除隐私仍只读。隔离 Codex 客户端批准往返通过。</li>
+<li>离线 WPF 测试核对两种来源的读回结果和冲突。撤权后仅在桌面显示简要回执。重启不会恢复写权限或补发申请。新建 21 条历史后仅显示最近 20 条，未丢失早期请求的幂等结果。</li>
 </ul>
 <h4>P4.4 · 刷新授权范围，区分受理和完成</h4>
 <ul>

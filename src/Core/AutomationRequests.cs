@@ -5,11 +5,13 @@ namespace WindowsCalendar.Core;
 
 public sealed record LocalApproval(string PreviewId, DateTimeOffset ExpiresAt, string Action, string SourceName,
     ItemChange Change, string[] Fields);
+public sealed record LocalActivity(string ShortId, DateTimeOffset? RequestedAt, string Provider, string Action, string State);
 
 // Only the desktop dispatcher can decide a request. The transports cannot supply a decision.
 public sealed class AutomationRequests
 {
-    private sealed record Receipt(Guid RequestId, string PreviewId, string SourceId, string State);
+    private sealed record Receipt(Guid RequestId, string PreviewId, string SourceId, string State,
+        DateTimeOffset? RequestedAt = null, string? Action = null);
     private readonly DemoWorkspace? demo;
     private readonly AccountScope? scope;
     private readonly Func<AccessSource, ItemChange, Action, Task>? deliver;
@@ -26,6 +28,21 @@ public sealed class AutomationRequests
     public IReadOnlyList<LocalApproval> Pending
     {
         get { Expire(); return waiting.Values.Where(p => !checking.Contains(p.Change.RequestId)).ToArray(); }
+    }
+
+    // Local desktop only. A previous version's receipt may have neither a time nor an action.
+    public IReadOnlyList<LocalActivity> Recent
+    {
+        get
+        {
+            Expire();
+            return receipts.Values.Select(r => r.Value).OrderByDescending(r => r.RequestedAt).Take(20)
+                .Select(r => new LocalActivity(r.RequestId.ToString("N")[..8], r.RequestedAt,
+                    demo != null ? "demo" : Queue.Source(r.SourceId)?.Kind switch
+                    {
+                        SourceKind.Outlook => "outlook", SourceKind.ICloud => "icloud", _ => "account"
+                    }, r.Action ?? "unknown", State(r, Queue.Find(r.RequestId)))).ToArray();
+        }
     }
 
     public AutomationRequests(DemoWorkspace demo, Func<DateTimeOffset>? clock = null) : this(demo.Queue, clock)
@@ -312,7 +329,8 @@ public sealed class AutomationRequests
         if (!previews.TryGetValue(previewId, out var preview)) throw new ChangeRejected("PREVIEW_EXPIRED");
         if (waiting.Count >= 12) throw new ChangeRejected("BUSY");
         CheckVersion(preview.Change);
-        var receipt = new Receipt(requestId, previewId, preview.Change.Data.SourceId, "awaitingApproval");
+        var receipt = new Receipt(requestId, previewId, preview.Change.Data.SourceId, "awaitingApproval",
+            clock(), preview.Action);
         var key = Guid.NewGuid();
         Queue.Store.Commit(new StoreEdit(Section.Request, key, 0, receipt));
         receipts.Add(requestId, new(key, 1, receipt));
@@ -322,21 +340,30 @@ public sealed class AutomationRequests
         return Status(requestId);
     }
 
-    private object Status(Guid requestId)
+    private string State(Receipt receipt, Operation? operation)
     {
-        if (!receipts.TryGetValue(requestId, out var receipt)) throw new ChangeRejected("NOT_FOUND");
-        if (scope != null && !scope.CanWrite(receipt.Value.SourceId)) throw new ChangeRejected("NOT_FOUND");
-        if (Queue.Find(requestId) is { } operation)
-        {
-            var change = operation.Change;
-            var result = operation.State switch
+        if (operation != null)
+            return operation.State switch
             {
                 DispatchState.Cancelled => "cancelled", DispatchState.Conflict => "conflict",
                 DispatchState.Queued => "queued", DispatchState.Sending => "checking",
                 DispatchState.NeedsReview => "needsReview", DispatchState.LocalOnly => "localSaved",
-                DispatchState.Confirmed => change.Data.When == null ? "outlookSaved" : "icloudConfirmed",
+                DispatchState.Confirmed => operation.Change.Data.When == null ? "outlookSaved" : "icloudConfirmed",
                 _ => "failed"
             };
+        if (checking.Contains(receipt.RequestId)) return "checking";
+        return receipt.State == "awaitingApproval" && !waiting.ContainsKey(receipt.RequestId) ? "cancelled" : receipt.State;
+    }
+
+    private object Status(Guid requestId)
+    {
+        if (!receipts.TryGetValue(requestId, out var receipt)) throw new ChangeRejected("NOT_FOUND");
+        if (scope != null && !scope.CanWrite(receipt.Value.SourceId)) throw new ChangeRejected("NOT_FOUND");
+        var operation = Queue.Find(requestId);
+        var result = State(receipt.Value, operation);
+        if (operation != null)
+        {
+            var change = operation.Change;
             return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
                 version = $"v{change.ExpectedRevision + (operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
                 detail = result switch
@@ -350,9 +377,6 @@ public sealed class AutomationRequests
                     _ => "操作已终止，请在桌面核对。"
                 } };
         }
-        var state = receipt.Value.State;
-        if (state == "awaitingApproval" && !waiting.ContainsKey(requestId)) state = "cancelled";
-        if (checking.Contains(requestId)) state = "checking";
-        return new { kind = "change", requestId, state };
+        return new { kind = "change", requestId, state = result };
     }
 }

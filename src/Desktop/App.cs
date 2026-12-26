@@ -114,6 +114,7 @@ internal sealed partial class App : Application
                 service.ClearCursors();
                 panel.RefreshView();
                 agenda?.RefreshList();
+                RefreshActivity();
             };
             tray.AddItem("新建日程…", () => OpenAgenda(new(NewEvent: true)));
             tray.AddItem("新建待办…", () => OpenAgenda(new(NewTask: true)));
@@ -136,6 +137,7 @@ internal sealed partial class App : Application
             tray.AddItem("自动化审批…", () => ShowApproval(true));
             accounts!.Access.PermissionsChanged += () => Dispatcher.BeginInvoke(RefreshAuthorization);
         }
+        tray.AddItem("最近操作…", OpenActivity);
         tray.AddItem("设置与布局…", OpenSettings);
         tray.AddItem("检查更新…", () => { OpenSettings(); settings!.CheckNow(); });
         tray.Separator();
@@ -236,6 +238,7 @@ internal sealed partial class App : Application
     {
         if (state.Privacy || state.Paused)
         {
+            activityWindow?.Close();
             SetPermission(false);
             accounts?.Access.Revoke();
             accessWindow?.Close();
@@ -301,6 +304,7 @@ internal sealed partial class App : Application
     private void RefreshAccount()
     {
         if (!AccountActive()) return;
+        RefreshActivity();
         panel.RefreshView();
         settings?.Sync();
     }
@@ -386,6 +390,7 @@ internal sealed partial class App : Application
             settings.ICloudRequested += OpenICloud;
             settings.EditorRequested += () => OpenAgenda(new());
             settings.Automation.Click += (_, _) => OpenAccess();
+            settings.Activity.Click += (_, _) => OpenActivity();
             settings.PermissionChanged += SetPermission;
             settings.RequestsOpened += () => ShowApproval(true);
             SyncApprovals();

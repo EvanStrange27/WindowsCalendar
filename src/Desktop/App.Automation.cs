@@ -1,3 +1,4 @@
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -7,6 +8,7 @@ internal sealed partial class App
 {
     private AutomationRequests? automation;
     private ConfirmWindow? confirmation;
+    private ActivityWindow? activityWindow;
     private DateTimeOffset? nextExpiry;
     private Guid? showing;
     private bool approving;
@@ -23,6 +25,46 @@ internal sealed partial class App
         throw new ChangeRejected("TARGET_REQUIRED");
     }
 
+    private void EnsureRequests()
+    {
+        if (automation != null || accounts == null) return;
+        automation = accounts.CreateRequests(UseAccount);
+        automation.ApprovalRequested += () => Dispatcher.BeginInvoke(() => ShowApproval());
+        service.Actions = automation;
+    }
+
+    private void OpenActivity()
+    {
+        if (exiting || state.Privacy || state.Paused) return;
+        try
+        {
+            // Do not create an account store just to display an empty history.
+            if (accounts != null && File.Exists(Path.Combine(PanelState.DirectoryFor(false), "workspace.sqlite")))
+                EnsureRequests();
+            if (activityWindow == null)
+            {
+                activityWindow = new ActivityWindow();
+                activityWindow.Review.Click += (_, _) => ShowApproval(true);
+                activityWindow.Closed += (_, _) => activityWindow = null;
+            }
+            RefreshActivity();
+            activityWindow.Show();
+            activityWindow.WindowState = WindowState.Normal;
+            activityWindow.Activate();
+        }
+        catch (Exception e) when (IsStorageError(e))
+        {
+            activityWindow?.Close();
+            MessageBox.Show("无法读取本机操作记录。", "WindowsCalendar");
+        }
+    }
+
+    private void RefreshActivity()
+    {
+        if (exiting || state.Privacy || state.Paused) return;
+        activityWindow?.Present(automation?.Recent ?? [], automation?.Pending.Count ?? 0);
+    }
+
     private void RefreshAuthorization()
     {
         if (exiting || accounts == null) return;
@@ -30,9 +72,7 @@ internal sealed partial class App
         {
             try
             {
-                automation = accounts.CreateRequests(UseAccount);
-                automation.ApprovalRequested += () => Dispatcher.BeginInvoke(() => ShowApproval());
-                service.Actions = automation;
+                EnsureRequests();
             }
             catch (Exception error) when (IsStorageError(error))
             {
@@ -62,6 +102,7 @@ internal sealed partial class App
     private void SyncApprovals()
     {
         var requests = automation?.Pending ?? [];
+        RefreshActivity();
         nextExpiry = requests.FirstOrDefault()?.ExpiresAt;
         if (accessWindow != null)
         {
@@ -116,7 +157,12 @@ internal sealed partial class App
                     if (dialog.Choice is { } choice)
                     {
                         approving = true;
-                        try { await automation.DecideAsync(approval.Change.RequestId, choice); }
+                        try
+                        {
+                            var decision = automation.DecideAsync(approval.Change.RequestId, choice);
+                            RefreshActivity();
+                            await decision;
+                        }
                         finally { approving = false; }
                         if (exiting) return;
                         if (choice && workspace?.Queue.Find(approval.Change.RequestId) != null)

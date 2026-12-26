@@ -91,7 +91,30 @@ function Test-DemoApprovals {
     if ($item.location -ne 'Studio' -or $item.when.timeZone -ne 'Asia/Shanghai') { throw 'Unverified event edit' }
     $null = Submit-FixtureChange 'event_delete' @{id=$appointment.id; ifVersion=$moved.version}
     $null = Test-ReadCall 'event_get' @{id=$appointment.id} 4 'NOT_FOUND'
-    'Passed all 18 CLI and MCP tools, desktop approvals, deferral, refusal, revocation, conflicts and replay in an isolated demo'
+    Invoke-FixtureButton $settings Activity
+    $activity = Find-FixtureWindow 'WindowsCalendar · 最近操作'
+    if ((Get-FixtureControl $activity Caption).Current.Name -notlike '最近 10 条*') { throw 'History count mismatch' }
+    $text = (Get-FixtureControl $activity Rows).FindAll([Windows.Automation.TreeScope]::Descendants,
+        [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
+    if ($text -notcontains '本机已保存' -or $text -notcontains '已拒绝' -or $text -notcontains '已取消' -or
+        ($text -join ' ') -match '演示核对|Studio|Untrusted fixture') { throw 'Activity labels or redaction mismatch' }
+    $privacy = (Get-FixtureControl $settings Private).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    $privacy.Toggle()
+    Start-Sleep -Milliseconds 200
+    if ((Get-FixtureControl $settings Activity).Current.IsEnabled -or
+        (Test-ReadCall 'system_status' @{}).access -ne 'disabled') { throw 'Privacy did not suspend access' }
+    # Re-enumerate top-level windows. A previously obtained element can still return cached or null properties.
+    $condition = [Windows.Automation.AndCondition]::new(
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $desktop.Id),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'WindowsCalendar · 最近操作'))
+    if ([Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children, $condition)) {
+        throw 'History remained open under privacy'
+    }
+    $privacy.Toggle()
+    Start-Sleep -Milliseconds 200
+    if ((Test-ReadCall 'system_status' @{}).access -ne 'read') { throw 'Privacy restored write access' }
+    Switch-FixturePermission
+    'Passed 18 CLI and MCP tools, desktop approvals, redacted history, privacy, conflicts and replay in an isolated demo'
 }
 
 function Test-CodexDemoApproval {

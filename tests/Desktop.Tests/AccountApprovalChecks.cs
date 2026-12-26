@@ -132,6 +132,17 @@ internal static class AccountApprovalChecks
         var withdrawn = Call("change_apply", new { requestId = appointment, previewId = "pv_" + Guid.NewGuid().ToString("N") });
         check(withdrawn.GetProperty("error").GetProperty("code").ValueEquals("NOT_FOUND"),
             "Applying with another source's request ID cannot disclose a past receipt");
+        var activity = new ActivityWindow();
+        activity.Present([], 0);
+        check(activity.Empty.Visibility == System.Windows.Visibility.Visible &&
+            !activity.Review.IsEnabled, "Empty activity needs no permission nor approval");
+        activity.Present(requests.Recent, 0);
+        var rows = activity.Rows.Items.Cast<ActivityRow>().ToArray();
+        check(rows.Any(r => r.Action == "完成待办" && r.Status == "Outlook 已读回") &&
+            rows.Any(r => r.Action == "修改日程" && r.Status == "iCloud 已读回") &&
+            rows.Any(r => r.Status == "版本冲突") && !JsonSerializer.Serialize(rows).Contains("Mobile") &&
+            !JsonSerializer.Serialize(rows).Contains("Calendar"), "Redacted local history outlives the sharing grant");
+        activity.Close();
     }
 
     private static T Pump<T>(Task<T> task) { Wait(task); return task.Result; }
