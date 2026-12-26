@@ -642,6 +642,11 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 核对五种布局、月份色点、日期详情、读取汇总与折叠的跳过详情。运行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，1,135 项检查通过，零警告与错误。执行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code>，两端模拟账户的查询、只读保护、重启与撤权通过。未改 v1 契约。</li>
 <li>用 Node.js 24 和 marked 17.0.5 执行 <code>node scripts/Build-Docs.cjs</code>。下一步从干净提交复验本地独立预览包。真实 iCloud、手机和 Dot 未验。未替换正在运行的版本，未发版或打标签。</li>
 </ul>
+<h4>P6.13 · 独立预览包与界面复验</h4>
+<ul>
+<li>从干净提交 <code>d8c207a</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。1,135 项离线检查通过。解压后通过 364 项 WPF、7 项更新包检查、演示区 18 项工具、隔离 Codex、模拟账户 CLI 与 MCP、暂停与重启、启动器和托盘验证。用 <code>Get-FileHash</code> 比对打包与解压目录，另用临时测试项目 <code>dotnet run --project Render.csproj -c Release -p:NuGetAudit=false</code> 离屏查看三种界面。摘要与结果见<a href="#tests">验收</a>。</li>
+<li>运行 <code>node scripts/Build-Docs.cjs</code> 更新离线阅读版。此包仅供本地预览，未替换用户安装、改动真实日历、打标签或更新公开发布。下一步在实际选择的 iCloud 日历中只读核对重复日期与手机显示，若仍有跳过，先查看本次读取的跳过详情。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -1938,6 +1943,8 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>C04 使用虚构的每 10 天一次日程，跨年读取覆盖 18 次。另加 6 条普通日程后，读取窗口显示 24 条，跳过 0 项。核对原样返回、501 和已展开结果按原发生时间去重，单次改期跨窗口、取消、额外日期、排除日期、截止次数、夏令时、月末和闰年。冲突的改期、弱版本或不支持的规则不拼接部分结果，缺失内容或限流时停止读取。模拟服务没有收到日程写入。</li>
 <li>五种桌面布局显示 ↻，月历和日期详情保留日历颜色，隐私模式不显示标记。小窗口可展开跳过详情，显示日历、标题和原因，不显示备注与提醒文字。取消勾选、重读失败、关闭窗口后清除详情。</li>
 <li>CLI 与 MCP 经同一临时账户宿主核对，四次重复中第二次推迟一天、第三次取消，列表、议程与详情只见第 0、11、30 天。允许修改普通日程的来源仍拒绝修改重复实例。重启后标识和版本不变，切换来源或撤权后不可查。未验证真实服务及手机界面，未打开真实自动化授权。</li>
+<li>使用本机临时 WPF 测试程序，在内存中向正式控件提供虚构日历。分别渲染桌面面板、读取成功和展开跳过详情三种界面，核对月历色点、↻、分项计数、标题和原因。未采集桌面或上传截图。</li>
+<li>独立预览包基于 <code>d8c207a</code>，沿用当前工程版本号，区别于已发布的 v0.1.1。ZIP 共 76,619,091 字节，SHA-256 为 <code>DCAB0A2A23F65957DE8203C102DF627D27CF2A3EEBF85B3A623FC8AD516CE3DC</code>。比对本机打包目录与含空格和特殊字符的解压目录，494 个文件的摘要全部一致。</li>
 </ul>
 <h4>v0.1.1 · 首次正式发布</h4>
 <ul>

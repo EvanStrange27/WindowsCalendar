@@ -380,4 +380,9 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - `dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 核对五种布局、月份色点、日期详情、读取汇总与折叠的跳过详情。运行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，1,135 项检查通过，零警告与错误。执行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope`，两端模拟账户的查询、只读保护、重启与撤权通过。未改 v1 契约。
 - 用 Node.js 24 和 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。下一步从干净提交复验本地独立预览包。真实 iCloud、手机和 Dot 未验。未替换正在运行的版本，未发版或打标签。
 
+### P6.13 · 独立预览包与界面复验
+
+- 从干净提交 `d8c207a` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。1,135 项离线检查通过。解压后通过 364 项 WPF、7 项更新包检查、演示区 18 项工具、隔离 Codex、模拟账户 CLI 与 MCP、暂停与重启、启动器和托盘验证。用 `Get-FileHash` 比对打包与解压目录，另用临时测试项目 `dotnet run --project Render.csproj -c Release -p:NuGetAudit=false` 离屏查看三种界面。摘要与结果见[验收](acceptance.md)。
+- 运行 `node scripts/Build-Docs.cjs` 更新离线阅读版。此包仅供本地预览，未替换用户安装、改动真实日历、打标签或更新公开发布。下一步在实际选择的 iCloud 日历中只读核对重复日期与手机显示，若仍有跳过，先查看本次读取的跳过详情。
+
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
