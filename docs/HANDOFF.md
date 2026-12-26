@@ -84,7 +84,13 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从已推送的 `e59de0f` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。在 Windows x64 完成 Release 编译、离线检查和目录发布。产物位于 Git 忽略的 `artifacts/preview-*/`，ZIP、校验摘要与展开目录分开。无标签、Actions、Release 或应用内安装。复现见 [本地打包](release.md)。
 - 解压后运行 `Start-Demo.cmd`，执行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -PreviewDirectory <解压目录>`。七项查询与契约验证通过。用临时 CODEX_HOME 启动本机 Codex app-server，发现 7 项且查询成功，已整理为 `node scripts/Test-Codex.mjs <解压目录>`。另执行 `node scripts/Test-Codex.mjs` 复核 Debug 版本。未修改日常 Codex 配置，未代替 Dot 验收。
-- 复看样品后修复大字日期笔画交叠处的缺口，避免演示与账户两个桌面实例同时重排彼此的层级。重新编译并启动验证。交付样品需从本提交干净工作区重建后复测。
+- 复看样品后修复大字日期笔画交叠处的缺口，避免演示与账户两个桌面实例同时重排彼此的层级。重新编译并启动验证。交付样品已从下方列出的干净提交重建并复测。
 - 风险集中在授权后的真实写入、跨设备身份、时区和恢复。P1 优先做可回滚的加密缓存、队列与统一操作流水。桌面层和托盘继续按 D01–D04 补测，未验项目保持打开。后续估算见 [方案](development-plan.md)。
+
+### P0.5 · 交付样品核对
+
+- 当前开发分支 `codex/p0-desktop`。样品源码 [25e64be](https://github.com/EvanStrange27/WindowsCalendar/commit/25e64be704dfd264030cf699a46fb996a8da616f) 已推送，`git ls-remote` 与本地 HEAD 当时一致。此后的交接文档提交不改变样品代码。
+- 干净工作区重跑 `pwsh -NoProfile -File scripts/New-Preview.ps1`，确认 DLL 信息版本含完整提交号。使用 `Expand-Archive` 解压到新的目录，从 `Start-Demo.cmd` 启动，核对进程实际路径。再用上方两条带解压目录的测试命令，七项双端检查与三次真实 Codex 工具调用通过。ZIP 摘要见 [验收清单](acceptance.md)。本地样品未上传。
+- 仍需用户在本机 iCloud 窗口输入专用密码并选择测试日历。真实任务和日程都未写入，未收到指定范围前不得操作。Dot、完整 D02/D03 与正式发布未验。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

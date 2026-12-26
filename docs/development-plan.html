@@ -348,8 +348,14 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>从已推送的 <code>e59de0f</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>。在 Windows x64 完成 Release 编译、离线检查和目录发布。产物位于 Git 忽略的 <code>artifacts/preview-*/</code>，ZIP、校验摘要与展开目录分开。无标签、Actions、Release 或应用内安装。复现见 <a href="#release">本地打包</a>。</li>
 <li>解压后运行 <code>Start-Demo.cmd</code>，执行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -PreviewDirectory &lt;解压目录&gt;</code>。七项查询与契约验证通过。用临时 CODEX_HOME 启动本机 Codex app-server，发现 7 项且查询成功，已整理为 <code>node scripts/Test-Codex.mjs &lt;解压目录&gt;</code>。另执行 <code>node scripts/Test-Codex.mjs</code> 复核 Debug 版本。未修改日常 Codex 配置，未代替 Dot 验收。</li>
-<li>复看样品后修复大字日期笔画交叠处的缺口，避免演示与账户两个桌面实例同时重排彼此的层级。重新编译并启动验证。交付样品需从本提交干净工作区重建后复测。</li>
+<li>复看样品后修复大字日期笔画交叠处的缺口，避免演示与账户两个桌面实例同时重排彼此的层级。重新编译并启动验证。交付样品已从下方列出的干净提交重建并复测。</li>
 <li>风险集中在授权后的真实写入、跨设备身份、时区和恢复。P1 优先做可回滚的加密缓存、队列与统一操作流水。桌面层和托盘继续按 D01–D04 补测，未验项目保持打开。后续估算见 <a href="#plan">方案</a>。</li>
+</ul>
+<h4>P0.5 · 交付样品核对</h4>
+<ul>
+<li>当前开发分支 <code>codex/p0-desktop</code>。样品源码 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/25e64be704dfd264030cf699a46fb996a8da616f">25e64be</a> 已推送，<code>git ls-remote</code> 与本地 HEAD 当时一致。此后的交接文档提交不改变样品代码。</li>
+<li>干净工作区重跑 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>，确认 DLL 信息版本含完整提交号。使用 <code>Expand-Archive</code> 解压到新的目录，从 <code>Start-Demo.cmd</code> 启动，核对进程实际路径。再用上方两条带解压目录的测试命令，七项双端检查与三次真实 Codex 工具调用通过。ZIP 摘要见 <a href="#tests">验收清单</a>。本地样品未上传。</li>
+<li>仍需用户在本机 iCloud 窗口输入专用密码并选择测试日历。真实任务和日程都未写入，未收到指定范围前不得操作。Dot、完整 D02/D03 与正式发布未验。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1569,6 +1575,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>本机 Codex 以临时配置注册随包 wcal，app-server 成功发现 7 个工具并查状态和指定样书待办。整理后的脚本又实测当日日程。正式账户自动化关闭，Dot 端和断开电脑场景尚未运行。A02 仍部分待验。</li>
 <li>大字日期改用原创圆头数字路径。首轮发现笔画重叠处透底，改用非零填充后重新检查实窗。实际字形受本机系统字体影响。未使用上游 Apple 字体文件。</li>
 </ul>
+<p><strong>交付样品复验</strong>　从干净的 <code>25e64be</code> 在 Windows x64 本地重建。解压后核对实际运行文件、程序集提交号、内容和摘要。用解压后的 wcal 完成 7 项 CLI/MCP 检查与 Codex app-server 的 <code>system_status</code>、<code>task_list</code>、<code>agenda_list</code> 调用。仅对应本次本地文件的 SHA-256 为 <code>F64E90B004F446F53441FE7A347DA891541B97B425EC4DEC51D2E6CC777710E5</code>，ZIP 298,693 字节，未签名。</p>
 <h3>⏱️ 发布判断与记录模板</h3>
 <p>建议先以 1,000 条虚构日程和 1,000 条待办测量，记录机器类别、构建版本、样本量及中位数和 P95。目标为热缓存打开面板 300 毫秒内、本地勾选反馈 150 毫秒内、冷启动 3 秒内显示缓存。持续运行 8 小时检查 UI 卡顿、句柄、内存增长和队列重复。网络用时、Outlook 缓存可见时间与手机可见时间分别测量。它们没有共同的固定时延保证。</p>
 <p>发现错账户、无提示丢数据、重复创建、破坏日程系列、未授权写入、凭据泄漏或升级不可恢复时停止稳定发布。未通过字段保持只读，并明确预览限制。每次测试按下表增补脱敏结果。</p>
