@@ -4,11 +4,11 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.17 已通过隔离验证。** 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
+**本机已原位更新并重启到 P6.17 独立预览包 `3cc8c6c`。** 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
 
 **本机 Codex 已接入账户模式的 `windowscalendar`。** WindowsCalendar 重启前后，新会话均发现 16 项工具并成功调用 `system_status`。仅验证连接和已有授权的恢复，未查询个人记录。接入步骤见[自动化手册](automation.md)。
 
-**本机已原位更新并重启到 P6.16 独立预览包 `878682f`。** iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
+iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。
 
@@ -454,5 +454,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 账户按来源授予删除权限，普通修改和删除的自动批准默认关闭且互相独立。预览后仍须提交，权限变化使旧预览失效。账户删除在 10 秒撤销期后重新核对原目标和版本，结果不明时不自动重发。已确认删除的 CalDAV 路径被复用或以不同版本恢复时分配新本机标识。
 - iCloud 日历、经典 Outlook 清单、ICS 订阅、演示审批和账户授权各组增加全选、半选数量和取消全选。只计入可选项。账户授权需应用后生效。默认目标确认、登录启动、隐私与暂停等独立设置仍单独控制。
 - 运行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，共 1,475 项通过，零警告、零错误。分别运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 与 `-ExerciseDemoApprovals`，模拟账户双端回执、演示审批、全选与撤销通过。使用隔离的 marked 17.0.5 和 Node.js 24 运行 `node scripts/Build-Docs.cjs`。下一步从干净提交构建独立包并核对原授权。真实账户未做写入或删除。
+
+### P6.17 · 独立包与本机验收
+
+- 从干净提交 `3cc8c6c` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。包内程序的界面、更新、CLI、MCP、Codex、重启恢复与启动器检查均通过。用虚构数据渲染权限界面，核对分组全选、半选横线与数量。
+- 用 `Get-FileHash` 对照两版 ZIP 与安装目录，备份 10 个变更文件。通过 Windows UI Automation 核对编辑和审批窗口，从设置正常退出，按原路径原位更新并以 `--restart --settings` 重启。未中断 Outlook 或已有的 Codex stdio 连接。重启后复核 494 个程序文件和回退副本，见[验收记录](acceptance.md)。
+- 分别用 `wcal.exe system status --json` 和 `codex app-server --listen stdio://` 的新临时会话核对工具发现与状态。授权保持原样，两个自动批准开关均关闭。未调用真实日程或待办的查询、写入与删除工具。后续仅在明确的测试范围内验证真实读写，Dot 仍待验。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs` 补记结果。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
