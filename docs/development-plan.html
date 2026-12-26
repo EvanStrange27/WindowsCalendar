@@ -218,8 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>开发分支 P6.13 已补齐常用重复日程的只读显示。</strong> 本机用模拟 CalDAV 验证原样返回规则、拒绝展开和正常展开三条路径。真实服务的返回格式以及电脑和手机的逐次显示仍待复验。核对时先按原选择只读刷新，查看普通条数、重复次数和「跳过详情」，不要导出原件或修改真实日程。</p>
-<p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">v0.1.1 已正式发布</a></strong>。标签与发布时的 main 指向 <code>f97fffe</code>，已核对匿名 Latest 和下载内容。维护者本机仍运行 0.1.0 预览，更新需另行选择。以后发布使用新版本号，不替换已发布资产。</p>
+<p><strong>本机已安装 P6.13 独立预览包 <code>d8c207a</code>。</strong> 真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。两路已记住的连接均可在本次 Windows 会话内自动恢复。尚未实测手机界面、真实系列的单次改期和取消，详见<a href="#tests">验收</a>。后续测试仍优先用虚构数据，勿修改已有真实记录。</p>
+<p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">v0.1.1 已正式发布</a></strong>。标签与发布时的 main 指向 <code>f97fffe</code>，已核对匿名 Latest 和下载内容。设置页同样显示 0.1.1 的本机预览版包含更新的重复日程逻辑。核对时请查看可执行文件的完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。</p>
 <p>首个 Windows x64 正式版使用 <code>v0.1.1</code>，见<a href="#release">发布流程</a>和<a href="#tests">验收清单</a>。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。真实账号授权重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
@@ -247,8 +247,8 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>iCloud</td>
-<td>已验证多选读取、唯一可写默认日历、电脑新建、手机改期、电脑改地点并从服务器读回</td>
-<td>跳过了部分复杂日程。需区分服务器确认与手机显示</td>
+<td>已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示</td>
+<td>复杂例外仍需单独验证。区分服务端读回与手机显示</td>
 </tr>
 <tr>
 <td>桌面与发布</td>
@@ -646,6 +646,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>从干净提交 <code>d8c207a</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。1,135 项离线检查通过。解压后通过 364 项 WPF、7 项更新包检查、演示区 18 项工具、隔离 Codex、模拟账户 CLI 与 MCP、暂停与重启、启动器和托盘验证。用 <code>Get-FileHash</code> 比对打包与解压目录，另用临时测试项目 <code>dotnet run --project Render.csproj -c Release -p:NuGetAudit=false</code> 离屏查看三种界面。摘要与结果见<a href="#tests">验收</a>。</li>
 <li>运行 <code>node scripts/Build-Docs.cjs</code> 更新离线阅读版。此包仅供本地预览，未替换用户安装、改动真实日历、打标签或更新公开发布。下一步在实际选择的 iCloud 日历中只读核对重复日期与手机显示，若仍有跳过，先查看本次读取的跳过详情。</li>
+</ul>
+<h4>P6.13 · 本机更新与真实日历只读核对</h4>
+<ul>
+<li>从已推送的 <code>59f261f</code> 继续。用 <code>Get-FileHash</code> 核对两版 ZIP，按压缩包逐文件核对原安装和待安装目录。用 <code>wcal.exe system status --json</code> 核对账户模式和自动化权限。确认没有活动编辑窗口后，从 WindowsCalendar 设置正常退出。仅在本机备份将替换的 16 个程序和说明文件，用 <code>Copy-Item</code> 更新原位置，再核对全部 494 个文件。旧版完整独立包及替换前的文件仍可回退。未复制账户数据。</li>
+<li>使用 <code>Start-Process</code> 传入 <code>--restart --settings</code>，通过日历窗口查看启动统计并只读刷新。核对列表、首末详情和重启后的相同时间范围，对照 iCloud 的分段只读查询。用 <code>Get-Process</code>、<code>wcal.exe system status --json</code> 及两处快捷方式的目标复核当前实例。保留桌面和托盘运行。未改变授权、写入远端、退出经典 Outlook、打标签或发布。</li>
+<li>运行 <code>node scripts/Build-Docs.cjs</code> 更新离线版。后续真实例外验证需要另选获准的测试系列。尚未核对下一次 Windows 登录、手机界面或 Dot。本次没有记录日历原件及请求响应，不能仅凭结果判断服务端和本地哪条展开路径生效。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1088,7 +1094,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>只有确认、可见且可写的默认日历支持新建。修改固定到原日历，发送前复核名称、权限和身份。桌面按本地时间显示，保留原日程的时区及未改动的秒值。全天最后一天的界面日期包含在内，提交时使用次日零点作为排他上界。确认窗口不默认同意写入。新增丢失回执后，重新读取时只有路径、UID 和字段同时吻合才能自动确认，不会因同名认领或再次发送。</p>
 <h4>P3.4 · 只读重复实例</h4>
 <p>对有唯一系列标识和强版本的重复资源，用 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-9.6.5">CalDAV expand</a> 在同一时间窗内请求服务端展开。按原资源路径与 RECURRENCE-ID 区分实例，首例无该属性时取起始值。只显示与时间窗相交的未取消实例。展开结果仅保留只读投影，不参与回写，不触发提醒或邀请。</p>
-<p>每本日历一次最多处理 64 个系列，每批 8 个资源，每个系列最多 512 个实例，总上限 4096。若原资源版本变化、响应不完整或服务限流，停止本次读取。真实服务的支持情况待核验。</p>
+<p>每本日历一次最多处理 64 个系列，每批 8 个资源，每个系列最多 512 个实例，总上限 4096。若原资源版本变化、响应不完整或服务限流，停止本次读取。实机已验证一组固定间隔日程的显示结果，未单独确认服务器对展开请求的支持程度。</p>
 <h4>P6.13 · 服务器未展开时的本地计算</h4>
 <p>服务器返回有效实例时优先采用，支持 UTC、系统可识别的命名时区和全天日期。若展开请求返回 400、415 或 501，或服务器仍返回与原件一致的重复规则和时间字段，则在已核对路径、强 ETag 和系列 UID 的完整原件上计算。每组只采用一种结果。缺少响应、错版或标识冲突不能触发本地补算。</p>
 <ul>
@@ -1826,7 +1832,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>O04</td>
 <td>切换离线、关闭 Outlook、模拟拒绝调用、未配置和切换账户</td>
 <td>状态可解释，UI 可操作，旧操作不投递给其他账户，iCloud 继续工作</td>
-<td>旧清单拒绝、延迟启动和重连隔离测试通过，真实会话恢复待验，见 P6.11</td>
+<td>旧清单拒绝和延迟启动隔离测试通过，应用重启后实机恢复读取。真实离线和切换账户待验，见 P6.11、P6.13</td>
 </tr>
 <tr>
 <td>C01</td>
@@ -1850,7 +1856,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>C04</td>
 <td>查看含改期、取消、邀请与多重提醒的重复系列</td>
 <td>实例不重不漏，不支持的写操作无入口，原始字段未被覆盖或触发邮件</td>
-<td>隔离展开、本地计算与提醒保护通过，真实服务待验，见 P3.4、P3.5、P6.13</td>
+<td>隔离展开与提醒保护通过，实机验证固定间隔系列只读显示和重启。真实例外、邀请及多重提醒待验，见 P3.4、P3.5、P6.13</td>
 </tr>
 <tr>
 <td>S01</td>
@@ -1937,6 +1943,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.13 · 实机安装与已连接日历只读复验</h4>
+<ul>
+<li>安装前的 494 个文件与 <code>a748d50</code> 独立包一致。保留旧包，备份并原位更新 16 个文件后，全部 494 个文件与 <code>d8c207a</code> 独立包一致。桌面和登录启动快捷方式仍指向同一可执行文件。重启后只有一个账户实例，设置页显示桌面组件。未改动登录启动配置。</li>
+<li>原先未显示的一个重复系列在启动、手动刷新和再次启动后均可见，读取窗口不再提示跳过。按本地日期逐项核对标题、所属日历、时间间隔和起止时刻，列表无缺失或重复，首末两次详情的保存按钮均禁用。另对该日历做分段只读查询，各段均无后续结果，所有起止时间与桌面一致。核对范围限该系列，不代表发现了账户中的所有日历。</li>
+<li>在经典 Outlook 持续运行的情况下，两路来源均在 WindowsCalendar 重启后自动读取。助手权限保持关闭，未查看邮件或使用助手写入。仅核对界面与查询结果，未导出协议原件、账户内容、日志或截图。无法由此判断实际使用哪条展开路径。未实测手机端、真实改期或取消、跨 Windows 登录恢复。</li>
+</ul>
 <h4>P6.13 · 重复日程的本地计算与只读显示</h4>
 <ul>
 <li>本机 Windows x64 Release 通过 56 项契约、126 项核心、72 项 Outlook、259 项 iCloud、364 项 WPF、41 项账户、134 项存储和 83 项更新检查。全部使用隔离数据。</li>

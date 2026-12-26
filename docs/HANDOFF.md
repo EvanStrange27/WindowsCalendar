@@ -4,9 +4,9 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**开发分支 P6.13 已补齐常用重复日程的只读显示。** 本机用模拟 CalDAV 验证原样返回规则、拒绝展开和正常展开三条路径。真实服务的返回格式以及电脑和手机的逐次显示仍待复验。核对时先按原选择只读刷新，查看普通条数、重复次数和「跳过详情」，不要导出原件或修改真实日程。
+**本机已安装 P6.13 独立预览包 `d8c207a`。** 真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。两路已记住的连接均可在本次 Windows 会话内自动恢复。尚未实测手机界面、真实系列的单次改期和取消，详见[验收](acceptance.md)。后续测试仍优先用虚构数据，勿修改已有真实记录。
 
-**[v0.1.1 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1)**。标签与发布时的 main 指向 `f97fffe`，已核对匿名 Latest 和下载内容。维护者本机仍运行 0.1.0 预览，更新需另行选择。以后发布使用新版本号，不替换已发布资产。
+**[v0.1.1 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1)**。标签与发布时的 main 指向 `f97fffe`，已核对匿名 Latest 和下载内容。设置页同样显示 0.1.1 的本机预览版包含更新的重复日程逻辑。核对时请查看可执行文件的完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。
 
 首个 Windows x64 正式版使用 `v0.1.1`，见[发布流程](release.md)和[验收清单](acceptance.md)。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。真实账号授权重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
@@ -17,7 +17,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | GitHub | 目标为公开仓库 `EvanStrange27/WindowsCalendar`，默认分支 `main` | 公开文件与 Git 历史均要脱敏。进度靠小步提交与推送保存 |
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
-| iCloud | 已验证多选读取、唯一可写默认日历、电脑新建、手机改期、电脑改地点并从服务器读回 | 跳过了部分复杂日程。需区分服务器确认与手机显示 |
+| iCloud | 已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示 | 复杂例外仍需单独验证。区分服务端读回与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
 | MCP 与 CLI | 56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 在隔离配置中实测，Dot 待验。账户模式首次仅状态诊断。另行保存的助手授权在核对原来源后恢复，不提供凭据 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
@@ -384,5 +384,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从干净提交 `d8c207a` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。1,135 项离线检查通过。解压后通过 364 项 WPF、7 项更新包检查、演示区 18 项工具、隔离 Codex、模拟账户 CLI 与 MCP、暂停与重启、启动器和托盘验证。用 `Get-FileHash` 比对打包与解压目录，另用临时测试项目 `dotnet run --project Render.csproj -c Release -p:NuGetAudit=false` 离屏查看三种界面。摘要与结果见[验收](acceptance.md)。
 - 运行 `node scripts/Build-Docs.cjs` 更新离线阅读版。此包仅供本地预览，未替换用户安装、改动真实日历、打标签或更新公开发布。下一步在实际选择的 iCloud 日历中只读核对重复日期与手机显示，若仍有跳过，先查看本次读取的跳过详情。
+
+### P6.13 · 本机更新与真实日历只读核对
+
+- 从已推送的 `59f261f` 继续。用 `Get-FileHash` 核对两版 ZIP，按压缩包逐文件核对原安装和待安装目录。用 `wcal.exe system status --json` 核对账户模式和自动化权限。确认没有活动编辑窗口后，从 WindowsCalendar 设置正常退出。仅在本机备份将替换的 16 个程序和说明文件，用 `Copy-Item` 更新原位置，再核对全部 494 个文件。旧版完整独立包及替换前的文件仍可回退。未复制账户数据。
+- 使用 `Start-Process` 传入 `--restart --settings`，通过日历窗口查看启动统计并只读刷新。核对列表、首末详情和重启后的相同时间范围，对照 iCloud 的分段只读查询。用 `Get-Process`、`wcal.exe system status --json` 及两处快捷方式的目标复核当前实例。保留桌面和托盘运行。未改变授权、写入远端、退出经典 Outlook、打标签或发布。
+- 运行 `node scripts/Build-Docs.cjs` 更新离线版。后续真实例外验证需要另选获准的测试系列。尚未核对下一次 Windows 登录、手机界面或 Dot。本次没有记录日历原件及请求响应，不能仅凭结果判断服务端和本地哪条展开路径生效。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
