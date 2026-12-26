@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.7 修正了桌面重绘导致读取时间虚高的问题。设置分开显示两路待处理、待核对数量，助手仅汇总授权范围。下一步从干净提交重建本地预览。仍需物理多屏、实际托盘点击、Dot 与正式升级演练。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.8 已复验程序提交 `6737eb4` 的 Windows x64 预览包，便携目录可直接试用。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`，助手说明见包内 `Assistants.txt`。下一步补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -315,5 +315,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `65bd27d` 继续。该提交的 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 整轮通过 494 个文件、包内托盘与启动器联测，SHA-256 为 `38F2A1C485203A0B76C28C191A85C331FCC71DD2224039ED795EA9B968B37434`。
 - `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 先复现单条保存改变整表读取时间，再复现待处理数量缺失。改用已保存的来源读取时刻，桌面按可见范围保守汇总。界面和授权查询复用队列分类，未变更 CLI 或 MCP 契约。
 - `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 958 项，含 WPF 260 项，无警告与错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过双端模拟来源复验。`node scripts/Build-Docs.cjs` 重建离线阅读版。未访问真实账户。
+
+### P6.8 · Windows x64 独立预览交付复验
+
+- 从 `6737eb4` 干净工作树执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。958 项离线检查通过，包内 260 项 WPF 与 7 项本机 ZIP 复验通过，运行时、托盘、生命周期、模拟来源、CLI、MCP 和隔离 Codex 实测通过。
+- `WindowsCalendar-0.1.0-preview-win-x64-standalone.zip` 共 76,574,056 字节，SHA-256 为 `2FD6B0F6A0C78A75C830A85C9911C6BFD2C7C326B5A7CFFE1A5AB60F7A1E9BA2`。在单独交付目录中重新解压，比对全部 494 个文件。再执行 `Test-PreviewLauncher` 和针对独立空演示会话的 `scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <解压目录> -ExpectUnavailable`。现有用户进程和配置未做替换。
+- 用包内组件运行 `dotnet <测试目录>/Desktop.Tests.dll --render-widgets`，离屏导出 12 张样例，与前一批同日同场景渲染逐一比对。`node scripts/Build-Docs.cjs` 重建说明。交付物在忽略目录中，本地 ZIP、预览图和真实账户数据不提交。此次只保存验收记录，无新版程序、标签或发布。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
