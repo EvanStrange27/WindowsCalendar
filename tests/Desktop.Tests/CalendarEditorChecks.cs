@@ -17,8 +17,9 @@ internal static class CalendarEditorChecks
         var browser = new ICloudWindow((_, _, _) => { }, owner.DetachCalendars,
             (user, pass, region) => new ICloudClient(user, pass, region, fake));
         browser.TrackedRead += owner.ReadCalendars;
+        browser.TrackingEnded += () => owner.StopSharing(SourceKind.ICloud);
         EditorSession? editor = null;
-        browser.EditorRequested += (session, selected) =>
+        browser.EditorRequested += (session, selected, _) =>
             editor = owner.CalendarEditor(session, selected, () => true, () => { });
         void Wait(Func<bool> busy)
         {
@@ -54,6 +55,8 @@ internal static class CalendarEditorChecks
             return true;
         });
         window.Open(new(NewEvent: true));
+        check(owner.CanOpenCalendars && browser.TryOpenEditor(new(Day: DateTime.Today)) && fake.PutCount == 0,
+            "Calendar shortcut uses the verified connection without modifying any event");
         check(window.NewTask.Visibility == Visibility.Collapsed && !window.Source.IsEnabled,
             "Calendar session has no task access or source switching");
         window.Subject.Text = "Morning";
@@ -101,11 +104,20 @@ internal static class CalendarEditorChecks
         Proceed();
         Click(browser.Editor);
         check(editor!.Calendar == null && book.Events.Count == 0, "A hidden default does not redirect creation");
+        var details = new AgendaWindow(editor, owner.Backup);
+        details.Open(new(Day: DateTime.Today, Partial: true));
+        check(details.Form.Visibility != Visibility.Visible && details.Message.Text.Contains("部分"),
+            "A partial day does not open a new event or imply that the day is free");
+        details.Close();
         browser.Watch.IsChecked = true;
         var sent = fake.Sent;
         browser.Poll();
         Wait(() => !browser.Proceed.IsEnabled);
         check(fake.Sent > sent && fake.PutCount == 4, "Periodic refresh is read-only");
+        owner.Access.Grant(owner.Access.Available, false, false);
+        browser.Confirm.IsChecked = false;
+        check(!owner.CanOpenCalendars && owner.Access.Granted.Count == 0 && !browser.TryOpenEditor(new(NewEvent: true)),
+            "Changing a default invalidates panel and automation access");
         browser.Track.IsChecked = false;
         check(browser.Watch.IsChecked == false && browser.Editor.Visibility == Visibility.Collapsed,
             "Revocation stops scheduled reads");

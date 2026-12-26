@@ -22,7 +22,7 @@ internal partial class OutlookWindow : Window
     private bool editing;
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(1) };
     private OutlookTaskReader? verified;
-    internal event Action<OutlookTaskReader, OutlookTaskFolder>? EditorRequested;
+    internal event Action<OutlookTaskReader, OutlookTaskFolder, EditorRequest>? EditorRequested;
 
     public OutlookWindow(OutlookTaskReader reader, Action<OutlookTaskFolder, OutlookSnapshot, bool> onRead, Action clear)
     {
@@ -72,13 +72,15 @@ internal partial class OutlookWindow : Window
         if (stop) Watch.IsChecked = false;
     }
 
-    private void OpenEditor(object sender, RoutedEventArgs e)
+    private void OpenEditor(object sender, RoutedEventArgs e) => TryOpenEditor(new());
+
+    internal bool TryOpenEditor(EditorRequest request)
     {
-        if (closed || busy || verified == null || Track.IsChecked != true ||
-            Folders.SelectedItem is not OutlookTaskFolder folder) return;
+        if (closed || busy || editing || verified == null || Track.IsChecked != true || EditorRequested == null ||
+            Folders.SelectedItem is not OutlookTaskFolder folder) return false;
         var verifiedReader = verified;
         editing = true;
-        try { EditorRequested?.Invoke(verifiedReader, folder); }
+        try { EditorRequested(verifiedReader, folder, request); return true; }
         catch (ChangeRejected)
         {
             ResetEditor();
@@ -90,6 +92,7 @@ internal partial class OutlookWindow : Window
             Status.Text = "本机副本暂时不可用，请检查目录和磁盘空间。";
         }
         finally { editing = false; }
+        return false;
     }
 
     private async void Discover(object sender, RoutedEventArgs e)

@@ -95,7 +95,7 @@ internal sealed partial class App : Application
         service = new ReadService(book, automation, accounts?.Access);
         this.state = state;
         tray = new Tray(book.Demo);
-        panel = new PanelWindow(book, state, OpenSettings, tray.Ready);
+        panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts);
         MainWindow = panel;
         if (workspace != null)
         {
@@ -133,6 +133,9 @@ internal sealed partial class App : Application
         tray.AddItem("暂停读取", () => { state.Paused = !state.Paused; Refresh(); }, () => state.Paused);
         if (!book.Demo)
         {
+            panel.Edit += OpenFromPanel;
+            tray.AddItem("新建日程…", () => OpenFromPanel(new(NewEvent: true)));
+            tray.AddItem("新建待办…", () => OpenFromPanel(new(NewTask: true)));
             tray.AddItem("自动化权限…", OpenAccess);
             tray.AddItem("自动化审批…", () => ShowApproval(true));
             accounts!.Access.PermissionsChanged += () => Dispatcher.BeginInvoke(RefreshAuthorization);
@@ -268,6 +271,20 @@ internal sealed partial class App : Application
         agenda.Activate();
     }
 
+    private void OpenFromPanel(EditorRequest request)
+    {
+        if (!AccountActive() || accountEditor != null || accounts == null) return;
+        if (request.NewTask || request.Id != null && book.Tasks.Any(task => task.Id == request.Id))
+        {
+            if (!accounts.CanOpenTasks || outlookWindow?.TryOpenEditor(request) != true) OpenOutlook();
+        }
+        else if (request.NewEvent || request.Day != null ||
+            request.Id != null && book.Events.Any(item => item.Id == request.Id))
+        {
+            if (!accounts.CanOpenCalendars || cloudWindow?.TryOpenEditor(request) != true) OpenICloud();
+        }
+    }
+
     private void OpenOutlook()
     {
         if (book.Demo || state.Privacy || state.Paused) return;
@@ -284,11 +301,11 @@ internal sealed partial class App : Application
                 panel.RefreshView();
                 settings?.Sync();
             }) { Owner = settings };
-            outlookWindow.EditorRequested += (reader, folder) =>
+            outlookWindow.EditorRequested += (reader, folder, request) =>
             {
                 if (outlookWindow == null || !AccountActive()) return;
                 var session = accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount);
-                EditAccount(outlookWindow, session);
+                EditAccount(outlookWindow, session, request);
             };
             outlookWindow.Track.Unchecked += (_, _) => StopSharing(SourceKind.Outlook);
             outlookWindow.Activation.Checked += (_, _) => StopSharing(SourceKind.Outlook);
@@ -309,13 +326,16 @@ internal sealed partial class App : Application
         settings?.Sync();
     }
 
-    private void EditAccount(Window owner, EditorSession session)
+    private void EditAccount(Window owner, EditorSession session, EditorRequest request)
     {
         if (!AccountActive() || accountEditor != null) return;
         accountEditor = new AgendaWindow(session, accounts!.Backup) { Owner = owner };
-        accountEditor.Open(new());
-        try { accountEditor.ShowDialog(); }
-        finally { accountEditor = null; }
+        try
+        {
+            accountEditor.Open(request);
+            accountEditor.ShowDialog();
+        }
+        finally { accountEditor = null; RefreshAccount(); }
     }
 
     private void OpenICloud()
@@ -341,13 +361,13 @@ internal sealed partial class App : Application
                 try { accounts!.ReadCalendars(selection, snapshot, from, until); }
                 finally { RefreshAccount(); }
             };
-            cloudWindow.EditorRequested += (client, selected) =>
+            cloudWindow.EditorRequested += (client, selected, request) =>
             {
                 if (cloudWindow == null || !AccountActive()) return;
                 var session = accounts!.CalendarEditor(client, selected, AccountActive, RefreshAccount);
-                EditAccount(cloudWindow, session);
+                EditAccount(cloudWindow, session, request);
             };
-            cloudWindow.Track.Unchecked += (_, _) => StopSharing(SourceKind.ICloud);
+            cloudWindow.TrackingEnded += () => StopSharing(SourceKind.ICloud);
             cloudWindow.Closed += (_, _) => { cloudWindow = null; StopSharing(SourceKind.ICloud); };
         }
         cloudWindow.Show();
@@ -357,6 +377,7 @@ internal sealed partial class App : Application
     private void StopSharing(SourceKind kind)
     {
         accounts!.StopSharing(kind);
+        if (!exiting) panel.RefreshView();
         accessWindow?.Reload();
         service.ClearCursors();
     }

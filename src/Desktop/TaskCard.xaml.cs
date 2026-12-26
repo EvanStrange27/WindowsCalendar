@@ -9,12 +9,14 @@ public partial class TaskCard : UserControl
 {
     private readonly CalendarBook book;
     private readonly PanelState state;
+    private readonly AccountWorkspace? accounts;
     private bool expanded;
     internal event Action<EditorRequest>? Edit;
     internal event Action<Todo>? ToggleTask;
 
-    internal TaskCard(CalendarBook book, PanelState state, Action menu)
+    internal TaskCard(CalendarBook book, PanelState state, Action menu, AccountWorkspace? accounts = null)
     {
+        this.accounts = accounts;
         this.state = state;
         this.book = book;
         InitializeComponent();
@@ -41,10 +43,13 @@ public partial class TaskCard : UserControl
         var done = book.Tasks.Count(t => t.Completed);
         Caption.Text = $"待办 {book.Tasks.Count - done}";
         Caption.Foreground = red;
-        Add.Visibility = book.Demo && !state.Privacy ? Visibility.Visible : Visibility.Collapsed;
+        bool tracked = !state.Privacy && !state.Paused && accounts?.CanOpenTasks == true;
+        var toggleTargets = tracked ? accounts!.TaskToggleTargets() : null;
+        Add.Visibility = (book.Demo || tracked) && !state.Privacy ? Visibility.Visible : Visibility.Collapsed;
         Add.Foreground = red;
         Origin.Text = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" :
-            book.TaskList == null ? "Outlook 未连接" : $"只读 · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
+            book.TaskList == null ? "Outlook 未连接" :
+            $"{(tracked ? "Outlook" : "只读")} · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
         Origin.ToolTip = Origin.Text;
         if (Window.GetWindow(this) is PanelWindow { OnDesktop: false }) Origin.Text += " · 兼容窗口";
         if (state.Paused) Origin.Text += " · 暂停";
@@ -57,11 +62,22 @@ public partial class TaskCard : UserControl
                          .OrderBy(t => t.Completed).ThenBy(t => t.DueDate ?? DateOnly.MaxValue))
             {
                 var row = new DockPanel();
-                var check = new CheckBox { Width = 28, IsChecked = task.Completed, IsEnabled = book.Demo };
+                var check = new CheckBox { Width = 28, IsChecked = task.Completed,
+                    IsEnabled = book.Demo || toggleTargets?.Contains(task.Id) == true };
                 AutomationProperties.SetName(check, task.Title);
                 // UI Automation toggles the value without raising Click.
-                check.Checked += (_, _) => ToggleTask?.Invoke(task);
-                check.Unchecked += (_, _) => ToggleTask?.Invoke(task);
+                void Preview(object sender, RoutedEventArgs args)
+                {
+                    if (book.Demo) { ToggleTask?.Invoke(task); return; }
+                    if (check.IsChecked == task.Completed) return;
+                    check.IsChecked = task.Completed;
+                    if (check.IsEnabled && !state.Privacy && !state.Paused && accounts?.CanOpenTasks == true)
+                        Edit?.Invoke(new(Id: task.Id, Completed: !task.Completed, Revision: task.Revision));
+                }
+                check.Checked += Preview;
+                check.Unchecked += Preview;
+                if (tracked) check.ToolTip = check.IsEnabled ?
+                    (task.Completed ? "核对并恢复待办" : "核对并完成待办") : "点标题查看详情";
                 row.Children.Add(check);
                 var due = task.DueDate;
                 var today = DateOnly.FromDateTime(DateTime.Now);
@@ -74,7 +90,7 @@ public partial class TaskCard : UserControl
                 var label = new TextBlock { Text = task.Title, TextTrimming = TextTrimming.CharacterEllipsis,
                     ToolTip = task.List + " · " + task.Title };
                 if (task.Completed) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = muted; }
-                if (book.Demo)
+                if (book.Demo || tracked)
                 {
                     var edit = new Button { Content = label, Foreground = Foreground, Padding = new Thickness(0),
                         HorizontalContentAlignment = HorizontalAlignment.Stretch };

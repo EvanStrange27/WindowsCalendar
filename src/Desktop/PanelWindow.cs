@@ -11,6 +11,8 @@ internal sealed class PanelWindow : Window
     private readonly CalendarBook book;
     private readonly PanelState state;
     private readonly TaskCard tasks;
+    private readonly AccountWorkspace? accounts;
+    private bool CanBrowseCalendar => !state.Privacy && (book.Demo || !state.Paused && accounts?.CanOpenCalendars == true);
     private readonly Action menu;
     private DateTime month = DateTime.Today;
     private DateTime rendered;
@@ -21,8 +23,9 @@ internal sealed class PanelWindow : Window
     public event Action<EditorRequest>? Edit;
     public event Action<Todo>? ToggleTask;
 
-    public PanelWindow(CalendarBook book, PanelState state, Action menu, bool allowDesktop)
+    public PanelWindow(CalendarBook book, PanelState state, Action menu, bool allowDesktop, AccountWorkspace? accounts = null)
     {
+        this.accounts = accounts;
         this.book = book;
         this.state = state;
         this.menu = menu;
@@ -33,7 +36,7 @@ internal sealed class PanelWindow : Window
         Background = Brushes.Transparent;
         ShowInTaskbar = !allowDesktop;
         ShowActivated = false;
-        tasks = new TaskCard(book, state, menu);
+        tasks = new TaskCard(book, state, menu, accounts);
         tasks.Edit += request => Edit?.Invoke(request);
         tasks.ToggleTask += item => ToggleTask?.Invoke(item);
         SourceInitialized += (_, _) =>
@@ -113,7 +116,7 @@ internal sealed class PanelWindow : Window
             var widget = new CalendarCard(variant, month, rendered, entries,
                 day => DayDetails(day, entries), item =>
                 {
-                    if (book.Demo && !state.Privacy) Edit?.Invoke(new(Id: item.Id));
+                    if (CanBrowseCalendar) Edit?.Invoke(new(Id: item.Id));
                     else DayDetails(item.Start.Date, [item]);
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
@@ -143,8 +146,13 @@ internal sealed class PanelWindow : Window
 
     private void DayDetails(DateTime day, IReadOnlyList<Entry> entries)
     {
-        if (book.Demo && !state.Privacy) { Edit?.Invoke(new(Day: day)); return; }
+        if (state.Privacy) return;
         var coverage = book.CoverageOn(DateOnly.FromDateTime(day));
+        if (CanBrowseCalendar && (book.Demo || coverage is CalendarCoverage.Complete or CalendarCoverage.Partial))
+        {
+            Edit?.Invoke(new(Day: day, Partial: coverage == CalendarCoverage.Partial));
+            return;
+        }
         if (coverage == CalendarCoverage.NotRead) { menu(); return; }
         var lines = entries.Where(e => e.On(day)).OrderBy(e => e.Start)
             .Select(e => $"{e.TimeRange}    {e.Title}  ·  {e.Source.Name}").ToList();

@@ -21,7 +21,8 @@ internal partial class ICloudWindow : Window
     private bool editing, rebuilding;
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(2) };
     internal event Action<CalendarSelection, CalendarSnapshot, DateOnly, DateOnly>? TrackedRead;
-    internal event Action<ICloudClient, CalendarSelection>? EditorRequested;
+    internal event Action<ICloudClient, CalendarSelection, EditorRequest>? EditorRequested;
+    internal event Action? TrackingEnded;
 
     internal ICloudWindow(Action<CalendarSnapshot, DateOnly, DateOnly> onRead, Action clearRead,
         Func<string, string, bool, ICloudClient>? openSession = null)
@@ -45,9 +46,11 @@ internal partial class ICloudWindow : Window
 
     private void ResetEditor()
     {
+        bool wasTracking = tracked != null;
         tracked = null;
         Editor.Visibility = Watch.Visibility = Visibility.Collapsed;
         Watch.IsChecked = false;
+        if (wasTracking) TrackingEnded?.Invoke();
     }
 
     internal void Poll()
@@ -70,17 +73,21 @@ internal partial class ICloudWindow : Window
         }
     }
 
-    private void OpenEditor(object sender, RoutedEventArgs args)
+    private void OpenEditor(object sender, RoutedEventArgs args) => TryOpenEditor(new());
+
+    internal bool TryOpenEditor(EditorRequest request)
     {
-        if (client == null || tracked == null || !Proceed.IsEnabled || Track.IsChecked != true || editing) return;
+        if (client == null || tracked == null || !Proceed.IsEnabled || Track.IsChecked != true || editing ||
+            EditorRequested == null || lifetime.IsCancellationRequested) return false;
         editing = true;
-        try { EditorRequested?.Invoke(client, tracked); }
+        try { EditorRequested(client, tracked, request); return true; }
         catch (Exception ex) when (ex is ChangeRejected || App.IsStorageError(ex))
         {
             ResetEditor();
             Notice.Text = "无法使用此副本，请重新读取所选日历。";
         }
         finally { editing = false; }
+        return false;
     }
 
     private async void ProceedClick(object sender, RoutedEventArgs e)

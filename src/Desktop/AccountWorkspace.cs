@@ -14,6 +14,18 @@ internal sealed partial class AccountWorkspace : IDisposable
     private ChangeQueue? queue;
     internal SourceBinding? TaskSource { get; private set; }
     internal AccountScope Access { get; }
+    internal bool CanOpenTasks => TaskSource != null && Queue.IsCurrent(TaskSource);
+    internal bool CanOpenCalendars => selection != null && visible.Count > 0 && visible.Values.All(Queue.IsCurrent);
+
+    internal HashSet<string> TaskToggleTargets()
+    {
+        if (!CanOpenTasks) return [];
+        var blocked = Queue.Outstanding.Select(op => op.Change.ItemId)
+            .Concat(Queue.Drafts.Select(d => d.ItemId)).ToHashSet();
+        return Queue.Items.Where(row => row.Value.Data.SourceId == TaskSource!.Id &&
+            row.Value is { Deleted: false, Link: { Missing: false, Base.Editable: true } } &&
+            !blocked.Contains(row.Id)).Select(row => row.Id.ToString("N")).ToHashSet();
+    }
 
     internal AccountWorkspace(CalendarBook book, Func<WorkspaceStore> open)
     {

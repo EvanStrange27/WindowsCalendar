@@ -109,14 +109,22 @@ internal static class AccountWorkspaceChecks
         check(tracked && pulls == 2 && picker.Editor.Visibility == Visibility.Visible,
             "Enable interactive editor only after a verified selection");
         bool opened = false;
-        picker.EditorRequested += (channel, folder) => opened = channel == reader && folder.Identity == server.Selection.Identity;
+        EditorRequest? forwarded = null;
+        picker.EditorRequested += (channel, folder, request) =>
+        {
+            opened = channel == reader && folder.Identity == server.Selection.Identity;
+            forwarded = request;
+        };
         Click(picker.Editor);
         check(opened && server.Saves == 0, "Opening an editor cannot send changes");
+        check(picker.TryOpenEditor(new(NewTask: true)) && forwarded?.NewTask == true && server.Saves == 0,
+            "Forward a panel request only to the verified Outlook session");
         picker.Watch.IsChecked = true;
         picker.Poll();
         Wait();
         check(pulls == 3 && server.Saves == 0, "Opt-in polling only reads");
         picker.Track.IsChecked = false;
+        check(!picker.TryOpenEditor(new(NewTask: true)), "No forwarding after unchecking local storage");
         picker.Poll();
         check(picker.Watch.IsChecked == false && picker.Editor.Visibility == Visibility.Collapsed && pulls == 3,
             "Revoking a tracked selection disables refresh and editing");
@@ -154,10 +162,34 @@ internal static class AccountWorkspaceChecks
         check(server.Saves == 1 && server.Added == 1 && window.Message.Text.Contains("已写入 Outlook") &&
             session.Queue.Outstanding.Count == 0 && book.Tasks.Count == 1, "Confirm then read back original");
         var id = book.Tasks.Single().Id;
-        window.Done.IsChecked = true;
+        var state = new PanelState();
+        var card = new TaskCard(book, state, () => { }, owner);
+        EditorRequest? edit = null;
+        card.Edit += request => edit = request;
+        Click(card.Add);
+        check(edit?.NewTask == true && server.Saves == 1, "Task add requests a draft only");
+        var row = card.Rows.Children.OfType<DockPanel>().Single();
+        Click(row.Children.OfType<Button>().Single());
+        check(edit?.Id == id && edit.Completed == null, "Panel task label carries the original item ID");
+        var toggle = row.Children.OfType<CheckBox>().Single();
+        toggle.IsChecked = true;
+        check(toggle.IsChecked == false && edit?.Completed == true && edit.Id == id &&
+            server.Saves == 1, "Panel never claims completion before the original was saved");
+        window.Open(edit! with { Revision = edit!.Revision + 1 });
+        check(window.Done.IsChecked == false && !window.Busy, "Stale circle cannot preselect a status change");
+        window.Open(edit!);
+        check(window.Done.IsChecked == true && server.Saves == 1, "Task completion remains an unsubmitted preview");
         Click(window.Save);
         check(book.Tasks.Single().Completed && server.Item!.Complete && server.Added == 1 &&
             window.Delete.Visibility == Visibility.Collapsed, "Complete original without a delete action");
+        state.Privacy = true;
+        card.Render();
+        check(card.Add.Visibility == Visibility.Collapsed && !card.Rows.Children.OfType<DockPanel>().Any(),
+            "Private panel does not expose account actions");
+        state.Privacy = false;
+        state.Paused = true;
+        card.Render();
+        check(card.Add.Visibility == Visibility.Collapsed, "Paused accounts cannot offer a writable task shortcut");
         server.Item!.Subject = "phone";
         Click(window.Reload);
         check(book.Tasks.Single(t => t.Id == id).Title == "phone", "Refresh original with a phone change");

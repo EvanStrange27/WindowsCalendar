@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P4.5 已将最近 20 条申请放入设置和托盘。下一步在干净分支打包并复验，再检查账户面板到编辑器的操作路径。Dot 仍待有可连接客户端的环境。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P4.6 已从面板进入原日程和待办，真实保存前仍需确认。下一步按验收矩阵补齐桌面设置与跨会话测试，并继续 Windows 本地更新和恢复演练。Dot 客户端、跨屏和部分字段仍未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -14,8 +14,8 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
 | iCloud | 已验证多选读取、唯一可写默认日历、电脑新建、手机改期、电脑改地点并从服务器读回 | 跳过了部分复杂日程。需区分服务器确认与手机显示 |
-| 桌面与发布 | 已有托盘、桌面层、兼容窗口和手动检查更新 | 本机 ZIP 依赖 .NET 10 桌面运行时。没有稳定发布或公开下载地址 |
-| MCP 与 CLI | 已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过 | 7 项演示只读运行时已验证。Codex 已在隔离配置中实测，Dot 待验。不要假设云端自动继承本机权限 |
+| 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows 本机 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，无稳定版。普通应用的写入路径经虚构服务测试 |
+| MCP 与 CLI | 49 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 在隔离配置中实测，Dot 待验。账户模式默认仅状态诊断，授权及密码均不随重启恢复 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -228,5 +228,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `d4f88a0` 继续。回执增加本机申请时间和动作类型，状态从同一操作计算。托盘、设置提供独立最近操作窗口，可回到逐项批准，重启与撤权后只在本机查看脱敏结果。旧回执缺失的字段不推测。
 - `dotnet run --project tests/Storage.Tests --no-restore` 先验证缺少最近操作，再实现并通过 133 项。`dotnet run --project tests/Desktop.Tests --no-restore` 122 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 681 项，零警告零错误。随后补上 20 条边界并运行 `dotnet run --project tests/Storage.Tests --no-restore -c Release`，134 项通过。
 - `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex` 首次用旧窗口对象判断关闭产生误报，改查该测试进程当前顶层窗口后通过。另跑 `-ExerciseScope` 通过。`node scripts/Build-Docs.cjs` 刷新离线版。没有实机账户读写或 Dot 测试。
+
+### P4.6 · 账户面板快捷编辑和状态预览
+
+- 在干净的 `b816636` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1`，682 项通过。`Get-FileHash` 与 `Expand-Archive` 核对 533009 字节、22 文件、程序集提交号和 SHA-256。使用解压后的程序通过 122 项 WPF 检查及 `scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <解压目录>` 的 `-ExerciseDemoApprovals -ExerciseCodex` 与 `-ExerciseScope` 两组运行时验证。此记录只对应 P4.5。
+- 为已跟踪的来源增加桌面编辑入口和托盘新建。只使用已核对的来源会话，待办勾选按原 ID 和版本进入预览。部分日期提示缺口，切换默认日历时撤销原会话授权。
+- `dotnet run --project tests/Desktop.Tests --no-restore` 首次发现演示恢复操作被拦截，修复后 134 项通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 694 项通过，零警告零错误。`scripts/Test-Automation.ps1 -Configuration Release` 两组运行时验证通过。`node scripts/Build-Docs.cjs` 重建阅读版。尚未用真实账户操作这些快捷入口。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

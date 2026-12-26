@@ -10,7 +10,8 @@ using WindowsCalendar.Desktop.Widgets;
 
 namespace WindowsCalendar.Desktop;
 
-internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bool NewTask = false, bool NewEvent = false);
+internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bool NewTask = false,
+    bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false);
 
 internal partial class AgendaWindow : Window
 {
@@ -124,15 +125,34 @@ internal partial class AgendaWindow : Window
         Search.Clear();
         filter = request.Day?.Date;
         if (request.NewTask || request.NewEvent) New(request.NewEvent);
-        else if (request.Id is { } id) SelectItem(id);
+        else if (request.Id is { } id)
+        {
+            SelectItem(id);
+            if (request.Completed is not { } done || workspace.Local) return;
+            if (current == null || current.ItemId.ToString("N") != id || current.ExpectedRevision != request.Revision ||
+                current.Data.When != null || !Fields.IsEnabled || workspace.Queue.Drafts.Any(d => d.ItemId == current.ItemId))
+            {
+                Message.Text = "条目已变化或已有草稿。请先核对当前内容。";
+                return;
+            }
+            Done.IsChecked = done;
+            Message.Text = "这只是待办预览。点「核对并保存」并确认后才会写入 Outlook。";
+        }
         else
         {
             ClearForm();
             RefreshList();
             if (filter != null)
             {
-                Message.Text = "点选记录查看详情，或在这一天新增日程与待办。";
-                if (!VisibleItems().Any()) New(true);
+                if (request.Partial)
+                {
+                    Message.Text = "本次只显示部分日程。请在 iCloud 核对当天安排。";
+                    return;
+                }
+                Message.Text = workspace.Local ? "点选记录查看详情，或在这一天新增日程与待办。" :
+                    workspace.Calendar == null ? "点选记录查看详情。新增前请先确认默认日历。" :
+                    "点选日程查看详情，或在这一天新增日程。";
+                if (workspace.Calendar != null && !VisibleItems().Any()) New(true);
             }
         }
     }
@@ -238,7 +258,12 @@ internal partial class AgendaWindow : Window
     {
         if (!FlushChanges()) return;
         var target = calendar ? workspace.Calendar : workspace.TaskList;
-        if (target == null) return;
+        if (target == null)
+        {
+            Message.Text = calendar ? "请在 iCloud 窗口确认一个可见、可写的默认日历。" : "请先选择任务清单。";
+            RefreshList();
+            return;
+        }
         var day = filter ?? DateTime.Today;
         var start = day.AddHours(9);
         var data = calendar

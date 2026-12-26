@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P4.5 已将最近 20 条申请放入设置和托盘。下一步在干净分支打包并复验，再检查账户面板到编辑器的操作路径。Dot 仍待有可连接客户端的环境。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P4.6 已从面板进入原日程和待办，真实保存前仍需确认。下一步按验收矩阵补齐桌面设置与跨会话测试，并继续 Windows 本地更新和恢复演练。Dot 客户端、跨屏和部分字段仍未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -250,13 +250,13 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>桌面与发布</td>
-<td>已有托盘、桌面层、兼容窗口和手动检查更新</td>
-<td>本机 ZIP 依赖 .NET 10 桌面运行时。没有稳定发布或公开下载地址</td>
+<td>WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新</td>
+<td>Windows 本机 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，无稳定版。普通应用的写入路径经虚构服务测试</td>
 </tr>
 <tr>
 <td>MCP 与 CLI</td>
-<td>已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过</td>
-<td>7 项演示只读运行时已验证。Codex 已在隔离配置中实测，Dot 待验。不要假设云端自动继承本机权限</td>
+<td>49 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新</td>
+<td>Codex 在隔离配置中实测，Dot 待验。账户模式默认仅状态诊断，授权及密码均不随重启恢复</td>
 </tr>
 <tr>
 <td>开发环境</td>
@@ -493,6 +493,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><code>dotnet run --project tests/Storage.Tests --no-restore</code> 先验证缺少最近操作，再实现并通过 133 项。<code>dotnet run --project tests/Desktop.Tests --no-restore</code> 122 项。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 681 项，零警告零错误。随后补上 20 条边界并运行 <code>dotnet run --project tests/Storage.Tests --no-restore -c Release</code>，134 项通过。</li>
 <li><code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex</code> 首次用旧窗口对象判断关闭产生误报，改查该测试进程当前顶层窗口后通过。另跑 <code>-ExerciseScope</code> 通过。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。没有实机账户读写或 Dot 测试。</li>
 </ul>
+<h4>P4.6 · 账户面板快捷编辑和状态预览</h4>
+<ul>
+<li>在干净的 <code>b816636</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>，682 项通过。<code>Get-FileHash</code> 与 <code>Expand-Archive</code> 核对 533009 字节、22 文件、程序集提交号和 SHA-256。使用解压后的程序通过 122 项 WPF 检查及 <code>scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory &lt;解压目录&gt;</code> 的 <code>-ExerciseDemoApprovals -ExerciseCodex</code> 与 <code>-ExerciseScope</code> 两组运行时验证。此记录只对应 P4.5。</li>
+<li>为已跟踪的来源增加桌面编辑入口和托盘新建。只使用已核对的来源会话，待办勾选按原 ID 和版本进入预览。部分日期提示缺口，切换默认日历时撤销原会话授权。</li>
+<li><code>dotnet run --project tests/Desktop.Tests --no-restore</code> 首次发现演示恢复操作被拦截，修复后 134 项通过。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 694 项通过，零警告零错误。<code>scripts/Test-Automation.ps1 -Configuration Release</code> 两组运行时验证通过。<code>node scripts/Build-Docs.cjs</code> 重建阅读版。尚未用真实账户操作这些快捷入口。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -500,7 +506,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p><em>设计版 2.0 · 2026 年 12 月 · 本文描述目标行为 · <a href="#handoff">实际进度与接手指令</a></em></p>
 <hr>
 <p><strong>第一版要让用户在显示桌面时直接处理今天的安排。</strong> 在电脑把会议推迟半小时，手机「日历」里原有的会议跟着改期。在 iPhone 的 Outlook 清单里完成一项待办，Windows 桌面也打上勾。两种操作都要换个方向再测。</p>
-<p>P0 已有可运行原型，早期 Outlook 往返证据来自独立探针。以下是开发和验收依据，不能当作已实现功能清单。首轮证据见 <a href="#tests">验收记录</a>。</p>
+<p>已有 Windows 本机预览。桌面和托盘可运行，CLI 与 MCP 可读写演示区，账户入口支持授权、申请与本机批准。真实往返证据来自限定范围的独立探针，普通应用账户写入使用虚构服务验证。以下为目标和验收依据，实际覆盖见 <a href="#tests">验收记录</a>。</p>
 <h3>🎯 首版范围和取舍</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1634,7 +1640,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>A01</td>
 <td>用同一组夹具调用 CLI 和 MCP，比较结果及工具清单</td>
 <td>输入规则、权限、版本和业务状态相同。stdio 无额外文本</td>
-<td>演示 18 项双端通过，见 P4.1</td>
+<td>演示 18 项、模拟账户 16 项双端通过，见 P4.1、P4.4</td>
 </tr>
 <tr>
 <td>A02</td>
@@ -1799,6 +1805,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P4.6 · 账户面板快捷编辑和状态预览</h4>
+<ul>
+<li>从 P4.5 ZIP 解压复验，版本与原提交一致，SHA-256 为 <code>5954CAFED95FBA63721EBA1E467F8988B610AE1E0A5D58EADDE76991AF11F0A1</code>。该包仅含本机开发预览，未签名，未发布。</li>
+<li>P4.6 隔离桌面组件验证点待办标题携带原标识，点圆圈后原状态保留到实际提交。旧修订不预选状态，保存与读回仍命中原任务。隐私、暂停和关闭跟踪禁止快捷编辑。模拟 iCloud 部分日期不自动新建，改变默认日历时撤掉旧授权。用户的账户未参与本阶段回归。</li>
 </ul>
 <h4>P4.5 · 桌面最近操作、重启回执与隐私</h4>
 <ul>
