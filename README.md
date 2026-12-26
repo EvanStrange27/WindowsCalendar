@@ -22,7 +22,9 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 
 日历视图改编自 [WinMacCalendar](third-party/WinMacCalendar/NOTICE.md)，保留原组件比例、连续圆角、农历和日历色。字体由系统提供，大字日期使用自绘数字。CLI 与 MCP 演示见 [接入手册](docs/automation.md)。
 
-设置里可调节布局、主题、缩放和不透明度。锁定位置只会禁止拖动。「点击穿透」会把鼠标操作交给下方窗口。右键托盘图标可解除穿透或「重置布局」，重新获得面板控制。托盘不可用时会关闭穿透并显示设置窗口。
+设置里可调节布局、主题、缩放和背景不透明度。文字与日程颜色保持清晰。时间线提供双栏与四栏布局，今天的安排跨度较长时会占两栏。锁定位置只会禁止拖动。「点击穿透」会把鼠标操作交给下方窗口。右键托盘图标可解除穿透或「重置布局」，重新获得面板控制。托盘不可用时会关闭穿透并显示设置窗口。
+
+可在本机执行 `dotnet run --project tests/Desktop.Tests --no-restore -- --render-widgets`。程序用虚构数据离屏绘制五种布局的深浅色预览，输出到已忽略的 `artifacts` 目录。
 
 **用 Codex 或 Dot 测试演示区**　在同一 Windows 会话使用 `wcal.exe mcp serve --stdio --demo` 或 `wcal.exe system status --demo --json`。默认七个只读工具。要测试全部 18 个工具，勾选设置里的「允许 CLI 和 MCP 申请修改演示区」，申请提交后到 电脑上核对。可在托盘「自动化审批」找回稍后处理的申请。每条单独批准，重启恢复只读。Dot 需要单独连接此电脑，具体客户端实测见[验收记录](docs/acceptance.md)。
 

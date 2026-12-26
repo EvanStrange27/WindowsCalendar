@@ -88,9 +88,11 @@ internal sealed class PanelWindow : Window
             dark != Palette.ResolveDark(state.Theme)) RefreshView();
     }
 
-    public void RefreshView()
+    public void RefreshView() => RenderAt(DateTime.Now);
+
+    internal void RenderAt(DateTime now)
     {
-        rendered = DateTime.Now;
+        rendered = now;
         dark = Palette.ResolveDark(state.Theme);
         var emptyMessage = book.CoverageOn(DateOnly.FromDateTime(rendered)) switch
         {
@@ -120,7 +122,7 @@ internal sealed class PanelWindow : Window
                     else DayDetails(item.Start.Date, [item]);
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
-                emptyDay: emptyMessage);
+                opacity: state.Opacity, emptyDay: emptyMessage);
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
             widget.Root.Height = size.Height;
@@ -130,7 +132,11 @@ internal sealed class PanelWindow : Window
         {
             case 2: Add(Variant.Agenda); break;
             case 3: Add(Variant.ShortTimeline); break;
-            case 4: Add(Variant.Week); break;
+            case 4:
+                Add(Variant.Week);
+                Add(Variant.Month, 0, 424);
+                Add(Variant.Date, 212, 424);
+                break;
             default:
                 Add(Variant.Month);
                 Add(state.Layout == 1 ? Variant.Compact : Variant.Date, 212);

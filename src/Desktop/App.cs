@@ -226,7 +226,6 @@ internal sealed partial class App : Application
 
     private void ApplyPanelSettings()
     {
-        panel.Opacity = state.Opacity;
         state.ClickThrough &= tray.Ready;
         if (!DesktopLayer.SetClickThrough(panel, state.ClickThrough))
         {

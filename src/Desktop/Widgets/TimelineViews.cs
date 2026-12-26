@@ -476,10 +476,10 @@ public sealed partial class CalendarCard
         if (current && now >= from && now <= until)
         {
             double y = TickOffset + (now - from).TotalHours * step;
-            var line = new Border { Width = canvas.ActualWidth, Height = 1.3, Background = red, IsHitTestVisible = false };
+            var line = new Border { Width = canvas.ActualWidth - gutter, Height = 1.3, Background = red, IsHitTestVisible = false };
             var dot = new Ellipse { Width = 5.5, Height = 5.5, Fill = red, IsHitTestVisible = false };
-            Place(canvas, line, 0, y);
-            Place(canvas, dot, 0, y - 2.1);
+            Place(canvas, line, gutter, y);
+            Place(canvas, dot, gutter - 2.75, y - 2.1);
             activeIndicator = new TimeIndicatorSlot
             {
                 Canvas = canvas,

@@ -51,7 +51,7 @@ public static class Palette
 
 public sealed partial class CalendarCard
 {
-    public static readonly string[] Names = ["月历", "日程列表", "紧凑摘要", "大字日期", "双栏摘要", "双日时间线", "四日时间线"];
+    public static readonly string[] Names = ["月历", "日程列表", "紧凑摘要", "大字日期", "双栏摘要", "双栏时间线", "四栏时间线"];
     public static readonly Size[] Sizes = [new(183, 183), new(395, 395), new(183, 183), new(183, 183), new(395, 183), new(395, 395), new(819, 395)];
 
     private readonly Brush paper, ink, muted, subtle, rule, hover, red, borderBrush;
@@ -126,7 +126,7 @@ public sealed partial class CalendarCard
         night = dark ?? Palette.Dark;
         bool effectiveDetailedLunar = showLunar && detailedLunar;
 
-        byte surfaceAlpha = (byte)Math.Round(Math.Clamp(opacity, 0.65, 1.0) * 255);
+        byte surfaceAlpha = (byte)Math.Round(Math.Clamp(opacity, 0.55, 1.0) * 255);
         paper = Palette.Alpha(night ? "#242426" : "#FFFFFF", surfaceAlpha);
         ink = Paint("#000000", "#F5F5F7");
         muted = Paint("#8A8A8D", "#98989D");

@@ -1,0 +1,110 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using WindowsCalendar.Core;
+using WindowsCalendar.Desktop;
+using WindowsCalendar.Desktop.Widgets;
+
+// The live widget tree, rendered offscreen. Never capture the desktop, a provider window or existing state.
+internal static class WidgetChecks
+{
+    private static readonly string[] Names = ["panel", "compact", "agenda", "two-days", "four-days"];
+
+    internal static void Export()
+    {
+        var path = Path.Combine("artifacts", $"widgets-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(path);
+        Run((ok, message) => { if (!ok) throw new InvalidOperationException(message); }, path);
+        Console.WriteLine(path);
+    }
+
+    internal static void Run(Action<bool, string> check, string? path = null)
+    {
+        var fixture = DateTime.Today.AddHours(8);
+        var book = new CalendarBook(true, DateOnly.FromDateTime(fixture));
+        var state = new PanelState { Theme = ThemePreference.Light };
+        var panel = new PanelWindow(book, state, () => { }, false);
+        try
+        {
+            foreach (var theme in new[] { ThemePreference.Light, ThemePreference.Dark })
+            for (int index = 0; index < Names.Length; index++)
+            {
+                state.Theme = theme;
+                state.Layout = index;
+                panel.RenderAt(fixture);
+                var view = (Viewbox)panel.Content!;
+                var surface = (Canvas)view.Child!;
+                var size = panel.LogicalSize;
+                panel.Content = null;
+                view.Measure(size);
+                view.Arrange(new Rect(size));
+                view.UpdateLayout();
+                string label = Names[index] + "-" + theme.ToString().ToLowerInvariant();
+                check(size == new Size(index == 4 ? 819 : 395, 607) &&
+                    surface.Children.Count == (index < 2 || index == 4 ? 4 : 2) &&
+                    surface.Children.OfType<FrameworkElement>().All(element =>
+                        Canvas.GetLeft(element) >= 0 && Canvas.GetTop(element) >= 0 &&
+                        element.ActualWidth > 0 && element.ActualHeight > 0 &&
+                        Canvas.GetLeft(element) + element.ActualWidth <= size.Width &&
+                        Canvas.GetTop(element) + element.ActualHeight <= size.Height),
+                    "Widget layout bounds " + label);
+                if (index >= 3)
+                {
+                    var indicators = Children(view).OfType<System.Windows.Shapes.Ellipse>()
+                        .Where(item => item.Width == 5.5 && item.Parent is Canvas).ToArray();
+                    check(indicators.Length == 1 && Canvas.GetLeft(indicators[0]) > 16,
+                        "Current hour indicator clears the time labels " + label);
+                }
+                int factor = path == null ? 1 : 2;
+                var image = new RenderTargetBitmap((int)size.Width * factor, (int)size.Height * factor,
+                    factor * 96, factor * 96, PixelFormats.Pbgra32);
+                image.Render(view);
+                var data = new byte[4];
+                int Pixel(int x, int y, int component)
+                {
+                    image.CopyPixels(new Int32Rect(x * factor, y * factor, 1, 1), data, 4, 0);
+                    return data[component];
+                }
+                check(Pixel(0, 0, 3) < 10 && Pixel(90, 402, 3) == 0 &&
+                    Pixel((int)size.Width - 190, 434, 3) > 240 && Pixel(90, 10, 3) > 240 &&
+                    (Pixel(90, 10, 1) > 128) == (theme == ThemePreference.Light),
+                    "Rendered paper, continuous corner, gap and theme " + label);
+                if (path != null)
+                {
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(image));
+                    using var output = File.Create(Path.Combine(path, label + ".png"));
+                    encoder.Save(output);
+                }
+            }
+        }
+        finally { panel.Close(); }
+        state.Layout = 0;
+        state.Opacity = .75;
+        var translucent = new PanelWindow(book, state, () => { }, false);
+        try
+        {
+            var view = (Viewbox)translucent.Content!;
+            translucent.Content = null;
+            view.Measure(translucent.LogicalSize);
+            view.Arrange(new Rect(translucent.LogicalSize));
+            view.UpdateLayout();
+            var paths = Children(view).OfType<System.Windows.Shapes.Path>()
+                .Count(p => p.Fill is SolidColorBrush { Color.A: 191 });
+            check(paths == 4 && translucent.Opacity == 1, "Background opacity preserves text and event color");
+        }
+        finally { translucent.Close(); }
+    }
+
+    private static IEnumerable<DependencyObject> Children(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); ++i)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (var node in Children(child)) yield return node;
+        }
+    }
+}

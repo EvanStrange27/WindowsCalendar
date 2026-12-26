@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.2 完成透明度、独立点击穿透和重置布局。下一步复查日历五种布局和双主题，补齐本机打包与回滚验收。尚无 Dot 和多屏实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.3 已核对五种面板布局及两种主题。后续补齐本机包验收与恢复演练，并保持来源能力与真实探针边界一致。Dot、多屏和真实升级有待单独验证。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -245,5 +245,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 接续 `c521eb7`。面板缩放与不透明度分别设置，锁定位置与穿透分开。原生样式仅改本应用分层窗口，开启前检查托盘状态。异常时撤销穿透并提供管理窗口，重置恢复点击和默认不透明度。更新复用声明。
 - `dotnet run --project tests/Desktop.Tests --no-restore` 从缺少窗口样式方法到 143 项通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 703 项通过，零警告零错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle` 通过。`node scripts/Build-Docs.cjs` 重建离线版。未实际重启 Explorer 或点击其他应用。
+
+### P6.3 · 五种布局的深浅色渲染和时间刻度修正
+
+- 从 `55fbb21` 继续。测试用当天虚构日程离屏绘制实际控件，默认只查布局和像素。`dotnet run --project tests/Desktop.Tests --no-restore -- --render-widgets` 另存两倍分辨率预览，输出目录已忽略。查看后发现整点红线遮住时标，新增用例证实后移动起点。四栏下方补齐月历、日期与待办。沿用上游分栏规则，设置文案不再承诺固定天数。只改变卡片背景的透明度。
+- `dotnet run --project tests/Desktop.Tests --no-restore` 168 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 728 项通过，零警告零错误。`scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle` 通过。`node scripts/Build-Docs.cjs` 生成离线版。未提交任何图片或设备内容。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

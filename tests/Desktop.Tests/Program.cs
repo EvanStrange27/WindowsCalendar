@@ -13,6 +13,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         if (args is ["--scope-fixture"]) { ScopeFixture.Run(); return; }
+        if (args is ["--render-widgets"]) { WidgetChecks.Export(); return; }
         if (args.Length != 0) throw new ArgumentException("Unknown test mode");
         int checks = 0;
         void Check(bool condition, string name)
@@ -98,6 +99,7 @@ internal static class Program
         Check(fake.PutCount == 0, "Read-only desktop");
         window.Close();
         AgendaChecks.Run(Check);
+        WidgetChecks.Run(Check);
         AccountWorkspaceChecks.Run(Check);
         Console.WriteLine($"Passed {checks} isolated WPF checks");
     }

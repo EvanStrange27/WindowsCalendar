@@ -38,7 +38,7 @@ public partial class TaskCard : UserControl
         Resources["Ink"] = Foreground = Palette.Color(dark ? "#F5F5F7" : "#000000");
         Resources["Hover"] = Palette.Color(dark ? "#323236" : "#F2F2F7");
         Resources["Line"] = Palette.Color(dark ? "#505054" : "#D7D7D7");
-        Paper.Fill = Palette.Color(dark ? "#242426" : "#FFFFFF");
+        Paper.Fill = Palette.Alpha(dark ? "#242426" : "#FFFFFF", (byte)Math.Round(Math.Clamp(state.Opacity, .55, 1) * 255));
         Paper.Stroke = Palette.Color(dark ? "#1CFFFFFF" : "#14000000");
         var done = book.Tasks.Count(t => t.Completed);
         Caption.Text = $"待办 {book.Tasks.Count - done}";

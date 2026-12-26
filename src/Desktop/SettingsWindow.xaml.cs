@@ -43,7 +43,7 @@ internal partial class SettingsWindow : Window
         OutlookButton.Click += (_, _) => OutlookRequested?.Invoke();
         ICloudButton.Click += (_, _) => ICloudRequested?.Invoke();
         VersionText.Text = $"WindowsCalendar   {version}";
-        LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双日时间线", "四日时间线" };
+        LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双栏时间线", "四栏时间线、月历与日期" };
         ThemeChoice.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
         Sync();
         LayoutChoice.SelectionChanged += (_, _) => { if (!syncing) { state.Layout = LayoutChoice.SelectedIndex; refresh(); } };

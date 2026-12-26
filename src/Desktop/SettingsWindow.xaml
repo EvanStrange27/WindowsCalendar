@@ -49,10 +49,10 @@
             <Slider x:Name="ScaleChoice" Minimum="60" Maximum="130" TickFrequency="5" IsSnapToTickEnabled="True"/>
           </DockPanel>
           <DockPanel Margin="0,12,0,0">
-            <TextBlock Width="78" Text="不透明度"/>
+            <TextBlock Width="78" Text="不透明度" ToolTip="只调整卡片背景，保留文字和日程颜色"/>
             <TextBlock x:Name="OpacityText" DockPanel.Dock="Right" Width="44" TextAlignment="Right"/>
             <Slider x:Name="OpacityChoice" Minimum="55" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
-                    AutomationProperties.Name="面板不透明度"/>
+                    AutomationProperties.Name="卡片背景不透明度"/>
           </DockPanel>
           <CheckBox x:Name="Private" Content="隐私模式 · 隐藏详情并关闭自动化" Margin="0,14,0,10"/>
           <CheckBox x:Name="Pause" Content="暂停读取 · 断开来源并撤销自动化授权" Margin="0,0,0,10"/>

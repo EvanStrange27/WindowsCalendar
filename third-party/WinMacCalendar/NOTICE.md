@@ -6,4 +6,4 @@ WindowsCalendar 中的 [src/Desktop/DesktopLayer.cs](../../src/Desktop/DesktopLa
 
 同一提交的 [Widget/CalendarCard.cs、AgendaViews.cs、TimelineViews.cs](https://github.com/Yummy-He/WinMacCalendar/tree/bc25401fa23aa8a744419f796ea5c7514e76cdfd/Widget) 和 [Services/Dates.cs](https://github.com/Yummy-He/WinMacCalendar/blob/bc25401fa23aa8a744419f796ea5c7514e76cdfd/Services/Dates.cs) 移至 `src/Desktop/Widgets/`，同样沿用 MPL-2.0。调整命名空间、提示时间、未连接提示、轮廓可见性、字体与日期数字绘制，采用本项目的视图数据。未分发上游字体或图标。
 
-公开源码与修改见 [WindowsCalendar 仓库](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop)。开发样品对应的提交可查程序集信息版本。
+时间线保留当天按跨度拆栏的布局。调整当前时刻指示线避开小时刻度，使用本项目的卡片背景不透明度范围。公开源码与修改见 [WindowsCalendar 仓库](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop)。开发样品对应的提交可查程序集信息版本。
