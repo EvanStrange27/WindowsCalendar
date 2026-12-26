@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P0.2 已可运行桌面、托盘和演示查询。下一步 P0.3 只读 Outlook，P0.4 独立测试 iCloud。
+按 [验收清单](acceptance.md) 检查实际覆盖。P0.3 已在本机读到经典 Outlook 普通任务。下一步 P0.4 先隔离验证 iCloud。
 
 ## 📍 进度与证据
 
@@ -12,7 +12,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 |---|---|---|
 | GitHub | 目标为公开仓库 `EvanStrange27/WindowsCalendar`，默认分支 `main` | 公开文件与 Git 历史均要脱敏。进度靠小步提交与推送保存 |
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
-| Outlook 探针 | 在经典 Outlook 已配置个人账户的环境，独立 .NET Framework 探针通过 COM 找到任务文件夹。手机新增 → 电脑原位改名 → 手机看见新名并勾选 → 电脑读回完成。只有一条匹配记录 | 证明基本链路可行。探针不在仓库，需用 .NET 10 实现。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测 |
+| Outlook 探针 | 在经典 Outlook 已配置个人账户的环境，独立 .NET Framework 探针通过 COM 找到任务文件夹。手机新增 → 电脑原位改名 → 手机看见新名并勾选 → 电脑读回完成。只有一条匹配记录 | 证明基本链路可行。本轮 .NET 10 只读结果见下方，原写入探针不在仓库。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测 |
 | iCloud | 需求为可多选日历，新增默认落入已绑定的「工作」 | 独立 CalDAV 客户端的认证、日历权限、读写与手机往返均待测 |
 | 桌面与发布 | 已有托盘、桌面层、兼容窗口和手动检查更新 | 没有发布标签、现成安装包或下载地址。首个版本前应正常处理 Releases 为空 |
 | MCP 与 CLI | 已有 18 项输入、统一结果结构、示例和离线检查，43 项契约用例通过 | 7 项演示只读运行时已验证。仍须分别验收本机 Codex 和 Dot 发起的本地任务。不要假设云端自动继承本机权限 |
@@ -67,5 +67,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 构建脚本通过 43 项契约、74 项 Core 检查。启动 `WindowsCalendar.exe --demo`，执行 `pwsh -NoProfile -File scripts/Test-Automation.ps1`。退出后加 `-ExpectUnavailable` 再测。两端分别通过 7 项查询和宿主缺席检查。未注册客户端。
 - 本机用 Windows UI Automation 操作演示面板。初版锚点在多次切换后可能低于图标窗口，改按 Explorer 图标宿主实时定位，再用 Shell.Application 的 ToggleDesktop、WindowFromPoint 与普通测试窗连续测 4 轮。详见 [验收](acceptance.md)。完整 D02/D03、真实发布与账号往返待验。
 - 托盘与设置共用匿名 GitHub 元数据检查，演示完全离线。默认目录 `%LOCALAPPDATA%\WindowsCalendar\Demo` 与 `User` 分离，仅保存面板偏好、演示勾选。无 SQLite、同步队列和账户写入。
+
+### P0.3 · 经典 Outlook 只读清单与本机发现
+
+- 从已推送的 `ff778a2` 继续。在专用 STA 上枚举 Exchange 任务目录，按选择复核存储与文件夹标识。默认连接已运行对象，关闭选择器取消读取，退出不关闭 Outlook。根目录、默认任务目录及其任务子树可见。限制 1,000 个目录、20 层和 500 个条目，截断有提示。
+- 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1`。另在用户要求下用 `dotnet run --project tests/OutlookTasks.Tests -- --probe` 区分未运行和未注册。实际启动经典 Outlook 任务视图后常规 ROT 查询未成功，显式允许 COM 激活后可读。在仅有一张默认「任务」的已核对环境另测 `--probe --activate --read-default`。此命令会访问真实任务，常规构建不运行。窗口中选择同一目标，复核只读标记和 CLI 拒绝。详见 [验收](acceptance.md)。
+- 新版 Outlook、分派、重复、任务备注和提醒不在本轮可读范围内。未发起写入、未重新验收手机。下一步先使用获准的独立临时记录验证 O01。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

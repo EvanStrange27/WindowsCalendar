@@ -46,6 +46,17 @@ _实现依据 · [主方案](development-plan.md) · [字段和故障验收](acc
 - 枚举个人账户和对应 DeliveryStore。用 `Store.GetDefaultFolder(olFolderTasks)` 定位该账户的默认清单，再找同一存储中支持任务的文件夹。过滤搜索目录、邮件标记、已分派和非普通任务。多账户时禁止按序号或名称选第一项。[^7]
 - 持久绑定账户、StoreID、文件夹 EntryID 和任务 EntryID。首次保存之前可能没有 EntryID，移动或重建配置后标识可能变化。遇到变化先重新发现与核对。不要把无匹配的旧操作投递给新账户。
 
+### P0.3 可用范围
+
+当前读者仅在本机内存内保留快照。按 [投递存储类型](https://learn.microsoft.com/en-us/office/vba/api/outlook.olexchangestoretype) 排除代理和公共目录。主、附加 Exchange 账户仍需用户核对是否为个人清单。按[各账户的连接状态](https://learn.microsoft.com/en-us/office/vba/api/outlook.account.exchangeconnectionmode) 提示断开或离线，按[分派状态](https://learn.microsoft.com/en-us/office/vba/api/outlook.oltaskownership) 过滤普通任务。GetActiveObject 不可用且同会话 Outlook 已运行时，用户可在选择器内临时允许 COM 激活并手动刷新。
+
+| 字段 | 已实现 | 待验收 |
+|---|---|---|
+| 标题、完成 | 普通未分派、非重复 IPM.Task 读取 Subject、Complete，只读显示 | 与手机逐字段核验、改名、完成与恢复 |
+| 截止日 | 读取 DueDate，按本地日历日显示，4501 年首日暂作无日期 | 真机无日期哨兵与跨区行为 |
+| 提醒、备注、重复、分派 | 不读正文，不编辑，跳过重复与分派 | 单独验证后按能力开放 |
+| 定位与版本 | 选中后复核账户、StoreID、文件夹 EntryID，按任务 EntryID 去重 | 持久身份、内容基线和写后核对 |
+
 ### 字段与证据
 
 | 业务值 | Outlook 候选字段 | 首版保护 |

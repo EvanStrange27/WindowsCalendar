@@ -1,0 +1,165 @@
+using System.Runtime.InteropServices;
+
+namespace WindowsCalendar.OutlookTasks;
+
+// One scan, one STA. Re-discover the selected folder by account, store and folder IDs
+// before touching Items. An identically named replacement is never a fallback.
+internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToken token)
+{
+    private const int OlFolderTasks = 13, OlTaskItem = 3, OlTask = 48;
+    private const string FolderType = "http://schemas.microsoft.com/mapi/proptag/0x36010003";
+    private readonly List<OutlookTaskFolder> _folders = [];
+    private readonly List<OutlookTask> _tasks = [];
+    private readonly HashSet<FolderKey> _seen = [];
+    private bool _offline;
+    private bool _partial;
+    private bool _read;
+    private int _scannedItems;
+    private int _remainingFolders = 1_000;
+
+    public OutlookSnapshot Run(object application)
+    {
+        using var app = new Lease(application);
+        using var session = new Lease(app.Value.Session);
+        using var accounts = new Lease(session.Value.Accounts);
+        int count = accounts.Value.Count;
+        if (count == 0)
+            return Snapshot(OutlookState.NotConfigured, "请先在经典 Outlook 配置账户。");
+
+        for (int i = 1; i <= count && !_read; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                using var account = new Lease(accounts.Value[i]);
+                if ((int)account.Value.AccountType != 0) continue; // olExchange
+                string name = account.Value.DisplayName;
+                if (selection != null && name != selection.Key.Account) continue;
+                using var store = new Lease(account.Value.DeliveryStore);
+                if (!store.Exists || (int)store.Value.ExchangeStoreType is not (0 or 4)) continue;
+                string storeId = store.Value.StoreID;
+                if (selection != null && storeId != selection.Key.StoreId) continue;
+                int mode = account.Value.ExchangeConnectionMode;
+                _offline |= mode is 100 or 200 or 300 or 400;
+                using var primary = new Lease(store.Value.GetDefaultFolder(OlFolderTasks));
+                if (primary.Exists && _remainingFolders-- <= 0)
+                {
+                    _partial = true;
+                    break;
+                }
+                if (primary.Exists) VisitTaskFolder(primary, name, storeId, "", 0, true);
+                if (_read) break;
+                using var root = new Lease(store.Value.GetRootFolder());
+                VisitChildren(root, name, storeId, "", 0);
+            }
+            catch (COMException e) when (!OutlookTaskReader.IsBusy(e))
+            {
+                _partial = true;
+            }
+        }
+
+        token.ThrowIfCancellationRequested();
+        if (selection != null)
+        {
+            if (!_read)
+                return _partial
+                    ? Snapshot(OutlookState.Unavailable, "未能读取所选清单，请重试。")
+                    : Snapshot(OutlookState.FolderChanged, "原账户或清单已变化，请重新选择。");
+            if (_tasks.Count != 0)
+                return Snapshot(OutlookState.TasksFound, $"已读取 {_tasks.Count} 项普通待办（只读）。");
+            if (_partial)
+                return Snapshot(OutlookState.Unavailable, "未能完整读取清单，请重试。");
+            return Snapshot(OutlookState.Empty, _scannedItems == 0 ? "所选清单为空。" : "清单中没有可显示的普通待办。");
+        }
+
+        if (_folders.Count > 0)
+            return Snapshot(OutlookState.FoldersFound, "请核对账户并选择个人任务清单。");
+        return _partial
+            ? Snapshot(OutlookState.Unavailable, "未能完整读取任务目录，请重试。")
+            : Snapshot(OutlookState.NoFolders, "未找到 Exchange 账户的普通任务清单。");
+    }
+
+    private void VisitTaskFolder(Lease folder, string account, string storeId, string path, int depth, bool isDefault)
+    {
+        if ((int)folder.Value.DefaultItemType != OlTaskItem || (string)folder.Value.StoreID != storeId) return;
+        using var accessor = new Lease(folder.Value.PropertyAccessor);
+        if ((int)accessor.Value.GetProperty(FolderType) != 1) return; // FOLDER_GENERIC only
+        string id = folder.Value.EntryID;
+        var key = new FolderKey(account, storeId, id);
+        if (string.IsNullOrEmpty(id) || !_seen.Add(key)) return;
+        string name = folder.Value.Name;
+        _folders.Add(new OutlookTaskFolder(key, path, name, isDefault));
+        if (key == selection?.Key) ReadItems(folder);
+        else VisitChildren(folder, account, storeId, path + name + " / ", depth + 1);
+    }
+
+    private void VisitChildren(Lease parent, string account, string storeId, string path, int depth)
+    {
+        // Only inspect root folder metadata and task subtrees. Never descend into mail folders.
+        using var folders = new Lease(parent.Value.Folders);
+        int count = folders.Value.Count;
+        for (int i = 1; i <= count && !_read; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (_remainingFolders-- <= 0 || depth >= 20)
+            {
+                _partial = true;
+                break;
+            }
+
+            try
+            {
+                using var child = new Lease(folders.Value[i]);
+                VisitTaskFolder(child, account, storeId, path, depth, false);
+            }
+            catch (COMException e) when (!OutlookTaskReader.IsBusy(e))
+            {
+                _partial = true;
+            }
+        }
+    }
+
+    private void ReadItems(Lease folder)
+    {
+        const int maxItems = 500;
+        using var items = new Lease(folder.Value.Items);
+        int count = items.Value.Count;
+        _read = true;
+        _partial |= count > maxItems;
+        _scannedItems = Math.Min(count, maxItems);
+        var ids = new HashSet<string>();
+        for (int i = 1; i <= _scannedItems; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            using var item = new Lease(items.Value[i]);
+            if ((int)item.Value.Class != OlTask || (string)item.Value.MessageClass != "IPM.Task"
+                || (int)item.Value.Ownership != 0 || (bool)item.Value.IsRecurring)
+                continue;
+            string id = item.Value.EntryID;
+            if (string.IsNullOrEmpty(id) || !ids.Add(id))
+            {
+                _partial = true;
+                continue;
+            }
+            var due = DateOnly.FromDateTime((DateTime)item.Value.DueDate);
+            _tasks.Add(new OutlookTask(id, (string)item.Value.Subject, (bool)item.Value.Complete,
+                due == new DateOnly(4501, 1, 1) ? null : due));
+        }
+        _partial |= count != (int)items.Value.Count;
+    }
+
+    private OutlookSnapshot Snapshot(OutlookState state, string message) =>
+        new(state, (_offline ? "Outlook 离线，仅显示缓存。" : "") + message
+            + (_partial ? "部分内容未读取。" : ""), _offline, _partial,
+            selection == null ? _folders.AsReadOnly() : [], _tasks.AsReadOnly());
+
+    private readonly struct Lease(object? value) : IDisposable
+    {
+        public bool Exists => value != null;
+        public dynamic Value => value ?? throw new COMException();
+        public void Dispose()
+        {
+            if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value);
+        }
+    }
+}

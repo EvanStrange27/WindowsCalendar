@@ -3,8 +3,10 @@
     <Project Path="src/Automation/Automation.csproj" />
     <Project Path="src/Core/Core.csproj" />
     <Project Path="src/Desktop/Desktop.csproj" />
+    <Project Path="src/OutlookTasks/OutlookTasks.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Core.Tests/Core.Tests.csproj" />
+    <Project Path="tests/OutlookTasks.Tests/OutlookTasks.Tests.csproj" />
   </Folder>
 </Solution>

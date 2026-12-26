@@ -12,5 +12,6 @@
     <Using Include="System.Collections.Generic"/>
     <Content Include="../../third-party/WinMacCalendar/*" Link="third-party/WinMacCalendar/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Core/Core.csproj" />
+    <ProjectReference Include="../OutlookTasks/OutlookTasks.csproj" />
   </ItemGroup>
 </Project>

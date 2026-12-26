@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.2 已可运行桌面、托盘和演示查询。下一步 P0.3 只读 Outlook，P0.4 独立测试 iCloud。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.3 已在本机读到经典 Outlook 普通任务。下一步 P0.4 先隔离验证 iCloud。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -241,7 +241,7 @@ article .refs{word-break:break-word}
 <tr>
 <td>Outlook 探针</td>
 <td>在经典 Outlook 已配置个人账户的环境，独立 .NET Framework 探针通过 COM 找到任务文件夹。手机新增 → 电脑原位改名 → 手机看见新名并勾选 → 电脑读回完成。只有一条匹配记录</td>
-<td>证明基本链路可行。探针不在仓库，需用 .NET 10 实现。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测</td>
+<td>证明基本链路可行。本轮 .NET 10 只读结果见下方，原写入探针不在仓库。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测</td>
 </tr>
 <tr>
 <td>iCloud</td>
@@ -331,6 +331,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>构建脚本通过 43 项契约、74 项 Core 检查。启动 <code>WindowsCalendar.exe --demo</code>，执行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1</code>。退出后加 <code>-ExpectUnavailable</code> 再测。两端分别通过 7 项查询和宿主缺席检查。未注册客户端。</li>
 <li>本机用 Windows UI Automation 操作演示面板。初版锚点在多次切换后可能低于图标窗口，改按 Explorer 图标宿主实时定位，再用 Shell.Application 的 ToggleDesktop、WindowFromPoint 与普通测试窗连续测 4 轮。详见 <a href="#tests">验收</a>。完整 D02/D03、真实发布与账号往返待验。</li>
 <li>托盘与设置共用匿名 GitHub 元数据检查，演示完全离线。默认目录 <code>%LOCALAPPDATA%\WindowsCalendar\Demo</code> 与 <code>User</code> 分离，仅保存面板偏好、演示勾选。无 SQLite、同步队列和账户写入。</li>
+</ul>
+<h4>P0.3 · 经典 Outlook 只读清单与本机发现</h4>
+<ul>
+<li>从已推送的 <code>ff778a2</code> 继续。在专用 STA 上枚举 Exchange 任务目录，按选择复核存储与文件夹标识。默认连接已运行对象，关闭选择器取消读取，退出不关闭 Outlook。根目录、默认任务目录及其任务子树可见。限制 1,000 个目录、20 层和 500 个条目，截断有提示。</li>
+<li>执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1</code>。另在用户要求下用 <code>dotnet run --project tests/OutlookTasks.Tests -- --probe</code> 区分未运行和未注册。实际启动经典 Outlook 任务视图后常规 ROT 查询未成功，显式允许 COM 激活后可读。在仅有一张默认「任务」的已核对环境另测 <code>--probe --activate --read-default</code>。此命令会访问真实任务，常规构建不运行。窗口中选择同一目标，复核只读标记和 CLI 拒绝。详见 <a href="#tests">验收</a>。</li>
+<li>新版 Outlook、分派、重复、任务备注和提醒不在本轮可读范围内。未发起写入、未重新验收手机。下一步先使用获准的独立临时记录验证 O01。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -723,6 +729,37 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>枚举个人账户和对应 DeliveryStore。用 <code>Store.GetDefaultFolder(olFolderTasks)</code> 定位该账户的默认清单，再找同一存储中支持任务的文件夹。过滤搜索目录、邮件标记、已分派和非普通任务。多账户时禁止按序号或名称选第一项。<sup><a href="#sync-ref-7">[7]</a></sup></li>
 <li>持久绑定账户、StoreID、文件夹 EntryID 和任务 EntryID。首次保存之前可能没有 EntryID，移动或重建配置后标识可能变化。遇到变化先重新发现与核对。不要把无匹配的旧操作投递给新账户。</li>
 </ul>
+<h4>P0.3 可用范围</h4>
+<p>当前读者仅在本机内存内保留快照。按 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.olexchangestoretype">投递存储类型</a> 排除代理和公共目录。主、附加 Exchange 账户仍需用户核对是否为个人清单。按<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.account.exchangeconnectionmode">各账户的连接状态</a> 提示断开或离线，按<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.oltaskownership">分派状态</a> 过滤普通任务。GetActiveObject 不可用且同会话 Outlook 已运行时，用户可在选择器内临时允许 COM 激活并手动刷新。</p>
+<div class="table-box" tabindex="0"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>已实现</th>
+<th>待验收</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>标题、完成</td>
+<td>普通未分派、非重复 IPM.Task 读取 Subject、Complete，只读显示</td>
+<td>与手机逐字段核验、改名、完成与恢复</td>
+</tr>
+<tr>
+<td>截止日</td>
+<td>读取 DueDate，按本地日历日显示，4501 年首日暂作无日期</td>
+<td>真机无日期哨兵与跨区行为</td>
+</tr>
+<tr>
+<td>提醒、备注、重复、分派</td>
+<td>不读正文，不编辑，跳过重复与分派</td>
+<td>单独验证后按能力开放</td>
+</tr>
+<tr>
+<td>定位与版本</td>
+<td>选中后复核账户、StoreID、文件夹 EntryID，按任务 EntryID 去重</td>
+<td>持久身份、内容基线和写后核对</td>
+</tr>
+</tbody></table></div>
 <h4>字段与证据</h4>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1453,6 +1490,32 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>A01、U01</td>
 <td><code>scripts/Test-Automation.ps1</code> 启动实际 CLI 和 MCP stdio，发现 7 个只读工具，逐项结果一致，错误与宿主未启动符合契约。Core 74 项含更新检查 24 项，模拟无稳定版、限流、缓存与失败。演示设置点击更新显示离线提示</td>
 <td>写入、Codex 注册和 Dot 发起任务、在线更新与安装待验</td>
+</tr>
+</tbody></table></div>
+<h4>P0.3 · Outlook 只读</h4>
+<p>Windows x64 与 .NET 10 的隔离构建通过 43 项契约、77 项核心和 25 项 Outlook 检查。覆盖空配置、空清单、离线、忙碌重试、目录变化、去重过滤与单 STA。真实测试只输出状态，不附目录名、账户、任务内容、标识或截图。</p>
+<div class="table-box" tabindex="0"><table>
+<thead>
+<tr>
+<th>运行条件</th>
+<th>实际结果</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Outlook 尚未启动，运行 <code>--probe</code></td>
+<td>NotRunning，未启动 Outlook</td>
+<td>O04 部分通过</td>
+</tr>
+<tr>
+<td>用户要求实测，打开经典 Outlook 任务视图，直接 GetActiveObject</td>
+<td>进程响应但对象未注册，旧版与新版探针均无可用对象。界面改为 NotRegistered 并给出激活选项</td>
+<td>进程存在不能推断接口可用</td>
+</tr>
+<tr>
+<td>明确启用 COM 激活，按唯一的默认候选重新定位，读普通待办</td>
+<td>FoldersFound、TasksFound，在线，未报告部分读取。WPF 选择器实测成功，面板标记只读，非演示 CLI 查询返回 FORBIDDEN</td>
+<td>当前 .NET 10 应用只读通过，未复验 E01–E03，O01–O03 仍待真机写入授权与手机核验</td>
 </tr>
 </tbody></table></div>
 <h3>⏱️ 发布判断与记录模板</h3>

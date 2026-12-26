@@ -15,6 +15,16 @@ public sealed class CalendarBook
     public DateTimeOffset AsOf { get; private set; } = DateTimeOffset.UtcNow;
     public IReadOnlyList<Appointment> Events { get; private set; } = [];
     public IReadOnlyList<Todo> Tasks { get; private set; } = [];
+    public string? TaskList { get; private set; }
+    public DateTimeOffset? TasksReadAt { get; private set; }
+
+    public void DisplayOutlookSnapshot(string list, IEnumerable<Todo> tasks)
+    {
+        if (Demo) throw new InvalidOperationException("Demo cannot display account data.");
+        Tasks = tasks.ToArray();
+        TaskList = list;
+        TasksReadAt = DateTimeOffset.Now;
+    }
 
     public CalendarBook(bool demo, DateOnly today)
     {

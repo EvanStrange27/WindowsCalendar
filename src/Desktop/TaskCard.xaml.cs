@@ -39,7 +39,9 @@ public partial class TaskCard : UserControl
         var done = book.Tasks.Count(t => t.Completed);
         Caption.Text = $"待办 {book.Tasks.Count - done}";
         Caption.Foreground = red;
-        Origin.Text = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" : "Outlook · 只读";
+        Origin.Text = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" :
+            book.TaskList == null ? "Outlook 未连接" : $"只读 · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
+        Origin.ToolTip = Origin.Text;
         if (Window.GetWindow(this) is PanelWindow { OnDesktop: false }) Origin.Text += " · 兼容窗口";
         if (state.Paused) Origin.Text += " · 暂停";
         Completed.Content = expanded ? "收起" : $"已完成 {done}";
@@ -78,6 +80,7 @@ public partial class TaskCard : UserControl
         }
         if (Rows.Children.Count == 0)
             Rows.Children.Add(new TextBlock { Foreground = muted, FontSize = 16, Margin = new Thickness(0,25,0,0),
-                Text = state.Privacy ? "已隐藏内容" : "没有未完成的待办" });
+                Text = state.Privacy ? "已隐藏内容" : !book.Demo && book.TaskList == null ?
+                    "点右上角「⋯」选择任务清单" : "没有未完成的待办" });
     }
 }

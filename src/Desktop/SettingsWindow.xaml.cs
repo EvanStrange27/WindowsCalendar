@@ -11,6 +11,7 @@ internal partial class SettingsWindow : Window
     private readonly CancellationToken stopping;
     private bool syncing;
     private bool trayFailed;
+    internal event Action? OutlookRequested;
     private readonly string version = typeof(App).Assembly.GetName().Version!.ToString(3);
 
     public SettingsWindow(PanelState state, bool demo, bool desktop, Action refresh, Action reset,
@@ -24,7 +25,9 @@ internal partial class SettingsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  只读预览");
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
-            "未连接账户。自动化读取已关闭。";
+            "只读取手动选择的来源。内容保留在本次运行的内存中，自动化读取已关闭。";
+        Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
+        OutlookButton.Click += (_, _) => OutlookRequested?.Invoke();
         VersionText.Text = $"WindowsCalendar   {version}";
         LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双日时间线", "四日时间线" };
         ThemeChoice.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
@@ -74,6 +77,7 @@ internal partial class SettingsWindow : Window
         ScaleChoice.Value = state.Scale * 100;
         SizeText.Text = $"{ScaleChoice.Value:0}%";
         Private.IsChecked = state.Privacy;
+        Connections.IsEnabled = !state.Privacy && !state.Paused;
         Compat.IsChecked = state.Compatibility;
         syncing = false;
     }

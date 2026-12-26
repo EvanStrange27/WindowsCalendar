@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using WindowsCalendar.OutlookTasks;
 
 namespace WindowsCalendar.Desktop;
 
@@ -23,6 +24,8 @@ internal sealed class App : Application
     private readonly Tray tray;
     private readonly PanelWindow panel;
     private SettingsWindow? settings;
+    private OutlookTaskReader? outlook;
+    private OutlookWindow? outlookWindow;
     private bool exiting;
     private bool restarting;
 
@@ -173,9 +176,28 @@ internal sealed class App : Application
 
     private void Refresh()
     {
+        if (state.Privacy || state.Paused) outlookWindow?.Close();
         panel.RefreshView();
         settings?.Sync();
         Save();
+    }
+
+    private void OpenOutlook()
+    {
+        if (book.Demo || state.Privacy || state.Paused) return;
+        if (outlookWindow == null)
+        {
+            outlook ??= new OutlookTaskReader();
+            outlookWindow = new OutlookWindow(outlook, (items, list) =>
+            {
+                book.DisplayOutlookSnapshot(list, items.Select(item =>
+                    new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: list)));
+                Refresh();
+            }) { Owner = settings };
+            outlookWindow.Closed += (_, _) => outlookWindow = null;
+        }
+        outlookWindow.Show();
+        outlookWindow.Activate();
     }
 
     private void OpenSettings()
@@ -185,6 +207,7 @@ internal sealed class App : Application
             settings = new SettingsWindow(state, book.Demo, panel.OnDesktop, Refresh, Reset,
                 TogglePrivacy, () => Finish(false), () => Finish(true), updates, stopping.Token);
             settings.Closed += (_, _) => settings = null;
+            settings.OutlookRequested += OpenOutlook;
         }
         settings.Show();
         settings.WindowState = WindowState.Normal;
@@ -213,6 +236,7 @@ internal sealed class App : Application
     {
         stopping.Cancel();
         updates.Dispose();
+        outlook?.Dispose();
         timer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
         tray.Dispose();

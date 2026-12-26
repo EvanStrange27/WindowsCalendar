@@ -17,6 +17,8 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 
 日历视图改编自 [WinMacCalendar](third-party/WinMacCalendar/NOTICE.md)，保留原组件比例、连续圆角、农历和日历色。字体由系统提供，大字日期使用自绘数字。CLI 与 MCP 演示见 [接入手册](docs/automation.md)。
 
+在无参数模式，点「⋯ → 选择经典 Outlook 任务清单」，核对个人账户并选择清单后点「读取待办」。若已启动经典 Outlook 但接口尚不可用，可勾选「允许激活」后刷新清单。此选项可能启动进程，仅本次窗口有效。面板只读，结果保留在本次运行的内存中。隐私或暂停状态下不会发起读取。
+
 ## 🗺️ 阅读顺序
 
 | 想做什么 | 入口 |
