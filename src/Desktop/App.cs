@@ -28,6 +28,7 @@ internal sealed class App : Application
     private readonly PanelWindow panel;
     private readonly DemoWorkspace? workspace;
     private readonly WorkspaceStore? store;
+    private readonly AccountWorkspace? accounts;
     private AgendaWindow? agenda;
     private SettingsWindow? settings;
     private OutlookTaskReader? outlook;
@@ -85,6 +86,8 @@ internal sealed class App : Application
         this.book = book;
         this.store = store;
         if (store != null) workspace = new DemoWorkspace(book, store);
+        else accounts = new AccountWorkspace(book, () =>
+            new WorkspaceStore(Path.Combine(PanelState.DirectoryFor(false), "workspace.sqlite")));
         service = new ReadService(book);
         this.state = state;
         tray = new Tray(book.Demo);
@@ -244,11 +247,15 @@ internal sealed class App : Application
         if (outlookWindow == null)
         {
             outlook ??= new OutlookTaskReader();
-            outlookWindow = new OutlookWindow(outlook, (items, list) =>
+            outlookWindow = new OutlookWindow(outlook, (folder, result, track) =>
             {
-                book.DisplayOutlookSnapshot(list, items.Select(item =>
-                    new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: list)));
-                Refresh();
+                try { accounts!.ReadOutlook(folder, result, track); }
+                finally { panel.RefreshView(); settings?.Sync(); }
+            }, () =>
+            {
+                accounts!.DetachOutlook();
+                panel.RefreshView();
+                settings?.Sync();
             }) { Owner = settings };
             outlookWindow.Closed += (_, _) => outlookWindow = null;
         }
@@ -325,6 +332,7 @@ internal sealed class App : Application
         stopping.Cancel();
         updates.Dispose();
         outlook?.Dispose();
+        accounts?.Dispose();
         timer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
         tray.Dispose();

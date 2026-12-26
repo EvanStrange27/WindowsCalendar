@@ -11,18 +11,22 @@ namespace WindowsCalendar.Desktop;
 
 internal partial class OutlookWindow : Window
 {
-    private readonly Action<IReadOnlyList<OutlookTask>, string> onRead;
+    private readonly Action<OutlookTaskFolder, OutlookSnapshot, bool> onRead;
+    private readonly Action clear;
     private readonly OutlookTaskReader reader;
     private OutlookTaskReader? activated;
     private readonly CancellationTokenSource lifetime = new();
     private bool closed;
     private bool busy;
 
-    public OutlookWindow(OutlookTaskReader reader, Action<IReadOnlyList<OutlookTask>, string> onRead)
+    public OutlookWindow(OutlookTaskReader reader, Action<OutlookTaskFolder, OutlookSnapshot, bool> onRead, Action clear)
     {
         this.reader = reader;
         this.onRead = onRead;
+        this.clear = clear;
         InitializeComponent();
+        Track.Checked += (_, _) => Status.Text = "下一次完整在线读取将加密保存所选清单。不会自动开启写入。";
+        Track.Unchecked += (_, _) => Status.Text = "后续读取仅保留在内存中。原有本机副本不会被删除。";
     }
 
     private async void Discover(object sender, RoutedEventArgs e)
@@ -33,6 +37,10 @@ internal partial class OutlookWindow : Window
 
     private void SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (closed) return;
+        clear();
+        Track.IsEnabled = false;
+        Track.IsChecked = false;
         ReadButton.IsEnabled = false;
         ReadButton.Content = "读取待办";
         if (busy || Folders.SelectedItem is not OutlookTaskFolder folder) return;
@@ -42,6 +50,7 @@ internal partial class OutlookWindow : Window
             return;
         }
         ReadButton.IsEnabled = true;
+        Track.IsEnabled = true;
         Status.Text = "点击「读取待办」后，桌面将显示所选清单。内容只保留在本次运行的内存中。";
     }
 
@@ -55,13 +64,15 @@ internal partial class OutlookWindow : Window
     {
         if (closed || busy) return;
         busy = true;
-        RefreshButton.IsEnabled = Folders.IsEnabled = ReadButton.IsEnabled = false;
+        bool track = folder != null && Track.IsChecked == true;
+        RefreshButton.IsEnabled = Folders.IsEnabled = ReadButton.IsEnabled = Track.IsEnabled = Activation.IsEnabled = false;
         if (folder == null) Folders.ItemsSource = null;
         Status.Text = folder == null ? "正在查找经典 Outlook 的任务清单…" : "正在读取所选清单…";
         try
         {
             var current = Activation.IsChecked == true ? activated ??= new OutlookTaskReader(true) : reader;
-            var result = await (folder == null ? current.DiscoverAsync(lifetime.Token) : current.ReadAsync(folder, lifetime.Token));
+            var result = await (folder == null ? current.DiscoverAsync(lifetime.Token) :
+                track ? current.ReadForSyncAsync(folder, lifetime.Token) : current.ReadAsync(folder, lifetime.Token));
             if (closed) return;
             if (result.State == OutlookState.NotRegistered) Activation.Visibility = Visibility.Visible;
             Status.Text = result.Message;
@@ -72,8 +83,8 @@ internal partial class OutlookWindow : Window
             }
             else if (result.State is OutlookState.TasksFound or OutlookState.Empty)
             {
-                var label = folder.Name + (result.IsOffline ? "（离线）" : "") + (result.IsPartial ? "（部分）" : "");
-                onRead(result.Tasks, label);
+                onRead(folder, result, track);
+                if (track) Status.Text = $"已加密保存 {result.Tasks.Count} 项普通待办。重启后请重新选择清单。";
                 ReadButton.Content = "重新读取";
             }
             else if (result.State == OutlookState.FolderChanged)
@@ -81,15 +92,26 @@ internal partial class OutlookWindow : Window
                 Folders.ItemsSource = null;
                 Status.Text = "原清单已变化，请刷新清单后重新选择。";
             }
+            else if (folder != null) clear();
         }
         catch (OperationCanceledException) when (closed) { }
+        catch (ChangeRejected)
+        {
+            clear();
+            Status.Text = "未能完整核对在线清单，已停止保存。可以取消勾选后只读查看。";
+        }
+        catch (Exception error) when (App.IsStorageError(error))
+        {
+            clear();
+            Status.Text = "无法更新本机副本，请检查磁盘空间和权限。";
+        }
         finally
         {
             busy = false;
             if (!closed)
             {
-                RefreshButton.IsEnabled = Folders.IsEnabled = true;
-                ReadButton.IsEnabled = Folders.SelectedItem != null;
+                RefreshButton.IsEnabled = Folders.IsEnabled = Activation.IsEnabled = true;
+                Track.IsEnabled = ReadButton.IsEnabled = Folders.SelectedItem != null;
             }
         }
     }

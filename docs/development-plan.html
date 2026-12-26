@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.4 演示桌面已接入受保护的本机存储、编辑、草稿和三方核对。下一步接入 P2 的 Outlook 来源与条目标识、普通任务能力及投递核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P2.1 已接入 Outlook 可选的加密快照、来源和条目定位，下一步做普通任务投递及写后核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -420,6 +420,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>先从 <code>582c597</code> 运行 <code>scripts/New-Preview.ps1</code>，371 项离线检查通过。22 个文件解压后核对版本和 SHA-256，并执行 36 项 WPF、CLI 和 MCP 双端演示及账户隔离、Codex 临时配置复测。重启演示后草稿和日程各保留一份。</li>
 <li>加入可复用的三方比较、原子另存和并排核对窗口。桌面勾选改为监听值，修正辅助功能只切换外观的问题。运行 <code>dotnet run --project tests/Core.Tests --no-restore</code>、<code>tests/Storage.Tests</code>、<code>tests/Desktop.Tests</code> 及 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，共 402 项通过，零警告或错误。</li>
 <li>用独立演示会话从桌面和编辑器并发操作，再用 <code>wcal task list --demo --input - --json</code> 复核，结果见验收。后续将外部标识、完整性和来源绑定接入相同逻辑。已有七项只读接口没有获得写权限。</li>
+</ul>
+<h4>P2.1 · 明确选定的来源与完整快照</h4>
+<ul>
+<li>从 <code>752afdd</code> 继续。已把 Outlook 来源绑定、版本读取和稳定本机投影接入选择窗口。默认仍是临时只读，选择加密保存并完整读取后才写本机账户库。真实账户数据库与演示隔离，重启不复用授权。账户和清单仅按标识绑定。</li>
+<li>执行 <code>dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false</code>、<code>dotnet run --project tests/OutlookTasks.Tests --no-restore</code>、桌面及存储测试、<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。共 440 项通过，零警告或错误。全部使用隔离样例。</li>
+<li>下一步实现 STA 写入和读回。保持现有复杂任务只读，重试时区分未发出与结果不明。尚未实测用户清单持久化或普通应用投递。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -828,6 +834,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>枚举个人账户和对应 DeliveryStore。用 <code>Store.GetDefaultFolder(olFolderTasks)</code> 定位该账户的默认清单，再找同一存储中支持任务的文件夹。过滤搜索目录、邮件标记、已分派和非普通任务。多账户时禁止按序号或名称选第一项。<sup><a href="#sync-ref-7">[7]</a></sup></li>
 <li>持久绑定账户、StoreID、文件夹 EntryID 和任务 EntryID。首次保存之前可能没有 EntryID，移动或重建配置后标识可能变化。遇到变化先重新发现与核对。不要把无匹配的旧操作投递给新账户。</li>
 </ul>
+<h4>P2.1 可选的任务副本</h4>
+<p>手动读取默认不建库。每次打开选择器需重新选定清单，可以单独勾选本机加密保存。账户显示名、存储与文件夹标识共同产生来源指纹，映射到随机本机键。条目按来源和 EntryID 配对，版本包含修改时间和字段快照。名字不用于代替任何标识。更换清单后撤销上一次展示，取消勾选不会自动清理旧副本。</p>
+<p>为避免部分下载推进快照，仅允许 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.olexchangeconnectionmode">完整缓存或经典在线连接</a> 且一次完整扫描通过后持久化。缺失条目保留原件并标记待核对。已有待提交修改保留基线和新观察到的副本，更新来源与条目在同一事务。重启、暂停或确认失效时不可按旧选择直接派发。</p>
 <h4>P0.3 可用范围</h4>
 <p>当前读者仅在本机内存内保留快照。按 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.olexchangestoretype">投递存储类型</a> 排除代理和公共目录。主、附加 Exchange 账户仍需用户核对是否为个人清单。按<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.account.exchangeconnectionmode">各账户的连接状态</a> 提示断开或离线，按<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.oltaskownership">分派状态</a> 过滤普通任务。GetActiveObject 不可用且同会话 Outlook 已运行时，用户可在选择器内临时允许 COM 激活并手动刷新。</p>
 <div class="table-box" tabindex="0"><table>
@@ -1691,6 +1700,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P2.1 · 来源与本机副本</h4>
+<ul>
+<li>模拟 Outlook 的普通扫描不请求版本。用户选择保留副本后，按账户、存储和清单身份读取。完整在线或完整缓存连接可导入，不可核对、离线、仅标题、分批加载和部分结果均不能推进快照。待办只读属性含日期、提醒、进度等限制。37 项 Outlook 检查通过。</li>
+<li>84 项存储检查含同名清单、重名待办、重复标识、无效快照、稳定版本、重新出现、待提交内容与外部更新并存、重启及暂停派发。51 项桌面检查含账户工作区临时浏览不建库、选定后重复刷新和重启核对。尚未在真实账户开启存储。</li>
 </ul>
 <h4>P1.4 · 并发编辑和辅助功能</h4>
 <ul>

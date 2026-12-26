@@ -96,6 +96,7 @@ internal static class Program
         Check(fake.PutCount == 0, "Read-only desktop");
         window.Close();
         AgendaChecks.Run(Check);
+        AccountWorkspaceChecks.Run(Check);
         Console.WriteLine($"Passed {checks} isolated WPF checks");
     }
 }

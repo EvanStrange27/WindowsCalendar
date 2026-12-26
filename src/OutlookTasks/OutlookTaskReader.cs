@@ -33,7 +33,11 @@ public sealed class OutlookTaskReader : IDisposable
     public Task<OutlookSnapshot> ReadAsync(OutlookTaskFolder folder, CancellationToken cancellationToken = default) =>
         QueryAsync(folder ?? throw new ArgumentNullException(nameof(folder)), cancellationToken);
 
-    private async Task<OutlookSnapshot> QueryAsync(OutlookTaskFolder? selection, CancellationToken cancellationToken)
+    public Task<OutlookSnapshot> ReadForSyncAsync(OutlookTaskFolder folder, CancellationToken cancellationToken = default) =>
+        QueryAsync(folder ?? throw new ArgumentNullException(nameof(folder)), cancellationToken, true);
+
+    private async Task<OutlookSnapshot> QueryAsync(OutlookTaskFolder? selection, CancellationToken cancellationToken,
+        bool versions = false)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stopping.Token);
         var token = linked.Token;
@@ -44,7 +48,7 @@ public sealed class OutlookTaskReader : IDisposable
             try
             {
                 // The delegate returns managed values only. No COM handles survive a request or retry.
-                return await dispatcher.InvokeAsync(() => new OutlookScan(selection, token).Run(_connect()),
+                return await dispatcher.InvokeAsync(() => new OutlookScan(selection, token, versions).Run(_connect()),
                     DispatcherPriority.Normal, token).Task.ConfigureAwait(false);
             }
             catch (COMException e) when (IsBusy(e))

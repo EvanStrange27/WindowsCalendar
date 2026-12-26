@@ -39,14 +39,14 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
 public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
     bool Delete = false, ItemData? Baseline = null);
 public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
-public sealed record LocalItem(ItemData Data, bool Deleted);
+public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null);
 public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly }
 public enum Delivery { Verified, NotSent, Uncertain, Conflict }
 public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
     DateTimeOffset NotBefore, int Attempts = 0);
 
 /// <summary>Owned by the desktop dispatcher. No network or user interaction occurs inside a transaction.</summary>
-public sealed class ChangeQueue
+public sealed partial class ChangeQueue
 {
     private readonly IWorkspaceStore store;
     private readonly Dictionary<Guid, Stored<LocalItem>> entries;
@@ -63,6 +63,7 @@ public sealed class ChangeQueue
     public ChangeQueue(IWorkspaceStore store)
     {
         this.store = store;
+        sources = store.List<SourceBinding>(Section.Source).ToDictionary(row => row.Value.Id);
         entries = store.List<LocalItem>(Section.Entry).ToDictionary(i => i.Id);
         drafts = store.List<ItemChange>(Section.Draft).ToDictionary(i => i.Id);
         requests = store.List<Operation>(Section.Operation).ToDictionary(o => o.Value.Change.RequestId);
@@ -87,7 +88,7 @@ public sealed class ChangeQueue
     // The caller must independently validate the original provider identity before dispatch.
     public Operation? BeginNext(string sourceId, DateTimeOffset now, bool paused = false)
     {
-        if (paused) return null;
+        if (paused || (sources.ContainsKey(sourceId) && !currentSources.Contains(sourceId))) return null;
         var outstanding = Outstanding.Where(o => o.Change.Data.SourceId == sourceId).ToArray();
         if (outstanding.Any(o => o.State == DispatchState.Sending)) return null;
         Operation? next = null;
@@ -222,7 +223,7 @@ public sealed class ChangeQueue
         if (before?.Value.Data is { } old && (old.SourceId != change.Data.SourceId ||
             (old.When == null) != (change.Data.When == null))) throw new ChangeRejected("TARGET_REQUIRED");
         if (change.Delete && before?.Value.Data != change.Data) throw new ChangeRejected("INVALID_INPUT");
-        var item = new LocalItem(change.Data, change.Delete);
+        var item = new LocalItem(change.Data, change.Delete, before?.Value.Link);
         var op = new Operation(Guid.NewGuid(), change, localOnly ? DispatchState.LocalOnly : DispatchState.Queued,
             change.Delete ? now.AddSeconds(10) : now);
         List<StoreEdit> edits = [

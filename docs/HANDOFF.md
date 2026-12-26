@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.4 演示桌面已接入受保护的本机存储、编辑、草稿和三方核对。下一步接入 P2 的 Outlook 来源与条目标识、普通任务能力及投递核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。
+按 [验收清单](acceptance.md) 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P2.1 已接入 Outlook 可选的加密快照、来源和条目定位，下一步做普通任务投递及写后核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。
 
 ## 📍 进度与证据
 
@@ -156,5 +156,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 先从 `582c597` 运行 `scripts/New-Preview.ps1`，371 项离线检查通过。22 个文件解压后核对版本和 SHA-256，并执行 36 项 WPF、CLI 和 MCP 双端演示及账户隔离、Codex 临时配置复测。重启演示后草稿和日程各保留一份。
 - 加入可复用的三方比较、原子另存和并排核对窗口。桌面勾选改为监听值，修正辅助功能只切换外观的问题。运行 `dotnet run --project tests/Core.Tests --no-restore`、`tests/Storage.Tests`、`tests/Desktop.Tests` 及 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，共 402 项通过，零警告或错误。
 - 用独立演示会话从桌面和编辑器并发操作，再用 `wcal task list --demo --input - --json` 复核，结果见验收。后续将外部标识、完整性和来源绑定接入相同逻辑。已有七项只读接口没有获得写权限。
+
+### P2.1 · 明确选定的来源与完整快照
+
+- 从 `752afdd` 继续。已把 Outlook 来源绑定、版本读取和稳定本机投影接入选择窗口。默认仍是临时只读，选择加密保存并完整读取后才写本机账户库。真实账户数据库与演示隔离，重启不复用授权。账户和清单仅按标识绑定。
+- 执行 `dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false`、`dotnet run --project tests/OutlookTasks.Tests --no-restore`、桌面及存储测试、`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。共 440 项通过，零警告或错误。全部使用隔离样例。
+- 下一步实现 STA 写入和读回。保持现有复杂任务只读，重试时区分未发出与结果不明。尚未实测用户清单持久化或普通应用投递。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

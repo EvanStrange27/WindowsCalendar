@@ -71,6 +71,12 @@ _实现依据 · [主方案](development-plan.md) · [字段和故障验收](acc
 - 枚举个人账户和对应 DeliveryStore。用 `Store.GetDefaultFolder(olFolderTasks)` 定位该账户的默认清单，再找同一存储中支持任务的文件夹。过滤搜索目录、邮件标记、已分派和非普通任务。多账户时禁止按序号或名称选第一项。[^7]
 - 持久绑定账户、StoreID、文件夹 EntryID 和任务 EntryID。首次保存之前可能没有 EntryID，移动或重建配置后标识可能变化。遇到变化先重新发现与核对。不要把无匹配的旧操作投递给新账户。
 
+### P2.1 可选的任务副本
+
+手动读取默认不建库。每次打开选择器需重新选定清单，可以单独勾选本机加密保存。账户显示名、存储与文件夹标识共同产生来源指纹，映射到随机本机键。条目按来源和 EntryID 配对，版本包含修改时间和字段快照。名字不用于代替任何标识。更换清单后撤销上一次展示，取消勾选不会自动清理旧副本。
+
+为避免部分下载推进快照，仅允许 [完整缓存或经典在线连接](https://learn.microsoft.com/en-us/office/vba/api/outlook.olexchangeconnectionmode) 且一次完整扫描通过后持久化。缺失条目保留原件并标记待核对。已有待提交修改保留基线和新观察到的副本，更新来源与条目在同一事务。重启、暂停或确认失效时不可按旧选择直接派发。
+
 ### P0.3 可用范围
 
 当前读者仅在本机内存内保留快照。按 [投递存储类型](https://learn.microsoft.com/en-us/office/vba/api/outlook.olexchangestoretype) 排除代理和公共目录。主、附加 Exchange 账户仍需用户核对是否为个人清单。按[各账户的连接状态](https://learn.microsoft.com/en-us/office/vba/api/outlook.account.exchangeconnectionmode) 提示断开或离线，按[分派状态](https://learn.microsoft.com/en-us/office/vba/api/outlook.oltaskownership) 过滤普通任务。GetActiveObject 不可用且同会话 Outlook 已运行时，用户可在选择器内临时允许 COM 激活并手动刷新。

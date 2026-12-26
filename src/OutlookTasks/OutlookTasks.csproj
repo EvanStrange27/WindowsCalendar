@@ -5,7 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <ProjectReference Include="../Core/Core.csproj" />
     <InternalsVisibleTo Include="OutlookTasks.Tests" />
+    <InternalsVisibleTo Include="Desktop.Tests" />
     <InternalsVisibleTo Include="AccountChecks" />
   </ItemGroup>
 </Project>

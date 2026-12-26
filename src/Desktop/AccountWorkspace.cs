@@ -1,0 +1,63 @@
+using WindowsCalendar.OutlookTasks;
+using WindowsCalendar.Storage;
+
+namespace WindowsCalendar.Desktop;
+
+/// <summary>Owns the current user's explicit selections on the desktop dispatcher.</summary>
+internal sealed class AccountWorkspace : IDisposable
+{
+    private readonly CalendarBook book;
+    private readonly Func<WorkspaceStore> open;
+    private WorkspaceStore? database;
+    private ChangeQueue? queue;
+    internal SourceBinding? TaskSource { get; private set; }
+
+    internal AccountWorkspace(CalendarBook book, Func<WorkspaceStore> open)
+    {
+        if (book.Demo) throw new InvalidOperationException();
+        this.book = book;
+        this.open = open;
+    }
+
+    private ChangeQueue Queue => queue ??= new ChangeQueue(database ??= open());
+
+    internal void DetachOutlook()
+    {
+        if (TaskSource != null) Queue.Suspend(TaskSource);
+        TaskSource = null;
+        book.ClearOutlookSnapshot();
+    }
+
+    internal void ReadOutlook(OutlookTaskFolder folder, OutlookSnapshot result, bool track)
+    {
+        DetachOutlook();
+        if (result.State is not (OutlookState.TasksFound or OutlookState.Empty))
+            throw new ChangeRejected("SOURCE_UNAVAILABLE");
+        if (!track)
+        {
+            var label = folder.Name + (result.IsOffline ? "（离线）" : "") + (result.IsPartial ? "（部分）" : "");
+            book.DisplayOutlookSnapshot(label, result.Tasks.Select(item =>
+                new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: label)));
+            return;
+        }
+        if (result.IsOffline || result.IsPartial) throw new ChangeRejected("SOURCE_UNAVAILABLE");
+        var source = Queue.Bind(SourceKind.Outlook, folder.Identity, folder.Name);
+        Queue.Refresh(source, folder.Identity, result.ForSync(source), DateTimeOffset.UtcNow);
+        TaskSource = source;
+        DisplayTasks(source);
+    }
+
+    private void DisplayTasks(SourceBinding source)
+    {
+        var tasks = Queue.Items.Where(r => r.Value.Data.SourceId == source.Id &&
+            !r.Value.Deleted && r.Value.Link?.Missing != true).Select(row =>
+        {
+            var d = row.Value.Data;
+            return new Todo(row.Id.ToString("N"), d.Title, d.DueDate, d.Completed, checked((int)row.Revision),
+                source.Name, d.Notes, d.RemindAt);
+        });
+        book.DisplayOutlookSnapshot(source.Name, tasks);
+    }
+
+    public void Dispose() => database?.Dispose();
+}

@@ -63,6 +63,14 @@ public sealed class CalendarBook
         TasksReadAt = DateTimeOffset.Now;
     }
 
+    public void ClearOutlookSnapshot()
+    {
+        if (Demo) throw new InvalidOperationException("Demo cannot clear account data.");
+        Tasks = [];
+        TaskList = null;
+        TasksReadAt = null;
+    }
+
     public CalendarBook(bool demo, DateOnly today)
     {
         Demo = demo;

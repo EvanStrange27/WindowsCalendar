@@ -1,3 +1,8 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using WindowsCalendar.Core;
+
 namespace WindowsCalendar.OutlookTasks;
 
 public enum OutlookState
@@ -20,6 +25,8 @@ public sealed class OutlookTaskFolder
     }
 
     internal FolderKey Key { get; }
+    public string Identity => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        $"{Key.Account}\0{Key.StoreId}\0{Key.EntryId}")));
     public string Name { get; }
     public bool IsDefault { get; }
     public string DisplayName { get; }
@@ -40,11 +47,34 @@ public sealed class OutlookTask
     public string Title { get; }
     public bool Completed { get; }
     public DateOnly? DueDate { get; }
+    internal long? Modified { get; init; }
+    internal bool Editable { get; init; }
+
+    internal RemoteItem ForSync(string source)
+    {
+        var data = new ItemData(source, Title, DueDate: DueDate, Completed: Completed);
+        var editable = Editable;
+        try { data.Validate(); }
+        catch (ChangeRejected) { editable = false; }
+        return new RemoteItem(EntryId, Modified?.ToString(CultureInfo.InvariantCulture)
+            ?? throw new ChangeRejected("SOURCE_UNAVAILABLE"), data, editable);
+    }
 }
 
 public sealed record OutlookSnapshot(OutlookState State, string Message, bool IsOffline, bool IsPartial,
     IReadOnlyList<OutlookTaskFolder> Folders, IReadOnlyList<OutlookTask> Tasks)
 {
+    internal string? VerifiedIdentity { get; init; }
+
+    public IReadOnlyList<RemoteItem> ForSync(SourceBinding source)
+    {
+        if (IsOffline || IsPartial || State is not (OutlookState.TasksFound or OutlookState.Empty))
+            throw new ChangeRejected("SOURCE_UNAVAILABLE");
+        if (source.Kind != SourceKind.Outlook || VerifiedIdentity == null || source.Identity != VerifiedIdentity)
+            throw new ChangeRejected("TARGET_REQUIRED");
+        return Tasks.Select(t => t.ForSync(source.Id)).ToArray();
+    }
+
     internal static OutlookSnapshot Error(OutlookState state, string message) =>
         new(state, message, false, true, [], []);
 }

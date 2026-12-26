@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using WindowsCalendar.Core;
 using WindowsCalendar.OutlookTasks;
 
 if (args is ["--probe"] or ["--probe", "--activate"] or ["--probe", "--activate", "--read-default"])
@@ -33,7 +34,9 @@ static object Account(Store store, string name = "个人", int mode = 700) =>
     new { AccountType = 0, ExchangeConnectionMode = mode, DisplayName = name, DeliveryStore = store };
 static object Ordinary(string id, bool complete, DateTime due) =>
     new { Class = 48, MessageClass = "IPM.Task", Ownership = 0, IsRecurring = false, EntryID = id,
-        Subject = "归还样书", Complete = complete, DueDate = due };
+        Subject = "归还样书", Complete = complete, DueDate = due, ReminderSet = false,
+        Status = complete ? 2 : 0, PercentComplete = complete ? 100 : 0,
+        LastModificationTime = new DateTime(2030, 1, 1), Recipients = new Rows() };
 
 var selected = new Folder("选定", "任务清单")
 {
@@ -77,11 +80,32 @@ Check(data.Folders.Count == 0, "read does not return incomplete folder lists");
 Check(data.Tasks[0].DueDate == null && !data.Tasks[0].Completed, "undated");
 Check(data.Tasks[1].DueDate == new DateOnly(2031, 12, 31) && data.Tasks[1].Completed, "dated and completed");
 Check(selected.ReadCount == 1 && primary.ReadCount == 0 && other.ReadCount == 0, "selected list only");
+var binding = new SourceBinding(Guid.NewGuid().ToString("N"), SourceKind.Outlook, choice.Identity, choice.Name);
+try { data.ForSync(binding); throw new Exception("Offline snapshot accepted"); }
+catch (ChangeRejected) { passed++; }
 current = Application(Account(new Store(other)));
 Check((await reader.ReadAsync(choice)).State == OutlookState.FolderChanged && other.ReadCount == 0, "same name substitution");
 current = Application(Account(store, name: "不同账户"), Account(new Store(selected) { StoreID = "不同存储" }));
 Check((await reader.ReadAsync(choice)).State == OutlookState.FolderChanged && selected.ReadCount == 1, "rebind rejected");
 current = Application(Account(store));
+Check(choice.Identity != found.Folders.Single(x => x.IsDefault).Identity, "Own physical source identity");
+var verified = await reader.ReadForSyncAsync(choice);
+var records = verified.ForSync(binding);
+Check(records.Count == 2 && records[0].Editable && !records[1].Editable, "Only verified undated states allow changes");
+Check(records[0].Data.SourceId == binding.Id && records[0].Id == "a" && records[0].Version.Length > 0,
+    "Bind task ID plus modification stamp to the user's explicit selection");
+try { verified.ForSync(binding with { Identity = "another" }); throw new Exception("Wrong source"); }
+catch (ChangeRejected) { passed++; }
+try { (await reader.ReadAsync(choice)).ForSync(binding); throw new Exception("Unverified snapshot"); }
+catch (ChangeRejected) { passed++; }
+foreach (int mode in new[] { 0, 400, 500, 600, 900 })
+{
+    current = Application(Account(store, mode: mode));
+    try { (await reader.ReadForSyncAsync(choice)).ForSync(binding); throw new Exception("Incomplete connection"); }
+    catch (ChangeRejected) { passed++; }
+}
+current = Application(Account(store, mode: 800));
+Check((await reader.ReadForSyncAsync(choice)).ForSync(binding).Count == 2, "Classic online mode");
 selected.Content = new Rows();
 var empty = await reader.ReadAsync(choice);
 Check(empty.State == OutlookState.Empty && !empty.IsPartial && !empty.IsOffline, "empty");

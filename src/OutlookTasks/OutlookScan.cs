@@ -4,7 +4,7 @@ namespace WindowsCalendar.OutlookTasks;
 
 // One scan, one STA. Re-discover the selected folder by account, store and folder IDs
 // before touching Items. An identically named replacement is never a fallback.
-internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToken token)
+internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToken token, bool versions = false)
 {
     private const int OlFolderTasks = 13, OlTaskItem = 3, OlTask = 48;
     private const string FolderType = "http://schemas.microsoft.com/mapi/proptag/0x36010003";
@@ -41,6 +41,8 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
                 if (selection != null && storeId != selection.Key.StoreId) continue;
                 int mode = account.Value.ExchangeConnectionMode;
                 _offline |= mode is 100 or 200 or 300 or 400;
+                // Header-only, trickle and unknown connections do not prove a full source snapshot.
+                if (versions && mode is not (700 or 800)) _partial = true;
                 using var primary = new Lease(store.Value.GetDefaultFolder(OlFolderTasks));
                 if (primary.Exists && _remainingFolders-- <= 0)
                 {
@@ -141,17 +143,34 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
                 _partial = true;
                 continue;
             }
-            var due = DateOnly.FromDateTime((DateTime)item.Value.DueDate);
-            _tasks.Add(new OutlookTask(id, (string)item.Value.Subject, (bool)item.Value.Complete,
-                due == new DateOnly(4501, 1, 1) ? null : due));
+            _tasks.Add(Project(item.Value, id, versions));
         }
         _partial |= count != (int)items.Value.Count;
+    }
+
+    internal static OutlookTask Project(object value, string id, bool readVersion)
+    {
+        dynamic task = value;
+        var due = DateOnly.FromDateTime((DateTime)task.DueDate);
+        DateOnly? dueDate = due == new DateOnly(4501, 1, 1) ? null : due;
+        string subject = task.Subject ?? "";
+        bool complete = task.Complete;
+        if (!readVersion) return new OutlookTask(id, subject, complete, dueDate);
+        using var recipients = new Lease(task.Recipients);
+        var ordinary = dueDate == null && !(bool)task.ReminderSet && (int)recipients.Value.Count == 0 &&
+            (int)task.Status == (complete ? 2 : 0) && (int)task.PercentComplete == (complete ? 100 : 0);
+        return new OutlookTask(id, subject, complete, dueDate)
+        {
+            Modified = ((DateTime)task.LastModificationTime).Ticks,
+            Editable = ordinary && subject.Length <= 255
+        };
     }
 
     private OutlookSnapshot Snapshot(OutlookState state, string message) =>
         new(state, (_offline ? "Outlook 离线，仅显示缓存。" : "") + message
             + (_partial ? "部分内容未读取。" : ""), _offline, _partial,
-            selection == null ? _folders.AsReadOnly() : [], _tasks.AsReadOnly());
+            selection == null ? _folders.AsReadOnly() : [], _tasks.AsReadOnly())
+        { VerifiedIdentity = versions && _read ? selection?.Identity : null };
 
     private readonly struct Lease(object? value) : IDisposable
     {
