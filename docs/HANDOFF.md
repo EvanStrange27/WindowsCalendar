@@ -122,4 +122,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 在本机用独立构建运行 `AccountChecks.exe --icloud`，等待本人在新窗口输入凭据。旧版只读窗口没有可移交的登录。外部日历连接的发现结果也不完整，未借用该连接写入。当前已部署窗口和提交代码的区别仅在测试注入与隔离用例。
 - 核对唯一「工作」后只创建一条，等待手机改期并按原路径和 UID 检查，再基于最新服务器版本补测试地点。任何不确定提交都先只读核对。授权只覆盖既定两条，禁止删除、重建或改用同名目标。此步骤与 P1 可分开推进。
 
+### P1.1 · SQLite、用户范围保护和恢复点
+
+- 从 `8acb07a` 继续。首次运行 `pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download` 准备微软数据提供程序和 SQLitePCLRaw。三个源包已在本机执行 `dotnet nuget verify --all`，证书吊销检查使用离线模式。版本和摘要已固定，默认构建仅读本机源，无需改动系统网络配置。
+- 单独从空缓存执行 `dotnet restore tests/Storage.Tests --force --no-cache --locked-mode --source <离线目录> --packages <新目录>`，再执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。无警告或错误，共 309 项通过。详见 [存储与恢复](sync-contracts.md)。
+- 存储层未接触真实数据。下一步在核心层接入事务队列、重启核对和桌面草稿。单条真机验证独立进行。
+
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

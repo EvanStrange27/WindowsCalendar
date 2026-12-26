@@ -386,6 +386,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>在本机用独立构建运行 <code>AccountChecks.exe --icloud</code>，等待本人在新窗口输入凭据。旧版只读窗口没有可移交的登录。外部日历连接的发现结果也不完整，未借用该连接写入。当前已部署窗口和提交代码的区别仅在测试注入与隔离用例。</li>
 <li>核对唯一「工作」后只创建一条，等待手机改期并按原路径和 UID 检查，再基于最新服务器版本补测试地点。任何不确定提交都先只读核对。授权只覆盖既定两条，禁止删除、重建或改用同名目标。此步骤与 P1 可分开推进。</li>
 </ul>
+<h4>P1.1 · SQLite、用户范围保护和恢复点</h4>
+<ul>
+<li>从 <code>8acb07a</code> 继续。首次运行 <code>pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download</code> 准备微软数据提供程序和 SQLitePCLRaw。三个源包已在本机执行 <code>dotnet nuget verify --all</code>，证书吊销检查使用离线模式。版本和摘要已固定，默认构建仅读本机源，无需改动系统网络配置。</li>
+<li>单独从空缓存执行 <code>dotnet restore tests/Storage.Tests --force --no-cache --locked-mode --source &lt;离线目录&gt; --packages &lt;新目录&gt;</code>，再执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。无警告或错误，共 309 项通过。详见 <a href="#sync">存储与恢复</a>。</li>
+<li>存储层未接触真实数据。下一步在核心层接入事务队列、重启核对和桌面草稿。单条真机验证独立进行。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -738,6 +744,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>崩溃重启时，对「正在提交」先核对是否生效。新增不能靠同标题和时间推断身份。来源确认、失败、冲突分别记录，远端导入不会再次触发写回。</li>
 <li>SQLite 文件与程序分离。首版默认使用用户范围 DPAPI 对敏感字段或整条载荷加密，仅在内存中筛选明文。数据库旁文件、备份、临时文件和诊断同样纳入隐私测试。保护失败时暂停写入。</li>
 </ol>
+<h4>P1.1 已验证的存储层</h4>
+<p>使用 Microsoft.Data.Sqlite.Core 和 <a href="https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/custom-versions">Windows 系统 SQLite 提供程序</a>。单独的文件锁限制本机写入者。每条载荷以当前用户 DPAPI 保护，绑定所属区、本地随机键和版本。数据库仅明文保留这三项索引。批量提交前先保护全部载荷，任一版本不匹配则回滚整批。不能把保护成功等同于抵御已获得同一用户权限的程序。</p>
+<p>恢复点写入独立临时库。核对 SQLite 结构并逐条解密、解析后才替换上次副本。只读恢复接口仅提取草稿，不重放旧队列。此层尚未自动缓存真实账户数据。</p>
 <h3>📆 iCloud 日历</h3>
 <p><strong>P0.7 实际边界。</strong> 桌面只读所勾选日历的快照，每次先按标识重新发现。专用密码仅在选择窗口内使用，关闭后释放连接，不持久化。默认日历须单独确认，绑定仅在本次窗口生效。支持两个地区各自的 CalDAV 主机与同区数字分片，禁止跨区转发凭据。每批最多 32 个资源，校验逐项 ETag 与完整性。只投影有明确起止的普通日程。界面显示本机时区。尚无增量、原件持久化或真实写入。</p>
 <ul>
@@ -1192,7 +1201,8 @@ codex mcp get windowscalendar
 <p><em>发布设计 · 仅供后续实现 · <a href="#plan">主方案</a> · <a href="#tests">更新故障演练</a></em></p>
 <hr>
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。P0 已提供离线构建脚本和匿名稳定版检查。签名、安装与发布脚本仍待实现。</p>
-<h3>P0 Windows 本机预览</h3>
+<h3>Windows 本机预览</h3>
+<p>首次在联网环境运行 <code>pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download</code>，按固定 SHA-512 校验三个源包并放入隔离目录。已有相同包源即可离线构建。默认脚本只复核文件，发现缺失或不匹配时停止。正式发版前另行检查依赖安全公告与第三方许可。</p>
 <pre><code class="language-powershell">pwsh -NoProfile -File scripts/New-Preview.ps1
 </code></pre>
 <p>脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用调试符号，按项目依赖白名单组装桌面与 CLI，复制 MPL 声明。检查 x64 架构、版本、Core 程序集一致性和本机路径，逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 <code>Start-Demo.cmd</code>，使用 <a href="#automation">自动化手册</a> 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。</p>
@@ -1651,6 +1661,8 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>对独立窗口和实际提交代码注入内存服务。验证连接只发现、固定操作标识、条件创建、重启不重发、响应丢失后读回、拒绝账户或日历替换、拒绝参与人和版本冲突。模拟手机改期后旧版本提交被拒绝，再核对并添加地点能保留新时间和未知属性。已完成的按钮不可再次提交。</li>
 <li>用 <code>--icloud</code> 打开独立窗口。凭据只在本机输入，测试回执不记录密码或正文。该阶段不计为 C01 真机写入成功。</li>
 </ul>
+<h4>P1.1 · 私有存储</h4>
+<p>Windows x64 在空缓存下从本地源完成锁定还原。15 项隔离检查覆盖同机单写入者、跨重启恢复、分区、事务冲突回滚、原子变更、精确删除与恢复点。测试修改加密记录的版本后，读取和创建新恢复点都被拒绝，原备份仍可恢复。检查测试库、锁文件与备份中的 UTF-8、UTF-16 虚构标记，未发现明文。尚未做另一 Windows 用户、进程崩溃转储或长时间负载验证。</p>
 <h3>⏱️ 发布判断与记录模板</h3>
 <p>建议先以 1,000 条虚构日程和 1,000 条待办测量，记录机器类别、构建版本、样本量及中位数和 P95。目标为热缓存打开面板 300 毫秒内、本地勾选反馈 150 毫秒内、冷启动 3 秒内显示缓存。持续运行 8 小时检查 UI 卡顿、句柄、内存增长和队列重复。网络用时、Outlook 缓存可见时间与手机可见时间分别测量。它们没有共同的固定时延保证。</p>
 <p>发现错账户、无提示丢数据、重复创建、破坏日程系列、未授权写入、凭据泄漏或升级不可恢复时停止稳定发布。未通过字段保持只读，并明确预览限制。每次测试按下表增补脱敏结果。</p>

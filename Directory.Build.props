@@ -5,5 +5,7 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <PlatformTarget>x64</PlatformTarget>
+    <RestoreSources>$(MSBuildThisFileDirectory).tools/windows-feed</RestoreSources>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory).tools/nuget-cache</RestorePackagesPath>
   </PropertyGroup>
 </Project>

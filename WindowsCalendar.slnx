@@ -5,6 +5,7 @@
     <Project Path="src/Desktop/Desktop.csproj" />
     <Project Path="src/ICloud/ICloud.csproj" />
     <Project Path="src/OutlookTasks/OutlookTasks.csproj" />
+    <Project Path="src/Storage/Storage.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AccountChecks/AccountChecks.csproj" />
@@ -12,5 +13,6 @@
     <Project Path="tests/Desktop.Tests/Desktop.Tests.csproj" />
     <Project Path="tests/ICloud.Tests/ICloud.Tests.csproj" />
     <Project Path="tests/OutlookTasks.Tests/OutlookTasks.Tests.csproj" />
+    <Project Path="tests/Storage.Tests/Storage.Tests.csproj" />
   </Folder>
 </Solution>

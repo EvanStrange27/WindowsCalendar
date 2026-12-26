@@ -13,12 +13,12 @@ try {
         $env:Path = "$env:DOTNET_ROOT;$env:Path"
     }
     dotnet --version
-    # No external packages in the prototype. Restore from an empty local source.
-    $offline = New-Item -ItemType Directory -Force artifacts/offline
-    dotnet restore WindowsCalendar.slnx --source $offline.FullName
+    & ./scripts/Prepare-Packages.ps1
+    $env:NUGET_CERT_REVOCATION_MODE = 'offline'
+    dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false
     dotnet build WindowsCalendar.slnx -c $Configuration --no-restore
     pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
-    foreach ($test in 'Core.Tests','OutlookTasks.Tests','ICloud.Tests','Desktop.Tests','AccountChecks') {
+    foreach ($test in 'Core.Tests','OutlookTasks.Tests','ICloud.Tests','Desktop.Tests','AccountChecks','Storage.Tests') {
         dotnet run --no-build --project "tests/$test" -c $Configuration
     }
 } finally { Pop-Location }

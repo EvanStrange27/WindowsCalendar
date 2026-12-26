@@ -6,7 +6,9 @@ _发布设计 · 仅供后续实现 · [主方案](development-plan.md) · [更�
 
 **用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。** GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。P0 已提供离线构建脚本和匿名稳定版检查。签名、安装与发布脚本仍待实现。
 
-## P0 Windows 本机预览
+## Windows 本机预览
+
+首次在联网环境运行 `pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download`，按固定 SHA-512 校验三个源包并放入隔离目录。已有相同包源即可离线构建。默认脚本只复核文件，发现缺失或不匹配时停止。正式发版前另行检查依赖安全公告与第三方许可。
 
 ```powershell
 pwsh -NoProfile -File scripts/New-Preview.ps1

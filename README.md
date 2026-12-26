@@ -9,9 +9,12 @@ _Windows 11 桌面日程与待办小组件 · P0 本地预览 · [从这里接�
 **已可在 Windows x64 运行演示面板。** 需要 .NET 10 SDK（10.0.405 或更高的同功能带补丁）和 PowerShell 7.5+。在仓库根目录执行下列命令。第一次启动带 `--demo`，只显示虚构内容。省略参数进入空账户模式。当前没有稳定版安装包。
 
 ```powershell
+pwsh -NoProfile -File .\scripts\Prepare-Packages.ps1 -Download
 pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 .\src\Desktop\bin\Debug\net10.0-windows\WindowsCalendar.exe --demo
 ```
+
+首次联网准备依赖后即可跳过第一条命令。构建和默认测试仅使用隔离的本地包源及虚构数据。[存储依赖与许可](third-party/Storage/NOTICE.md)。
 
 按 **Win+D** 查看组件，点待办圆圈勾选，在「已完成」恢复。右键组件或点「⋯」可切换五种布局、深浅色与缩放。单击托盘图标隐藏或恢复，右键可重置位置、重启和退出。桌面层异常时，勾选设置里的「使用兼容窗口」并重启。
 
