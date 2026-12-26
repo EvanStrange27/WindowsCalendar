@@ -108,7 +108,10 @@
           ]
         },
         "location": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
-        "reminderMinutes": {"anyOf":[{"type":"integer","minimum":0},{"type":"null"}]}
+        "reminderMinutes": {
+          "description":"以开始时刻为基准的整分钟数。0 为开始时，null 为原件未列出提醒，省略表示无法确认。此字段不表示通知已送达。",
+          "anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]
+        }
       },
       "additionalProperties": false,
       "required": ["kind","id","version","sourceId","title","writable","when"]

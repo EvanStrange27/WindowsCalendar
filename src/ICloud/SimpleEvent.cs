@@ -20,6 +20,8 @@ internal static class SimpleEvent
         DateTimeOffset? start = null, end = null;
         bool? allDay = null;
         bool seen = false, inside = false, inAlarm = false;
+        DisplayAlarm? alarm = null;
+        bool multiple = false;
         foreach (var line in lines)
         {
             if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase))
@@ -36,9 +38,26 @@ internal static class SimpleEvent
             if (colon < 1) return null;
             var fields = line[..colon].Split(';');
             var value = line[(colon + 1)..];
-            if (line.Equals("BEGIN:VALARM", StringComparison.OrdinalIgnoreCase)) inAlarm = true;
-            if (line.Equals("END:VALARM", StringComparison.OrdinalIgnoreCase)) inAlarm = false;
-            if (inAlarm) continue;
+            if (line.Equals("BEGIN:VALARM", StringComparison.OrdinalIgnoreCase))
+            {
+                if (inAlarm) return null;
+                multiple |= alarm != null;
+                alarm = new DisplayAlarm();
+                inAlarm = true;
+                continue;
+            }
+            if (line.Equals("END:VALARM", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!inAlarm) return null;
+                inAlarm = false;
+                continue;
+            }
+            if (inAlarm)
+            {
+                if (fields[0].ToUpperInvariant() is "BEGIN" or "END") return null;
+                alarm!.Add(fields, value);
+                continue;
+            }
             switch (fields[0].ToUpperInvariant())
             {
                 case "END" when value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase):
@@ -82,8 +101,9 @@ internal static class SimpleEvent
             reason = SkipReason.Time;
             return null;
         }
+        int? minutes = multiple || allDay == true ? null : alarm?.Minutes;
         return new CloudEvent(calendar, string.IsNullOrWhiteSpace(title) ? "无标题" : title,
-            start.Value, end.Value, allDay == true);
+            start.Value, end.Value, allDay == true, minutes, alarm != null && minutes == null);
     }
 
     private static DateTimeOffset? ParseTime(string value, string[] fields, bool isDate)

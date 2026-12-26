@@ -398,6 +398,7 @@ public sealed partial class CalendarCard
         stack.Children.Add(headRow);
 
         string timeText = ev.AllDay ? AllDayRange(ev) : ev.TimeRange;
+        if (ev.Reminder.Length > 0) timeText += " · " + ev.Reminder;
         var travel = EffectiveTravel(ev);
         if (travel > TimeSpan.Zero)
             timeText += $" · {(ev.Start - travel):HH:mm} 出发（行程 {(int)travel.TotalMinutes} 分钟）";
@@ -453,6 +454,7 @@ public sealed partial class CalendarCard
             info.Children.Add(title);
 
             string meta = ev.AllDay ? AllDayRange(ev) : ev.TimeRange;
+            if (ev.Reminder.Length > 0) meta += " · " + ev.Reminder;
             if (!string.IsNullOrWhiteSpace(ev.Location)) meta += " · " + ev.Location;
             var metaBlock = Text(meta, 11, muted);
             metaBlock.TextWrapping = TextWrapping.Wrap;

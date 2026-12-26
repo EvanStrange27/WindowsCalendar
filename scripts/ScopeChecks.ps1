@@ -39,13 +39,22 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'event_get' @{id='first'; includeNotes=$true} 3 'FORBIDDEN'
     $range = @{from='2031-01-02T00:00:00Z';toExclusive='2031-01-03T00:00:00Z'}
     $events = Test-ReadCall 'event_list' $range
-    if ($events.items.Count -ne 1 -or $events.items[0].PSObject.Properties['location'] -or
-        $events.items[0].PSObject.Properties['notes']) { throw 'Unapproved field' }
+    if ($events.items.Count -ne 3 -or ($events.items | Where-Object {
+        $_.PSObject.Properties['location'] -or $_.PSObject.Properties['notes'] })) { throw 'Unapproved field' }
+    $unknown = Test-ReadCall 'event_get' @{id='complex'}
+    $none = Test-ReadCall 'event_get' @{id='none'}
+    if ($unknown.PSObject.Properties['reminderMinutes'] -or !$none.PSObject.Properties['reminderMinutes'] -or
+        $null -ne $none.reminderMinutes -or ($events.items | Where-Object id -eq 'first').reminderMinutes -ne 15) {
+        throw 'Ambiguous reminder in scoped read'
+    }
     Set-FixtureScope details 8
     $detail = Test-ReadCall 'event_get' @{id='first'; includeNotes=$true}
     if ($detail.notes -ne 'Fixture text' -or $detail.location -ne 'Fixture room') { throw 'Missing authorized detail' }
     $agenda = Test-ReadCall 'agenda_list' @{from='2031-01-02';toExclusive='2031-01-03';timeZone='Etc/UTC'}
-    if ($agenda.items.Count -ne 2) { throw 'Incomplete or over-broad agenda' }
+    if ($agenda.items.Count -ne 4 -or $detail.reminderMinutes -ne 15 -or
+        ($agenda.items | Where-Object id -eq 'complex').PSObject.Properties['reminderMinutes']) {
+        throw 'Incomplete or over-broad agenda'
+    }
     $null = Test-ReadCall 'task_get' @{id='todo'}
     $null = Test-ReadCall 'task_create' @{title='Fixture'} 3 'FORBIDDEN'
     Set-FixtureScope off 1

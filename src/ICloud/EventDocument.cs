@@ -124,7 +124,8 @@ internal static partial class EventDocument
         }
         else editable = false;
         var data = new ItemData(source, item.Title, Decode(values.GetValueOrDefault("DESCRIPTION")?.Value),
-            When: new(item.Start, item.End, zone, item.AllDay), Location: Decode(values.GetValueOrDefault("LOCATION")?.Value));
+            When: new(item.Start, item.End, zone, item.AllDay), Location: Decode(values.GetValueOrDefault("LOCATION")?.Value),
+            ReminderMinutes: item.ReminderMinutes, UnresolvedReminder: item.UnresolvedReminder);
         try { data.Validate(); }
         catch (ChangeRejected) { editable = false; }
         return new RemoteItem(path, tag, data, editable, text.ReplaceLineEndings("\r\n"), uid);
@@ -144,7 +145,7 @@ internal static partial class EventDocument
     private static void Validate(ItemData data)
     {
         data.Validate();
-        if (data.When == null || data.ReminderMinutes.HasValue ||
+        if (data.When == null || data.ReminderMinutes.HasValue || data.UnresolvedReminder ||
             data.Notes?.Any(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n')) == true)
             throw new ChangeRejected("UNSUPPORTED");
     }

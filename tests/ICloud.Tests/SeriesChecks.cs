@@ -59,7 +59,8 @@ internal static class SeriesChecks
             "Initial, moved, cancelled, exclusive end and alarm isolation");
         var tracked = (await Read()).ForSync(source);
         check(tracked.Count == 2 && tracked.Select(e => e.Id).Distinct().Count() == 2 &&
-            tracked.All(e => !e.Editable && e.Data.Notes == null && e.Original == null), "No editable expansion");
+            tracked.All(e => !e.Editable && e.Data.Notes == null && e.Original == null &&
+                e.Data.UnresolvedReminder), "No editable expansion or guessed series reminder");
         server.Expanded = Series.Replace("T100000Z", "T101500Z");
         server.QueryTag = "\"next\"";
         var moved = (await Read()).ForSync(source).Single(e => e.Data.Title == "Moved");

@@ -124,6 +124,7 @@ internal static class CalendarEditorChecks
         browser.Close();
         Recovery(path + ".separate", check);
         Series(path + ".series", check);
+        Alarms(path + ".alarms", check);
         AutomationDialog(check);
     }
 
@@ -168,7 +169,8 @@ internal static class CalendarEditorChecks
         var editor = owner.CalendarEditor(client, selected, () => true, () => { });
         var window = new AgendaWindow(editor, owner.Backup);
         window.Open(new(row.Id));
-        check(!window.Save.IsEnabled && !window.Fields.IsEnabled && window.Message.Text.Contains("重复日程"),
+        check(!window.Save.IsEnabled && !window.Fields.IsEnabled && window.Message.Text.Contains("重复日程") &&
+            row.UnresolvedReminder && window.ReminderInfo.Text.Contains("核对"),
             "Read-only recurring event is clearly labelled");
         window.Close();
         fake.Expanded = fake.Expanded.Replace("T110000Z", "T111500Z");
@@ -176,6 +178,40 @@ internal static class CalendarEditorChecks
         Pull();
         check(book.Events.Single().Id == row.Id && book.Events.Single().Start.Minute == 15 &&
             fake.PutCount == 0, "Series occurrence keeps its desktop id across moves");
+    }
+
+    private static void Alarms(string path, Action<bool, string> check)
+    {
+        var from = new DateTimeOffset(2031, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var day = DateOnly.FromDateTime(from.Date);
+        const string alarm = "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:not an event note\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\n";
+        static string Sample(string id, string alarms) =>
+            $"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:{id}\r\nSUMMARY:{id}\r\nDTSTAMP:20310101T000000Z\r\n" +
+            "DTSTART:20310102T100000Z\r\nDTEND:20310102T110000Z\r\n" + alarms + "END:VEVENT\r\nEND:VCALENDAR";
+        var server = new FakeServer { ExtraResources = [Sample("early", alarm), Sample("many", alarm + alarm),
+            Sample("none", ""), Sample("start", alarm.Replace("-PT15M", "PT0S"))] };
+        var book = new CalendarBook(false, day);
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        using var client = new ICloudClient("fixture", "fixture-only", false, server);
+        var calendar = CalendarSelection.SuggestDefault(Pump(client.DiscoverAsync()))!;
+        var selected = new CalendarSelection([calendar], calendar);
+        var view = Pump(client.ReadAsync(selected, from, from.AddDays(5)));
+        check(view.Events.Single(e => e.Title == "early").ReminderMinutes == 15 &&
+            view.Events.Single(e => e.Title == "many").UnresolvedReminder, "Untracked read projects alarms safely");
+        owner.ReadCalendars(selected, Pump(client.ReadForSyncAsync(selected, from, from.AddDays(5))), day, day.AddDays(5));
+        var window = new AgendaWindow(owner.CalendarEditor(client, selected, () => true, () => { }), owner.Backup);
+        foreach (var (title, label) in new[] { ("early", "提前 15 分钟"), ("start", "开始时提醒"), ("many", "核对") })
+        {
+            var entry = book.Events.Single(e => e.Title == title);
+            window.Open(new(entry.Id));
+            check(!window.Save.IsEnabled && !window.Fields.IsEnabled && window.Notes.Text.Length == 0 &&
+                window.ReminderInfo.Visibility == Visibility.Visible && window.ReminderInfo.Text.Contains(label) &&
+                entry.UnresolvedReminder == (title == "many"), "Alarm label and locked original: " + title);
+        }
+        window.Open(new(book.Events.Single(e => e.Title == "none").Id));
+        check(window.Fields.IsEnabled && window.ReminderInfo.Visibility == Visibility.Collapsed && server.PutCount == 0,
+            "Changing selection clears the previous alarm without writing");
+        window.Close();
     }
 
     private static void Recovery(string path, Action<bool, string> check)

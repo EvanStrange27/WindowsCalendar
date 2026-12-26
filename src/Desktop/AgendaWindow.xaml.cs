@@ -300,6 +300,8 @@ internal partial class AgendaWindow : Window
         TaskFields.Visibility = calendar ? Visibility.Collapsed : Visibility.Visible;
         Subject.Text = data.Title;
         Place.Text = data.Location ?? "";
+        ReminderInfo.Text = ReminderText.Describe(data.ReminderMinutes, data.UnresolvedReminder);
+        ReminderInfo.Visibility = ReminderInfo.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Notes.Text = data.Notes ?? "";
         Done.IsChecked = data.Completed;
         HasDue.IsChecked = data.DueDate.HasValue;

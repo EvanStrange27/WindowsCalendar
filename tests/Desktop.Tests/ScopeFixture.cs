@@ -32,7 +32,10 @@ internal static class ScopeFixture
         var window = new AccessWindow(scope);
         book.DisplayCalendarSnapshot([
             new("first", "Fixture event", start, start.AddHours(1), "work", "Work", Location: "Fixture room",
-                Notes: "Fixture text", Zone: "UTC"),
+                Notes: "Fixture text", Zone: "UTC", ReminderMinutes: 15),
+            new("complex", "Complex alarm", start.AddHours(1), start.AddHours(2), "work", "Work", Zone: "UTC",
+                UnresolvedReminder: true),
+            new("none", "No alarm", start.AddHours(2), start.AddHours(3), "work", "Work", Zone: "UTC"),
             new("second", "Another event", start, start.AddHours(2), "private", "Private", Zone: "UTC")
         ], 0, day, day.AddDays(2));
         book.DisplayOutlookSnapshot("Tasks", [new("todo", "Fixture task", day, SourceId: "tasks")]);

@@ -81,7 +81,7 @@ public sealed record CalendarSnapshot(IReadOnlyList<CloudEvent> Events, int Unsu
 }
 
 public sealed record CloudEvent(CloudCalendar Calendar, string Title, DateTimeOffset Start,
-    DateTimeOffset End, bool AllDay)
+    DateTimeOffset End, bool AllDay, int? ReminderMinutes = null, bool UnresolvedReminder = false)
 {
     public override string ToString() => Title;
 }

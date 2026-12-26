@@ -67,6 +67,23 @@
   ],
   "validResults": [
     {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"event","id":"evt_complex","version":"v1","sourceId":"cal_demo","title":"复杂提醒待核对",
+        "writable":false,"when":{"start":"2031-06-10T09:00:00Z","end":"2031-06-10T10:00:00Z","timeZone":"UTC"}}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"event","id":"evt_alarm","version":"v1","sourceId":"cal_demo","title":"提醒示例",
+        "writable":false,"when":{"start":"2031-06-10T09:00:00Z","end":"2031-06-10T10:00:00Z","timeZone":"UTC"},
+        "reminderMinutes":15}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"event","id":"evt_start","version":"v1","sourceId":"cal_demo","title":"开始时提醒",
+        "writable":false,"when":{"start":"2031-06-10T09:00:00Z","end":"2031-06-10T10:00:00Z","timeZone":"UTC"},
+        "reminderMinutes":0}
+    },
+    {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":true,
       "warnings":["outsideWindow","partial"],"data":{"kind":"page","items":[],"nextCursor":null}
     },
@@ -126,6 +143,7 @@
             "title": "示例评审",
             "sourceId": "cal_demo",
             "writable": true,
+            "reminderMinutes": null,
             "when": {
               "start": "2031-06-10T09:00:00+08:00",
               "end": "2031-06-10T10:00:00+08:00",
@@ -158,6 +176,7 @@
         "title": "示例评审",
         "sourceId": "cal_demo",
         "writable": true,
+        "reminderMinutes": null,
         "when": {
           "start": "2031-06-10T09:00:00+08:00",
           "end": "2031-06-10T10:00:00+08:00",
@@ -271,6 +290,12 @@
     }
   ],
   "invalidResults": [
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"event","id":"evt_range","version":"v1","sourceId":"cal_demo","title":"超出提醒范围",
+        "writable":false,"when":{"start":"2031-06-10T09:00:00Z","end":"2031-06-10T10:00:00Z","timeZone":"UTC"},
+        "reminderMinutes":40321}
+    },
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":true,
       "warnings":["unknownIssue"],"data":{"kind":"page","items":[],"nextCursor":null}

@@ -90,7 +90,8 @@ internal static partial class EventDocument
             if (item == null || !item.AllDay && (item.Start.Offset != TimeSpan.Zero ||
                 item.End.Offset != TimeSpan.Zero || fields.Any(l => l.Head.Contains(";TZID=", StringComparison.OrdinalIgnoreCase))))
                 return null;
-            if (item.Start < until && item.End > from) results.Add((key, item));
+            // Server expansion may omit the master's alarms. An instance cannot establish their absence.
+            if (item.Start < until && item.End > from) results.Add((key, item with { UnresolvedReminder = true }));
         }
         return results;
     }

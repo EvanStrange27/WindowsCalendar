@@ -22,6 +22,10 @@ codex mcp get windowscalendar-demo
 
 在新会话中只调用 `windowscalendar-demo` 的 `system_status`，核对 `mode=demo`。需要停止使用时，先撤销授权，再运行 `codex mcp remove windowscalendar-demo` 移除自己添加的注册。账户区使用单独的 `windowscalendar` 名称，需去掉 `--demo`。预览包的 `Assistants.txt` 附有两套步骤和排查说明。
 
+### 如何理解日程提醒
+
+在 `agenda_list`、`event_list` 和 `event_get` 中检查日程的 `reminderMinutes`。整数表示相对开始时刻的提前分钟数，零表示开始时。值为 `null` 代表当前原件没有列出提醒。缺少该字段表示无法确认，应在原日历核对。助手不应把这三种结果混为一谈，也不能据此判断手机收到通知。带提醒的 iCloud 日程只读，演示区才支持提交提醒字段。
+
 ### 本地演示
 
 按 [首页](../README.md) 构建并启动 `WindowsCalendar.exe --demo`。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。

@@ -77,7 +77,7 @@ internal sealed partial class AccountWorkspace
             var when = item.When!;
             return new Appointment(row.Id.ToString("N"), item.Title, when.Start, when.End, item.SourceId,
                 calendar.Name, when.AllDay, calendar.DisplayColor, checked((int)row.Revision),
-                item.Location, item.Notes, item.ReminderMinutes, when.Zone);
+                item.Location, item.Notes, item.ReminderMinutes, when.Zone, item.UnresolvedReminder);
         });
         book.DisplayCalendarSnapshot(local.OrderBy(e => e.Start), unsupported, from, until);
     }

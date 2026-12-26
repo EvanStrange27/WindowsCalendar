@@ -196,7 +196,7 @@ public sealed partial class ICloudClient : IDisposable
                     events.Add(item);
                     if (verified == null) continue;
                     var span = new EventSpan(item.Start, item.End, item.AllDay ? DemoWorkspace.Zone : "UTC", item.AllDay);
-                    var data = new ItemData(calendar.Id, item.Title, When: span);
+                    var data = new ItemData(calendar.Id, item.Title, When: span, UnresolvedReminder: item.UnresolvedReminder);
                     verified[calendar.Id].Add(new RemoteItem(address.AbsolutePath + "#" + key, tag, data, false,
                         UniqueId: uid, Recurring: true));
                 }

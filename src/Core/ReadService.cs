@@ -271,9 +271,9 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         var data = new Dictionary<string, object?>
         {
             ["kind"] = "event", ["id"] = entry.Id, ["version"] = $"v{entry.Revision}", ["sourceId"] = entry.SourceId,
-            ["title"] = Title(entry.Title), ["writable"] = CanModify(entry.Id), ["when"] = when,
-            ["reminderMinutes"] = entry.ReminderMinutes
+            ["title"] = Title(entry.Title), ["writable"] = CanModify(entry.Id), ["when"] = when
         };
+        if (!entry.UnresolvedReminder) data["reminderMinutes"] = entry.ReminderMinutes;
         if (book.Demo || scope?.Locations == true) data["location"] = Detail(entry.Location, 256);
         if (includeNotes) data["notes"] = Detail(entry.Notes, 4096);
         return data;

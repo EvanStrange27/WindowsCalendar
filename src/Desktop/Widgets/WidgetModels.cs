@@ -11,8 +11,18 @@ internal static class WidgetFonts
 
 public sealed record Source(string Scope, string Name, string Accent);
 
+internal static class ReminderText
+{
+    internal static string Describe(int? minutes, bool unresolved) => unresolved ? "提醒请在原日历核对" : minutes switch
+    {
+        null => "",
+        0 => "开始时提醒",
+        _ => $"提前 {minutes} 分钟提醒"
+    };
+}
+
 public sealed record Entry(string Title, DateTime Start, DateTime End, bool AllDay, Source Source,
-    string Id = "", string Location = "")
+    string Id = "", string Location = "", string Reminder = "")
 {
     public TimeSpan Travel => TimeSpan.Zero;
     public bool Holiday => false;

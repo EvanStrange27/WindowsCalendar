@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P4.7 在包内增加助手接入窗口及独立操作说明。已在含中文和空格的解压目录验证 Codex，未修改现用客户端。下一项核对 iCloud 提醒的只读显示和复杂日程保护。Dot 实际端、正式签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P3.5 补齐普通 iCloud 定时日程的单个相对提醒显示。含提醒的原件继续只读，不能确认的提醒回到原日历核对。下一步从最新提交复验包内程序，继续检查助手和桌面使用体验。Dot 实际端、正式签名与稳定升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -538,6 +538,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>ee005fd</code> 继续。设置中加入按当前模式显示的「连接 Codex 与 Dot」。可复制命令、参数和核对连接的指令，仅在用户按下复制时访问剪贴板。缺程序不回退到其他路径，暂停和隐私时关闭说明。打包增加独立的 <code>Assistants.txt</code>。</li>
 <li><code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 从缺少窗口开始，最终 179 项通过。<code>scripts/New-Preview.ps1 -VerifyApps -VerifyCodex</code> 在本阶段工作树验证 822 项离线检查、23 个包内文件、179 项包内 WPF、7 项更新演练、18 个演示工具和隔离 Codex 注册、路径、审批、重试与移除。首次界面测试把从属窗口当成了顶层窗口。修复测试查找后从同一解压目录运行 <code>scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory &lt;本轮解压目录&gt;</code> 分别传 <code>-ExerciseLifecycle</code> 和 <code>-ExerciseScope</code>，全部通过。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。</li>
 <li>暂存测试包仅用于验证。正式交接前从干净提交再打包。没有修改用户的 Codex 或 Dot 配置，没有向 Dot 发送内容。</li>
+</ul>
+<h4>P3.5 · 单次提醒只读显示与复杂日程保护</h4>
+<ul>
+<li>从 <code>73c8fe8</code> 继续。先修改 v1 工具说明、结果和样例，<code>pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1</code> 通过 53 项。保持原可选字段，区分提前分钟、原件无提醒和无法确认三种情况。补齐非跟踪读取、原件保护、加密工作区、桌面提示与双端详情。</li>
+<li><code>dotnet run -c Release --project tests/ICloud.Tests --no-restore</code> 从缺少数据属性到 191 项通过。<code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 首次缺少界面字段。补齐后 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 869 项（含 184 项 WPF），零警告零错误。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 通过双端测试。<code>node scripts/Build-Docs.cjs</code> 刷新离线版。</li>
+<li>仅用虚构记录和临时目录，未发送或设置提醒、未修改账户。仍需在单独授权和限定的用例中验证真实设备提醒显示。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -948,6 +954,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P3.4 · 只读重复实例</h4>
 <p>对有唯一系列标识和强版本的重复资源，用 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-9.6.5">CalDAV expand</a> 在同一时间窗内请求服务端展开。按原资源路径与 RECURRENCE-ID 区分实例，首例无该属性时取起始值。只显示与时间窗相交的未取消实例。展开结果仅保留只读投影，不参与回写，不触发提醒或邀请。</p>
 <p>每本日历一次最多处理 64 个系列，每批 8 个资源，每个系列最多 512 个实例，总上限 4096。超限、服务不支持或无法验证的系列计入跳过数。若原资源版本变化、响应不完整或服务限流，停止本次读取。真实服务的支持情况待核验。</p>
+<h4>P3.5 · 提醒只读显示</h4>
+<p>对普通定时日程，仅读取一组可确认的 <code>VALARM</code> 显示提醒。其触发时间须相对开始时刻，精度为整分钟，范围为开始时至提前 40320 分钟。支持小时、分钟和能整除为分钟的秒数。不会取提醒文字当作日程备注，也不会在 Windows 生成通知。存在提醒时禁用日程编辑，保留原始内容。</p>
+<p>多重提醒、重复触发、绝对时间、全天、相对结束、重复实例以及无法识别的结构不能直接化成提前分钟数。此时提示在原日历核对。按周或自然日的时长可能跨越夏令时变化，也不直接换算。参见 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.3.6">RFC 5545 时长</a>、<a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.6.6">提醒组件</a> 和 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.6.3">触发器</a>。</p>
 <h4>P4.3 账户审批时的版本核对</h4>
 <p>助手修改现有项目必须传回预览的原版本。用户批准后只刷新目标来源。有效期、来源、访问范围或版本变化会中止。适配器在提交前再次核对版本和原字段，自动化操作禁止静默合并。iCloud 保持强 ETag 条件写入，Outlook 仍有最终读取与保存之间的竞争窗口。请求编号、状态和原件保存在当前用户的受保护存储中。已提交且结果不明的请求不得因重试或恢复连接重新发出。</p>
 <h4>P4.4 主动刷新</h4>
@@ -1100,6 +1109,8 @@ codex mcp add windowscalendar-demo -- $cli mcp serve --stdio --demo
 codex mcp get windowscalendar-demo
 </code></pre>
 <p>在新会话中只调用 <code>windowscalendar-demo</code> 的 <code>system_status</code>，核对 <code>mode=demo</code>。需要停止使用时，先撤销授权，再运行 <code>codex mcp remove windowscalendar-demo</code> 移除自己添加的注册。账户区使用单独的 <code>windowscalendar</code> 名称，需去掉 <code>--demo</code>。预览包的 <code>Assistants.txt</code> 附有两套步骤和排查说明。</p>
+<h4>如何理解日程提醒</h4>
+<p>在 <code>agenda_list</code>、<code>event_list</code> 和 <code>event_get</code> 中检查日程的 <code>reminderMinutes</code>。整数表示相对开始时刻的提前分钟数，零表示开始时。值为 <code>null</code> 代表当前原件没有列出提醒。缺少该字段表示无法确认，应在原日历核对。助手不应把这三种结果混为一谈，也不能据此判断手机收到通知。带提醒的 iCloud 日程只读，演示区才支持提交提醒字段。</p>
 <h4>本地演示</h4>
 <p>按 <a href="#start">首页</a> 构建并启动 <code>WindowsCalendar.exe --demo</code>。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。</p>
 <pre><code class="language-powershell">$wcal = &#39;.\src\Automation\bin\Debug\net10.0-windows\wcal.exe&#39;
@@ -1352,6 +1363,7 @@ codex mcp get windowscalendar
 <p>日程写入我选定的 iCloud 日历，默认是「工作」。待办写入个人 Outlook 清单。两类记录不能相互替代。只读请求请直接查询。改动前展示实际目标、日期、时区和前后差异。有同名事项就列出候选让我选。删除始终等待本机确认。结果不明时查原请求状态，避免重复写入。请只报告能验证到的事实，不能把写入 Outlook 说成手机已收到。</p>
 </blockquote>
 <h3>🧭 任务速查</h3>
+<p>日程里的 <code>reminderMinutes</code> 为零表示开始时提醒，空值表示原件没有列出提醒，缺少字段时请说明需要在原日历核对。不要把手机通知当作已送达。含提醒的 iCloud 日程当前只读。</p>
 <div class="table-box" tabindex="0"><table>
 <thead>
 <tr>
@@ -1591,7 +1603,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <tr>
 <td>E04</td>
 <td>运行 <code>contracts/v1/Test-Contracts.ps1</code></td>
-<td>18 份正常输入、11 份非法输入、14 份正常结果、6 份非法结果，合计 49 项符合预期</td>
+<td>18 份正常输入、11 份非法输入、17 份正常结果、7 份非法结果，合计 53 项符合预期</td>
 <td>契约通过</td>
 </tr>
 </tbody></table></div>
@@ -1676,7 +1688,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>C04</td>
 <td>查看含改期、取消、邀请与多重提醒的重复系列</td>
 <td>实例不重不漏，不支持的写操作无入口，原始字段未被覆盖或触发邮件</td>
-<td>待测</td>
+<td>隔离展开与提醒保护通过，真机待验，见 P3.4、P3.5</td>
 </tr>
 <tr>
 <td>S01</td>
@@ -1871,6 +1883,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P3.5 · 单次提醒只读显示与复杂日程保护</h4>
+<ul>
+<li>模拟 CalDAV 覆盖提前、开始时、折行、计时单位、多重及重复触发、绝对时间、已处理标记、版本和异常结构。提醒内容没有进入日程备注。单个或多个提醒均阻止写入。重复实例不推断无提醒。</li>
+<li>桌面详情页切换日程时会清除旧提示。CLI 与 MCP 的详情、列表和议程区分数值、空值与省略，未授权字段不返回。没有真实账户写入或手机通知送达证据。</li>
 </ul>
 <h4>P4.7 · 从预览包接入 Codex 与 Dot</h4>
 <ul>

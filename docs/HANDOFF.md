@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P4.7 在包内增加助手接入窗口及独立操作说明。已在含中文和空格的解压目录验证 Codex，未修改现用客户端。下一项核对 iCloud 提醒的只读显示和复杂日程保护。Dot 实际端、正式签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P3.5 补齐普通 iCloud 定时日程的单个相对提醒显示。含提醒的原件继续只读，不能确认的提醒回到原日历核对。下一步从最新提交复验包内程序，继续检查助手和桌面使用体验。Dot 实际端、正式签名与稳定升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -274,5 +274,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `ee005fd` 继续。设置中加入按当前模式显示的「连接 Codex 与 Dot」。可复制命令、参数和核对连接的指令，仅在用户按下复制时访问剪贴板。缺程序不回退到其他路径，暂停和隐私时关闭说明。打包增加独立的 `Assistants.txt`。
 - `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 从缺少窗口开始，最终 179 项通过。`scripts/New-Preview.ps1 -VerifyApps -VerifyCodex` 在本阶段工作树验证 822 项离线检查、23 个包内文件、179 项包内 WPF、7 项更新演练、18 个演示工具和隔离 Codex 注册、路径、审批、重试与移除。首次界面测试把从属窗口当成了顶层窗口。修复测试查找后从同一解压目录运行 `scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <本轮解压目录>` 分别传 `-ExerciseLifecycle` 和 `-ExerciseScope`，全部通过。`node scripts/Build-Docs.cjs` 刷新离线版。
 - 暂存测试包仅用于验证。正式交接前从干净提交再打包。没有修改用户的 Codex 或 Dot 配置，没有向 Dot 发送内容。
+
+### P3.5 · 单次提醒只读显示与复杂日程保护
+
+- 从 `73c8fe8` 继续。先修改 v1 工具说明、结果和样例，`pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1` 通过 53 项。保持原可选字段，区分提前分钟、原件无提醒和无法确认三种情况。补齐非跟踪读取、原件保护、加密工作区、桌面提示与双端详情。
+- `dotnet run -c Release --project tests/ICloud.Tests --no-restore` 从缺少数据属性到 191 项通过。`dotnet run --project tests/Desktop.Tests -c Release --no-restore` 首次缺少界面字段。补齐后 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 869 项（含 184 项 WPF），零警告零错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过双端测试。`node scripts/Build-Docs.cjs` 刷新离线版。
+- 仅用虚构记录和临时目录，未发送或设置提醒、未修改账户。仍需在单独授权和限定的用例中验证真实设备提醒显示。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

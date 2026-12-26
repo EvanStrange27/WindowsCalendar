@@ -133,6 +133,8 @@
                       <TextBox x:Name="EndTime" Width="62" MaxLength="5" AutomationProperties.Name="结束时间"/>
                     </Border>
                   </StackPanel>
+                    <TextBlock x:Name="ReminderInfo" Visibility="Collapsed" TextWrapping="Wrap"
+                               Foreground="#595960" Margin="68,10,0,0" FontSize="13"/>
                 </StackPanel>
                 <StackPanel x:Name="TaskFields">
                   <CheckBox x:Name="Done" Content="已完成" Margin="0,18,0,14"/>

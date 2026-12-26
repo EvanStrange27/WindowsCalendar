@@ -22,7 +22,7 @@
     },
     {
       "name": "agenda_list",
-      "description": "按本地日期汇总已授权的日程和待办。结束日期不计入。检查 stale 和 warnings，不要将不完整结果当作空闲。",
+      "description": "按本地日期汇总已授权的日程和待办。结束日期不计入。检查 stale 和 warnings，不要将不完整结果当作空闲。日程省略 reminderMinutes 表示无法确认提醒。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -52,7 +52,7 @@
     },
     {
       "name": "event_list",
-      "description": "查询与时间区间相交的日程实例。结束时刻不计入。",
+      "description": "查询与时间区间相交的日程实例。结束时刻不计入。reminderMinutes 为提前分钟数，0 表示开始时提醒，省略时须在原日历核对。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -113,7 +113,7 @@
     },
     {
       "name": "event_get",
-      "description": "按不透明 ID 获取一条日程及版本。默认省略备注。",
+      "description": "按不透明 ID 获取一条日程及版本。默认省略备注。reminderMinutes 为 null 表示原件未列出提醒，省略表示提醒无法确认。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -127,7 +127,7 @@
     },
     {
       "name": "event_create",
-      "description": "预览新增日程及实际目标。iCloud 仅支持已选中且获写入授权的默认日历，需本机批准。未提交。",
+      "description": "预览新增日程及实际目标。iCloud 仅支持已选中且获写入授权的默认日历，需本机批准。提醒设置仅限演示区。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -191,7 +191,7 @@
     },
     {
       "name": "event_update",
-      "description": "预览对单条日程的局部修改。仅接受原版本，无法修改重复实例、邀请或复杂提醒。未提交。",
+      "description": "预览对单条日程的局部修改。仅接受原版本。含提醒、邀请或重复的 iCloud 日程只读。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {

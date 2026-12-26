@@ -105,7 +105,8 @@ internal sealed class PanelWindow : Window
             e.AllDay ? e.Start.Date : e.Start.LocalDateTime, e.AllDay ? e.End.Date : e.End.LocalDateTime,
             e.AllDay, new Source(e.SourceId, state.Privacy ? "日历" : e.SourceName,
                 e.Accent ?? (e.SourceId == "cal_work" ? "#2489DC" : "#E12648")), e.Id,
-                state.Privacy ? "" : e.Location ?? "")).ToArray();
+                state.Privacy ? "" : e.Location ?? "",
+                state.Privacy ? "" : ReminderText.Describe(e.ReminderMinutes, e.UnresolvedReminder))).ToArray();
         var canvas = new Canvas { Width = LogicalSize.Width, Height = LogicalSize.Height };
         void Place(FrameworkElement element, double x, double y)
         {
