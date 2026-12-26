@@ -29,7 +29,7 @@ internal partial class SettingsWindow : Window
         this.stopping = stopping;
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height - 20;
-        Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  账户预览");
+        RestoreHeadline(desktop);
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
             "默认只读。两个来源均可选择本机加密保存和逐条确认编辑。自动化须另行授权。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
@@ -49,6 +49,7 @@ internal partial class SettingsWindow : Window
         LayoutChoice.SelectionChanged += (_, _) => { if (!syncing) { state.Layout = LayoutChoice.SelectedIndex; refresh(); } };
         ThemeChoice.SelectionChanged += (_, _) => { if (!syncing) { state.Theme = (ThemePreference)ThemeChoice.SelectedIndex; refresh(); } };
         ScaleChoice.ValueChanged += (_, _) => { if (!syncing) { state.Scale = ScaleChoice.Value / 100; refresh(); } };
+        OpacityChoice.ValueChanged += (_, _) => { if (!syncing) { state.Opacity = OpacityChoice.Value / 100; refresh(); } };
         void ApplyPrivacy(object sender, RoutedEventArgs e)
         {
             if (!syncing && Private.IsChecked != state.Privacy) privacy();
@@ -77,6 +78,14 @@ internal partial class SettingsWindow : Window
         Pause.Unchecked += ApplyPause;
         LockPosition.Checked += ApplyLock;
         LockPosition.Unchecked += ApplyLock;
+        void ApplyThrough(object sender, RoutedEventArgs args)
+        {
+            if (syncing || !Through.IsEnabled) return;
+            state.ClickThrough = Through.IsChecked == true;
+            refresh();
+        }
+        Through.Checked += ApplyThrough;
+        Through.Unchecked += ApplyThrough;
         Compat.Checked += ApplyCompatibility;
         Compat.Unchecked += ApplyCompatibility;
         Update.Click += (_, _) => CheckNow();
@@ -95,8 +104,20 @@ internal partial class SettingsWindow : Window
 
     internal void ShowRecovery()
     {
+        SetTrayAvailable(false);
         trayFailed = true;
         Headline.Text = "托盘不可用，请从此窗口重启或退出。";
+    }
+
+    internal void RestoreHeadline(bool desktop) =>
+        Headline.Text = (desktop ? "桌面组件" : "兼容窗口") + (demo ? "  ·  离线演示" : "  ·  账户预览");
+
+    internal void SetTrayAvailable(bool available)
+    {
+        Through.IsEnabled = available;
+        if (available) trayFailed = false;
+        else state.ClickThrough = false;
+        Sync();
     }
 
     internal void SetAccess(bool enabled)
@@ -113,6 +134,9 @@ internal partial class SettingsWindow : Window
         ThemeChoice.SelectedIndex = (int)state.Theme;
         ScaleChoice.Value = state.Scale * 100;
         SizeText.Text = $"{ScaleChoice.Value:0}%";
+        OpacityChoice.Value = state.Opacity * 100;
+        OpacityText.Text = $"{OpacityChoice.Value:0}%";
+        Through.IsChecked = state.ClickThrough;
         Private.IsChecked = state.Privacy;
         Pause.IsChecked = state.Paused;
         LockPosition.IsChecked = state.Locked;

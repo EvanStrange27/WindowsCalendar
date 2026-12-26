@@ -16,6 +16,7 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
     public bool Ready { get; private set; }
     public event Action? Toggle;
     public event Action? Failed;
+    public event Action? Restored;
 
     public Tray(bool demo)
     {
@@ -68,8 +69,10 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
     {
         if (m.Msg == taskbarCreated && taskbarCreated != 0 && data.Window != 0)
         {
+            bool hadIcon = Ready;
             Ready = Shell_NotifyIcon(Modify, ref data) || Shell_NotifyIcon(Add, ref data);
             if (!Ready) Failed?.Invoke();
+            else if (!hadIcon) Restored?.Invoke();
         }
         if (m.Msg == Callback && m.WParam == 1)
         {

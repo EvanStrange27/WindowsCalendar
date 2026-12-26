@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。从 P4.6 先补 P6.1 演示生命周期测试，接下来完善位置、透明度、点击穿透和托盘失效恢复，仍需本地升级和回滚演练。Dot 尚未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.2 完成透明度、独立点击穿透和重置布局。下一步复查日历五种布局和双主题，补齐本机打包与回滚验收。尚无 Dot 和多屏实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -505,6 +505,11 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><code>dotnet run --project tests/Desktop.Tests --no-restore</code> 137 项通过。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseLifecycle</code> 首次未取得替换进程的退出码，改为提前保留句柄后通过。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 697 项，零警告零错误。<code>scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex -ExerciseLifecycle</code> 及同脚本 <code>-ExerciseScope</code> 均通过。<code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
 <li>未重启 Explorer、注销、调整显示器或触碰用户的 Outlook 和 iCloud。尚无物理多屏、长时休眠或 Dot 端到端证据。</li>
 </ul>
+<h4>P6.2 · 面板不透明度、点击穿透和托盘恢复</h4>
+<ul>
+<li>接续 <code>c521eb7</code>。面板缩放与不透明度分别设置，锁定位置与穿透分开。原生样式仅改本应用分层窗口，开启前检查托盘状态。异常时撤销穿透并提供管理窗口，重置恢复点击和默认不透明度。更新复用声明。</li>
+<li><code>dotnet run --project tests/Desktop.Tests --no-restore</code> 从缺少窗口样式方法到 143 项通过。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 703 项通过，零警告零错误。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle</code> 通过。<code>node scripts/Build-Docs.cjs</code> 重建离线版。未实际重启 Explorer 或点击其他应用。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -593,6 +598,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>默认由手机和原客户端处理提醒。可另开 Windows 本地通知。按来源、条目、发生时间和提醒时间去重，改期或删除时撤销旧通知。使用 Outlook 原生提醒时提示可能重复。</li>
 <li>锁定位置只禁用拖动。点击穿透单独开启，并先确认托盘可用。隐私模式隐藏标题、地点、备注与任务详情，托盘提示和通知也须遵守。</li>
 </ul>
+<p><strong>P6.2 面板操作。</strong> 不透明度可在 55% 至 100% 间调整。穿透只改变本程序分层面板的鼠标命中行为，设置与托盘不受影响。托盘异常时撤销穿透。重置布局可恢复正常点击、缩放和不透明度，保留隐私与暂停状态。参见 <a href="https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows">Windows 分层窗口</a>与<a href="https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowlongw">更新窗口样式</a>。</p>
 <h4>首次连接</h4>
 <ol>
 <li><strong>先显示面板。</strong> 无账户时显示两个独立连接入口。演示模式只操作虚构记录，使用独立数据目录，禁用网络、正式账户、开机启动和真实更新安装。</li>
@@ -1812,6 +1818,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P6.2 · 面板不透明度、点击穿透和托盘恢复</h4>
+<ul>
+<li>在独立分层窗口开启穿透并读取原生样式，再关闭并核对已移除。模拟托盘丢失时自动撤销，位置锁定不受穿透切换影响。实际演示进程重启后保留 75% 不透明度和穿透开关。重置后恢复 100% 和正常点击，暂停与隐私仍启用。</li>
+<li>未借用用户其他窗口验证实际鼠标落点，尚缺跨屏缩放、Explorer 重建和锁屏复核。</li>
 </ul>
 <h4>P6.1 · 单实例、权限、暂停与草稿跨进程恢复</h4>
 <ul>

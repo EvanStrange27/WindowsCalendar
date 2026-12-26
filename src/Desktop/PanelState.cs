@@ -13,6 +13,8 @@ internal sealed class PanelState
     public bool Hidden { get; set; }
     public bool HintShown { get; set; }
     public bool Locked { get; set; }
+    public bool ClickThrough { get; set; }
+    public double Opacity { get; set; } = 1;
     public bool Privacy { get; set; }
     public bool Paused { get; set; }
     public bool Compatibility { get; set; }
@@ -31,6 +33,10 @@ internal sealed class PanelState
         string path = PathFor(book.Demo);
         if (!File.Exists(path)) return new();
         var state = JsonSerializer.Deserialize<PanelState>(File.ReadAllText(path)) ?? throw new JsonException();
+        state.Opacity = Math.Clamp(state.Opacity, .55, 1);
+        state.Scale = Math.Clamp(state.Scale, .6, 1.3);
+        if (state.Layout is < 0 or > 4) state.Layout = 0;
+        if (!Enum.IsDefined(state.Theme)) state.Theme = Widgets.ThemePreference.System;
         if (book.Demo && state.CompletedDemoIds is { } ids)
             foreach (var task in book.Tasks)
                 if (task.Completed != ids.Contains(task.Id)) book.Apply(book.PreviewToggle(task.Id)!);

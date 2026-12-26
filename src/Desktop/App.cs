@@ -125,8 +125,14 @@ internal sealed partial class App : Application
         }
         tray.Toggle += Toggle;
         tray.Failed += Rescue;
+        tray.Restored += () =>
+        {
+            settings?.SetTrayAvailable(true);
+            settings?.RestoreHeadline(panel.OnDesktop);
+        };
         tray.AddItem("显示 / 隐藏面板", Toggle);
         tray.AddItem("锁定位置", () => { state.Locked = !state.Locked; settings?.Sync(); Save(); }, () => state.Locked);
+        tray.AddItem("点击穿透", () => { state.ClickThrough = !state.ClickThrough; Refresh(); }, () => state.ClickThrough);
         tray.AddItem("重置布局", Reset);
         tray.Separator();
         tray.AddItem("隐私模式", TogglePrivacy, () => state.Privacy);
@@ -204,15 +210,34 @@ internal sealed partial class App : Application
         state.Position(panel);
         panel.Tick();
         panel.Show();
+        ApplyPanelSettings();
         if (panel.OnDesktop) panel.CheckLayer();
         else panel.Activate();
     }
 
     private void Rescue()
     {
+        state.ClickThrough = false;
         ShowPanel();
         OpenSettings();
         settings!.ShowRecovery();
+        Save();
+    }
+
+    private void ApplyPanelSettings()
+    {
+        panel.Opacity = state.Opacity;
+        state.ClickThrough &= tray.Ready;
+        if (!DesktopLayer.SetClickThrough(panel, state.ClickThrough))
+        {
+            state.ClickThrough = false;
+            settings?.Sync();
+            if (DesktopLayer.IsClickThrough(panel))
+            {
+                OpenSettings();
+                settings!.Headline.Text = "暂时无法恢复面板点击。请在设置中重启应用。";
+            }
+        }
     }
 
     private void Toggle()
@@ -231,6 +256,8 @@ internal sealed partial class App : Application
     private void Reset()
     {
         state.Locked = false;
+        state.ClickThrough = false;
+        state.Opacity = 1;
         state.Scale = 1;
         state.Layout = 0;
         state.Position(panel, true);
@@ -261,6 +288,7 @@ internal sealed partial class App : Application
         }
         if (state.Privacy) agenda?.HidePrivate();
         panel.RefreshView();
+        ApplyPanelSettings();
         settings?.Sync();
         Save();
     }
@@ -420,6 +448,7 @@ internal sealed partial class App : Application
             settings.EditorRequested += () => OpenAgenda(new());
             settings.Automation.Click += (_, _) => OpenAccess();
             settings.Activity.Click += (_, _) => OpenActivity();
+            settings.SetTrayAvailable(tray.Ready);
             settings.PermissionChanged += SetPermission;
             settings.RequestsOpened += () => ShowApproval(true);
             SyncApprovals();

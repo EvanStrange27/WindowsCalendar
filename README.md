@@ -22,6 +22,8 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 
 日历视图改编自 [WinMacCalendar](third-party/WinMacCalendar/NOTICE.md)，保留原组件比例、连续圆角、农历和日历色。字体由系统提供，大字日期使用自绘数字。CLI 与 MCP 演示见 [接入手册](docs/automation.md)。
 
+设置里可调节布局、主题、缩放和不透明度。锁定位置只会禁止拖动。「点击穿透」会把鼠标操作交给下方窗口。右键托盘图标可解除穿透或「重置布局」，重新获得面板控制。托盘不可用时会关闭穿透并显示设置窗口。
+
 **用 Codex 或 Dot 测试演示区**　在同一 Windows 会话使用 `wcal.exe mcp serve --stdio --demo` 或 `wcal.exe system status --demo --json`。默认七个只读工具。要测试全部 18 个工具，勾选设置里的「允许 CLI 和 MCP 申请修改演示区」，申请提交后到 电脑上核对。可在托盘「自动化审批」找回稍后处理的申请。每条单独批准，重启恢复只读。Dot 需要单独连接此电脑，具体客户端实测见[验收记录](docs/acceptance.md)。
 
 在无参数模式，点「⋯ → 选择经典 Outlook 任务清单」，核对个人账户并选择清单后点「读取待办」。若已启动经典 Outlook 但接口尚不可用，可勾选「允许激活」后刷新清单。此选项可能启动进程，仅本次窗口有效。默认只在内存中显示只读内容。可另选将清单加密保存在当前用户的本机目录，重新启动应用后仍需重新选择和核对。隐私或暂停状态下不会发起读取。

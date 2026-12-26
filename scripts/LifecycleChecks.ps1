@@ -72,6 +72,12 @@ function Test-DemoLifecycle {
     $box.SetValue($marker)
     if ($box.Current.Value -ne $marker) { throw 'Fixture typing failed' }
     Switch-FixtureSetting LockPosition
+    $opacity = (Get-FixtureControl $settings OpacityChoice).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
+    $opacity.SetValue(75)
+    Switch-FixtureSetting Through
+    if ((Get-FixtureControl $settings Through).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'On') {
+        throw 'Cannot enable click-through on fixture panel'
+    }
     Switch-FixtureSetting Pause
     $paused = Test-ReadCall 'system_status' @{}
     if (!$paused.paused -or $paused.access -ne 'read' -or (Get-FixtureControl $settings AllowChanges).Current.IsEnabled) {
@@ -87,6 +93,12 @@ function Test-DemoLifecycle {
         (Get-FixtureControl $settings LockPosition).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'On') {
         throw 'Restart lost pause, privacy or position lock'
     }
+    $opacity = (Get-FixtureControl $settings OpacityChoice).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
+    $through = (Get-FixtureControl $settings Through).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+    if ($opacity.Current.Value -ne 75 -or $through.Current.ToggleState -ne 'On') { throw 'Panel appearance not restored' }
+    Invoke-FixtureButton $settings Reset
+    if ($opacity.Current.Value -ne 100 -or $through.Current.ToggleState -ne 'Off' -or
+        (Test-ReadCall 'system_status' @{}).access -ne 'disabled') { throw 'Layout reset changed privacy or lost input' }
     Switch-FixtureSetting Private
     Switch-FixtureSetting Pause
     if ((Test-ReadCall 'system_status' @{}).access -ne 'read' -or
@@ -114,5 +126,5 @@ function Test-DemoLifecycle {
     if ($null -eq $desktop.ExitCode) { throw 'Missing exit code from replacement' }
     if ($desktop.ExitCode -ne 0) { throw "Unexpected demo exit code $($desktop.ExitCode)" }
     $null = Test-ReadCall 'system_status' @{} 6 'HOST_UNAVAILABLE'
-    'Passed second launch, pause, privacy, lock, restart, draft recovery, live MCP reconnect, save and exit'
+    'Passed second launch, pause, privacy, lock, opacity, click-through, reset, restart, draft recovery, MCP reconnect, save and exit'
 }

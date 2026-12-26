@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。从 P4.6 先补 P6.1 演示生命周期测试，接下来完善位置、透明度、点击穿透和托盘失效恢复，仍需本地升级和回滚演练。Dot 尚未实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.2 完成透明度、独立点击穿透和重置布局。下一步复查日历五种布局和双主题，补齐本机打包与回滚验收。尚无 Dot 和多屏实测。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -240,5 +240,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `e723b6d` 继续。设置与托盘同步暂停和锁定位置，系统结束会话时尝试刷新未保存的草稿。新增 `-ExerciseLifecycle`，独立演示会话通过原进程的子进程和精确可执行路径识别重启实例。
 - `dotnet run --project tests/Desktop.Tests --no-restore` 137 项通过。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseLifecycle` 首次未取得替换进程的退出码，改为提前保留句柄后通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 697 项，零警告零错误。`scripts/Test-Automation.ps1 -Configuration Release -ExerciseDemoApprovals -ExerciseCodex -ExerciseLifecycle` 及同脚本 `-ExerciseScope` 均通过。`node scripts/Build-Docs.cjs` 更新离线版。
 - 未重启 Explorer、注销、调整显示器或触碰用户的 Outlook 和 iCloud。尚无物理多屏、长时休眠或 Dot 端到端证据。
+
+### P6.2 · 面板不透明度、点击穿透和托盘恢复
+
+- 接续 `c521eb7`。面板缩放与不透明度分别设置，锁定位置与穿透分开。原生样式仅改本应用分层窗口，开启前检查托盘状态。异常时撤销穿透并提供管理窗口，重置恢复点击和默认不透明度。更新复用声明。
+- `dotnet run --project tests/Desktop.Tests --no-restore` 从缺少窗口样式方法到 143 项通过。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 703 项通过，零警告零错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle` 通过。`node scripts/Build-Docs.cjs` 重建离线版。未实际重启 Explorer 或点击其他应用。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

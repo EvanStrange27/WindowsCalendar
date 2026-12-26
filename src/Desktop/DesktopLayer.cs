@@ -14,6 +14,9 @@ internal static class DesktopLayer
 {
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
+    private const int WS_EX_TRANSPARENT = 0x00000020;
+    private const int WS_EX_LAYERED = 0x00080000;
+    private const uint SWP_FRAMECHANGED = 0x0020;
     private const int WS_EX_TOPMOST = 0x00000008;
     private const int WM_WINDOWPOSCHANGING = 0x0046;
     private const uint SWP_NOSIZE = 0x0001;
@@ -79,6 +82,29 @@ internal static class DesktopLayer
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int attrValue, int attrSize);
+
+    public static bool IsClickThrough(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        return handle != 0 && (GetStyle(handle, GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0;
+    }
+
+    public static bool SetClickThrough(Window window, bool enabled)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == 0) return false;
+        int before = GetStyle(handle, GWL_EXSTYLE);
+        if (enabled && (before & WS_EX_LAYERED) == 0) return false;
+        int after = enabled ? before | WS_EX_TRANSPARENT : before & ~WS_EX_TRANSPARENT;
+        if (before == after) return true;
+        SetStyle(handle, GWL_EXSTYLE, after);
+        const uint flags = ZPOS_FLAGS | SWP_NOZORDER | SWP_FRAMECHANGED;
+        if (SetWindowPos(handle, 0, 0, 0, 0, 0, flags) && IsClickThrough(window) == enabled) return true;
+        // A failed transition must not leave an unreachable widget.
+        SetStyle(handle, GWL_EXSTYLE, before & ~WS_EX_TRANSPARENT);
+        SetWindowPos(handle, 0, 0, 0, 0, 0, flags);
+        return false;
+    }
 
     public static bool Attach(Window w)
     {

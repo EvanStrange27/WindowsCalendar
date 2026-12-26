@@ -26,7 +26,27 @@ internal static class AgendaChecks
             refreshes == 1 && settings.DemoAccess.IsEnabled, "Tray and settings share the same pause and lock state");
         settings.LockPosition.IsChecked = false;
         check(!state.Locked && refreshes == 2, "Unlocking never toggles pause");
+        settings.OpacityChoice.Value = 75;
+        settings.Sync();
+        check(state.Opacity == .75 && settings.OpacityText.Text == "75%",
+            "Opacity changes independently of widget scale");
+        settings.SetTrayAvailable(false);
+        check(!settings.Through.IsEnabled, "No click-through without a tray");
+        settings.SetTrayAvailable(true);
+        settings.Through.IsChecked = true;
+        check(state.ClickThrough && !state.Locked, "Pass-through is independent of drag locking");
+        settings.ShowRecovery();
+        check(!state.ClickThrough && !settings.Through.IsEnabled && !settings.Through.IsChecked!.Value,
+            "Loss of the tray withdraws pass-through");
+        settings.SetTrayAvailable(true);
         settings.Close();
+        var layer = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, ShowInTaskbar = false };
+        _ = new System.Windows.Interop.WindowInteropHelper(layer).EnsureHandle();
+        check(DesktopLayer.SetClickThrough(layer, true) && DesktopLayer.IsClickThrough(layer),
+            "Layered HWND enables click-through");
+        check(DesktopLayer.SetClickThrough(layer, false) && !DesktopLayer.IsClickThrough(layer),
+            "Layered HWND restores normal hit testing");
+        layer.Close();
         var directory = Directory.CreateTempSubdirectory("WindowsCalendar-Agenda-");
         try { Test(Path.Combine(directory.FullName, "test.sqlite"), check); }
         finally { directory.Delete(true); }
