@@ -37,8 +37,12 @@ public sealed class DemoWorkspace
     {
         if (!Guid.TryParseExact(id, "N", out var key) || Queue.Item(key) is not { Value.Deleted: false } row)
             throw new ChangeRejected("NOT_FOUND");
-        return new(Guid.NewGuid(), row.Id, row.Revision, row.Value.Data);
+        return new(Guid.NewGuid(), row.Id, row.Revision, row.Value.Data, Baseline: row.Value.Data);
     }
+
+    public EditReview? Review(ItemChange draft) => Queue.Review(draft);
+    public ItemChange Resolve(EditReview review, ConflictChoice? choice = null) => Queue.Resolve(review, choice);
+    public ItemChange CopyDeletedDraft(EditReview review) => Queue.CopyDeletedDraft(review);
 
     public Operation Apply(ItemChange request, DateTimeOffset now)
     {

@@ -218,7 +218,7 @@ internal sealed class App : Application
             outlookWindow?.Close();
             cloudWindow?.Close();
         }
-        if (state.Privacy) agenda?.Hide();
+        if (state.Privacy) agenda?.HidePrivate();
         panel.RefreshView();
         settings?.Sync();
         Save();

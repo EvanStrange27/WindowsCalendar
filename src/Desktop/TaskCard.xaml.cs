@@ -59,7 +59,9 @@ public partial class TaskCard : UserControl
                 var row = new DockPanel();
                 var check = new CheckBox { Width = 28, IsChecked = task.Completed, IsEnabled = book.Demo };
                 AutomationProperties.SetName(check, task.Title);
-                check.Click += (_, _) => ToggleTask?.Invoke(task);
+                // UI Automation toggles the value without raising Click.
+                check.Checked += (_, _) => ToggleTask?.Invoke(task);
+                check.Unchecked += (_, _) => ToggleTask?.Invoke(task);
                 row.Children.Add(check);
                 var due = task.DueDate;
                 var today = DateOnly.FromDateTime(DateTime.Now);

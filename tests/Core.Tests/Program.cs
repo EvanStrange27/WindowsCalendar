@@ -23,6 +23,7 @@ Check(book.Apply(preview) == null, "Stale version");
 Check(book.Apply(book.PreviewToggle(task.Id)!) is { Completed: false, Revision: 3 }, "Reopen");
 checks += ReadChecks.Run();
 checks += UpdateChecks.Run();
+MergeChecks.Run(Check);
 empty.DisplayOutlookSnapshot("清单", [task]);
 Check(empty.Tasks.Count == 1 && empty.PreviewToggle(task.Id) == null, "Read-only Outlook");
 Check(new ReadService(empty).Handle("""{"name":"task_list","arguments":{}}""", false, false).Contains("FORBIDDEN"), "No account automation");

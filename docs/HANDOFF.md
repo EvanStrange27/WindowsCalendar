@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.3 演示桌面已接入受保护的本机存储、编辑与草稿。下一步做并发修改的三方核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。
+按 [验收清单](acceptance.md) 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.4 演示桌面已接入受保护的本机存储、编辑、草稿和三方核对。下一步接入 P2 的 Outlook 来源与条目标识、普通任务能力及投递核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。
 
 ## 📍 进度与证据
 
@@ -150,5 +150,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 用 `scripts/New-Preview.ps1` 从干净的 `33dec36` 生成 ZIP，校验 22 个文件、版本与摘要。解压后 33 项窗口检查、`scripts/Test-Automation.ps1 -PreviewDirectory <解压目录>`、同命令加 `-ExpectAccountLocked`、`node scripts/Test-Codex.mjs <解压目录>` 通过。
 - 实际解压件激活日期模板时偶尔出现重复草稿。改为只监听编辑字段，并判断净变化。运行 `dotnet run --project tests/Desktop.Tests --no-restore`，36 项通过，另走实际窗口复验。退出时若无效输入阻塞保存，会显示编辑器或隐私提示。后续用本提交重打包。
+
+### P1.4 · 三方比较与冲突选择
+
+- 先从 `582c597` 运行 `scripts/New-Preview.ps1`，371 项离线检查通过。22 个文件解压后核对版本和 SHA-256，并执行 36 项 WPF、CLI 和 MCP 双端演示及账户隔离、Codex 临时配置复测。重启演示后草稿和日程各保留一份。
+- 加入可复用的三方比较、原子另存和并排核对窗口。桌面勾选改为监听值，修正辅助功能只切换外观的问题。运行 `dotnet run --project tests/Core.Tests --no-restore`、`tests/Storage.Tests`、`tests/Desktop.Tests` 及 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，共 402 项通过，零警告或错误。
+- 用独立演示会话从桌面和编辑器并发操作，再用 `wcal task list --demo --input - --json` 复核，结果见验收。后续将外部标识、完整性和来源绑定接入相同逻辑。已有七项只读接口没有获得写权限。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

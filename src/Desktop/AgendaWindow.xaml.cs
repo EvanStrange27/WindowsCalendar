@@ -14,6 +14,7 @@ internal partial class AgendaWindow : Window
 {
     private readonly DemoWorkspace workspace;
     private readonly Action backup;
+    private readonly Func<EditReview, ReviewAction> decide;
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(550) };
     private readonly DispatcherTimer undoTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private ItemChange? current;
@@ -22,10 +23,11 @@ internal partial class AgendaWindow : Window
     private bool loading, dirty;
     private const string Hint = "仅保存在本机演示区。草稿自动保存，按 Ctrl+S 提交修改。";
 
-    internal AgendaWindow(DemoWorkspace workspace, Action backup)
+    internal AgendaWindow(DemoWorkspace workspace, Action backup, Func<EditReview, ReviewAction>? decide = null)
     {
         this.workspace = workspace;
         this.backup = backup;
+        this.decide = decide ?? Ask;
         InitializeComponent();
         FontFamily = WidgetFonts.Text;
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -57,6 +59,19 @@ internal partial class AgendaWindow : Window
             }
         };
         UpdateUndo();
+    }
+
+    private ReviewAction Ask(EditReview review)
+    {
+        var dialog = new ReviewWindow(review) { Owner = this };
+        dialog.ShowDialog();
+        return dialog.Action;
+    }
+
+    internal void HidePrivate()
+    {
+        foreach (var dialog in OwnedWindows.OfType<ReviewWindow>().ToArray()) dialog.Close();
+        Hide();
     }
 
     private void Edited()
@@ -323,11 +338,45 @@ internal partial class AgendaWindow : Window
         if (current == null) return;
         var change = ReadForm();
         if (string.IsNullOrWhiteSpace(change.Data.Title)) throw new FormatException("请填写标题。");
-        if (Unchanged(change)) return;
+        var review = workspace.Review(change);
+        if (review != null)
+        {
+            saveTimer.Stop();
+            workspace.Queue.SaveDraft(change);
+            dirty = false;
+            current = change;
+            RefreshList();
+            Protect(backup);
+            ConflictChoice? choice = null;
+            if (review.Comparison.HasConflict || review.Comparison.Latest == null)
+            {
+                switch (decide(review))
+                {
+                    case ReviewAction.Copy:
+                        LoadForm(workspace.CopyDeletedDraft(review));
+                        Protect(backup);
+                        Message.Text = "已另存为新草稿。核对后点保存。";
+                        return;
+                    case ReviewAction.Local: choice = ConflictChoice.Local; break;
+                    case ReviewAction.Latest: choice = ConflictChoice.Latest; break;
+                    default: Message.Text = "草稿已保留。"; return;
+                }
+            }
+            change = workspace.Resolve(review, choice);
+        }
+        if (Unchanged(change))
+        {
+            if (review != null)
+            {
+                LoadForm(workspace.Edit(change.ItemId.ToString("N")));
+                Message.Text = "已保留最新记录。";
+            }
+            return;
+        }
         workspace.Apply(change, DateTimeOffset.UtcNow);
         saveTimer.Stop();
         LoadForm(workspace.Edit(change.ItemId.ToString("N")));
-        Message.Text = "已保存到本机演示区。";
+        Message.Text = review == null ? "已保存到本机演示区。" : "已合并并保存到本机演示区。";
     });
 
     private void DeleteClick(object sender, RoutedEventArgs e) => Protect(() =>

@@ -37,7 +37,8 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
 }
 
 public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
-    bool Delete = false);
+    bool Delete = false, ItemData? Baseline = null);
+public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
 public sealed record LocalItem(ItemData Data, bool Deleted);
 public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly }
 public enum Delivery { Verified, NotSent, Uncertain, Conflict }
@@ -157,9 +158,48 @@ public sealed class ChangeQueue
     {
         if (draft.RequestId == Guid.Empty || draft.ItemId == Guid.Empty || requests.ContainsKey(draft.RequestId))
             throw new ChangeRejected("CONFLICT");
-        var revision = drafts.GetValueOrDefault(draft.ItemId)?.Revision ?? 0;
+        var stored = drafts.GetValueOrDefault(draft.ItemId);
+        if (stored != null && stored.Value.RequestId != draft.RequestId)
+            throw new ChangeRejected("CONFLICT");
+        var revision = stored?.Revision ?? 0;
         store.Commit(new StoreEdit(Section.Draft, draft.ItemId, revision, draft));
         drafts[draft.ItemId] = new(draft.ItemId, revision + 1, draft);
+    }
+
+    public EditReview? Review(ItemChange draft)
+    {
+        if (draft.ExpectedRevision == 0) return null;
+        var row = Item(draft.ItemId) ?? throw new ChangeRejected("NOT_FOUND");
+        if (row.Revision == draft.ExpectedRevision && !row.Value.Deleted) return null;
+        if (draft.Baseline == null || draft.ExpectedRevision >= row.Revision)
+            throw new ChangeRejected("CONFLICT");
+        return new EditReview(draft, row.Revision, ItemMerge.Compare(draft.Baseline,
+            draft.Delete ? null : draft.Data, row.Value.Deleted ? null : row.Value.Data));
+    }
+
+    // This is a desktop reconciliation step. A previously approved automation preview cannot be rebased.
+    public ItemChange Resolve(EditReview review, ConflictChoice? choice = null)
+    {
+        var row = Item(review.Draft.ItemId);
+        if (row == null || row.Value.Deleted || row.Revision != review.LatestRevision || review.Draft.Delete)
+            throw new ChangeRejected("CONFLICT");
+        var value = review.Comparison.Resolve(choice) ?? throw new ChangeRejected("CONFLICT");
+        return review.Draft with { ExpectedRevision = row.Revision, Baseline = row.Value.Data, Data = value };
+    }
+
+    public ItemChange CopyDeletedDraft(EditReview review)
+    {
+        var original = review.Draft;
+        var row = Item(original.ItemId);
+        if (row == null || !row.Value.Deleted || row.Revision != review.LatestRevision || original.Delete ||
+            !drafts.TryGetValue(original.ItemId, out var saved) || saved.Value != original)
+            throw new ChangeRejected("CONFLICT");
+        var copy = new ItemChange(Guid.NewGuid(), Guid.NewGuid(), 0, original.Data);
+        store.Commit(new(Section.Draft, original.ItemId, saved.Revision, null),
+            new(Section.Draft, copy.ItemId, 0, copy));
+        drafts.Remove(original.ItemId);
+        drafts[copy.ItemId] = new(copy.ItemId, 1, copy);
+        return copy;
     }
 
     public void DiscardDraft(Guid itemId)
@@ -192,7 +232,7 @@ public sealed class ChangeQueue
         var draft = drafts.GetValueOrDefault(change.ItemId);
         // The user can type again between autosave and Save. Never clear another editor's work.
         bool release = draft?.Value.RequestId == change.RequestId &&
-            draft.Value.ExpectedRevision == change.ExpectedRevision;
+            draft.Value.ExpectedRevision <= change.ExpectedRevision;
         if (release) edits.Add(new(Section.Draft, change.ItemId, draft!.Revision, null));
         store.Commit(edits.ToArray());
         entries[change.ItemId] = new(change.ItemId, change.ExpectedRevision + 1, item);

@@ -23,6 +23,15 @@ internal static class AgendaChecks
         using (var db = new WorkspaceStore(path))
         {
             var model = new DemoWorkspace(book, db);
+            var card = new TaskCard(book, new PanelState(), () => { });
+            int toggles = 0;
+            card.ToggleTask += _ => toggles++;
+            var firstBox = card.Rows.Children.OfType<DockPanel>().First().Children.OfType<CheckBox>().Single();
+            var peer = new System.Windows.Automation.Peers.CheckBoxAutomationPeer(firstBox);
+            var toggle = (System.Windows.Automation.Provider.IToggleProvider)peer;
+            toggle.Toggle();
+            toggle.Toggle();
+            check(toggles == 2, "Assistive technology completion and reopening must reach the same handler");
             var window = new AgendaWindow(model, () => db.CreateRecoveryPoint());
             window.Open(new(Day: day, NewEvent: true));
             check(window.StartDate.SelectedDate == day && window.EndDate.SelectedDate == day, "Start on selected day");
@@ -87,7 +96,41 @@ internal static class AgendaChecks
             Click(window.Undo);
             check(window.Undo.Visibility == Visibility.Collapsed && book.Events.Any(e => e.Id == created),
                 "Undo restores the same entry");
+            var task = book.Tasks.Single(t => t.Title == "Local only");
+            window.Open(new(task.Id));
+            window.Subject.Text = "Renamed";
+            model.Toggle(task, DateTimeOffset.UtcNow);
+            Click(window.Save);
+            check(book.Tasks.Single(t => t.Id == task.Id) is { Title: "Renamed", Completed: false } &&
+                model.Queue.Drafts.Count == 0, "Merge independent updates into one revision");
             window.Close();
+            var choice = ReviewAction.Cancel;
+            var conflicts = new AgendaWindow(model, () => db.CreateRecoveryPoint(), review =>
+            {
+                var compare = new ReviewWindow(review);
+                check(compare.Differences.Children.Count >= 3, "Show three copies for review");
+                compare.Close();
+                return choice;
+            });
+            conflicts.Open(new(task.Id));
+            conflicts.Subject.Text = "Mine";
+            var original = model.Edit(task.Id);
+            model.Apply(original with { Data = original.Data with { Title = "Updated separately", Notes = "new" } },
+                DateTimeOffset.UtcNow);
+            Click(conflicts.Save);
+            check(model.Queue.Drafts.Single().Data.Title == "Mine" &&
+                book.Tasks.Single(t => t.Id == task.Id).Title == "Updated separately", "Keep editing on cancel");
+            choice = ReviewAction.Local;
+            Click(conflicts.Save);
+            check(book.Tasks.Single(t => t.Id == task.Id) is { Title: "Mine", Notes: "new" } &&
+                model.Queue.Drafts.Count == 0, "Select conflicting title only");
+            model.Delete(task.Id, DateTimeOffset.UtcNow);
+            conflicts.Subject.Text = "Another";
+            choice = ReviewAction.Copy;
+            Click(conflicts.Save);
+            check(model.Queue.Drafts.Single().ExpectedRevision == 0 && conflicts.Subject.Text == "Another" &&
+                !book.Tasks.Any(t => t.Id == task.Id), "Confirm save-as without resurrection");
+            conflicts.Close();
         }
     }
 }

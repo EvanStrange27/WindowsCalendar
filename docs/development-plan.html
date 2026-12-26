@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.3 演示桌面已接入受保护的本机存储、编辑与草稿。下一步做并发修改的三方核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.4 演示桌面已接入受保护的本机存储、编辑、草稿和三方核对。下一步接入 P2 的 Outlook 来源与条目标识、普通任务能力及投递核对。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -414,6 +414,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>用 <code>scripts/New-Preview.ps1</code> 从干净的 <code>33dec36</code> 生成 ZIP，校验 22 个文件、版本与摘要。解压后 33 项窗口检查、<code>scripts/Test-Automation.ps1 -PreviewDirectory &lt;解压目录&gt;</code>、同命令加 <code>-ExpectAccountLocked</code>、<code>node scripts/Test-Codex.mjs &lt;解压目录&gt;</code> 通过。</li>
 <li>实际解压件激活日期模板时偶尔出现重复草稿。改为只监听编辑字段，并判断净变化。运行 <code>dotnet run --project tests/Desktop.Tests --no-restore</code>，36 项通过，另走实际窗口复验。退出时若无效输入阻塞保存，会显示编辑器或隐私提示。后续用本提交重打包。</li>
+</ul>
+<h4>P1.4 · 三方比较与冲突选择</h4>
+<ul>
+<li>先从 <code>582c597</code> 运行 <code>scripts/New-Preview.ps1</code>，371 项离线检查通过。22 个文件解压后核对版本和 SHA-256，并执行 36 项 WPF、CLI 和 MCP 双端演示及账户隔离、Codex 临时配置复测。重启演示后草稿和日程各保留一份。</li>
+<li>加入可复用的三方比较、原子另存和并排核对窗口。桌面勾选改为监听值，修正辅助功能只切换外观的问题。运行 <code>dotnet run --project tests/Core.Tests --no-restore</code>、<code>tests/Storage.Tests</code>、<code>tests/Desktop.Tests</code> 及 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，共 402 项通过，零警告或错误。</li>
+<li>用独立演示会话从桌面和编辑器并发操作，再用 <code>wcal task list --demo --input - --json</code> 复核，结果见验收。后续将外部标识、完整性和来源绑定接入相同逻辑。已有七项只读接口没有获得写权限。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -895,6 +901,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p><strong>防重复。</strong> 新增前持久化本地操作号。在隔离样例评估可往返的自定义属性，不能假设手机保留它。保存结果不明且无可靠关联就转「待核对」，展示候选供人工处理。重复任务默认只读，核对下一次由原账户生成后再决定是否允许勾选。</p>
 <p><strong>成功语义。</strong> Outlook 处于联机状态也可能先读到本地缓存。保存并读回相符仅记 <code>outlookSaved</code>。离线或断开时优先保留本机队列。若调用中断后本地已保存，保留回执并等邮箱同步，不重复创建。不能承诺手机端刷新时刻。</p>
 <h3>🔀 冲突和恢复</h3>
+<p><strong>P1.4 已接入演示编辑器。</strong> 编辑时保存受保护的基线。保存前若版本变化，先比较基线、草稿和最新记录。标题、备注、地点、完成状态可以独立合并。日程起止、时区、全天和相对提醒作为一组。待办截止日与提醒也一起核对。同一字段有不同修改时并排显示冲突值，选择只影响冲突字段，返回编辑会保留草稿。确认时再次检查版本。只有明确的删除标记允许将草稿另存为新标识，不能把读取失败解释为删除。此流程仅适用于交互编辑，自动化旧预览必须失效。</p>
 <div class="table-box" tabindex="0"><table>
 <thead>
 <tr>
@@ -1495,7 +1502,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>S01</td>
 <td>两端同时修改互不相关字段、同一字段和一端删除，模拟 412</td>
 <td>安全变更可合并，有歧义时保留三份内容并请求选择</td>
-<td>待测</td>
+<td>本机比较与独立模拟 412 通过，账户联合待验</td>
 </tr>
 <tr>
 <td>S02</td>
@@ -1684,6 +1691,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P1.4 · 并发编辑和辅助功能</h4>
+<ul>
+<li>真实 WPF 演示进程中，先在编辑器改待办标题并等自动保存，再用辅助功能勾选桌面原任务并回编辑器保存。CLI 查询唯一结果，版本 3 有新标题、已完成。退出重启后展开已完成并恢复，CLI 读回版本 4、未完成。</li>
+<li>离线覆盖同字段两种选择、取消后保留基线、不同来源拦截、重启保留三方、确认前再次改变版本、已删除记录另存为新草稿。测试保留其他字段，未在真实账户注入冲突或删除。窗口测试以替代的选择函数驱动，真实账户冲突窗口未验。</li>
 </ul>
 <h4>P1.3 · 桌面本机编辑与重启</h4>
 <ul>
