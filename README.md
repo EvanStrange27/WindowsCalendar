@@ -1,0 +1,41 @@
+# WindowsCalendar
+
+_Windows 11 桌面日程与待办小组件 · 开发规划阶段 · [从这里接手开发](docs/HANDOFF.md)_
+
+---
+
+希望按下 **Win+D** 就能看清下一场会议，在桌面勾掉一件待办，再回到 iPhone 查看同一条记录。日程保留在原来的 iCloud 日历，待办保留在个人 Outlook 清单。两个来源只在本机界面汇合。
+
+**当前仓库提供设计、验证记录和开发计划。** 经典 Outlook 与 iPhone 的最小双向往返已用独立探针实测。桌面应用、安装包和自动更新功能仍待开发。当前没有可下载的稳定版。
+
+## 🗺️ 阅读顺序
+
+| 想做什么 | 入口 |
+|---|---|
+| 下一轮开始写代码，或恢复上次进度 | [开发交接与第一批任务](docs/HANDOFF.md) · [仓库协作约定](AGENTS.md) |
+| 了解桌面、托盘、设置和版本范围 | [开发方案 2.0](docs/development-plan.md) · [离线阅读版源码](docs/development-plan.html) |
+| 实现本地缓存和两路同步 | [数据与同步约定](docs/sync-contracts.md) · [术语表](GLOSSARY.md) |
+| 交给 Codex 或 Dot 管理日程和待办 | [给助手的使用说明](docs/agent-usage.md) · [MCP 和 CLI 接入手册](docs/automation.md) · [18 个工具](contracts/v1/tools.json) · [示例集](contracts/v1/examples.json) |
+| 判断上游哪些文件可以复用 | [开源项目评估与源码定位](docs/github-reuse-assessment.md) |
+| 开发更新器、在 Windows 本地打包 | [本地发布与 GitHub 更新](docs/release.md) |
+| 复现实验，区分已验证和待验证的功能 | [验收清单与证据](docs/acceptance.md) |
+
+下载仓库后，直接在浏览器打开 `docs/development-plan.html` 可离线阅读并操作虚构示例。开发进度以 `docs/HANDOFF.md` 和实际提交为准。
+
+## 🎯 第一版的使用方式
+
+- 在桌面选择多本 iCloud 日历。新建时优先使用已绑定的「工作」日历，也可以临时改选。
+- Windows 端通过经典 Outlook 的任务文件夹访问个人待办。iPhone 继续使用系统「提醒事项」中同一 Outlook 账户的清单。
+- 从托盘控制显示、暂停、同步、设置、检查更新、重启和退出。隐藏面板后仍能在托盘找回。
+- 通过本机 MCP 或 CLI 从 Codex 和 Dot 发起查询与修改。写入前先核对目标和权限，客户端共享同一份数据。
+- 开发进度保存在 GitHub。发布包由维护者在 Windows 本地构建，应用只从本仓库的稳定版 Release 匿名获取更新。
+
+示例日历名和示意内容仅用于说明。仓库不提供任何个人数据、账户配置、签名私钥或授权令牌。
+
+## 🧪 当前可以验证的内容
+
+在仓库根目录运行下列命令，使用 PowerShell 7.5 或更高版本离线检查输入和输出契约。预期通过 43 项。不会注册 MCP、启动 Outlook、登录账户或修改记录。
+
+```powershell
+pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
+```

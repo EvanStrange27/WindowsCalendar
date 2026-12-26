@@ -1,0 +1,466 @@
+{
+  "tools": [
+    {
+      "name": "system_status",
+      "description": "检查桌面宿主、两路连接、权限、时区、待核对数量及快照时间。",
+      "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "source_list",
+      "description": "列出授权的日历或待办清单、默认标志与可用操作。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {"enum":["calendar","taskList"]},
+          "limit": {"type":"integer","minimum":1,"maximum":100,"default":30},
+          "cursor": {"type":"string","minLength":1,"maxLength":512}
+        },
+        "additionalProperties": false
+      },
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "agenda_list",
+      "description": "按本地日期汇总日程和待办。结束日期不计入。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10,
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "toExclusive": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10,
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "timeZone": {"type":"string","minLength":1,"maxLength":100},
+          "includeUndated": {"type":"boolean"},
+          "limit": {"type":"integer","minimum":1,"maximum":100,"default":30},
+          "cursor": {"type":"string","minLength":1,"maxLength":512}
+        },
+        "additionalProperties": false,
+        "required": ["from","toExclusive","timeZone"]
+      },
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "event_list",
+      "description": "查询与时间区间相交的日程实例。结束时刻不计入。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sourceId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "query": {"type":"string","minLength":1,"maxLength":120},
+          "limit": {"type":"integer","minimum":1,"maximum":100,"default":30},
+          "cursor": {"type":"string","minLength":1,"maxLength":512},
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "format": "date-time",
+            "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+          },
+          "toExclusive": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "format": "date-time",
+            "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["from","toExclusive"]
+      },
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "task_list",
+      "description": "按清单、文本、完成状态和到期日期筛选待办。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sourceId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "query": {"type":"string","minLength":1,"maxLength":120},
+          "limit": {"type":"integer","minimum":1,"maximum":100,"default":30},
+          "cursor": {"type":"string","minLength":1,"maxLength":512},
+          "state": {"enum":["open","completed","all"],"default":"open"},
+          "dueFrom": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10,
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "dueBefore": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10,
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "includeUndated": {"type":"boolean"}
+        },
+        "additionalProperties": false
+      },
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "event_get",
+      "description": "按不透明 ID 获取一条日程及版本。默认省略备注。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "includeNotes": {"type":"boolean"}
+        },
+        "additionalProperties": false,
+        "required": ["id"]
+      },
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "event_create",
+      "description": "预览新增日程及实际写入目标。未提交。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sourceId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "title": {"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},
+          "when": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "format": "date-time",
+                    "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+                  },
+                  "end": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "format": "date-time",
+                    "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+                  },
+                  "timeZone": {"type":"string","minLength":1,"maxLength":100}
+                },
+                "additionalProperties": false,
+                "required": ["start","end","timeZone"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "startDate": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10,
+                    "format": "date",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "endDateExclusive": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10,
+                    "format": "date",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "additionalProperties": false,
+                "required": ["startDate","endDateExclusive"]
+              }
+            ]
+          },
+          "location": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
+          "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+          "reminderMinutes": {"anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]}
+        },
+        "additionalProperties": false,
+        "required": ["title","when"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "event_update",
+      "description": "预览对单条日程的局部修改。未提交。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "ifVersion": {"type":"string","minLength":1,"maxLength":180},
+          "patch": {
+            "type": "object",
+            "properties": {
+              "title": {"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},
+              "when": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "format": "date-time",
+                        "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+                      },
+                      "end": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "format": "date-time",
+                        "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+                      },
+                      "timeZone": {"type":"string","minLength":1,"maxLength":100}
+                    },
+                    "additionalProperties": false,
+                    "required": ["start","end","timeZone"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "startDate": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10,
+                        "format": "date",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      },
+                      "endDateExclusive": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10,
+                        "format": "date",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": ["startDate","endDateExclusive"]
+                  }
+                ]
+              },
+              "location": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
+              "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+              "reminderMinutes": {"anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]}
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["id","ifVersion","patch"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "event_delete",
+      "description": "预览删除一条日程。需要本机逐条确认。未提交。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "ifVersion": {"type":"string","minLength":1,"maxLength":180}
+        },
+        "additionalProperties": false,
+        "required": ["id","ifVersion"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "task_get",
+      "description": "按不透明 ID 获取一条待办及版本。默认省略备注。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "includeNotes": {"type":"boolean"}
+        },
+        "additionalProperties": false,
+        "required": ["id"]
+      },
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "task_create",
+      "description": "预览新增待办及实际写入目标。未提交。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sourceId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "title": {"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},
+          "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10,
+                "format": "date",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {"type":"null"}
+            ]
+          },
+          "remindAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "format": "date-time",
+                "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+              },
+              {"type":"null"}
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": ["title"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "task_update",
+      "description": "预览对单条待办的局部修改。未提交。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "ifVersion": {"type":"string","minLength":1,"maxLength":180},
+          "patch": {
+            "type": "object",
+            "properties": {
+              "title": {"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},
+              "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+              "dueDate": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10,
+                    "format": "date",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  {"type":"null"}
+                ]
+              },
+              "remindAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "format": "date-time",
+                    "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
+                  },
+                  {"type":"null"}
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": ["id","ifVersion","patch"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "task_complete",
+      "description": "预览完成一条普通待办。未提交。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "ifVersion": {"type":"string","minLength":1,"maxLength":180}
+        },
+        "additionalProperties": false,
+        "required": ["id","ifVersion"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "task_reopen",
+      "description": "预览重新打开一条普通待办。未提交。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "ifVersion": {"type":"string","minLength":1,"maxLength":180}
+        },
+        "additionalProperties": false,
+        "required": ["id","ifVersion"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "task_delete",
+      "description": "预览删除一条待办。需要本机逐条确认。未提交。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "ifVersion": {"type":"string","minLength":1,"maxLength":180}
+        },
+        "additionalProperties": false,
+        "required": ["id","ifVersion"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "change_apply",
+      "description": "提交一份已预览的变更。复用同一 requestId 查询重试结果，缺少授权时等待本机确认。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "previewId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["previewId","requestId"]
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":true}
+    },
+    {
+      "name": "change_status",
+      "description": "按 requestId 查看审批、待提交、已写入、冲突或待核对状态。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$"
+          }
+        },
+        "additionalProperties": false,
+        "required": ["requestId"]
+      },
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "sync_refresh",
+      "description": "对授权来源发起仅拉取的刷新。暂停时返回状态，不解除暂停，不提交积压操作。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},
+        "additionalProperties": false
+      },
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}
+    }
+  ]
+}

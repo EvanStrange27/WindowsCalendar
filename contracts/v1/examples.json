@@ -1,0 +1,282 @@
+{
+  "validInputs": {
+    "system_status": {},
+    "source_list": {"kind":"calendar"},
+    "agenda_list": {"from":"2031-06-10","toExclusive":"2031-06-11","timeZone":"Asia/Shanghai"},
+    "event_list": {"from":"2031-06-10T00:00:00+08:00","toExclusive":"2031-06-11T00:00:00+08:00"},
+    "task_list": {"query":"样书","state":"open"},
+    "event_get": {"id":"evt_sample"},
+    "event_create": {"title":"示例开放日","when":{"startDate":"2031-06-10","endDateExclusive":"2031-06-11"}},
+    "event_update": {
+      "id": "evt_sample",
+      "ifVersion": "v2",
+      "patch": {
+        "when": {
+          "start": "2031-06-10T09:30:00+08:00",
+          "end": "2031-06-10T10:30:00+08:00",
+          "timeZone": "Asia/Shanghai"
+        }
+      }
+    },
+    "event_delete": {"id":"evt_sample","ifVersion":"v2"},
+    "task_get": {"id":"tsk_sample"},
+    "task_create": {
+      "title": "归还样书",
+      "sourceId": "list_demo",
+      "dueDate": "2031-06-10",
+      "remindAt": "2031-06-10T08:00:00+08:00"
+    },
+    "task_update": {"id":"tsk_sample","ifVersion":"v1","patch":{"dueDate":null,"notes":"更改说明"}},
+    "task_complete": {"id":"tsk_sample","ifVersion":"v1"},
+    "task_reopen": {"id":"tsk_sample","ifVersion":"v2"},
+    "task_delete": {"id":"tsk_sample","ifVersion":"v1"},
+    "change_apply": {"previewId":"pv_demo","requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c"},
+    "change_status": {"requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c"},
+    "sync_refresh": {}
+  },
+  "invalidInputs": [
+    ["task_complete",{"id":"tsk_sample"}],
+    ["task_delete",{"id":"tsk_sample","ifVersion":"v1","force":true}],
+    ["event_update",{"id":"evt_sample","ifVersion":"v2","patch":{}}],
+    ["task_create",{"title":" "}],
+    ["task_update",{"id":"tsk_sample","ifVersion":"v1","patch":{"completed":true}}],
+    [
+      "event_create",
+      {
+        "title": "混用日期与时间",
+        "when": {
+          "startDate": "2031-06-10",
+          "endDateExclusive": "2031-06-11",
+          "start": "2031-06-10T09:00:00+08:00",
+          "end": "2031-06-10T10:00:00+08:00",
+          "timeZone": "Asia/Shanghai"
+        }
+      }
+    ],
+    [
+      "event_create",
+      {
+        "title": "缺少时区",
+        "when": {"start":"2031-06-10T09:00:00+08:00","end":"2031-06-10T10:00:00+08:00"}
+      }
+    ],
+    ["task_list",{"limit":500}],
+    ["change_apply",{"previewId":"pv_demo","requestId":"reuse-me"}],
+    ["source_list",{"accountEmail":"demo"}],
+    ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
+  ],
+  "validResults": [
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "status",
+        "appVersion": "0.1.0",
+        "timeZone": "Asia/Shanghai",
+        "paused": false,
+        "access": "read",
+        "sources": [
+          {
+            "provider": "outlook",
+            "state": "ready",
+            "pending": 0,
+            "uncertain": 0,
+            "lastRead": "2031-06-09T09:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "page",
+        "items": [
+          {
+            "id": "cal_demo",
+            "name": "示例",
+            "sourceType": "calendar",
+            "isDefault": true,
+            "capabilities": ["read","create"]
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "page",
+        "items": [
+          {
+            "kind": "event",
+            "id": "evt_sample",
+            "version": "v2",
+            "title": "示例评审",
+            "sourceId": "cal_demo",
+            "writable": true,
+            "when": {
+              "start": "2031-06-10T09:00:00+08:00",
+              "end": "2031-06-10T10:00:00+08:00",
+              "timeZone": "Asia/Shanghai"
+            }
+          },
+          {
+            "kind": "task",
+            "id": "tsk_sample",
+            "version": "v1",
+            "sourceId": "list_demo",
+            "title": "归还样书",
+            "completed": false,
+            "dueDate": "2031-06-10",
+            "writable": true
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "event",
+        "id": "evt_sample",
+        "version": "v2",
+        "title": "示例评审",
+        "sourceId": "cal_demo",
+        "writable": true,
+        "when": {
+          "start": "2031-06-10T09:00:00+08:00",
+          "end": "2031-06-10T10:00:00+08:00",
+          "timeZone": "Asia/Shanghai"
+        }
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "task",
+        "id": "tsk_sample",
+        "version": "v1",
+        "sourceId": "list_demo",
+        "title": "归还样书",
+        "completed": false,
+        "dueDate": "2031-06-10",
+        "writable": true
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "preview",
+        "action": "task_complete",
+        "previewId": "pv_demo",
+        "expiresAt": "2031-06-09T09:05:00+08:00",
+        "targetId": "tsk_sample",
+        "ifVersion": "v1",
+        "sourceId": "list_demo",
+        "sourceName": "示例清单",
+        "summary": "将「归还样书」标记为完成",
+        "fields": ["completed"],
+        "approval": "local"
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "change",
+        "requestId": "0c7560c4-b922-4375-b572-e1e9cc17910c",
+        "state": "awaitingApproval"
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "change",
+        "requestId": "0c7560c4-b922-4375-b572-e1e9cc17910c",
+        "state": "outlookSaved",
+        "id": "tsk_sample",
+        "version": "v2"
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {"kind":"refresh","state":"requested"}
+    },
+    {
+      "apiVersion": "1",
+      "ok": false,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "error": {"code":"CONFLICT","message":"原条目已有变化，请重新读取并预览。","retryable":false}
+    }
+  ],
+  "invalidResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false},
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "task",
+        "id": "tsk_sample",
+        "version": "v1",
+        "sourceId": "list_demo",
+        "title": "归还样书",
+        "completed": false,
+        "dueDate": "2031-06-10",
+        "writable": true
+      },
+      "error": {"code":"BUSY","message":"稍后再试","retryable":true}
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {
+        "kind": "task",
+        "id": "tsk_sample",
+        "version": "v1",
+        "sourceId": "list_demo",
+        "title": "归还样书",
+        "completed": false,
+        "dueDate": "2031-06-10",
+        "writable": true,
+        "accountSecret": "forbidden"
+      }
+    },
+    {
+      "apiVersion": "1",
+      "ok": true,
+      "asOf": "2031-06-09T09:00:00+08:00",
+      "stale": false,
+      "data": {"kind":"change","requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c","state":"phoneConfirmed"}
+    }
+  ]
+}

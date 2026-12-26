@@ -1,0 +1,137 @@
+# Codex 和 Dot 的 MCP 与 CLI 接口
+
+_接口版本 v1 · 计划实现 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
+
+---
+
+**目标体验**　用户说「明天有哪些安排」「把下午的评审延后半小时」「提醒我周五归还样书」。客户端查清日期、来源和目标后，显示改动，得到授权再提交。在桌面上能查到代理改了哪一项、当前保存到哪一步。
+
+本轮已提供可校验的 JSON 和交互约定。`wcal.exe`、MCP 进程、桌面审批和安装脚本还未实现。除契约检查外，下文命令都是目标用法。所有样例都是虚构数据。
+
+## 🔌 两条接入路径
+
+| 使用者 | 推荐接法 | 需要验证的条件 |
+|---|---|---|
+| 本机 Codex | 在 Windows 上把 `wcal.exe mcp serve --stdio` 注册为本地 MCP 服务器。命令行也能直接使用 `wcal.exe` | 运行在有权访问同一 Windows 用户会话的环境，客户端允许调用，能发现工具并取得 `system_status` |
+| Dot | 将 Windows 电脑连接到 Dot，指定由这台电脑上的本地 Codex 任务使用已配置的 WindowsCalendar MCP。若任务只能使用命令行，则按相同约定调用 CLI | 电脑在线、桌面应用运行、ChatGPT 打开、目标任务有本机权限。在目标任务内实测发现和调用 |
+| 远端或未连接的会话 | 返回「需要连接已授权的 Windows 电脑」，不提交、不自动重试写入 | 云端会话不能假定已经继承 Windows 的 stdio 配置。首版不公开端口、数据库或隧道 |
+
+Codex 支持本地 stdio。Dot 能在已连接的电脑上发起本地任务。具体任务能否调用本地工具受当前产品、宿主和权限影响，需要各自验收。[^1][^2]
+
+### 将来安装后如何交给 Codex
+
+安装目录保留一个稳定的 `wcal.exe` 启动入口，升级时路径不变。下例假定采用默认目录，便携安装改用实际绝对路径。先在托盘「设置 → 自动化」开启只读权限，点选允许的日历与清单。
+
+```powershell
+$cli = Join-Path $env:LOCALAPPDATA 'Programs\WindowsCalendar\wcal.exe'
+& $cli system status --json
+codex mcp add windowscalendar -- $cli mcp serve --stdio
+codex mcp list
+codex mcp get windowscalendar
+```
+
+若名字已存在，先核对路径，不能覆盖其他服务器。让新会话执行 `system_status` 与 `source_list`，确认只显示已授权来源。移除注册用 `codex mcp remove windowscalendar`。同时在桌面撤销授权，已运行的进程下一次调用也必须失效。发布时另附安装、启用、卸载和排错说明。无需提供 GitHub 令牌、邮箱密码或 Apple 专用密码给代理。
+
+### 可以交给 Dot 的任务描述
+
+> 请在我已连接的 Windows 电脑上启动本地 Codex 任务。优先使用 WindowsCalendar 的 MCP，若不可用就用同一电脑上的 wcal CLI。先确认服务状态和当前时区，列出明天的日程与到期待办，只读。需要修改时先告诉我清单或日历、原时间和新时间。重名请让我选，未确认的结果不要重试创建。电脑离线请说明未执行。
+
+## 🗂️ 命令与工具映射
+
+工具名以首个下划线拆为两个命令词，如 `event_update` 对应 `wcal event update`。以下 18 个工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
+
+| MCP 工具 | CLI 子命令 | 输入和成功结果 |
+|---|---|---|
+| `system_status` | `system status` | 无参数。返回 `status`，包括版本、时区、授权级别、暂停、连接状态、最后读取及队列计数 |
+| `source_list` | `source list` | 可按 `calendar` 或 `taskList` 筛选。返回授权来源、默认标志和操作能力 |
+| `agenda_list` | `agenda list` | `from`、`toExclusive` 为日期，另传 `timeZone`。返回相交日程与范围内的未完成到期待办 |
+| `event_list` / `event_get` | `event list` / `event get` | 查询起止为含偏移量的时间。详情按本地 `id` 获取当前 `version` |
+| `task_list` / `task_get` | `task list` / `task get` | 可按来源、文本、状态、截止日期筛选。详情可显式请求可访问的备注 |
+| `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可显式指定 `sourceId`。返回实际目标的 `preview` |
+| `event_update` / `task_update` | `event update` / `task update` | `id`、`ifVersion`、非空 `patch`。只预览传入字段 |
+| `task_complete` / `task_reopen` | `task complete` / `task reopen` | 需要 `id` 及 `ifVersion`。分别预览完成与恢复 |
+| `event_delete` / `task_delete` | `event delete` / `task delete` | `id` 和 `ifVersion`。单条删除预览，必须在本机逐条确认 |
+| `change_apply` | `change apply` | `previewId` 和调用方生成的 UUID `requestId`。唯一能提交内容变更的入口 |
+| `change_status` | `change status` | 按 `requestId` 获取 `change`。超时后首先调用它 |
+| `sync_refresh` | `sync refresh` | 可选 `sourceId`。仅请求刷新授权范围，返回 `refresh`。不能解除暂停或提交积压的写操作 |
+
+### 参数和日期
+
+- CLI 读取 UTF-8 JSON，`--input -` 表示从标准输入读取，省略输入相当于 `{}`。`--json` 强制标准输出只含一个 UTF-8 结果对象，诊断走标准错误。不要把私人标题、备注或凭据拼入命令行。`--help`、`--version` 和 `wcal describe --json` 可离线查看帮助、版本及本地契约。
+- 列表默认每页 30 项，最大 100 项。`nextCursor` 为空时结束。游标绑定查询、授权和快照，翻页沿用原条件。切换账户、授权变化或游标过期时重新查询。返回本地不透明 ID，不泄露远端路径、邮箱或原始 EntryID。
+- 日期按半开区间解释，结束值不包含在内。默认按用户时区解释「明天」，先把相对日期转为确定日期再预览。日程最多查连续 90 天。无截止日待办有日期筛选时默认不返回，`includeUndated` 可显式包含。普通无日期筛选的待办列表默认包含无日期项。
+- 定时日程一次传入 `when.start`、`when.end`、IANA `timeZone`。全天日程一次传 `startDate` 与 `endDateExclusive`。日期和时间不可混用，夏令时无效时刻、偏移不匹配及倒置区间在业务层拒绝。日期格式校验后还要检查来源能力。
+- 新建省略来源时必须能唯一解析用户已授权的默认目标。更新省略字段表示保留，可空字段显式 `null` 表示清除。禁止改来源、批量删除、把备注当作指令、解析自由文本直接写库或按标题自动选择多条中的第一项。
+
+## 🛡️ 读写权限与两阶段提交
+
+1. **默认关闭。** 托盘中可以启用只读，限定来源及返回字段。写权限单独开启。授权对两个本地入口共同生效。显示「本机同一用户下有权限的程序可能使用这些接口」。不能仅凭客户端自报的名字识别 Codex 或 Dot。
+2. **只预览。** 调用任一创建、编辑、完成、恢复或删除工具只会创建短期预览。服务端解析目标，保存原始版本、实际来源、规范化差异、授权范围和过期时间，返回摘要与随机 `previewId`，有效期建议 5 分钟。不同 CLI 进程能在同一授权范围内继续使用它。
+3. **提交请求。** `change_apply` 先登记 `requestId` 与不可变预览摘要。默认在本机弹出审批，托盘可再次打开。客户收到 `awaitingApproval` 后只需查状态。本机批准会触发提交，拒绝、超时或撤销授权都不写入。不得把 `--yes` 或模型声称「已经确认」当作批准。
+4. **可选简化。** 用户可以在本机显式允许特定清单的普通完成与恢复免二次弹窗。该授权不能扩展到删除、改时间、跨清单、重复任务、冲突覆盖或修改权限。所有删除都必须本机逐条批准，进入与 UI 相同的撤销期。
+5. **核对后写入。** 二次检查权限、来源、当前版本和字段可写性。变化则终止旧预览，重新查询。操作流水与本地修改同事务落盘，沿用同一个 `operationId`。相同请求和内容重试返回已知状态，不生成第二条。一个预览只允许一次提交。相同请求号换内容报 `IDEMPOTENCY_MISMATCH`。
+6. **结果分级。** `queued` 表示本机已排队。`outlookSaved` 只表示 Outlook 读回成功，`icloudConfirmed` 表示 iCloud 读回成功。`checking` 或 `needsReview` 时只查询，不重复新建。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。
+
+宿主使用当前用户及当前会话受限的命名管道，拒绝远程调用，限制请求体、频率与等待时间。服务端强制校验，工具注解只作提示。自动化端不提供任意代码执行、文件路径读写、导出全部数据、任意 URL、改设置、安装更新或结束进程等工具。日志只记动作、时间、结果与脱敏追踪号。
+
+## 🧪 一次完整往返
+
+下例为测试夹具，示例标识不能对真实数据生效。实际调用从上一条结果取 `id` 和版本。PowerShell 中的 JSON 文本只放虚构数据。读取结果时核对 `ok` 和 `data.state`。
+
+```powershell
+'{"query":"样书","state":"open"}' | wcal task list --input - --json
+'{"id":"tsk_sample","ifVersion":"v1"}' | wcal task complete --input - --json
+'{"previewId":"pv_demo","requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c"}' | wcal change apply --input - --json
+'{"requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c"}' | wcal change status --input - --json
+```
+
+改期时，先拿到 `event_get` 返回的版本，保持原时长，向 MCP 的 `tools/call` 传入以下 `params`。预览返回后仍需 `change_apply`。
+
+```json
+{
+  "name": "event_update",
+  "arguments": {
+    "id": "evt_sample",
+    "ifVersion": "v2",
+    "patch": {
+      "when": {
+        "start": "2031-06-10T09:30:00+08:00",
+        "end": "2031-06-10T10:30:00+08:00",
+        "timeZone": "Asia/Shanghai"
+      }
+    }
+  }
+}
+```
+
+### 共同返回与错误
+
+[返回结构](../contracts/v1/result.schema.json) 约束成功及失败对象。`asOf` 为本次结果所依据的快照时间，`stale` 说明是否可能过期。混合来源保守使用最早的有效快照，缺少任何授权来源的数据时必须提示不完整，不能用空列表冒充同步成功。无快照的错误使用响应生成时间。
+
+| CLI 退出码 | 语义 | 示例与恢复 |
+|---|---|---|
+| 0 | 请求处理成功，读取 `data.kind` 与业务状态 | 预览、等待批准、排队和查询到已拒绝的历史操作都可能返回 0。不能仅凭退出码报告写入成功 |
+| 2 | 参数错误 | `INVALID_INPUT`，修正字段。CLI 未知命令也返回 2 |
+| 3 | 授权或能力不足 | `UNAUTHORIZED`、`FORBIDDEN`、`READ_ONLY`，在本机处理 |
+| 4 | 目标不明或消失 | `NOT_FOUND`、`TARGET_REQUIRED`，重新获取清单与候选 |
+| 5 | 状态改变或请求冲突 | `CONFLICT`、`PREVIEW_EXPIRED`、`IDEMPOTENCY_MISMATCH`，重新核对 |
+| 6 | 宿主或来源暂不可用 | `HOST_UNAVAILABLE`、`SOURCE_UNAVAILABLE`、`BUSY`，可读取受允许的缓存或稍后重试 |
+| 7 | 提交结果不明 | `NEEDS_REVIEW`，保留请求号并转入人工核对 |
+| 10 | 未分类故障 | `INTERNAL_ERROR`，只返回脱敏说明 |
+
+MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输出只写协议消息。`tools/list` 按授权过滤，上限为本仓库 18 个工具。`tools/call` 用 `structuredContent` 返回上述对象，同时提供兼容的文本 JSON。工具业务错误使用 `isError: true`，未知工具或非法协议消息按协议错误处理。断开或取消不等于已发出的操作已撤销。[^3][^4]
+
+### 现在就能运行的检查
+
+```powershell
+pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
+```
+
+检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、11 份错误输入、10 份正常结果和 4 份错误结果。它不会启动宿主、连接账户或代替协议测试。实现后需增加真实工具发现、CLI 与 MCP 输出等价、审批超时、离线和重复提交测试。完整要求见 [验收清单](acceptance.md)。
+
+## 📚 接入依据
+
+[^1]: OpenAI。[本地 MCP 与配置](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)。
+[^2]: OpenAI。[将 Dot 连接到电脑和应用](https://learn.chatgpt.com/docs/dots/computers-and-apps)。
+[^3]: MCP。[工具、结构化结果与错误处理](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) · [传输方式](https://modelcontextprotocol.io/specification/latest/basic/transports)。
+[^4]: Model Context Protocol。[官方 C# SDK](https://github.com/modelcontextprotocol/csharp-sdk)。

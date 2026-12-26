@@ -1,0 +1,51 @@
+# Windows / IDE
+.vs/
+.idea/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
+
+# Local builds and upstream worktrees
+bin/
+obj/
+dist/
+artifacts/
+TestResults/
+.tools/
+.scratch/
+.upstream/
+*.zip
+*.msix
+*.exe
+*.pdb
+
+# Profiles, sync data and diagnostics
+.env
+.env.*
+!.env.example
+*.local.json
+*.local.yaml
+*.sqlite*
+*.db
+*.db-*
+*.ost
+*.pst
+*.msg
+*.ics
+*.log
+*.dmp
+logs/
+backups/
+private/
+profile/
+userdata/
+
+# Local signing material and credentials
+*.pfx
+*.p12
+*.key
+*.pem
+*.snk
+*.secrets.*
+secrets/

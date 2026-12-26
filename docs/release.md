@@ -1,0 +1,100 @@
+# Windows 本地打包与 GitHub 更新
+
+_发布设计 · 仅供后续实现 · [主方案](development-plan.md) · [更新故障演练](acceptance.md)_
+
+---
+
+**用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。** GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。本文提到的发布脚本和安装程序仍待实现。
+
+## 🏷️ 两种交付
+
+| 场景 | 本地动作 | GitHub 上应看到什么 |
+|---|---|---|
+| 普通开发与交接 | 测试、更新交接记录、检查隐私、提交并推送工作分支、比对 SHA | 最新源码、测试、文档和下一步。无新标签或安装包 |
+| 明确发版 | 固定源码、打标签、本机打包、校验草稿、手动发布、从稳定版实际升级验证 | `vX.Y.Z` 指向同一提交，Release 有说明、运行包、源码、校验与签名 |
+
+首版建议使用自包含 Windows x64 ZIP，免管理员安装。默认程序目录为 `%LOCALAPPDATA%\Programs\WindowsCalendar\`，便携用户可选可写目录。配置、数据库和日志统一放在 `%LOCALAPPDATA%\WindowsCalendar\`。无须用户另外安装 SDK。经典 Outlook 仍是待办同步依赖。[^1]
+
+### 构建和资产约定
+
+- 版本只有一个来源，计划在 `Directory.Build.props` 设置 `VersionPrefix=X.Y.Z`。同一构建把版本及提交写入程序集信息、CLI、设置页和发布清单。标签前缀固定为 `v`，按数字三段比较。
+- 固定 .NET SDK、NuGet 依赖锁文件、目标 `win-x64` 和构建参数。候选包来自干净检出。WPF、COM 和 SQLite 优先采用自包含目录发布，禁用裁剪，不要求单文件。
+- 计划提供 `scripts/Build-WindowsCalendar.ps1`、`scripts/New-Release.ps1`、`scripts/Update-WindowsCalendar.ps1`。构建、制包与上传是分开的动作，默认只在本地生成文件。认证仅在维护者上传时需要。
+
+| 发行资产 | 作用 |
+|---|---|
+| `WindowsCalendar-win-x64.zip` | 固定名称。含稳定启动入口、桌面应用、CLI 与 MCP 入口、短时更新器、运行时、依赖、许可和说明 |
+| `WindowsCalendar-Source.zip` | 与标签匹配、可重建的软件源码、脚本及第三方声明，使用跟踪文件白名单导出 |
+| `update.json` 和 `update.json.sig` | 版本、仓库、提交、架构、安装包名、字节数、SHA-256、兼容性和清单签名 |
+| `SHA256SUMS.txt` | 对包、源码和清单文件逐个给出 SHA-256，供独立核对。文件自身不纳入清单 |
+
+### 计划命令
+
+以下示例只表示开发完成后的脚本接口。示例版本号不代表实际已发布版本。
+
+```powershell
+dotnet restore .\WindowsCalendar.slnx --locked-mode
+dotnet test .\WindowsCalendar.slnx -c Release --no-restore
+.\scripts\Build-WindowsCalendar.ps1 -Runtime win-x64 -OutputPath .\artifacts\candidate
+.\scripts\New-Release.ps1 -LocalOnly
+```
+
+稳定发布单独执行。以下各步需要先通过上一项的验收。脚本必须检查外部程序退出码，任何失败均停止后续步骤。
+
+```powershell
+$tag = 'v0.1.0'
+git status --short
+git push origin main
+git tag -a $tag -m "WindowsCalendar $tag"
+git push origin "refs/tags/$tag"
+.\scripts\New-Release.ps1 -Draft -Tag $tag
+.\scripts\New-Release.ps1 -VerifyDraft -Tag $tag
+.\scripts\New-Release.ps1 -Publish -Tag $tag
+```
+
+1. 在已合并的 `main` 核对工作区干净、源码版本、锁文件、版本说明和测试结果。对照远端 main SHA。若标签已存在，检查其解析后的提交，禁止覆盖标签或同版替换二进制。
+2. 从标签对应的干净检出在本机构建一次候选发布资产，记录 SDK、依赖版本、Git SHA 和摘要。若签署 EXE，先签署再压缩。包内不得有测试数据、凭据、真实日志、配置、私钥、调试转储或上游未授权资源。
+3. 用发布者本机已登录的 GitHub CLI 或 API 创建草稿，检查标签已经存在，逐件上传。上传中断保留草稿，恢复时核对同名文件摘要，冲突则停止。
+4. **重新下载草稿**到空目录，核对运行包、来源、签名、哈希、产品版本及 CLI 版本。用演示配置验证启动、托盘、命令行、MCP 工具发现、退出和旧版本升级。发布步骤只能提升同一批已验证的资产，不能现场重编译。[^2]
+5. 人工确认稳定发布，标记为 Latest。匿名读取最新稳定版、重新下载并比对校验值。在独立测试安装位置演练更新，确认重启后版本、路径、命令入口和数据库一致。正式使用中的实例仅在用户选择更新时才替换。
+
+## 🛰️ 托盘和设置中的更新
+
+共同入口为「检查更新…」。默认手动检查，可开启每天一次检查，启动后错峰执行。后台只通知，下载和安装需要用户确认。用户可稍后提醒或跳过某一版本，手动检查仍可看到该版本。
+
+**查询地址**　[GitHub 最新稳定版 API](https://api.github.com/repos/EvanStrange27/WindowsCalendar/releases/latest) 与 [Release 列表](https://github.com/EvanStrange27/WindowsCalendar/releases)。仅访问公开资源，发送可辨识的 User-Agent，复用 ETag 做条件请求。下载只解析该次响应中名称精确匹配的资产。不能从 main、任意分支、源代码压缩包或网页中的最新标签推断可升级版本。[^3]
+
+| 响应 | 显示及行为 |
+|---|---|
+| 200 | 检查非草稿、非预发布、严格版本格式、架构、资产名、大小、签名和版本一致性。版本相同显示已最新，较旧不自动降级 |
+| 304 | 使用有效本地元数据并更新检查时间。丢失缓存时重查一次 |
+| 404 | 区分仓库可访问但没有稳定版，以及仓库地址失效。无稳定版提示「暂无可安装版本」 |
+| 403、429 | 根据 Retry-After 或限额重置时间退避，不反复弹窗 |
+| 超时、代理故障、5xx | 保留现有版本、显示上次成功检查时间，允许重试。日程和待办照常运行 |
+| 缺文件、签名错误、架构不匹配 | 拒绝安装。显示具体原因和官方发行页，不回退到执行未验证文件 |
+
+### 下载信任和安装边界
+
+1. 固定仓库身份、HTTPS 和允许的 GitHub 资产主机。校验每次跳转、超时、总字节数和文件名。发行说明仅按文本展示，不能包含可执行指令。不要记录带临时签名的下载 URL。
+2. **建议方案**为本地签署原始 UTF-8 清单字节，使用 .NET 内置 RSA-PSS 与 SHA-256 验签。公钥随可信客户端分发，私钥由维护者在仓库外保管。密钥轮换先由旧版授权新公钥。签名流程未准备好时只提供检查与打开官方发布页，禁用应用内替换。[^4]
+3. 验签后核对仓库、版本、架构、包名、大小和 SHA-256。GitHub 提供资产 `digest` 时再交叉核对。与安装包放在同一 Release 的校验文件只能辅助完整性检查，不能独立证明发布者身份。
+4. 在同一磁盘的临时目录中解压。拒绝绝对路径、目录穿越、符号链接、重解析点、重复文件及超出体积限制的内容。检查产品名、版本和预期文件集合。以当前用户权限运行，失败不请求自动提权。
+
+## 🧯 更新事务和回滚
+
+建议稳定的 `WindowsCalendar.exe`、`wcal.exe` 启动入口配合 `versions/<版本>/` 与本机版本指针。MCP 注册始终指向稳定入口。更新器复制到受控临时位置运行，对宿主 PID、启动时间和安装目录做一致性核对。启动入口自身升级时要等占用它的进程释放文件，不能强杀客户端。
+
+1. **准备。** 验证包、可用空间和写权限，取得升级锁。设置和托盘共用同一个进度。下载阶段允许取消，不中断同步。
+2. **停写。** 有未保存编辑时先提示。暂停接收新提交，落盘草稿与待处理操作，标记未知写入。通知 CLI 和 MCP 暂时不可用，保留请求状态，正常断开后可重连。若无法安全停机，推迟安装。
+3. **备份。** 使用 SQLite 在线备份或关闭后的完整一致快照，连同配置、队列和版本指针验证可恢复。保留上一可用程序目录。不能只复制活动数据库的主文件。[^5]
+4. **切换。** 辅助进程等待原实例退出，原子更新版本指针，按原启动模式重启新实例。首次启动在隔离副本上迁移，健康检查通过之前不接收修改、不重放外部写入。检查不依赖网络或 Outlook 联机。
+5. **验收。** 建议 60 秒内完成启动握手、数据库读写自检、托盘出现、IPC 版本核对、CLI 版本及模拟查询。成功才提交迁移并恢复原暂停状态。既有 MCP 连接按客户端能力重新连接，必要时告知用户重开会话。
+6. **失败恢复。** 按升级日志恢复上个指针和配套数据，限制自动回滚次数，抑制同一故障版本。回滚后先对账。升级中断电时根据最后提交阶段恢复。新版本已产生真实写入后禁止直接用旧快照覆盖，先保留增量和待核对结果，再处理兼容性。
+
+## 📚 发布依据
+
+[^1]: Microsoft Learn。[dotnet publish](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish)。
+[^2]: GitHub CLI。[创建草稿](https://cli.github.com/manual/gh_release_create) · [下载资产](https://cli.github.com/manual/gh_release_download) · [公开版本](https://cli.github.com/manual/gh_release_edit)。
+[^3]: GitHub Docs。[最新稳定版](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) · [发行资产](https://docs.github.com/en/rest/releases/assets) · [条件请求](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api)。
+[^4]: Microsoft Learn。[RSA.VerifyData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.rsa.verifydata?view=net-10.0) · [PSS 签名填充](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.rsasignaturepadding.pss?view=net-10.0)。
+[^5]: Microsoft Learn。[SQLite 一致性备份](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/backup)。
