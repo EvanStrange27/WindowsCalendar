@@ -70,6 +70,35 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
     Set-FixtureScope write 16
     $granted = (Test-ReadCall 'source_list' @{}).items
+    $calendar = $granted | Where-Object sourceType -eq 'calendar'
+    if ($calendar.capabilities -notcontains 'update') { throw 'Expected a writable calendar' }
+    $firstDay = [DateTime]::UtcNow.Date.AddDays(-1)
+    $lastDay = $firstDay.AddDays(45)
+    $seriesRange = @{from=$firstDay.ToString('o');toExclusive=$lastDay.ToString('o');sourceId=$calendar.id}
+    $series = (Test-ReadCall 'event_list' $seriesRange).items
+    if ($series.Count -ne 3 -or ($series.id | Sort-Object -Unique).Count -ne 3) {
+        throw 'Expected three distinct occurrences after one move and one cancellation'
+    }
+    $origin = [DateTimeOffset]$series[0].when.start
+    if ($origin.UtcDateTime.TimeOfDay -ne [TimeSpan]::FromHours(9) -or
+        $origin.UtcDateTime.Date -gt $firstDay.AddDays(1)) { throw 'Series start moved' }
+    $offsets = 0,11,30
+    for ($i=0; $i -lt $series.Count; $i++) {
+        $item = $series[$i]
+        $startTime = $origin.AddDays($offsets[$i])
+        if ($item.writable -or $item.title -ne 'Fixture series' -or $item.sourceId -ne $calendar.id -or
+            $item.PSObject.Properties['reminderMinutes'] -or ([DateTimeOffset]$item.when.start) -ne $startTime -or
+            ([DateTimeOffset]$item.when.end) -ne $startTime.AddHours(1)) { throw 'Incorrect read-only occurrence' }
+    }
+    $instance = Test-ReadCall 'event_get' @{id=$series[1].id}
+    Assert-EquivalentJson 'Occurrence detail' (ConvertTo-WcalJson $series[1]) (ConvertTo-WcalJson $instance)
+    $occurrences = Test-ReadCall 'agenda_list' @{
+        from=$firstDay.ToString('yyyy-MM-dd');toExclusive=$lastDay.ToString('yyyy-MM-dd');timeZone='Etc/UTC'
+    }
+    Assert-EquivalentJson 'Agenda and event occurrences' (ConvertTo-WcalJson $series) `
+        (ConvertTo-WcalJson @($occurrences.items | Where-Object kind -eq 'event'))
+    $null = Test-ReadCall 'event_update' @{id=$instance.id;ifVersion=$instance.version;patch=@{title='Blocked'}} 4 'NOT_FOUND'
+    $null = Test-ReadCall 'event_get' @{id=$instance.id;includeNotes=$true} 3 'FORBIDDEN'
     $pending = Test-ReadCall 'task_create' @{title='Pending before restart'}
     $request = @{requestId=[guid]::NewGuid().ToString();previewId=$pending.previewId}
     if ((Test-ReadCall 'change_apply' $request).state -ne 'awaitingApproval') { throw 'Expected pending approval' }
@@ -77,6 +106,7 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'source_list' @{} 3 'FORBIDDEN'
     Set-FixtureScope replacement 1
     $null = Test-ReadCall 'event_list' $range 3 'FORBIDDEN'
+    $null = Test-ReadCall 'event_get' @{id=$instance.id} 3 'FORBIDDEN'
     Set-FixtureScope tasks 12
     $restored = (Test-ReadCall 'source_list' @{}).items
     if ($restored.Count -ne 1 -or $restored[0].id -ne ($granted | Where-Object sourceType -eq 'taskList').id -or
@@ -87,6 +117,10 @@ function Test-ScopedOperations {
     $both = (Test-ReadCall 'source_list' @{}).items
     Assert-EquivalentJson 'Restored sources and field capabilities' `
         (ConvertTo-WcalJson ($granted | Sort-Object id)) (ConvertTo-WcalJson ($both | Sort-Object id))
+    Assert-EquivalentJson 'Stable occurrences after restart' (ConvertTo-WcalJson $series) `
+        (ConvertTo-WcalJson (Test-ReadCall 'event_list' $seriesRange).items)
+    Set-FixtureScope empty 16
+    $null = Test-ReadCall 'event_get' @{id=$instance.id} 4 'NOT_FOUND'
     $null = Test-ReadCall 'task_create' @{title='Fixture';dueDate='2031-01-02'} 3 'FORBIDDEN'
     $null = Test-ReadCall 'task_delete' @{id='anything';ifVersion='v1'} 3 'FORBIDDEN'
     $created = Test-ScopedChange 'task_create' @{title='Scoped task'} 'outlookSaved'
@@ -108,7 +142,8 @@ function Test-ScopedOperations {
     Set-FixtureScope calendar 1
     Set-FixtureScope tasks 1
     $null = Test-ReadCall 'source_list' @{} 3 'FORBIDDEN'
-    'Passed scoped projection, pull, permission restore, approvals and durable revocation on both adapters without an account'
+    $null = Test-ReadCall 'event_get' @{id=$instance.id} 3 'FORBIDDEN'
+    'Passed scoped projection, read-only recurrence, pull, permission restore, approvals and durable revocation on both adapters without an account'
 }
 
 function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve') {

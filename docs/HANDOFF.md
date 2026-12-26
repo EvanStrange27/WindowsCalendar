@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**开发分支 P6.13 已补齐常用重复日程的只读显示。** 本机用模拟 CalDAV 验证原样返回规则、拒绝展开和正常展开三条路径。真实服务的返回格式以及电脑和手机的逐次显示仍待复验。核对时先按原选择只读刷新，查看普通条数、重复次数和「跳过详情」，不要导出原件或修改真实日程。
+
 **[v0.1.1 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1)**。标签与发布时的 main 指向 `f97fffe`，已核对匿名 Latest 和下载内容。维护者本机仍运行 0.1.0 预览，更新需另行选择。以后发布使用新版本号，不替换已发布资产。
 
 首个 Windows x64 正式版使用 `v0.1.1`，见[发布流程](release.md)和[验收清单](acceptance.md)。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。真实账号授权重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
@@ -371,5 +373,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - `git merge --ff-only codex/p0-desktop` 快进 main。核对远端后用 `git tag -a v0.1.1` 固定提交，在干净的 main 运行 `pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName <本机签名密钥名>`。1,051 项离线检查、包内桌面、托盘、CLI、MCP、模拟账户权限及隔离 Codex 验证通过。核对源码 187 个文件及运行包 494 个文件，仅推送这一枚标签。
 - 用 GitHub Releases API 建立草稿并上传五件资产。分别下载草稿和公开版，在空目录用 `pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory <下载目录> -CheckSource` 验签、重建源码归档并验证暂存。两个阶段均执行 `Test-PreviewLauncher` 和一次性隔离脚本 `Test-ManualUpgrade.ps1`，草稿另执行 `scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <解压目录> -ExerciseLifecycle`。草稿通过后原样发布，匿名 Latest、运行包链接和应用内检查通过，详见[验收](acceptance.md)。未使用 Actions、未操作实际账户内容或替换正在使用的安装。
 - 切回开发分支，运行 `node scripts/Build-Docs.cjs` 记录结果。后续关注真实授权跨登录恢复、Dot、D02 和 D03。EXE 暂无 Authenticode，仍需手动解压更新。
+
+### P6.13 · iCloud 重复日程与跳过详情
+
+- 从已推送的 `6c5407b` 继续。用仓库内 .NET 10.0.405 执行 `dotnet run --project tests/ICloud.Tests -c Release --no-restore`，先复现跨年间隔日程在服务端原样返回规则时整组遗漏，再复现无效改期多出一条。修复后按原发生键统一服务端与本地结果，支持例外、排除与只读保护。详见[同步约定](sync-contracts.md)。
+- `dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 核对五种布局、月份色点、日期详情、读取汇总与折叠的跳过详情。运行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，1,135 项检查通过，零警告与错误。执行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope`，两端模拟账户的查询、只读保护、重启与撤权通过。未改 v1 契约。
+- 用 Node.js 24 和 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。下一步从干净提交复验本地独立预览包。真实 iCloud、手机和 Dot 未验。未替换正在运行的版本，未发版或打标签。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

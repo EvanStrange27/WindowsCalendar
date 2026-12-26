@@ -14,7 +14,8 @@ internal static class ReminderText
             System.Globalization.CultureInfo.InvariantCulture) + " 提醒";
     }
 
-    internal static string Describe(int? minutes, bool unresolved) => unresolved ? "提醒请在原日历核对" : minutes switch
+    internal static string Describe(int? minutes, bool unresolved, bool recurring = false) => recurring
+        ? "重复 · 只读 · 提醒请在原日历核对" : unresolved ? "提醒请在原日历核对" : minutes switch
     {
         null => "",
         0 => "开始时提醒",

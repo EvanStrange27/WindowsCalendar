@@ -410,7 +410,7 @@ public sealed partial class CalendarCard
             }
             else
             {
-                double circleSize = weeks == 6 ? (showMonthDots ? 13.75 : 16.5) : 20.5;
+                double circleSize = weeks == 6 ? (showMonthDots ? 13.75 : 16.5) : showMonthDots ? 16.5 : 20.5;
                 double numSize = weeks == 6 ? 10.5 : 11.5;
                 var num = Text(date.Day.ToString(), numSize, today ? Brushes.White : weekend ? muted : ink, FontWeights.SemiBold);
                 num.HorizontalAlignment = HorizontalAlignment.Center;
@@ -418,7 +418,7 @@ public sealed partial class CalendarCard
                 num.Margin = new Thickness(0, -0.5, 0, 0);
 
                 var circle = new Grid { Width = circleSize, Height = circleSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                if (weeks == 6 && showMonthDots) circle.Margin = new Thickness(0, 0, 0, 3);
+                if (showMonthDots) circle.Margin = new Thickness(0, 0, 0, 3);
                 if (today) circle.Children.Add(new Ellipse { Fill = red });
                 circle.Children.Add(num);
                 if (showLunar && ld == "初一" && !today)

@@ -112,6 +112,7 @@ public sealed partial class ICloudClient : IDisposable
 
         var events = new List<CloudEvent>();
         var skipped = Enum.GetValues<SkipReason>().ToDictionary(reason => reason, _ => 0);
+        var details = new List<CalendarSkipDetail>();
         var verified = track ? new Dictionary<string, List<RemoteItem>>() : null;
         var next = new Dictionary<Uri, (string, string)>();
         int remaining = 8 * 1024 * 1024;
@@ -120,19 +121,39 @@ public sealed partial class ICloudClient : IDisposable
         {
             verified?.Add(calendar.Id, []);
             var uids = new HashSet<string>();
-            var series = new Dictionary<Uri, (string Tag, string Uid)>();
+            var series = new Dictionary<Uri, SeriesResource>();
+            void Skip(SkipReason reason, string text, string? cause = null)
+            {
+                skipped[reason]++;
+                if (details.Count == 64) return;
+                cause ??= reason switch
+                {
+                    SkipReason.Recurrence => "无法核对重复系列的标识或结构。",
+                    SkipReason.Cancelled => "日程已取消。",
+                    SkipReason.Time => "起止时间或时区无法确认。",
+                    _ => "日程字段不完整或格式无法识别。"
+                };
+                details.Add(new(calendar.Name, EventDocument.SkipTitle(text), reason, cause));
+            }
             void Record(Uri address, string tag, string text)
             {
                 var item = SimpleEvent.Parse(calendar, text, out var reason);
                 if (item is null)
                 {
-                    if (reason == SkipReason.Recurrence && series.Count < 64 && EventDocument.Strong(tag)
-                        && text.Length <= 128 * 1024 && EventDocument.SeriesUid(text) is { } uid)
+                    // An unknown zone or a cancelled exception can precede the master's RRULE.
+                    var seriesUid = text.Length <= 128 * 1024 ? EventDocument.SeriesUid(text) : null;
+                    if (seriesUid != null) reason = SkipReason.Recurrence;
+                    if (reason != SkipReason.Recurrence) Skip(reason, text);
+                    else if (series.Count >= 64 || text.Length > 128 * 1024)
+                        Skip(reason, text, "重复系列数量或原件大小超出读取上限。");
+                    else if (!EventDocument.Strong(tag))
+                        Skip(reason, text, "服务器未提供可核对的系列版本。");
+                    else if (seriesUid is { } uid)
                     {
                         if (!uids.Add(uid)) throw new CalDavException("日程序列标识不唯一，请重新读取。");
-                        series.Add(address, (tag, uid));
+                        series.Add(address, new(tag, uid, text));
                     }
-                    else skipped[reason]++;
+                    else Skip(reason, text);
                     return;
                 }
                 if (item.Start >= toExclusive || item.End <= from) return;
@@ -184,13 +205,18 @@ public sealed partial class ICloudClient : IDisposable
                     throw new CalDavException("日历服务器仅返回部分日程，请重新读取。");
             }
             var expanded = await ExpandAsync(calendar, series, from, toExclusive, ct);
-            foreach (var (address, (tag, uid)) in series)
+            foreach (var (address, (tag, uid, original)) in series)
             {
-                if (!expanded.TryGetValue(address, out var body) ||
-                    EventDocument.Occurrences(calendar, body, uid, from, toExclusive) is not { } occurrences ||
-                    occurrences.Count > occurrencesLeft)
+                ct.ThrowIfCancellationRequested();
+                if (EventDocument.Occurrences(calendar, original, expanded[address], uid, from, toExclusive,
+                    out var issue) is not { } occurrences)
                 {
-                    skipped[SkipReason.Recurrence]++;
+                    Skip(SkipReason.Recurrence, original, issue);
+                    continue;
+                }
+                if (occurrences.Count > occurrencesLeft)
+                {
+                    Skip(SkipReason.Recurrence, original, "读取范围内的重复次数超出总上限。");
                     continue;
                 }
                 occurrencesLeft -= occurrences.Count;
@@ -198,7 +224,7 @@ public sealed partial class ICloudClient : IDisposable
                 {
                     events.Add(item);
                     if (verified == null) continue;
-                    var span = new EventSpan(item.Start, item.End, item.AllDay ? DemoWorkspace.Zone : "UTC", item.AllDay);
+                    var span = new EventSpan(item.Start, item.End, item.SeriesZone ?? "UTC", item.AllDay);
                     var data = new ItemData(calendar.Id, item.Title, When: span, UnresolvedReminder: item.UnresolvedReminder);
                     verified[calendar.Id].Add(new RemoteItem(address.AbsolutePath + "#" + key, tag, data, false,
                         UniqueId: uid, Recurring: true));
@@ -207,7 +233,8 @@ public sealed partial class ICloudClient : IDisposable
         }
         ct.ThrowIfCancellationRequested();
         cache = next;
-        return new CalendarSnapshot(events.OrderBy(e => e.Start).ToArray(), skipped) { Resources = verified };
+        return new CalendarSnapshot(events.OrderBy(e => e.Start).ToArray(), skipped)
+            { Resources = verified, SkipDetails = details.AsReadOnly() };
     }
 
     public void Dispose()

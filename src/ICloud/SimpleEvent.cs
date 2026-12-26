@@ -11,7 +11,7 @@ internal static class SimpleEvent
 
     internal static CloudEvent? Parse(CloudCalendar calendar, string text) => Parse(calendar, text, out _);
 
-    // On failure, count only the first reason for this resource, never its title or contents.
+    // Count only the first reason for this resource. The source window can request a separate display label.
     internal static CloudEvent? Parse(CloudCalendar calendar, string text, out SkipReason reason)
     {
         reason = SkipReason.Structure;

@@ -63,8 +63,12 @@ public sealed class CalendarSelection
 
 public enum SkipReason { Recurrence, Cancelled, Time, Structure }
 
+// Only for the current source window. Never include resource paths, notes or alarm text.
+public sealed record CalendarSkipDetail(string CalendarName, string? Title, SkipReason Reason, string Explanation);
+
 public sealed record CalendarSnapshot(IReadOnlyList<CloudEvent> Events, int UnsupportedCount)
 {
+    public IReadOnlyList<CalendarSkipDetail> SkipDetails { get; init; } = [];
     internal Dictionary<string, List<RemoteItem>>? Resources { get; init; }
     public IReadOnlyList<RemoteItem> ForSync(SourceBinding target)
     {
@@ -83,7 +87,9 @@ public sealed record CalendarSnapshot(IReadOnlyList<CloudEvent> Events, int Unsu
 }
 
 public sealed record CloudEvent(CloudCalendar Calendar, string Title, DateTimeOffset Start,
-    DateTimeOffset End, bool AllDay, int? ReminderMinutes = null, bool UnresolvedReminder = false)
+    DateTimeOffset End, bool AllDay, int? ReminderMinutes = null, bool UnresolvedReminder = false,
+    bool Recurring = false)
 {
+    internal string? SeriesZone { get; init; }
     public override string ToString() => Title;
 }

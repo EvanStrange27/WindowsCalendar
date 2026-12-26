@@ -100,6 +100,32 @@ internal static class ScopeFixture
 
     private sealed class WritableSource : IDisposable
     {
+        // Stable across simulated restarts. The fake returns the original rule even for CalDAV expand.
+        private static readonly DateTimeOffset SeriesStart = new(DateTime.UtcNow.Date.AddHours(9));
+        private static readonly string Series = $"""
+            BEGIN:VCALENDAR
+            VERSION:2.0
+            BEGIN:VEVENT
+            UID:fixture-series
+            SUMMARY:Fixture series
+            DTSTART:{SimpleEvent.Utc(SeriesStart)}
+            DTEND:{SimpleEvent.Utc(SeriesStart.AddHours(1))}
+            RRULE:FREQ=DAILY;INTERVAL=10;COUNT=4
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:fixture-series
+            RECURRENCE-ID:{SimpleEvent.Utc(SeriesStart.AddDays(10))}
+            SUMMARY:Fixture series
+            DTSTART:{SimpleEvent.Utc(SeriesStart.AddDays(11))}
+            DTEND:{SimpleEvent.Utc(SeriesStart.AddDays(11).AddHours(1))}
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:fixture-series
+            RECURRENCE-ID:{SimpleEvent.Utc(SeriesStart.AddDays(20))}
+            STATUS:CANCELLED
+            END:VEVENT
+            END:VCALENDAR
+            """;
         private readonly TaskServer server = new();
         private readonly FakeServer fake = new() { OnlyStored = true,
             ExpectedStart = SimpleEvent.Utc(DateTime.Today.AddDays(-30)) };
@@ -145,10 +171,12 @@ internal static class ScopeFixture
                 owner.ReadOutlook(server.Selection, reader.ReadForSyncAsync(server.Selection).GetAwaiter().GetResult(), true);
                 return;
             }
-            if (step is "calendar" or "replacement")
+            if (step is "calendar" or "replacement" or "empty")
             {
                 fake.WorkId = step == "replacement" ? "replacement" : "work";
                 var work = CalendarSelection.SuggestDefault(client.DiscoverAsync().GetAwaiter().GetResult())!;
+                fake.Address = step == "empty" ? null : new Uri(work.Address, "series.ics");
+                fake.Stored = step == "empty" ? null : Series;
                 selected = new CalendarSelection([work], work);
                 var day = DateOnly.FromDateTime(DateTime.Today);
                 owner.ReadCalendars(selected, client.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),

@@ -216,13 +216,36 @@ internal static class WidgetChecks
             check(Render().Prompts.Single().Kind == SourceKind.Outlook, "An empty calendar can still be connected");
             book.DisplayOutlookSnapshot("Fixture", []);
             check(Render().Prompts.Length == 0, "An empty list can still be connected");
+            var eventTime = new DateTimeOffset(fixture.AddHours(1));
+            book.DisplayCalendarSnapshot([
+                new("fixture", "Series", eventTime, eventTime.AddHours(1), "source", "Studio",
+                    Accent: "#2244CC", UnresolvedReminder: true, Recurring: true)
+            ], 0, day, day.AddDays(1));
+            foreach (var layout in Enumerable.Range(0, Names.Length))
+            {
+                state.Layout = layout;
+                var tiles = Children(Render().View).ToArray();
+                check(tiles.OfType<TextBlock>().Any(t => t.Text == "↻ Series") &&
+                    book.Events.Single().Title == "Series", "Repeat marker stays in the view in layout " + layout);
+                if (layout is 0 or 1 or 4)
+                    check(tiles.OfType<System.Windows.Shapes.Ellipse>().Count(e =>
+                        e.Width == 2.6 && e.Fill == Palette.Color("#2244CC")) == 1,
+                        "Month shows the source color on the occurrence date only in layout " + layout);
+            }
+            state.Layout = 0;
+            state.Privacy = true;
+            var hidden = Children(Render().View).ToArray();
+            check(!hidden.OfType<TextBlock>().Any(t => t.Text.Contains('↻') || t.Text.Contains("Series")) &&
+                !hidden.OfType<System.Windows.Shapes.Ellipse>().Any(e => e.Width == 2.6),
+                "Privacy removes the title, repeat marker and calendar dots");
+            state.Privacy = false;
             book.ClearCalendarSnapshot();
             check(Render().Prompts.Single().Kind == SourceKind.ICloud, "Revoked display offers only the missing source");
         }
         finally { panel.Close(); }
     }
 
-    private static IEnumerable<DependencyObject> Children(DependencyObject parent)
+    internal static IEnumerable<DependencyObject> Children(DependencyObject parent)
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); ++i)
         {

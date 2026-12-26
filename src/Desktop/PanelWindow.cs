@@ -116,12 +116,12 @@ internal sealed class PanelWindow : Window
             CalendarCoverage.Partial => "本次有日程未显示",
             _ => null
         };
-        var entries = book.Events.Select(e => new Entry(state.Privacy ? "忙碌" : e.Title,
+        var entries = book.Events.Select(e => new Entry(state.Privacy ? "忙碌" : e.Recurring ? "↻ " + e.Title : e.Title,
             e.AllDay ? e.Start.Date : e.Start.LocalDateTime, e.AllDay ? e.End.Date : e.End.LocalDateTime,
             e.AllDay, new Source(e.SourceId, state.Privacy ? "日历" : e.SourceName,
                 e.Accent ?? (e.SourceId == "cal_work" ? "#2489DC" : "#E12648")), e.Id,
                 state.Privacy ? "" : e.Location ?? "",
-                state.Privacy ? "" : ReminderText.Describe(e.ReminderMinutes, e.UnresolvedReminder))).ToArray();
+                state.Privacy ? "" : ReminderText.Describe(e.ReminderMinutes, e.UnresolvedReminder, e.Recurring))).ToArray();
         var canvas = new Canvas { Width = LogicalSize.Width, Height = LogicalSize.Height };
         void Place(FrameworkElement element, double x, double y)
         {
@@ -140,6 +140,7 @@ internal sealed class PanelWindow : Window
                     else DayDetails(item.Start.Date, [item]);
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
+                showMonthDots: !state.Privacy && !book.Demo && book.Events.Count > 0,
                 opacity: state.Opacity, emptyDay: emptyMessage,
                 connection: connect ? new SourcePrompt(SourceKind.ICloud, dark,
                     () => RequestConnection(SourceKind.ICloud), accounts?.CloudHint) : null);

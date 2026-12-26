@@ -24,6 +24,8 @@ codex mcp get windowscalendar-demo
 
 ### 如何理解日程提醒
 
+开发预览的重复日程按每次发生列在 `event_list` 和 `agenda_list` 中。改期仍可用原本机标识查询 `event_get`，取消后不再返回。即便日历允许修改，重复实例也只读，`writable` 为 `false`，省略 `reminderMinutes`。↻ 只在桌面显示，自动化返回的标题不含该标记。跳过详情仅在来源窗口可见。
+
 在 `agenda_list`、`event_list` 和 `event_get` 中检查日程的 `reminderMinutes`。整数表示相对开始时刻的提前分钟数，零表示开始时。值为 `null` 代表当前原件没有列出提醒。缺少该字段表示无法确认，应在原日历核对。助手不应把这三种结果混为一谈，也不能据此判断手机收到通知。带提醒的 iCloud 日程只读，演示区才支持提交提醒字段。
 
 ### 如何理解待办提醒

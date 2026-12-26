@@ -58,6 +58,25 @@
     <DockPanel DockPanel.Dock="Bottom" Margin="22,0,22,20">
       <TextBlock x:Name="Notice" DockPanel.Dock="Top" MinHeight="36" TextWrapping="Wrap"
           Foreground="#8A8A8D" FontSize="13" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite"/>
+      <Expander x:Name="SkipDetails" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,10"
+                Header="跳过详情" FontSize="13" Foreground="#006CDC" HorizontalContentAlignment="Stretch">
+        <Border Background="#F2F2F7" CornerRadius="8" Padding="10,4" Margin="0,6,0,0">
+          <ScrollViewer x:Name="SkipScroll" MaxHeight="106" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="SkippedRows">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,4,6,4">
+                    <TextBlock TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#1C1C1E">
+                      <Run Text="{Binding CalendarName, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Title, Mode=OneWay, TargetNullValue=无标题}"/>
+                    </TextBlock>
+                    <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Foreground="#55555B" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Border>
+      </Expander>
       <Button DockPanel.Dock="Right" x:Name="Proceed" Content="查找日历" IsDefault="True"
               Background="#007AFF" Foreground="White" Click="ProceedClick"/>
       <Button DockPanel.Dock="Right" Content="关闭" Click="CloseClick" Margin="0,0,9,0"/>
@@ -87,9 +106,12 @@
                   Content="用已保存的账户重试" Click="RetryClick"/>
         </StackPanel>
       </ScrollViewer>
-      <DockPanel x:Name="Choices" Visibility="Collapsed">
-        <TextBlock DockPanel.Dock="Top" Text="在桌面显示（可多选）" FontWeight="SemiBold" Margin="0,0,0,6"/>
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+      <ScrollViewer x:Name="Choices" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock Text="在桌面显示（可多选）" FontWeight="SemiBold" Margin="0,0,0,6"/>
+          <Border Background="#F2F2F7" CornerRadius="9" Padding="10,6" Margin="0,0,0,10">
+            <StackPanel x:Name="Books"/>
+          </Border>
           <TextBlock Text="默认日历（可选）" FontWeight="SemiBold" Margin="0,0,0,5"/>
           <ComboBox x:Name="DefaultBook" Padding="7,4" SelectionChanged="DefaultChanged"/>
           <CheckBox x:Name="Confirm" Content="确认此默认日历" IsEnabled="False" Margin="0,8,0,0"
@@ -100,12 +122,7 @@
           <Button x:Name="Editor" Content="编辑普通日程…  每次写入前确认" Click="OpenEditor"
                   Visibility="Collapsed" Margin="0,11,0,0"/>
         </StackPanel>
-        <Border Background="#F2F2F7" CornerRadius="9" Padding="10,6">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="Books"/>
-          </ScrollViewer>
-        </Border>
-      </DockPanel>
+      </ScrollViewer>
     </Grid>
   </DockPanel>
 </Window>

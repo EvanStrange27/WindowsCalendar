@@ -425,7 +425,7 @@ internal sealed partial class App : Application
             accounts!.DetachCalendars();
             var events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
                 e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.Name, e.AllDay, e.Calendar.DisplayColor,
-                ReminderMinutes: e.ReminderMinutes, UnresolvedReminder: e.UnresolvedReminder));
+                ReminderMinutes: e.ReminderMinutes, UnresolvedReminder: e.UnresolvedReminder, Recurring: e.Recurring));
             book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount, from, until);
             RefreshAccount();
         }, () =>

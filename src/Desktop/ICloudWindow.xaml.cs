@@ -114,6 +114,7 @@ internal partial class ICloudWindow : Window
         initialized = true;
         var ct = lifetime.Token;
         Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = false;
+        ClearSkipDetails();
         Notice.Foreground = Brushes.Black;
         try
         {
@@ -136,6 +137,7 @@ internal partial class ICloudWindow : Window
         {
             if (ct.IsCancellationRequested) return;
             ResetEditor();
+            ClearSkipDetails();
             clearRead();
             if (error is CalDavException { AuthenticationRequired: true }) ShowCredentials();
             else if (restore && client == null && error is CalDavException) Retry.Visibility = Visibility.Visible;
@@ -260,6 +262,7 @@ internal partial class ICloudWindow : Window
     private void ShowCredentials()
     {
         remembered = false;
+        ClearSkipDetails();
         ResetEditor();
         client?.Dispose();
         client = null;
@@ -353,7 +356,11 @@ internal partial class ICloudWindow : Window
     {
         if (!rebuilding) ResetEditor();
         bool changed = sender is CheckBox { Tag: CloudCalendar };
-        if (changed) clearRead();
+        if (changed)
+        {
+            ClearSkipDetails();
+            clearRead();
+        }
         Notice.Foreground = Brushes.Black;
         var visible = VisibleBooks();
         var status = boundDefault is null ? "未绑定默认日历。"
@@ -420,17 +427,37 @@ internal partial class ICloudWindow : Window
             ResetEditor();
             onRead(snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
         }
-        Notice.Text = $"已读取 {snapshot.Events.Count} 条日程。" +
-            (selection.IsDefaultHidden ? "默认日历已隐藏。" : defaultLost ? "默认日历已失效，请重新确认。" : "") +
-            (track ? "已加密保存。新增需确认可见的默认日历。" : "") +
-            SkippedSummary(snapshot);
+        var recurring = snapshot.Events.Count(e => e.Recurring);
+        var status = selection.IsDefaultHidden ? "默认日历已隐藏。" : defaultLost ? "默认日历已失效，请重新确认。" : "";
+        if (track)
+        {
+            status += "已加密保存。";
+            if (selection.ConfirmedDefault == null || selection.IsDefaultHidden) status += "新增需确认可见的默认日历。";
+        }
+        Notice.Text = $"已读取 {snapshot.Events.Count} 条日程（普通日程 {snapshot.Events.Count - recurring} 条，重复日程 {recurring} 次）。\n" +
+            SkippedSummary(snapshot) + (snapshot.UnsupportedCount > 0 && status.Length > 0 ? "\n" : "") + status;
+        if (snapshot.SkipDetails.Count > 0)
+        {
+            SkipDetails.Header = snapshot.SkipDetails.Count < snapshot.UnsupportedCount
+                ? $"跳过详情（仅列出前 {snapshot.SkipDetails.Count} 项）" : "跳过详情";
+            SkippedRows.ItemsSource = snapshot.SkipDetails;
+            SkipScroll.ScrollToTop();
+            SkipDetails.Visibility = Visibility.Visible;
+        }
         UpdateSelection(s => s with { Visible = selection.Visible.Select(c => c.Id).ToArray(),
             DefaultId = selection.ConfirmedDefault?.Id, Track = track });
     }
 
+    private void ClearSkipDetails()
+    {
+        SkipDetails.IsExpanded = false;
+        SkipDetails.Visibility = Visibility.Collapsed;
+        SkippedRows.ItemsSource = null;
+    }
+
     private static string SkippedSummary(CalendarSnapshot snapshot)
     {
-        if (snapshot.UnsupportedCount == 0) return "";
+        if (snapshot.UnsupportedCount == 0) return "跳过 0 项。";
         static string Label(SkipReason reason) => reason switch
         {
             SkipReason.Recurrence => "重复或多实例",
@@ -447,6 +474,7 @@ internal partial class ICloudWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         poll.Stop();
+        ClearSkipDetails();
         tracked = null;
         lifetime.Cancel();
         lifetime.Dispose();

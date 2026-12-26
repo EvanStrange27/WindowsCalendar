@@ -77,7 +77,8 @@ internal sealed partial class AccountWorkspace
             var when = item.When!;
             return new Appointment(row.Id.ToString("N"), item.Title, when.Start, when.End, item.SourceId,
                 calendar.Name, when.AllDay, calendar.DisplayColor, checked((int)row.Revision),
-                item.Location, item.Notes, item.ReminderMinutes, when.Zone, item.UnresolvedReminder);
+                item.Location, item.Notes, item.ReminderMinutes, when.Zone, item.UnresolvedReminder,
+                row.Value.Link?.Base.Recurring == true);
         });
         book.DisplayCalendarSnapshot(local.OrderBy(e => e.Start), unsupported, from, until, StatusFor(visible.Values));
     }
@@ -123,6 +124,6 @@ internal sealed partial class AccountWorkspace
                 if (previousFrom > from) from = previousFrom;
                 if (previousUntil < until) until = previousUntil;
             }
-        });
+        }) { CalendarColors = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayColor) };
     }
 }

@@ -205,14 +205,15 @@ internal partial class AgendaWindow : Window
         var data = change.Data;
         bool selected = current?.ItemId == change.ItemId;
         var wrap = new DockPanel();
-        var color = data.SourceId switch
+        var color = workspace.CalendarColors?.GetValueOrDefault(data.SourceId) ?? data.SourceId switch
         {
             DemoWorkspace.Work => "#2489DC", DemoWorkspace.Life => "#E12648", _ => "#FF8B25"
         };
         wrap.Children.Add(new Border { Background = Palette.Color(color), Width = 3, CornerRadius = new CornerRadius(2),
             Margin = new Thickness(0, 2, 9, 2) });
         var title = string.IsNullOrWhiteSpace(data.Title) ? "未命名草稿" : data.Title;
-        var label = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis };
+        bool recurring = IsRecurring(change);
+        var label = new TextBlock { Text = recurring ? "↻ " + title : title, TextTrimming = TextTrimming.CharacterEllipsis };
         if (data.Completed) label.TextDecorations = TextDecorations.Strikethrough;
         var details = data.When is { } w ? w.AllDay ? $"{w.Start:M/d}  全天" : $"{w.Start.LocalDateTime:M/d  HH:mm} – {w.End.LocalDateTime:HH:mm}"
             : data.Completed ? "已完成" : data.DueDate?.ToString("M/d 截止") ?? "无日期";
@@ -220,7 +221,7 @@ internal partial class AgendaWindow : Window
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
         var suffix = status != null ? "  ·  " + StateText(status.State)
-            : IsRecurring(change) ? "  ·  重复 · 只读" : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
+            : recurring ? "  ·  重复 · 只读" : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
         content.Children.Add(new TextBlock { Text = details + "  ·  " + workspace.Name(data.SourceId) + suffix,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = Palette.Color("#66666E"), FontSize = 12, Margin = new Thickness(0, 3, 0, 0) });
@@ -228,7 +229,7 @@ internal partial class AgendaWindow : Window
         var button = new Button { Content = wrap, Foreground = Brushes.Black, Margin = new Thickness(0, 0, 6, 5),
             Padding = new Thickness(10, 8, 8, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Background = selected ? Palette.Color("#DDEBFC") : Brushes.White };
-        AutomationProperties.SetName(button, (draft ? "草稿 " : "打开 ") + title);
+        AutomationProperties.SetName(button, (draft ? "草稿 " : recurring ? "查看重复日程 " : "打开 ") + title);
         button.Click += (_, _) => SelectItem(change.ItemId.ToString("N"));
         Items.Children.Add(button);
     }
@@ -283,7 +284,7 @@ internal partial class AgendaWindow : Window
         var data = item.Data;
         bool calendar = data.When != null;
         bool newItem = item.ExpectedRevision == 0;
-        Heading.Text = (newItem ? "新建" : "编辑") + (calendar ? "日程" : "待办");
+        Heading.Text = IsRecurring(item) ? "查看重复日程" : (newItem ? "新建" : "编辑") + (calendar ? "日程" : "待办");
         Source.ItemsSource = calendar ? workspace.Calendars.Select(workspace.Name).ToArray() : [workspace.Name(data.SourceId)];
         Source.SelectedIndex = calendar ? Array.IndexOf(workspace.Calendars, data.SourceId) : 0;
         Source.IsEnabled = calendar && newItem && workspace.Local;

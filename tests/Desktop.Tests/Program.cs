@@ -23,12 +23,33 @@ internal static class Program
         }
 
         var today = DateTime.Today;
+        string Series(string rule) => $"""
+            BEGIN:VCALENDAR
+            VERSION:2.0
+            BEGIN:VEVENT
+            UID:meeting
+            SUMMARY:Fixture series
+            DESCRIPTION:Private fixture note
+            DTSTART:{SimpleEvent.Utc(today.AddDays(1).AddHours(8))}
+            DTEND:{SimpleEvent.Utc(today.AddDays(1).AddHours(9))}
+            RRULE:{rule}
+            END:VEVENT
+            END:VCALENDAR
+            """;
         var fake = new FakeServer
         {
             ExpectedStart = SimpleEvent.Utc(today.AddDays(-30)),
-            ExtraResources = [
-                $"BEGIN:VEVENT\nDTSTART:{SimpleEvent.Utc(today)}\nDTEND:{SimpleEvent.Utc(today.AddHours(1))}\nEND:VEVENT"
-            ]
+            OriginalSeries = Series("FREQ=MINUTELY"),
+            ExtraResources = Enumerable.Range(0, 6).Select(day => $"""
+                BEGIN:VCALENDAR
+                BEGIN:VEVENT
+                UID:one-time-{day}
+                SUMMARY:Fixture appointment
+                DTSTART:{SimpleEvent.Utc(today.AddDays(day).AddHours(10))}
+                DTEND:{SimpleEvent.Utc(today.AddDays(day).AddHours(11))}
+                END:VEVENT
+                END:VCALENDAR
+                """).ToArray()
         };
         CalendarSnapshot? display = new([], 0);
         DateOnly from = default, until = default;
@@ -57,20 +78,46 @@ internal static class Program
         Check(from == DateOnly.FromDateTime(today.AddDays(-30)) && until == from.AddDays(211), "Read range");
         Check(window.Notice.Text.Contains("重复或多实例 1") && !window.Notice.Text.Contains("已取消"),
             "Only display nonzero reasons");
+        Check(window.SkipDetails.Visibility == Visibility.Visible && !window.SkipDetails.IsExpanded &&
+            window.SkippedRows.Items.Count == 1 &&
+            window.SkippedRows.Items[0] is CalendarSkipDetail { Title: "Fixture series", CalendarName: "生活",
+                Reason: SkipReason.Recurrence, Explanation.Length: > 0 } &&
+            !window.Notice.Text.Contains("Fixture series"), "Skipped titles are confined to the collapsed details");
+        window.SkipDetails.IsExpanded = true;
+        var content = (FrameworkElement)window.Content;
+        var small = new Size(374, 440);
+        content.Measure(small);
+        content.Arrange(new Rect(small));
+        content.UpdateLayout();
+        var lines = WidgetChecks.Children(window.SkippedRows).OfType<TextBlock>()
+            .Select(t => new System.Windows.Documents.TextRange(t.ContentStart, t.ContentEnd).Text).ToArray();
+        Check(lines.Any(line => line.Contains("生活") && line.Contains("Fixture series")) &&
+            lines.Contains(display!.SkipDetails.Single().Explanation) && !lines.Any(line => line.Contains("Private fixture note")),
+            "Expanded details render calendar, event title and cause without notes");
+        Check(window.SkipScroll.ViewportHeight > 30 && window.Choices.ViewportHeight > 30 &&
+            window.Proceed.ActualHeight > 20, "Skip details leave room to select calendars and refresh");
         Check(window.Confirm.IsChecked == true, "Keep a verified default on refresh");
 
         Book(1).IsChecked = false;
         Check(display is null && window.Notice.Text.Contains("隐藏"), "Hide old snapshot immediately");
+        Check(window.SkipDetails.Visibility == Visibility.Collapsed && !window.SkipDetails.IsExpanded &&
+            window.SkippedRows.Items.Count == 0, "A visibility change removes skipped titles immediately");
         fake.Queried.Clear();
         Proceed();
         Check(display is not null && fake.Queried.SetEquals([FakeServer.Home + "private/"]),
             "No report on hidden default");
         fake.Override = r => r.Method.Method == "REPORT" ? new HttpResponseMessage(HttpStatusCode.Forbidden) : null;
         Proceed();
-        Check(display is null && window.Notice.Text.Contains("没有权限"), "Drop old data when report fails");
+        Check(display is null && window.Notice.Text.Contains("没有权限") && window.SkippedRows.Items.Count == 0,
+            "Drop old data including skipped titles when report fails");
         fake.Override = null;
+        fake.OriginalSeries = Series("FREQ=DAILY;INTERVAL=10;COUNT=18");
+        fake.QueryTag = "\"supported\"";
         Proceed();
-        Check(display is not null, "Recover after a failed report");
+        Check(display?.Events.Count == 24 && display.Events.Count(e => e.Recurring && e.Title == "Fixture series") == 18 &&
+            window.Notice.Text.Contains("24 条日程（普通日程 6 条，重复日程 18 次）") &&
+            window.Notice.Text.Contains("跳过 0 项") && window.SkipDetails.Visibility == Visibility.Collapsed,
+            "Recovered read separates normal events from occurrences without duplicating the master");
         Book(0).IsChecked = false;
         int sent = fake.Sent;
         Check(display is null, "Hiding all calendars clears the panel");
@@ -96,8 +143,13 @@ internal static class Program
         Check(display is null && window.Confirm.IsChecked == true && window.DefaultBook.SelectedIndex == 0,
             "Clear disappeared selection without dropping a different verified default");
         Check(!fake.Queried.Any() && Book(1).IsChecked == false, "No report with changed visible identities");
+        fake.OriginalSeries = Series("FREQ=MINUTELY");
+        fake.QueryTag = "\"unsupported\"";
+        Proceed();
+        Check(window.SkippedRows.Items.Count == 1, "A new skipped item appears only after a fresh read");
         Check(fake.PutCount == 0, "Read-only desktop");
         window.Close();
+        Check(window.SkippedRows.Items.Count == 0, "Closing the picker on privacy or pause drops skipped titles");
         AgendaChecks.Run(Check);
         FontChecks.Run(Check);
         WidgetChecks.Run(Check);

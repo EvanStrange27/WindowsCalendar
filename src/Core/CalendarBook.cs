@@ -3,7 +3,7 @@ namespace WindowsCalendar.Core;
 public sealed record Appointment(string Id, string Title, DateTimeOffset Start, DateTimeOffset End,
     string SourceId, string SourceName, bool AllDay = false, string? Accent = null,
     int Revision = 1, string? Location = null, string? Notes = null, int? ReminderMinutes = null, string? Zone = null,
-    bool UnresolvedReminder = false);
+    bool UnresolvedReminder = false, bool Recurring = false);
 
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
     int Revision = 1, string List = "个人任务", string? Notes = null, DateTimeOffset? RemindAt = null,

@@ -26,6 +26,7 @@ internal sealed class FakeServer : HttpMessageHandler
     internal bool WrongMember { get; set; }
     internal string ExpectedStart = "20310101T000000Z";
     internal string[] ExtraResources = [];
+    internal string? OriginalSeries { get; set; }
     internal string? Expanded { get; set; }
     internal string? ExpandedTag { get; set; }
     internal HttpStatusCode? ExpansionError { get; set; }
@@ -123,8 +124,9 @@ internal sealed class FakeServer : HttpMessageHandler
             END:VEVENT
             END:VCALENDAR
             """;
-        if (recurring) data = data.Replace("END:VEVENT", "RRULE:FREQ=DAILY\nEND:VEVENT");
-        return Xml(Partial ? "" : Row(href, $"{tag}<c:calendar-data>{data}</c:calendar-data>") +
+        if (recurring) data = OriginalSeries ?? data.Replace("END:VEVENT", "RRULE:FREQ=DAILY\nEND:VEVENT");
+        return Xml(Partial ? "" : Row(href, tag +
+            new XElement(XName.Get("calendar-data", "urn:ietf:params:xml:ns:caldav"), data)) +
             (body.Elements(XName.Get("href", "DAV:")).Skip(1).Any() ? ExtraRows(true) : ""));
     }
 

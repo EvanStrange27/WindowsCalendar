@@ -98,7 +98,8 @@ internal static class SeriesChecks
         server.ExpansionError = HttpStatusCode.NotImplemented;
         var partial = await client.ReadAsync(new CalendarSelection([calendar, CalendarSelection.SuggestDefault(catalog)!]),
             from, until);
-        check(partial.Events.Count == 1 && partial.UnsupportedCount == 1, "Unsupported expansion preserves ordinary events");
+        check(partial.Events.Count == 10 && partial.Events.Count(e => e.Recurring) == 9 &&
+            partial.UnsupportedCount == 0, "501 expands locally alongside ordinary events");
         server.ExpansionError = HttpStatusCode.TooManyRequests;
         try { await Read(); throw new Exception("Ignored rate limit"); }
         catch (CalDavException error) { check(error.Retryable, "Respect throttling"); }

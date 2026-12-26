@@ -1,14 +1,12 @@
-using System.Globalization;
 using System.Net;
 using System.Xml.Linq;
-using WindowsCalendar.Core;
 
 namespace WindowsCalendar.ICloud;
 
-// RFC 4791 §9.6.5. Only the server expands the rules. No occurrence is a writable resource.
+// RFC 4791 §9.6.5. Prefer server expansion. No occurrence is a writable resource.
 internal static partial class EventDocument
 {
-    private static List<List<Line>>? Components(string text, bool expanded)
+    private static List<List<Line>>? Components(string text)
     {
         var events = new List<List<Line>>();
         var stack = new Stack<string>();
@@ -29,9 +27,9 @@ internal static partial class EventDocument
                     if (events.Count == 512) return null;
                     events.Add([]);
                 }
-                else if (!(type == "VALARM" && parent == "VEVENT") && (expanded ||
+                else if (!(type == "VALARM" && parent == "VEVENT") &&
                     !(type == "VTIMEZONE" && parent == "VCALENDAR" ||
-                    parent == "VTIMEZONE" && type is "STANDARD" or "DAYLIGHT"))) return null;
+                    parent == "VTIMEZONE" && type is "STANDARD" or "DAYLIGHT")) return null;
                 stack.Push(type);
             }
             else if (line.Name == "END")
@@ -50,48 +48,83 @@ internal static partial class EventDocument
     private static string? One(List<Line> lines, string name)
         => lines.Where(l => l.Name == name).Take(2).ToArray() is [var entry] ? entry.Value : null;
 
+    internal static string? SkipTitle(string text)
+    {
+        // Never take a SUMMARY out of an alarm or another nested component.
+        if (text.Length > 128 * 1024 || Components(text) is not { Count: > 0 } events) return null;
+        var master = events.FirstOrDefault(e => e.All(l => l.Name != "RECURRENCE-ID")) ?? events[0];
+        var title = Decode(One(master, "SUMMARY"))?.ReplaceLineEndings(" ").Trim();
+        if (string.IsNullOrEmpty(title) || title.Any(char.IsControl)) return null;
+        if (title.Length <= 128) return title;
+        return title[..(char.IsHighSurrogate(title[127]) ? 127 : 128)] + "…";
+    }
+
     internal static string? SeriesUid(string text)
     {
-        if (Components(text, false) is not { Count: > 0 } events ||
+        if (Components(text) is not { Count: > 0 } events ||
             !events.SelectMany(e => e).Any(l => l.Name is "RRULE" or "RDATE" or "RECURRENCE-ID")) return null;
         var uid = One(events[0], "UID");
         return !string.IsNullOrWhiteSpace(uid) && uid.Length <= 512 && events.All(e => One(e, "UID") == uid)
             ? uid : null;
     }
 
-    internal static List<(string Key, CloudEvent Item)>? Occurrences(CloudCalendar calendar, string text,
-        string uid, DateTimeOffset from, DateTimeOffset until)
+    internal static List<(string Key, CloudEvent Item)>? Occurrences(CloudCalendar calendar, string original,
+        string? expanded, string uid, DateTimeOffset from, DateTimeOffset until, out string? issue)
     {
-        if (Components(text, true) is not { Count: > 0 } events) return null;
+        issue = "服务器展开结果的系列标识、日期或结构无法核对。";
+        try
+        {
+            List<List<Line>>? source = null;
+            if (expanded != null && expanded != original)
+            {
+                if (Components(expanded) is not { Count: > 0 } events ||
+                    events.Any(e => One(e, "UID") != uid)) return null;
+                if (!events.SelectMany(e => e).Any(IsRule))
+                    return ServerInstances(calendar, events, from, until);
+                // Some servers ignore expand and echo the resource. Never blend an
+                // ambiguous set of expanded exceptions with newly generated dates.
+                source = Components(original);
+                if (source == null || !SameSchedule(source, events)) return null;
+            }
+            source ??= Components(original);
+            return source == null ? null : LocalInstances(calendar, source, from, until, out issue);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            issue = "重复日程的时间超出可计算范围。";
+            return null;
+        }
+    }
+
+    private static bool IsRule(Line l) => l.Name is "RRULE" or "EXDATE" or "RDATE" or "EXRULE";
+
+    private static bool SameSchedule(List<List<Line>> source, List<List<Line>> echo)
+    {
+        static IEnumerable<string> Timing(List<Line> fields) =>
+            fields.Where(l => IsRule(l) || l.Name is "DTSTART" or "DTEND" or "DURATION" or "RECURRENCE-ID" or "STATUS")
+                .Select(l => l.Head + ":" + l.Value).Order(StringComparer.Ordinal);
+        return source.Count == echo.Count && source.Zip(echo).All(e => Timing(e.First).SequenceEqual(Timing(e.Second)));
+    }
+
+    private static List<(string Key, CloudEvent Item)>? ServerInstances(CloudCalendar calendar,
+        List<List<Line>> events, DateTimeOffset from, DateTimeOffset until)
+    {
         var results = new List<(string, CloudEvent)>();
         bool initial = false;
         var seen = new HashSet<string>();
         foreach (var fields in events)
         {
-            if (One(fields, "UID") != uid || fields.Any(l => l.Name is "EXDATE" or "EXRULE" or "RDATE" or "RRULE")
-                || fields.Count(l => l.Name == "STATUS") > 1) return null;
-            string? key;
-            var ids = fields.Where(l => l.Name == "RECURRENCE-ID").ToArray();
-            if (ids.Length == 0)
+            if (fields.Count(l => l.Name == "STATUS") > 1) return null;
+            var keyField = fields.Any(l => l.Name == "RECURRENCE-ID") ? "RECURRENCE-ID" : "DTSTART";
+            if (keyField == "DTSTART")
             {
                 if (initial) return null;
                 initial = true;
-                key = One(fields, "DTSTART");
             }
-            else if (ids is [var id] && id.Head.ToUpperInvariant() is
-                "RECURRENCE-ID" or "RECURRENCE-ID;VALUE=DATE" or "RECURRENCE-ID;VALUE=DATE-TIME")
-                key = id.Value;
-            else return null;
-            if (key == null || !DateTime.TryParseExact(key, ["yyyyMMdd'T'HHmmss'Z'", "yyyyMMdd"],
-                    CultureInfo.InvariantCulture, DateTimeStyles.None, out _) || !seen.Add(key)) return null;
-            if (One(fields, "STATUS")?.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase) == true) continue;
-            var body = string.Join("\r\n", fields.Where(l => l.Name != "RECURRENCE-ID").Select(l => l.Raw));
-            var item = SimpleEvent.Parse(calendar, $"BEGIN:VEVENT\r\n{body}\r\nEND:VEVENT");
-            if (item == null || !item.AllDay && (item.Start.Offset != TimeSpan.Zero ||
-                item.End.Offset != TimeSpan.Zero || fields.Any(l => l.Head.Contains(";TZID=", StringComparison.OrdinalIgnoreCase))))
-                return null;
-            // Server expansion may omit the master's alarms. An instance cannot establish their absence.
-            if (item.Start < until && item.End > from) results.Add((key, item with { UnresolvedReminder = true }));
+            if (DateField(fields, keyField) is not { } id || !seen.Add(id.Key)) return null;
+            if (Cancelled(fields)) continue;
+            if (ReadInstance(calendar, fields) is not { } item) return null;
+            if (item.Start < until && item.End > from) results.Add((id.Key, item));
         }
         return results;
     }
@@ -99,10 +132,12 @@ internal static partial class EventDocument
 
 public sealed partial class ICloudClient
 {
-    private async Task<Dictionary<Uri, string>> ExpandAsync(CloudCalendar calendar,
-        Dictionary<Uri, (string Tag, string Uid)> pending, DateTimeOffset from, DateTimeOffset until, CancellationToken ct)
+    private sealed record SeriesResource(string Tag, string Uid, string Original);
+
+    private async Task<Dictionary<Uri, string?>> ExpandAsync(CloudCalendar calendar,
+        Dictionary<Uri, SeriesResource> pending, DateTimeOffset from, DateTimeOffset until, CancellationToken ct)
     {
-        var expanded = new Dictionary<Uri, string>();
+        var expanded = new Dictionary<Uri, string?>();
         foreach (var batch in pending.Keys.Chunk(8))
         {
             var expand = new XElement(Cal + "expand", new XAttribute("start", SimpleEvent.Utc(from)),
@@ -113,7 +148,13 @@ public sealed partial class ICloudClient
             XElement[] rows;
             try { (_, rows) = await transport.ReportAsync(calendar.Address, request, null, ct); }
             catch (CalDavException ex) when (ex.Status is HttpStatusCode.BadRequest or HttpStatusCode.NotImplemented
-                or HttpStatusCode.UnsupportedMediaType) { break; }
+                or HttpStatusCode.UnsupportedMediaType)
+            {
+                // Only an explicitly unsupported request permits a local calculation.
+                // Missing data on a successful multistatus response is never equivalent.
+                foreach (var address in batch) expanded.Add(address, null);
+                continue;
+            }
             var expected = batch.ToHashSet();
             foreach (var row in rows)
             {
@@ -121,7 +162,9 @@ public sealed partial class ICloudClient
                 var props = Properties(row).ToDictionary(p => p.Name);
                 if (!expected.Remove(address) || props.GetValueOrDefault(Dav + "getetag")?.Value != pending[address].Tag)
                     throw new CalDavException("重复日程在读取期间变动，请重新读取。");
-                if (props.TryGetValue(Cal + "calendar-data", out var data)) expanded.Add(address, data.Value);
+                if (!props.TryGetValue(Cal + "calendar-data", out var data) || string.IsNullOrWhiteSpace(data.Value))
+                    throw new CalDavException("服务器未返回完整的重复日程内容，请重新读取。");
+                expanded.Add(address, data.Value);
             }
             if (expected.Count != 0) throw new CalDavException("服务器仅返回部分重复日程，请重新读取。");
         }

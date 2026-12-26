@@ -284,9 +284,14 @@ internal static class CalendarEditorChecks
         var editor = owner.CalendarEditor(client, selected, () => true, () => { });
         var window = new AgendaWindow(editor, owner.Backup);
         window.Open(new(row.Id));
-        check(!window.Save.IsEnabled && !window.Fields.IsEnabled && window.Message.Text.Contains("重复日程") &&
+        check(row.Recurring && window.Heading.Text == "查看重复日程" && window.Subject.Text == row.Title &&
+            !window.Save.IsEnabled && !window.Fields.IsEnabled && window.Message.Text.Contains("重复日程") &&
             row.UnresolvedReminder && window.ReminderInfo.Text.Contains("核对"),
             "Read-only recurring event is clearly labelled");
+        var line = (DockPanel)window.Items.Children.OfType<Button>().Single().Content;
+        check(line.Children.OfType<Border>().Single().Background == WindowsCalendar.Desktop.Widgets.Palette.Color(calendar.DisplayColor) &&
+            line.Children.OfType<StackPanel>().Single().Children.OfType<TextBlock>().First().Text == "↻ Series fixture",
+            "Occurrence in the day list retains calendar color without changing the source title");
         window.Close();
         fake.Expanded = fake.Expanded.Replace("T110000Z", "T111500Z");
         fake.QueryTag = "\"moved\"";

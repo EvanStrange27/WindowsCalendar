@@ -37,10 +37,11 @@ Check(CalendarSelection.SuggestDefault(books.Reverse())?.Id == target.Id, "Order
 var selected = new CalendarSelection(books.Where(b => b.CanWrite), target);
 var snapshot = await client.ReadAsync(selected, from, until);
 Check(service.Queried.SetEquals(["/test/calendars/work/", "/test/calendars/private/"]), "Only visible books");
-Check(snapshot.Events.Single().Title == "Review,plan" && snapshot.UnsupportedCount == 1, "Folding and recurrence");
-Check(snapshot.SkipCounts[SkipReason.Recurrence] == 1 && snapshot.SkipCounts.Values.Sum() == 1,
-    "One recurrence across two selected calendars");
-Check(snapshot.Events.Single().Start == from.AddDays(1).AddHours(8), "Read UTC");
+Check(snapshot.Events.Count == 10 && snapshot.Events.All(e => e.Title == "Review,plan") &&
+    snapshot.UnsupportedCount == 0, "Folding and recurrence");
+Check(snapshot.Events.Count(e => e.Recurring) == 9 && snapshot.SkipCounts.Values.Sum() == 0,
+    "Unexpanded server reply yields one series across two selected calendars");
+Check(snapshot.Events.Single(e => !e.Recurring).Start == from.AddDays(1).AddHours(8), "Read UTC");
 var empty = await client.ReadAsync(new CalendarSelection([]), from, until);
 Check(empty.Events.Count == 0, "All hidden");
 Check(empty.UnsupportedCount == 0 && Enum.GetValues<SkipReason>().All(reason => empty.SkipCounts[reason] == 0),
@@ -98,7 +99,8 @@ using (var regional = Client(new FakeServer { RegionHost = "caldav.icloud.com.cn
 
 var hidden = new CalendarSelection([books[0]], target).Rebind(await client.DiscoverAsync());
 Check(hidden.ConfirmedDefault?.Id == target.Id && hidden.IsDefaultHidden, "Hidden target stays bound");
-Check((await client.ReadAsync(hidden, from, until)).Events.Count == 0, "Hidden default doesn't extend visibility");
+Check((await client.ReadAsync(hidden, from, until)).Events is { Count: 9 } visible &&
+    visible.All(e => e.Calendar.Id == books[0].Id), "Hidden default doesn't extend visibility");
 await Reject(() => new CalendarProbe(service, new CalendarSelection(books)).CreateAsync(from), "未确认");
 await Reject(() => new CalendarProbe(service, new CalendarSelection([], target)).CreateAsync(from), "隐藏");
 service.Writable = false;
@@ -220,4 +222,6 @@ ReminderChecks.Run(Check);
 await ResourceChecks.Run(Check);
 await DeliveryChecks.Run(Check);
 await SeriesChecks.Run(Check);
+RecurrenceRuleChecks.Run(Check);
+await LocalSeriesChecks.Run(Check);
 Console.WriteLine($"Passed {passed} isolated iCloud checks");

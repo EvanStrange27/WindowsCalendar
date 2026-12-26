@@ -15,6 +15,7 @@ internal sealed class EditorSession
     internal ChangeQueue Queue { get; }
     internal bool Local => demo != null;
     internal string? Calendar { get; }
+    internal IReadOnlyDictionary<string, string>? CalendarColors { get; init; }
     internal string? TaskList { get; }
     internal string[] Calendars => targets.Values.Where(t => t.Kind == SourceKind.ICloud).Select(t => t.Id).ToArray();
     internal string Provider => Local ? "离线演示" : TaskList != null ? "Outlook" : "iCloud";
