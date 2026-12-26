@@ -1,7 +1,7 @@
 #requires -Version 7.5
 # Windows-only local preview. No release, tag, upload, signing key or account access.
 [CmdletBinding()]
-param()
+param([switch]$VerifyApps, [switch]$VerifyCodex)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
@@ -164,6 +164,7 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
     if ((& "$stage/wcal.exe" --version) -ne $version) { throw 'CLI version mismatch' }
 
     $zip = "$work/WindowsCalendar-$version-preview-win-x64.zip"
+    $expected = $hashes.Clone()
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     try {
@@ -178,5 +179,10 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
     } finally { $archive.Dispose() }
     $sha = (Get-FileHash -LiteralPath $zip).Hash
     "$sha  $([IO.Path]::GetFileName($zip))" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
+    if ($VerifyApps -or $VerifyCodex) {
+        . "$PSScriptRoot/PreviewChecks.ps1"
+        Test-BuiltPreview -Zip $zip -Sha $sha -Files $expected -Revision (git rev-parse HEAD) -AppVersion $version `
+            -WithCodex:$VerifyCodex
+    }
     [pscustomobject]@{ Archive = $zip; SHA256 = $sha; Preview = $stage }
 } finally { Pop-Location }

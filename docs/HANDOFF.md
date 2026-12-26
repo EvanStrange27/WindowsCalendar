@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.3 已核对五种面板布局及两种主题。后续补齐本机包验收与恢复演练，并保持来源能力与真实探针边界一致。Dot、多屏和真实升级有待单独验证。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P5.1 已为 Windows 本机预览添加解压复验。下一步按发布文档做离线验签与恢复演练，不发布版本。Dot 客户端、跨屏及真实升级仍待验收。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -250,5 +250,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从 `55fbb21` 继续。测试用当天虚构日程离屏绘制实际控件，默认只查布局和像素。`dotnet run --project tests/Desktop.Tests --no-restore -- --render-widgets` 另存两倍分辨率预览，输出目录已忽略。查看后发现整点红线遮住时标，新增用例证实后移动起点。四栏下方补齐月历、日期与待办。沿用上游分栏规则，设置文案不再承诺固定天数。只改变卡片背景的透明度。
 - `dotnet run --project tests/Desktop.Tests --no-restore` 168 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 728 项通过，零警告零错误。`scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle` 通过。`node scripts/Build-Docs.cjs` 生成离线版。未提交任何图片或设备内容。
+
+### P5.1 · 打包后原地复验桌面、CLI、MCP 与 Codex
+
+- 从 `802d013` 继续。`scripts/New-Preview.ps1 -VerifyApps` 直接复验本次本机产物，`-VerifyCodex` 同时验证独立 Codex 客户端。对本次生成的摘要和白名单逐项校验，在新目录解压并复核八个自有 EXE / DLL 的完整构建身份。默认运行不启动桌面实例。
+- 先在该干净提交运行 `scripts/New-Preview.ps1`，再从未识别参数的失败开始增加复验入口。`scripts/New-Preview.ps1 -VerifyApps -VerifyCodex` 完整运行通过。728 项离线检查，包内 168 项 WPF，真实的 CLI、MCP、隔离 Codex 演示审批、重启与模拟来源。`node scripts/Build-Docs.cjs` 重建离线版。
+- 这是本机开发样品，运行文件的构建标识为 `802d013`。输入仅使用虚构数据。没有创建标签、发布、上传或修改真实账户。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

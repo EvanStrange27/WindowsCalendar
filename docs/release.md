@@ -1,6 +1,6 @@
 # Windows 本地打包与 GitHub 更新
 
-_发布设计 · 仅供后续实现 · [主方案](development-plan.md) · [更新故障演练](acceptance.md)_
+_本机预览已实现，稳定发布仍在开发 · [主方案](development-plan.md) · [更新故障演练](acceptance.md)_
 
 ---
 
@@ -12,6 +12,12 @@ _发布设计 · 仅供后续实现 · [主方案](development-plan.md) · [更�
 
 ```powershell
 pwsh -NoProfile -File scripts/New-Preview.ps1
+```
+
+**从干净提交完整复验**　可加 `-VerifyApps`。脚本只解压本轮由本机打包的 ZIP，重新检查摘要和白名单，核对八个自有程序及程序集的版本与提交。使用包内程序运行桌面组件测试、离线演示、暂停与重启、CLI 与 MCP 双端和模拟来源检查。预览程序运行在独立的会话目录中，需要可交互的 Windows 桌面。加 `-VerifyCodex` 会一并执行上述验证，并启动已安装的 Codex 做隔离连接测试。默认不修改任何客户端配置。
+
+```powershell
+pwsh -NoProfile -File scripts/New-Preview.ps1 -VerifyApps -VerifyCodex
 ```
 
 脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用项目调试符号，按依赖白名单组装桌面与 CLI，复制 MPL、MIT 和 Apache 许可与声明。检查自建二进制的 x64 架构、版本、Core 程序集一致性和本机路径。来自第三方的三个托管程序集须逐一匹配固定版本源包中指定文件的 SHA-256。另逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 `Start-Demo.cmd`，使用 [自动化手册](automation.md) 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。

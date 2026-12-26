@@ -48,6 +48,8 @@ iCloud 入口也在无参数模式的设置中。输入 Apple 账户与 App 专�
 
 **本机预览包**　在仓库根目录运行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。解压生成的 Windows x64 ZIP，双击 `Start-Demo.cmd` 进入演示，或运行 `WindowsCalendar.exe` 进入账户模式。需要 .NET 10 桌面运行时 x64。不会创建标签或上传产物。
 
+需要一起验证解压后的运行程序时，加 `-VerifyApps`。已安装 Codex 的环境还可加 `-VerifyCodex`。详见[本机预览与复验](docs/release.md)。
+
 ## 🗺️ 阅读顺序
 
 | 想做什么 | 入口 |

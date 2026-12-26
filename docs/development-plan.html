@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.3 已核对五种面板布局及两种主题。后续补齐本机包验收与恢复演练，并保持来源能力与真实探针边界一致。Dot、多屏和真实升级有待单独验证。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P5.1 已为 Windows 本机预览添加解压复验。下一步按发布文档做离线验签与恢复演练，不发布版本。Dot 客户端、跨屏及真实升级仍待验收。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -514,6 +514,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>从 <code>55fbb21</code> 继续。测试用当天虚构日程离屏绘制实际控件，默认只查布局和像素。<code>dotnet run --project tests/Desktop.Tests --no-restore -- --render-widgets</code> 另存两倍分辨率预览，输出目录已忽略。查看后发现整点红线遮住时标，新增用例证实后移动起点。四栏下方补齐月历、日期与待办。沿用上游分栏规则，设置文案不再承诺固定天数。只改变卡片背景的透明度。</li>
 <li><code>dotnet run --project tests/Desktop.Tests --no-restore</code> 168 项。<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 728 项通过，零警告零错误。<code>scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle</code> 通过。<code>node scripts/Build-Docs.cjs</code> 生成离线版。未提交任何图片或设备内容。</li>
+</ul>
+<h4>P5.1 · 打包后原地复验桌面、CLI、MCP 与 Codex</h4>
+<ul>
+<li>从 <code>802d013</code> 继续。<code>scripts/New-Preview.ps1 -VerifyApps</code> 直接复验本次本机产物，<code>-VerifyCodex</code> 同时验证独立 Codex 客户端。对本次生成的摘要和白名单逐项校验，在新目录解压并复核八个自有 EXE / DLL 的完整构建身份。默认运行不启动桌面实例。</li>
+<li>先在该干净提交运行 <code>scripts/New-Preview.ps1</code>，再从未识别参数的失败开始增加复验入口。<code>scripts/New-Preview.ps1 -VerifyApps -VerifyCodex</code> 完整运行通过。728 项离线检查，包内 168 项 WPF，真实的 CLI、MCP、隔离 Codex 演示审批、重启与模拟来源。<code>node scripts/Build-Docs.cjs</code> 重建离线版。</li>
+<li>这是本机开发样品，运行文件的构建标识为 <code>802d013</code>。输入仅使用虚构数据。没有创建标签、发布、上传或修改真实账户。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1366,12 +1372,15 @@ codex mcp get windowscalendar
 </section>
 <section id="release">
 <h2>Windows 本地打包与 GitHub 更新</h2>
-<p><em>发布设计 · 仅供后续实现 · <a href="#plan">主方案</a> · <a href="#tests">更新故障演练</a></em></p>
+<p><em>本机预览已实现，稳定发布仍在开发 · <a href="#plan">主方案</a> · <a href="#tests">更新故障演练</a></em></p>
 <hr>
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。P0 已提供离线构建脚本和匿名稳定版检查。签名、安装与发布脚本仍待实现。</p>
 <h3>Windows 本机预览</h3>
 <p>首次在联网环境运行 <code>pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Download</code>，按固定 SHA-512 校验三个源包并放入隔离目录。已有相同包源即可离线构建。默认脚本只复核文件，发现缺失或不匹配时停止。正式发版前另行检查依赖安全公告与第三方许可。</p>
 <pre><code class="language-powershell">pwsh -NoProfile -File scripts/New-Preview.ps1
+</code></pre>
+<p><strong>从干净提交完整复验</strong>　可加 <code>-VerifyApps</code>。脚本只解压本轮由本机打包的 ZIP，重新检查摘要和白名单，核对八个自有程序及程序集的版本与提交。使用包内程序运行桌面组件测试、离线演示、暂停与重启、CLI 与 MCP 双端和模拟来源检查。预览程序运行在独立的会话目录中，需要可交互的 Windows 桌面。加 <code>-VerifyCodex</code> 会一并执行上述验证，并启动已安装的 Codex 做隔离连接测试。默认不修改任何客户端配置。</p>
+<pre><code class="language-powershell">pwsh -NoProfile -File scripts/New-Preview.ps1 -VerifyApps -VerifyCodex
 </code></pre>
 <p>脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用项目调试符号，按依赖白名单组装桌面与 CLI，复制 MPL、MIT 和 Apache 许可与声明。检查自建二进制的 x64 架构、版本、Core 程序集一致性和本机路径。来自第三方的三个托管程序集须逐一匹配固定版本源包中指定文件的 SHA-256。另逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 <code>Start-Demo.cmd</code>，使用 <a href="#automation">自动化手册</a> 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。</p>
 <h3>🏷️ 两种交付</h3>
@@ -1823,6 +1832,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P5.1 · 打包后原地复验桌面、CLI、MCP 与 Codex</h4>
+<ul>
+<li>本机脚本复验输出 22 个文件、536924 字节，SHA-256 为 <code>250F61538463FC70A8D23F06303DE8E868937F692C30F8C0F1CCD3A51AC9EDD7</code>。八个自有二进制均报告相同 <code>0.1.0</code> 及完整提交号。用户目录与包源路径未包含在产物内。</li>
+<li>使用包内桌面和两个适配器验证演示区 18 项工具及生命周期，使用包内适配器与独立虚构服务核对账户最多 16 项。未验证 Dot、公开发布、升级或正式签名。</li>
 </ul>
 <h4>P6.3 · 五种布局的深浅色渲染和时间刻度修正</h4>
 <ul>
