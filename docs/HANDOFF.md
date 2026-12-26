@@ -4,7 +4,7 @@ _2026-12-26 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P0.6 已验证真实 iCloud 读取，P0.7 改进了日历范围与跳过提示。继续 P1 的本机数据保护与事务队列，保留只读门槛，并在确认目标后单独补 O01 和 C01。
+按 [验收清单](acceptance.md) 检查实际覆盖。P0.6 已验证真实 iCloud 读取，P0.7 改进了日历范围与跳过提示，P0.8 通过经典 Outlook 单条本地写入。桌面和自动化仍保留只读门槛。下一步补实机验证，再继续 P1 的本机数据保护与事务队列。
 
 ## 📍 进度与证据
 
@@ -109,5 +109,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 在已推送的干净提交 [c7a18c2](https://github.com/EvanStrange27/WindowsCalendar/commit/c7a18c2659e65bfb2149b17a63c9892e2aa43091) 上执行 `pwsh -NoProfile -File scripts/New-Preview.ps1`。以 `Get-FileHash`、`Expand-Archive` 和程序集信息版本复核产物。把解压的四个桌面程序集与 Release 测试宿主放进独立目录，用 `dotnet Desktop.Tests.dll` 运行，18 项通过。测试文件不进包。
 - 执行 P0.6 的两条 CLI 与 MCP 验证命令及 `node scripts/Test-Codex.mjs <解压目录>`。新包的自动化程序分别连到原先运行的账户和演示实例，账户隔离与演示读均通过。没有重启当前已登录的窗口。后续用新包登录复验跳过原因和日期详情。
+
+### P0.8 · 受限 Outlook 实机验证
+
+- 从 `f7769a2` 继续。用户仅同意在已核对的两个目标各新增并修改一条临时记录。授权不扩展到其他记录、测试轮次、删除或正式账户自动化。测试回执由当前 Windows 用户的 DPAPI 保护，留在用户的本机应用数据目录。不得清除回执后重跑创建，不在仓库记录编号或标识。
+- 执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`，无警告或错误，共 269 项通过。独立 `tests/AccountChecks` 无参数仅使用临时目录和虚构数据。已在本机执行 `AccountChecks.exe --outlook prepare`，将本机返回的编号依次用于 `--outlook create|rename|complete|reopen|inspect <编号>`，各阶段均核对原条目成功。详情见 [验收](acceptance.md)。
+- 只用 `--outlook inspect <编号>` 继续观察手机完成状态。旧版 iCloud 窗口仅能读，不能把登录凭据搬到新程序。待通过本机专用窗口验证原生 CalDAV 写入。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

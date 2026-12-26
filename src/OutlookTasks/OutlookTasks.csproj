@@ -6,5 +6,6 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <InternalsVisibleTo Include="OutlookTasks.Tests" />
+    <InternalsVisibleTo Include="AccountChecks" />
   </ItemGroup>
 </Project>

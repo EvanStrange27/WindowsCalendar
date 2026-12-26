@@ -64,6 +64,10 @@ _实现依据 · [主方案](development-plan.md) · [字段和故障验收](acc
 | 提醒、备注、重复、分派 | 不读正文，不编辑，跳过重复与分派 | 单独验证后按能力开放 |
 | 定位与版本 | 选中后复核账户、StoreID、文件夹 EntryID，按任务 EntryID 去重 | 持久身份、内容基线和写后核对 |
 
+### P0.8 单条实机验证
+
+仅独立验收程序可沿同一条目完成受限试验，默认构建和桌面没有此写入口。依照 [Items.Add](https://learn.microsoft.com/en-us/office/vba/api/outlook.items.add) 在核对过的任务目录创建普通待办，以 [GetItemFromID](https://learn.microsoft.com/en-us/office/vba/api/outlook.namespace.getitemfromid) 结合原存储核对身份。改名和切换 [Complete](https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.complete) 各自独立保存，写前比较最新字段与修改时间，写后按物理标识重新读取。随机编号仅用于查重。创建回执缺失时不会根据名称接管条目。完成状态经本地缓存读回不代表手机已收到。
+
 ### 字段与证据
 
 | 业务值 | Outlook 候选字段 | 首版保护 |

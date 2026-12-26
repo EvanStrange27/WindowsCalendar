@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.6 已验证真实 iCloud 读取，P0.7 改进了日历范围与跳过提示。继续 P1 的本机数据保护与事务队列，保留只读门槛，并在确认目标后单独补 O01 和 C01。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P0.6 已验证真实 iCloud 读取，P0.7 改进了日历范围与跳过提示，P0.8 通过经典 Outlook 单条本地写入。桌面和自动化仍保留只读门槛。下一步补实机验证，再继续 P1 的本机数据保护与事务队列。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -373,6 +373,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>在已推送的干净提交 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/c7a18c2659e65bfb2149b17a63c9892e2aa43091">c7a18c2</a> 上执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1</code>。以 <code>Get-FileHash</code>、<code>Expand-Archive</code> 和程序集信息版本复核产物。把解压的四个桌面程序集与 Release 测试宿主放进独立目录，用 <code>dotnet Desktop.Tests.dll</code> 运行，18 项通过。测试文件不进包。</li>
 <li>执行 P0.6 的两条 CLI 与 MCP 验证命令及 <code>node scripts/Test-Codex.mjs &lt;解压目录&gt;</code>。新包的自动化程序分别连到原先运行的账户和演示实例，账户隔离与演示读均通过。没有重启当前已登录的窗口。后续用新包登录复验跳过原因和日期详情。</li>
+</ul>
+<h4>P0.8 · 受限 Outlook 实机验证</h4>
+<ul>
+<li>从 <code>f7769a2</code> 继续。用户仅同意在已核对的两个目标各新增并修改一条临时记录。授权不扩展到其他记录、测试轮次、删除或正式账户自动化。测试回执由当前 Windows 用户的 DPAPI 保护，留在用户的本机应用数据目录。不得清除回执后重跑创建，不在仓库记录编号或标识。</li>
+<li>执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，无警告或错误，共 269 项通过。独立 <code>tests/AccountChecks</code> 无参数仅使用临时目录和虚构数据。已在本机执行 <code>AccountChecks.exe --outlook prepare</code>，将本机返回的编号依次用于 <code>--outlook create|rename|complete|reopen|inspect &lt;编号&gt;</code>，各阶段均核对原条目成功。详情见 <a href="#tests">验收</a>。</li>
+<li>只用 <code>--outlook inspect &lt;编号&gt;</code> 继续观察手机完成状态。旧版 iCloud 窗口仅能读，不能把登录凭据搬到新程序。待通过本机专用窗口验证原生 CalDAV 写入。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -803,6 +809,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <td>持久身份、内容基线和写后核对</td>
 </tr>
 </tbody></table></div>
+<h4>P0.8 单条实机验证</h4>
+<p>仅独立验收程序可沿同一条目完成受限试验，默认构建和桌面没有此写入口。依照 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.items.add">Items.Add</a> 在核对过的任务目录创建普通待办，以 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.namespace.getitemfromid">GetItemFromID</a> 结合原存储核对身份。改名和切换 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.complete">Complete</a> 各自独立保存，写前比较最新字段与修改时间，写后按物理标识重新读取。随机编号仅用于查重。创建回执缺失时不会根据名称接管条目。完成状态经本地缓存读回不代表手机已收到。</p>
 <h4>字段与证据</h4>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -1399,7 +1407,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>O02</td>
 <td>电脑新建无日期待办，手机改名，电脑完成，手机恢复，双方再交换一次</td>
 <td>双向状态与标题一致，未生成额外记录</td>
-<td>待测</td>
+<td>电脑侧探针部分通过，见 P0.8</td>
 </tr>
 <tr>
 <td>O03</td>
@@ -1624,6 +1632,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>Release 本地构建通过 256 项检查。新增 Windows STA 测试驱动真实 WPF 控件，网络层使用内存服务。覆盖两本可见日历、隐藏默认目标、取消全部勾选、失权、恢复、同名替换和无写入。旧快照在范围改变或刷新失败时清除，Outlook 内容独立保留。</li>
 <li>虚构日程验证重复或多实例、已取消、时间或时区、其他格式四类计数，按资源去重计数且下次读取重置。日期范围左闭右开。P0.6 实机使用的版本只提供总数，不能据此判断真实记录跳过原因。未替代 C01–C04 真机验收。</li>
 <li>Windows x64 本机 ZIP 来自 <code>c7a18c2</code>，301,197 字节，SHA-256 为 <code>6AB86B144455DF1A10FA265B3BDE9E152293C070103B50DE2C454775CF7B8247</code>。未签名，未上传。解压出的程序集通过 18 项 WPF 检查。随包 wcal 连接原运行实例，验证账户隔离、演示七项只读工具及 Codex 状态、待办与日程调用。未用新程序集接管原登录会话。</li>
+</ul>
+<h4>P0.8 · 经典 Outlook 原条目读写</h4>
+<ul>
+<li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
+<li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
+<li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
 </ul>
 <h3>⏱️ 发布判断与记录模板</h3>
 <p>建议先以 1,000 条虚构日程和 1,000 条待办测量，记录机器类别、构建版本、样本量及中位数和 P95。目标为热缓存打开面板 300 毫秒内、本地勾选反馈 150 毫秒内、冷启动 3 秒内显示缓存。持续运行 8 小时检查 UI 卡顿、句柄、内存增长和队列重复。网络用时、Outlook 缓存可见时间与手机可见时间分别测量。它们没有共同的固定时延保证。</p>

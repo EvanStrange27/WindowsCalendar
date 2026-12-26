@@ -87,7 +87,7 @@ public sealed class OutlookTaskReader : IDisposable
         finally { foreach (var p in processes) p.Dispose(); }
     }
 
-    private static object ConnectRunning(bool allowActivation)
+    internal static object ConnectRunning(bool allowActivation)
     {
         using var registration = Registry.ClassesRoot.OpenSubKey(@"Outlook.Application\CLSID");
         if (registration is null)
