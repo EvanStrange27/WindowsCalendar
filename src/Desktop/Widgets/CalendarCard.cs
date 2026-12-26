@@ -567,8 +567,19 @@ public sealed partial class CalendarCard
         foreach (char c in sideText)
         {
             var ft = new FormattedText(c.ToString(), Dates.Chinese, FlowDirection.LeftToRight, sideTypeface, glyphSize, sideFill, 1);
+            // The font's line box includes space above the ink. Fit the actual strokes
+            // inside each cell, leaving half a DIP on either side for antialiasing.
+            var glyph = ft.BuildGeometry(new Point());
+            var inkBounds = glyph.Bounds;
+            if (!inkBounds.IsEmpty)
+            {
+                double scale = Math.Min(1, Math.Min((glyphSize - 1) / inkBounds.Width, (step - 1) / inkBounds.Height));
+                glyph.Transform = new MatrixTransform(scale, 0, 0, scale,
+                    (glyphSize - inkBounds.Width * scale) / 2 - inkBounds.Left * scale,
+                    (step - inkBounds.Height * scale) / 2 - inkBounds.Top * scale);
+            }
             var cell = new Grid { Width = glyphSize, Height = step };
-            cell.Children.Add(new Path { Data = ft.BuildGeometry(new Point(0, 0)), Fill = sideFill });
+            cell.Children.Add(new Path { Data = glyph, Fill = sideFill });
             sideCol.Children.Add(cell);
         }
         line.Children.Add(sideCol);

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -22,6 +23,9 @@ internal static class WidgetChecks
 
     internal static void Run(Action<bool, string> check, string? path = null)
     {
+        DateColumn(check, new DateTime(2026, 12, 27), "冬月十九", true);
+        DateColumn(check, new DateTime(2025, 8, 12), "闰六月十九", true);
+        DateColumn(check, new DateTime(2026, 12, 28), "星期一", false);
         var fixture = DateTime.Today.AddHours(8);
         var book = new CalendarBook(true, DateOnly.FromDateTime(fixture));
         var state = new PanelState { Theme = ThemePreference.Light };
@@ -97,6 +101,24 @@ internal static class WidgetChecks
         }
         finally { translucent.Close(); }
         InitialView(check, path, fixture);
+    }
+
+    private static void DateColumn(Action<bool, string> check, DateTime date, string expected, bool lunar)
+    {
+        var card = new CalendarCard(Variant.Date, date, date, [], _ => { }, _ => { }, _ => { }, () => { },
+            dark: false, showLunar: lunar);
+        var size = CalendarCard.Sizes[(int)Variant.Date];
+        card.Root.Measure(size);
+        card.Root.Arrange(new Rect(size));
+        card.Root.UpdateLayout();
+        var column = Children(card.Root).OfType<StackPanel>().Single(p => AutomationProperties.GetName(p) == expected);
+        var glyphs = Children(column).OfType<System.Windows.Shapes.Path>().ToArray();
+        check(glyphs.Length == expected.Length && glyphs.All(glyph =>
+        {
+            var cell = (Grid)glyph.Parent;
+            var ink = glyph.TransformToAncestor(cell).TransformBounds(glyph.RenderedGeometry.Bounds);
+            return !ink.IsEmpty && ink.Width > 0 && ink.Height > 0 && new Rect(cell.RenderSize).Contains(ink);
+        }), "Every stroke fits its vertical date cell: " + expected);
     }
 
     private static void InitialView(Action<bool, string> check, string? path, DateTime fixture)

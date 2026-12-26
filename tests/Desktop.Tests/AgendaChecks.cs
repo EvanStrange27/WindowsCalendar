@@ -54,10 +54,43 @@ internal static class AgendaChecks
         var directory = Directory.CreateTempSubdirectory("WindowsCalendar-Agenda-");
         try
         {
+            Startup(directory, check);
             AssistantInstructions(directory, check);
             Test(Path.Combine(directory.FullName, "test.sqlite"), check);
         }
         finally { directory.Delete(true); }
+    }
+
+    private static void Startup(DirectoryInfo directory, Action<bool, string> check)
+    {
+        var folder = directory.CreateSubdirectory("启动 应用").FullName;
+        var link = Path.Combine(folder, "WindowsCalendar.lnk");
+        var startup = new StartupShortcut(folder, Path.Combine(folder, "WindowsCalendar.exe"));
+        using var updates = new UpdateCheck();
+        SettingsWindow Open(bool demo) => new(new(), new CalendarBook(demo, new DateOnly(2031, 10, 1)),
+            false, () => { }, () => { }, () => { }, () => { }, () => { }, updates, default, startup);
+        var preview = Open(true);
+        check(preview.StartOnLogin.Visibility == Visibility.Collapsed && !File.Exists(link),
+            "Demo mode never offers startup registration");
+        preview.Close();
+        var settings = Open(false);
+        check(settings.StartOnLogin.IsChecked == false && !File.Exists(link),
+            "Opening settings does not register startup");
+        void Toggle(SettingsWindow window, bool value)
+        {
+            window.StartOnLogin.IsChecked = value;
+            window.StartOnLogin.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        }
+        Toggle(settings, true);
+        settings.Close();
+        var reopened = Open(false);
+        check(reopened.StartOnLogin.IsChecked == true && File.Exists(link), "Startup shortcut survives reopening");
+        var other = new StartupShortcut(folder, Path.Combine(folder, "other.exe"));
+        check(other.Apply(false) == null && other.Apply(true) == null && startup.Apply() == true,
+            "Never replace or remove another app's shortcut");
+        Toggle(reopened, false);
+        check(reopened.StartOnLogin.IsChecked == false && !File.Exists(link), "Remove this copy's startup shortcut");
+        reopened.Close();
     }
 
     private static void AssistantInstructions(DirectoryInfo directory, Action<bool, string> check)

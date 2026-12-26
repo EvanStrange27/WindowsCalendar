@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.8 已复验程序提交 <code>6737eb4</code> 的 Windows x64 预览包，便携目录可直接试用。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>，助手说明见包内 <code>Assistants.txt</code>。下一步补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.9 已修正大字日期竖排文字，加入程序图标和当前用户的登录启动开关。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>，助手说明见包内 <code>Assistants.txt</code>。下一步补齐登录自启、可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -586,6 +586,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><code>WindowsCalendar-0.1.0-preview-win-x64-standalone.zip</code> 共 76,574,056 字节，SHA-256 为 <code>2FD6B0F6A0C78A75C830A85C9911C6BFD2C7C326B5A7CFFE1A5AB60F7A1E9BA2</code>。在单独交付目录中重新解压，比对全部 494 个文件。再执行 <code>Test-PreviewLauncher</code> 和针对独立空演示会话的 <code>scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory &lt;解压目录&gt; -ExpectUnavailable</code>。现有用户进程和配置未做替换。</li>
 <li>用包内组件运行 <code>dotnet &lt;测试目录&gt;/Desktop.Tests.dll --render-widgets</code>，离屏导出 12 张样例，与前一批同日同场景渲染逐一比对。<code>node scripts/Build-Docs.cjs</code> 重建说明。交付物在忽略目录中，本地 ZIP、预览图和真实账户数据不提交。此次只保存验收记录，无新版程序、标签或发布。</li>
 </ul>
+<h4>P6.9 · 登录启动、竖排日期和应用图标</h4>
+<ul>
+<li>从 <code>5946f96</code> 继续。<code>dotnet run --project tests/Desktop.Tests -c Release --no-restore -- --render-widgets</code> 在旧排版下复现农历字形越界。按实际轮廓居中后，普通月、闰月和星期检查通过，复看首次连接样例无缺笔。</li>
+<li>在编译时生成 8 种尺寸的日历图标，嵌入桌面程序供快捷方式、窗口和托盘使用。<code>Assert-CalendarIcons</code> 在旧包复现缺失，在新构建的 EXE 与 DLL 通过。账户模式可选择登录自启，演示模式不提供入口。启动文件夹与桌面快捷方式均仅存于本机。</li>
+<li><code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 966 项，其中 WPF 268 项，零警告与错误。<code>node scripts/Build-Docs.cjs</code> 重建阅读版。下一步验证独立预览包、桌面和启动快捷方式。未注销或重启系统。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -684,6 +690,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><strong>分别验证。</strong> 展示读取、试写、手机核验三种结果。只连接一路也能使用另一路。显示过滤独立于默认目标。隐藏目标时保存前提示，可以「保存并显示」。</li>
 <li><strong>保存位置。</strong> 坐标按显示器工作区与 DPI 记录。显示器断开或分辨率变化后把窗口移回有效区域。开机启动默认关闭，可从设置修改。</li>
 </ol>
+<p><strong>P6.9 登录启动与桌面显示。</strong> 账户模式的「登录 Windows 时自动启动」管理当前用户启动文件夹中的 <code>WindowsCalendar.lnk</code>。仅操作目标为当前程序且无参数的快捷方式，同名冲突时保留原文件。系统禁用启动应用时需在 Windows 中另行启用。登录启动不会自动授权或连接账户。桌面程序嵌入多尺寸图标，快捷方式和托盘复用该图标。大字日期按笔画边界排列竖排文字，适应普通月、闰月与星期。</p>
 <p><strong>P6.5 账户初始面板。</strong> 日程与待办卡片在尚未读取时各自显示连接入口。只打开用户所选的连接窗口，互不触发。已读取的空日历或空清单保留已连接状态。未连接、暂停和隐私状态不将未知待办数显示为零。首次打开不自动连接、读取或申请权限。</p>
 <h3>🔔 托盘与进程管理</h3>
 <p>托盘在主窗口和账户连接之前初始化。WPF 使用显式退出模式。主面板关闭按钮和 Alt+F4 默认隐藏面板，第一次隐藏时说明如何找回。设置窗口关闭只关闭设置。应用退出不调用 Outlook 的 <code>Quit</code>，不结束 Explorer，也不终止其他实例所属的进程。</p>
@@ -1944,6 +1951,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P6.9 · 登录启动、竖排日期和应用图标</h4>
+<ul>
+<li>离屏渲染复现大字日期右侧文字下缘缺笔。修复后检查每个字的实际笔画范围，覆盖四字农历、五字闰月及星期。桌面程序与程序集均可提取 16 至 256 像素的红白日历图标。</li>
+<li>在隔离目录驱动设置窗口，验证默认不创建、勾选后重开可识别、取消后移除、保留其他目标的同名快捷方式，演示模式隐藏入口。未执行 Windows 注销和重新登录。</li>
 </ul>
 <h4>P6.8 · Windows x64 独立预览交付复验</h4>
 <ul>

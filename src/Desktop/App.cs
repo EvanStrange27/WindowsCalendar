@@ -464,7 +464,8 @@ internal sealed partial class App : Application
         if (settings == null)
         {
             settings = new SettingsWindow(state, book, panel.OnDesktop, Refresh, Reset,
-                TogglePrivacy, () => Finish(false), () => Finish(true), updates, stopping.Token);
+                TogglePrivacy, () => Finish(false), () => Finish(true), updates, stopping.Token,
+                book.Demo ? null : StartupShortcut.ForCurrentUser());
             settings.Closed += (_, _) => settings = null;
             settings.OutlookRequested += OpenOutlook;
             settings.ICloudRequested += OpenICloud;

@@ -21,28 +21,14 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
     public Tray(bool demo)
     {
         CreateHandle(new Forms.CreateParams { Caption = "WindowsCalendar.Tray", ExStyle = 0x80 });
-        icon = CreateIcon();
+        icon = Icon.ExtractIcon(typeof(Tray).Assembly.Location, 0, Forms.SystemInformation.SmallIconSize.Width)
+            ?? (Icon)SystemIcons.Application.Clone();
         data = new IconData
         {
             Size = Marshal.SizeOf<IconData>(), Window = Handle, Id = 1, Flags = 7,
             Message = Callback, Icon = icon.Handle, Tip = demo ? "WindowsCalendar · 离线演示" : "WindowsCalendar"
         };
         Ready = Shell_NotifyIcon(Add, ref data);
-    }
-
-    private static Icon CreateIcon()
-    {
-        using var bitmap = new Bitmap(32, 32);
-        using var brush = new SolidBrush(Color.FromArgb(255, 56, 60));
-        using var g = Graphics.FromImage(bitmap);
-        g.FillRectangle(brush, 1, 4, 30, 26);
-        g.FillRectangle(Brushes.White, 4, 11, 24, 16);
-        foreach (var x in new[] { 7, 21 }) g.FillRectangle(brush, x, 1, 4, 9);
-        using var pen = new Pen(brush, 3);
-        g.DrawLines(pen, new System.Drawing.Point[] { new(9, 18), new(14, 22), new(23, 14) });
-        nint handle = bitmap.GetHicon();
-        try { using var borrowed = Icon.FromHandle(handle); return (Icon)borrowed.Clone(); }
-        finally { DestroyIcon(handle); }
     }
 
     public void AddItem(string text, Action action, Func<bool>? isChecked = null)
@@ -116,5 +102,4 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int RegisterWindowMessage(string name);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
-    [DllImport("user32.dll")] private static extern bool DestroyIcon(nint icon);
 }

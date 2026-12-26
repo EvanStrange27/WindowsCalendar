@@ -17,4 +17,15 @@
     <ProjectReference Include="../ICloud/ICloud.csproj" />
     <ProjectReference Include="../OutlookTasks/OutlookTasks.csproj" />
   </ItemGroup>
+  <Target Name="GenerateCalendarIcon" BeforeTargets="CoreCompile"
+          Inputs="$(MSBuildThisFileDirectory)../../scripts/New-CalendarIcon.ps1"
+          Outputs="$(IntermediateOutputPath)WindowsCalendar.ico">
+    <PropertyGroup>
+      <ApplicationIcon>$(IntermediateOutputPath)WindowsCalendar.ico</ApplicationIcon>
+    </PropertyGroup>
+    <ItemGroup>
+      <FileWrites Include="$(ApplicationIcon)" />
+    </ItemGroup>
+    <Exec Command="pwsh -NoProfile -NonInteractive -File &quot;$(MSBuildThisFileDirectory)../../scripts/New-CalendarIcon.ps1&quot; -Path &quot;$(ApplicationIcon)&quot;" />
+  </Target>
 </Project>

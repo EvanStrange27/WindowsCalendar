@@ -59,6 +59,8 @@
           <CheckBox x:Name="LockPosition" Content="锁定面板位置" Margin="0,0,0,10"/>
           <CheckBox x:Name="Through" Content="点击穿透 · 可从托盘恢复" Margin="0,0,0,10" IsEnabled="False"/>
           <CheckBox x:Name="Compat" Content="使用兼容窗口（重启生效）"/>
+          <CheckBox x:Name="StartOnLogin" Content="登录 Windows 时自动启动" Margin="0,10,0,0"
+                    Visibility="Collapsed" ToolTip="管理当前用户启动文件夹中的快捷方式。Windows 启动应用设置也会影响自启。"/>
         </StackPanel>
       </Border>
       <Button x:Name="Editor" Content="日程、待办与草稿…" Margin="0,12,0,0" Visibility="Collapsed"/>

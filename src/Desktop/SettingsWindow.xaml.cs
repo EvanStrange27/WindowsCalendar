@@ -21,7 +21,8 @@ internal partial class SettingsWindow : Window
     private readonly string version = typeof(App).Assembly.GetName().Version!.ToString(3);
 
     public SettingsWindow(PanelState state, CalendarBook book, bool desktop, Action refresh, Action reset,
-        Action privacy, Action exit, Action restart, UpdateCheck updates, CancellationToken stopping)
+        Action privacy, Action exit, Action restart, UpdateCheck updates, CancellationToken stopping,
+        StartupShortcut? startup = null)
     {
         this.state = state;
         this.book = book;
@@ -37,6 +38,19 @@ internal partial class SettingsWindow : Window
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
         Editor.Click += (_, _) => EditorRequested?.Invoke();
         DemoAccess.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
+        if (!demo && startup != null)
+        {
+            StartOnLogin.Visibility = Visibility.Visible;
+            void ShowStartup(bool? enabled)
+            {
+                StartOnLogin.IsChecked = enabled;
+                StartOnLogin.IsEnabled = enabled.HasValue;
+                StartOnLogin.Content = enabled.HasValue ? "登录 Windows 时自动启动" : "启动项不可用，请检查启动文件夹";
+            }
+            Activated += (_, _) => ShowStartup(startup.Apply());
+            StartOnLogin.Click += (_, _) => ShowStartup(startup.Apply(StartOnLogin.IsChecked));
+            ShowStartup(startup.Apply());
+        }
         if (demo) Pause.Content = "暂停读取 · 停止接受修改申请";
         AllowChanges.Checked += (_, _) => { if (!syncing) PermissionChanged?.Invoke(true); };
         AllowChanges.Unchecked += (_, _) => { if (!syncing) PermissionChanged?.Invoke(false); };

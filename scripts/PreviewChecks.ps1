@@ -1,4 +1,27 @@
 # Invoked only for the locally built development ZIP. No public download or installation.
+function Assert-CalendarIcons([string]$Directory) {
+    # Explorer uses the apphost, while WPF and the notification area use the managed assembly.
+    foreach ($file in 'WindowsCalendar.exe', 'WindowsCalendar.dll') {
+        $path = Join-Path $Directory $file
+        foreach ($size in 16, 24, 32, 48, 64, 96, 128, 256) {
+            $icon = [Drawing.Icon]::ExtractIcon($path, 0, $size)
+            if (!$icon) { throw "Missing calendar icon in $file" }
+            try {
+                $image = $icon.ToBitmap()
+                try {
+                    if ($image.Width -ne $size -or $image.Height -ne $size -or
+                        $image.GetPixel(0, 0).A -ne 0 -or
+                        $image.GetPixel($size / 2, $size / 4).ToArgb() -ne [Drawing.Color]::FromArgb(255, 56, 60).ToArgb() -or
+                        $image.GetPixel($size / 2, $size * 7 / 16).ToArgb() -ne [Drawing.Color]::White.ToArgb()) {
+                        throw "Unexpected $size px calendar icon in $file"
+                    }
+                } finally { $image.Dispose() }
+            } finally { $icon.Dispose() }
+        }
+    }
+    'Verified calendar icons in the desktop executable and assembly from 16 to 256 px'
+}
+
 function Test-BuiltPreview {
     param(
         [string]$Zip, [string]$Sha, [hashtable]$Files, [string]$Revision, [string]$AppVersion,
@@ -45,6 +68,7 @@ function Test-BuiltPreview {
             throw "Build revision mismatch in $name"
         }
     }
+    Assert-CalendarIcons $target
     if ((& "$target/wcal.exe" --version) -cne $AppVersion) { throw 'Inconsistent extracted CLI version' }
     $guide = Get-Content -LiteralPath (Join-Path $target 'Assistants.txt') -Raw -Encoding utf8
     foreach ($command in '.\wcal.exe system status --demo --json',
