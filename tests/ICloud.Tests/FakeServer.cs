@@ -7,9 +7,9 @@ internal sealed class FakeServer : HttpMessageHandler
     internal const string Home = "/test/calendars/";
     internal string WorkId = "work";
     internal bool Writable = true;
-    internal bool Duplicate;
-    internal bool LoseResponse;
-    internal bool Conflict;
+    internal bool Duplicate { get; set; }
+    internal bool LoseResponse { get; set; }
+    internal bool Conflict { get; set; }
     internal int Sent;
     internal int PutCount;
     internal string? Stored;
@@ -17,11 +17,13 @@ internal sealed class FakeServer : HttpMessageHandler
     internal string Tag = "\"1\"";
     internal HashSet<string> Queried { get; } = [];
     internal Func<HttpRequestMessage, HttpResponseMessage?>? Override;
-    internal string? RegionHost;
+    internal string? RegionHost { get; set; }
     internal string Principal = "/test/";
     internal string CalendarHome = Home;
-    internal bool Partial;
-    internal bool WrongMember;
+    internal bool Partial { get; set; }
+    internal bool WrongMember { get; set; }
+    internal string ExpectedStart = "20310101T000000Z";
+    internal string[] ExtraResources = [];
 
     private static string Row(string href, string properties) => $"""
         <d:response>
@@ -65,12 +67,15 @@ internal sealed class FakeServer : HttpMessageHandler
         Queried.Add(path);
         const string tag = "<d:getetag>\"sample\"</d:getetag>";
         var href = (WrongMember ? Home + "other/" : path) + "meeting.ics";
+        string ExtraRows(bool withData) => string.Concat(ExtraResources.Select((ics, i) =>
+            Row(path + $"sample-{i}.ics", tag + (withData ?
+                new XElement(XName.Get("calendar-data", "urn:ietf:params:xml:ns:caldav"), ics).ToString() : ""))));
         if (body.Name.LocalName == "calendar-query")
         {
             var range = body.Descendants().Single(p => p.Name.LocalName == "time-range");
-            if ((string?)range.Attribute("start") != "20310101T000000Z")
+            if ((string?)range.Attribute("start") != ExpectedStart)
                 throw new InvalidOperationException("Unexpected query start");
-            return Xml(Row(href, tag));
+            return Xml(Row(href, tag) + ExtraRows(false));
         }
         if (body.Name.LocalName != "calendar-multiget" || body.Element(XName.Get("href", "DAV:"))?.Value != href)
             throw new InvalidOperationException("Expected multiget of selected member");
@@ -90,7 +95,7 @@ internal sealed class FakeServer : HttpMessageHandler
             END:VCALENDAR
             """;
         if (recurring) data = data.Replace("END:VEVENT", "RRULE:FREQ=DAILY\nEND:VEVENT");
-        return Xml(Partial ? "" : Row(href, $"{tag}<c:calendar-data>{data}</c:calendar-data>"));
+        return Xml(Partial ? "" : Row(href, $"{tag}<c:calendar-data>{data}</c:calendar-data>") + ExtraRows(true));
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)

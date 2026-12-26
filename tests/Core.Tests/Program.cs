@@ -28,8 +28,24 @@ Check(empty.Tasks.Count == 1 && empty.PreviewToggle(task.Id) == null, "Read-only
 Check(new ReadService(empty).Handle("""{"name":"task_list","arguments":{}}""", false, false).Contains("FORBIDDEN"), "No account automation");
 try { book.DisplayOutlookSnapshot("清单", [task]); throw new Exception("Demo accepted real tasks"); }
 catch (InvalidOperationException) { checks++; }
-empty.DisplayCalendarSnapshot(book.Events, 2);
+Check(empty.CoverageOn(day) == CalendarCoverage.NotRead, "Unread is not empty");
+Check(book.CoverageOn(day) == CalendarCoverage.Complete, "Demo requires no provider");
+empty.DisplayCalendarSnapshot(book.Events, 2, day, day.AddDays(3));
 Check(empty.EventsReadAt.HasValue && empty.UnsupportedEvents == 2 && empty.Tasks.Count == 1, "Independent read snapshots");
-try { book.DisplayCalendarSnapshot([], 0); throw new Exception("Demo accepted real events"); }
+Check(empty.CoverageOn(day) == CalendarCoverage.Partial && empty.CoverageOn(day.AddDays(2)) == CalendarCoverage.Partial,
+    "Skipped resources prevent false empty conclusions");
+Check(empty.CoverageOn(day.AddDays(-1)) == CalendarCoverage.OutsideRange &&
+    empty.CoverageOn(day.AddDays(3)) == CalendarCoverage.OutsideRange, "Half-open read window");
+empty.ClearCalendarSnapshot();
+Check(empty.CoverageOn(day) == CalendarCoverage.NotRead && empty.Events.Count == 0 &&
+    empty.EventsReadAt == null && empty.UnsupportedEvents == 0, "Clear discarded calendar selection");
+Check(empty.TasksReadAt.HasValue && empty.Tasks.Single() == task, "Changing calendars preserves Outlook");
+empty.DisplayCalendarSnapshot([], 0, day, day.AddDays(1));
+Check(empty.CoverageOn(day) == CalendarCoverage.Complete && empty.Events.Count == 0, "Confirmed empty day");
+try { empty.DisplayCalendarSnapshot([], 0, day, day); throw new Exception("Accepted empty interval"); }
+catch (ArgumentOutOfRangeException) { checks++; }
+try { book.ClearCalendarSnapshot(); throw new Exception("Cleared demo via account path"); }
+catch (InvalidOperationException) { checks++; }
+try { book.DisplayCalendarSnapshot([], 0, day, day.AddDays(1)); throw new Exception("Demo accepted real events"); }
 catch (InvalidOperationException) { checks++; }
 Console.WriteLine($"Core: {checks} checks passed.");

@@ -51,7 +51,18 @@ public sealed class CalendarSelection
     }
 }
 
-public sealed record CalendarSnapshot(IReadOnlyList<CloudEvent> Events, int UnsupportedCount);
+public enum SkipReason { Recurrence, Cancelled, Time, Structure }
+
+public sealed record CalendarSnapshot(IReadOnlyList<CloudEvent> Events, int UnsupportedCount)
+{
+    // Legacy snapshots contain only a total. Unclassified resources belong to Structure.
+    public IReadOnlyDictionary<SkipReason, int> SkipCounts { get; } =
+        Enum.GetValues<SkipReason>().ToDictionary(r => r, r => r == SkipReason.Structure ? UnsupportedCount : 0)
+            .AsReadOnly();
+
+    internal CalendarSnapshot(IReadOnlyList<CloudEvent> events, Dictionary<SkipReason, int> counts)
+        : this(events, counts.Values.Sum()) => SkipCounts = counts.AsReadOnly();
+}
 
 public sealed record CloudEvent(CloudCalendar Calendar, string Title, DateTimeOffset Start,
     DateTimeOffset End, bool AllDay)

@@ -100,7 +100,7 @@ public sealed class ICloudClient : IDisposable
                 new XElement(Cal + "comp-filter", new XAttribute("name", "VEVENT"), range))));
 
         var events = new List<CloudEvent>();
-        int unsupported = 0;
+        var skipped = Enum.GetValues<SkipReason>().ToDictionary(reason => reason, _ => 0);
         foreach (var calendar in selection.Rebind(calendars).Visible)
         {
             var (_, rows) = await transport.ReportAsync(calendar.Address, query, "1", ct);
@@ -127,9 +127,9 @@ public sealed class ICloudClient : IDisposable
                         props.GetValueOrDefault(Dav + "getetag")?.Value != members[address] ||
                         !props.TryGetValue(Cal + "calendar-data", out var body))
                         throw new CalDavException("日程在读取期间变动，请重新读取。");
-                    var item = SimpleEvent.Parse(calendar, body.Value);
+                    var item = SimpleEvent.Parse(calendar, body.Value, out var reason);
                     if (item is null)
-                        unsupported++;
+                        skipped[reason]++;
                     else if (item.Start < toExclusive && item.End > from)
                         events.Add(item);
                 }
@@ -137,7 +137,7 @@ public sealed class ICloudClient : IDisposable
                     throw new CalDavException("日历服务器仅返回部分日程，请重新读取。");
             }
         }
-        return new CalendarSnapshot(events.OrderBy(e => e.Start).ToArray(), unsupported);
+        return new CalendarSnapshot(events.OrderBy(e => e.Start).ToArray(), skipped);
     }
 
     public void Dispose() => transport.Dispose();

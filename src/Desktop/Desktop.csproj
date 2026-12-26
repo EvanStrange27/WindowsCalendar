@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.Collections.Generic"/>
+    <InternalsVisibleTo Include="Desktop.Tests" />
     <Content Include="../../third-party/WinMacCalendar/*" Link="third-party/WinMacCalendar/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Core/Core.csproj" />
     <ProjectReference Include="../ICloud/ICloud.csproj" />

@@ -86,6 +86,13 @@ internal sealed class PanelWindow : Window
     {
         rendered = DateTime.Now;
         dark = Palette.ResolveDark(state.Theme);
+        var emptyMessage = book.CoverageOn(DateOnly.FromDateTime(rendered)) switch
+        {
+            CalendarCoverage.NotRead => "iCloud 未读取",
+            CalendarCoverage.OutsideRange => "今天未读取",
+            CalendarCoverage.Partial => "本次有日程未显示",
+            _ => null
+        };
         var entries = book.Events.Select(e => new Entry(state.Privacy ? "忙碌" : e.Title,
             e.Start.LocalDateTime, e.End.LocalDateTime, e.AllDay, new Source(e.SourceId,
                 state.Privacy ? "日历" : e.SourceName, e.Accent ?? (e.SourceId == "cal_work" ? "#2489DC" : "#E12648")))).ToArray();
@@ -101,7 +108,7 @@ internal sealed class PanelWindow : Window
             var widget = new CalendarCard(variant, month, rendered, entries,
                 day => DayDetails(day, entries), item => DayDetails(item.Start.Date, [item]),
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
-                emptyDay: !book.Demo && book.EventsReadAt == null ? "iCloud 未连接" : "今天无日程");
+                emptyDay: emptyMessage);
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
             widget.Root.Height = size.Height;
@@ -127,9 +134,14 @@ internal sealed class PanelWindow : Window
 
     private void DayDetails(DateTime day, IReadOnlyList<Entry> entries)
     {
-        if (!book.Demo && book.EventsReadAt == null) { menu(); return; }
+        var coverage = book.CoverageOn(DateOnly.FromDateTime(day));
+        if (coverage == CalendarCoverage.NotRead) { menu(); return; }
         var lines = entries.Where(e => e.On(day)).OrderBy(e => e.Start)
-            .Select(e => $"{e.TimeRange}    {e.Title}  ·  {e.Source.Name}");
+            .Select(e => $"{e.TimeRange}    {e.Title}  ·  {e.Source.Name}").ToList();
+        if (coverage == CalendarCoverage.OutsideRange)
+            lines.Add("此日期超出上次读取的范围。");
+        else if (coverage == CalendarCoverage.Partial)
+            lines.Add("本次读取跳过了部分日程，详情请在 iCloud 中核对。");
         MessageBox.Show(string.Join("\n", lines.DefaultIfEmpty("当日没有日程")), day.ToString("D", Dates.Chinese));
     }
 }

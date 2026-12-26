@@ -616,7 +616,7 @@ public sealed partial class CalendarCard
             }
             else
             {
-                var empty = Text(todayAll.Count > 0 ? "今天无其他日程" : emptyDay, 16.75, muted);
+                var empty = Text(EmptyMessage(todayAll.Count > 0), 16.75, muted);
                 empty.VerticalAlignment = VerticalAlignment.Center;
                 empty.Margin = new Thickness(0, 5, 0, 0);
                 left.Children.Add(empty);
@@ -624,7 +624,7 @@ public sealed partial class CalendarCard
         }
         else if (todayUnits.Count == 0)
         {
-            var empty = Text(todayAll.Count > 0 ? "今天无其他日程" : emptyDay, 16.75, muted);
+            var empty = Text(EmptyMessage(todayAll.Count > 0), 16.75, muted);
             empty.VerticalAlignment = VerticalAlignment.Center;
             empty.Margin = new Thickness(0, 5, 0, 0);
             left.Children.Add(empty);
@@ -856,7 +856,7 @@ public sealed partial class CalendarCard
 
                 if (units.Count == 0)
                 {
-                    var empty = Text(todayAll is { Count: > 0 } ? "今天无其他日程" : emptyDay, 16.75, muted);
+                    var empty = Text(EmptyMessage(todayAll is { Count: > 0 }), 16.75, muted);
                     empty.Height = emptyHeight - 12.5 - 4.75;
                     empty.Margin = new Thickness(0, 12.5, 0, 4.75);
                     firstPage.Children.Add(empty);

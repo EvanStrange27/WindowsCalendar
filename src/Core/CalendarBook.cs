@@ -8,6 +8,8 @@ public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Compl
 
 public sealed record TaskPreview(string Id, int ExpectedRevision, bool Completed);
 
+public enum CalendarCoverage { NotRead, OutsideRange, Partial, Complete }
+
 /// <summary>Owned by the desktop dispatcher. Only the demo supports local changes in P0.</summary>
 public sealed class CalendarBook
 {
@@ -20,10 +22,34 @@ public sealed class CalendarBook
     public DateTimeOffset? EventsReadAt { get; private set; }
     public int UnsupportedEvents { get; private set; }
 
-    public void DisplayCalendarSnapshot(IEnumerable<Appointment> events, int unsupported)
+    private DateOnly eventsFrom, eventsUntil;
+
+    public CalendarCoverage CoverageOn(DateOnly day)
+    {
+        if (Demo) return CalendarCoverage.Complete;
+        if (EventsReadAt == null) return CalendarCoverage.NotRead;
+        if (day < eventsFrom || day >= eventsUntil) return CalendarCoverage.OutsideRange;
+        return UnsupportedEvents > 0 ? CalendarCoverage.Partial : CalendarCoverage.Complete;
+    }
+
+    public void ClearCalendarSnapshot()
+    {
+        if (Demo) throw new InvalidOperationException("Demo cannot clear account data.");
+        Events = [];
+        EventsReadAt = null;
+        UnsupportedEvents = 0;
+        eventsFrom = eventsUntil = default;
+    }
+
+    public void DisplayCalendarSnapshot(IEnumerable<Appointment> events, int unsupported,
+        DateOnly from, DateOnly untilExclusive)
     {
         if (Demo) throw new InvalidOperationException("Demo cannot display account data.");
+        if (from >= untilExclusive) throw new ArgumentOutOfRangeException(nameof(untilExclusive));
+        ArgumentOutOfRangeException.ThrowIfNegative(unsupported);
         Events = events.ToArray();
+        eventsFrom = from;
+        eventsUntil = untilExclusive;
         EventsReadAt = DateTimeOffset.Now;
         UnsupportedEvents = unsupported;
     }

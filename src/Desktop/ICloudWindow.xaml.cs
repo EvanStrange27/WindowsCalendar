@@ -9,15 +9,20 @@ namespace WindowsCalendar.Desktop;
 
 internal partial class ICloudWindow : Window
 {
-    private readonly Action<CalendarSnapshot> onRead;
+    private readonly Action<CalendarSnapshot, DateOnly, DateOnly> onRead;
+    private readonly Action clearRead;
+    private readonly Func<string, string, bool, ICloudClient> openSession;
     private readonly CancellationTokenSource lifetime = new();
     private ICloudClient? client;
     private IReadOnlyList<CloudCalendar> catalog = [];
     private CloudCalendar? boundDefault;
 
-    internal ICloudWindow(Action<CalendarSnapshot> onRead)
+    internal ICloudWindow(Action<CalendarSnapshot, DateOnly, DateOnly> onRead, Action clearRead,
+        Func<string, string, bool, ICloudClient>? openSession = null)
     {
         this.onRead = onRead;
+        this.clearRead = clearRead;
+        this.openSession = openSession ?? ((account, password, region) => new ICloudClient(account, password, region));
         InitializeComponent();
         Loaded += (_, _) => Account.Focus();
     }
@@ -36,6 +41,7 @@ internal partial class ICloudWindow : Window
         catch (Exception error)
         {
             if (ct.IsCancellationRequested) return;
+            clearRead();
             Notice.Foreground = new SolidColorBrush(Color.FromRgb(255, 56, 60));
             Notice.Text = error is CalDavException ? error.Message : "未能读取 iCloud 日历，请稍后重试。";
         }
@@ -47,9 +53,11 @@ internal partial class ICloudWindow : Window
 
     private async Task ConnectAsync(CancellationToken ct)
     {
+        // A new session may belong to a different account. Drop the previous projection first.
+        clearRead();
         Notice.Text = "正在查找日历…";
         ICloudClient session;
-        try { session = new ICloudClient(Account.Text, Secret.Password, Mainland.IsChecked == true); }
+        try { session = openSession(Account.Text, Secret.Password, Mainland.IsChecked == true); }
         finally { Secret.Clear(); }
         IReadOnlyList<CloudCalendar> calendars;
         try
@@ -139,11 +147,20 @@ internal partial class ICloudWindow : Window
 
     private void VisibilityChanged(object sender, RoutedEventArgs e)
     {
+        bool changed = sender is CheckBox { Tag: CloudCalendar };
+        if (changed) clearRead();
         Notice.Foreground = Brushes.Black;
-        Notice.Text = boundDefault is null ? "未绑定默认日历，可正常读取所选日程。"
-            : new CalendarSelection(VisibleBooks(), boundDefault).IsDefaultHidden
-                ? "已确认的默认日历已隐藏，本次不读取它的日程。"
+        var visible = VisibleBooks();
+        if (visible.Length == 0)
+        {
+            Notice.Text = "未选择日历，桌面不显示日程。";
+            return;
+        }
+        var status = boundDefault is null ? "未绑定默认日历。"
+            : new CalendarSelection(visible, boundDefault).IsDefaultHidden
+                ? "默认日历已隐藏。"
                 : "已确认默认日历，仅在本次连接中生效。";
+        Notice.Text = status + (changed ? "请读取所选日程。" : "");
     }
 
     private async Task ReadAsync(ICloudClient session, CancellationToken ct)
@@ -153,26 +170,50 @@ internal partial class ICloudWindow : Window
         Notice.Text = "正在核对日历与权限…";
         var current = await session.DiscoverAsync(ct);
         ct.ThrowIfCancellationRequested();
+        // Revoking a write target must not block reads from still-visible calendars.
+        CloudCalendar? target = null;
+        string defaultNotice = "";
+        if (boundDefault != null)
+        {
+            try { target = new CalendarSelection([], boundDefault).Rebind(current).ConfirmedDefault; }
+            catch (CalDavException) { defaultNotice = "默认日历已失效，请重新确认。"; }
+        }
         CalendarSelection selection;
         try
         {
-            selection = new CalendarSelection(visible, boundDefault).Rebind(current);
+            selection = new CalendarSelection(visible, target).Rebind(current);
         }
         catch (CalDavException)
         {
             // Show the new catalog without suggesting or binding a same-name replacement.
-            ShowCalendars(current, new CalendarSelection(visible));
+            ShowCalendars(current, new CalendarSelection(visible, target));
             throw;
         }
         ShowCalendars(current, selection);
         var today = DateTime.Today;
         Notice.Text = "正在读取所选日程…";
-        var snapshot = await session.ReadAsync(selection, today.AddDays(-30), today.AddDays(181), ct);
+        var from = today.AddDays(-30);
+        var until = today.AddDays(181);
+        var snapshot = await session.ReadAsync(selection, from, until, ct);
         ct.ThrowIfCancellationRequested();
-        onRead(snapshot);
+        onRead(snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
         Notice.Text = $"已读取 {snapshot.Events.Count} 条日程。" +
-            (selection.IsDefaultHidden ? "默认日历已隐藏。" : "") +
-            (snapshot.UnsupportedCount > 0 ? $"另有 {snapshot.UnsupportedCount} 条复杂日程暂未显示。" : "");
+            (selection.IsDefaultHidden ? "默认日历已隐藏。" : defaultNotice) +
+            SkippedSummary(snapshot);
+    }
+
+    private static string SkippedSummary(CalendarSnapshot snapshot)
+    {
+        if (snapshot.UnsupportedCount == 0) return "";
+        static string Label(SkipReason reason) => reason switch
+        {
+            SkipReason.Recurrence => "重复或多实例",
+            SkipReason.Cancelled => "已取消",
+            SkipReason.Time => "时间或时区",
+            _ => "其他格式"
+        };
+        var parts = snapshot.SkipCounts.Where(p => p.Value > 0).Select(p => $"{Label(p.Key)} {p.Value}");
+        return $"跳过 {snapshot.UnsupportedCount} 项（{string.Join("、", parts)}）。";
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) => Close();

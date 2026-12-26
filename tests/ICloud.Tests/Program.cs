@@ -38,8 +38,38 @@ var selected = new CalendarSelection(books.Where(b => b.CanWrite), target);
 var snapshot = await client.ReadAsync(selected, from, until);
 Check(service.Queried.SetEquals(["/test/calendars/work/", "/test/calendars/private/"]), "Only visible books");
 Check(snapshot.Events.Single().Title == "Review,plan" && snapshot.UnsupportedCount == 1, "Folding and recurrence");
+Check(snapshot.SkipCounts[SkipReason.Recurrence] == 1 && snapshot.SkipCounts.Values.Sum() == 1,
+    "One recurrence across two selected calendars");
 Check(snapshot.Events.Single().Start == from.AddDays(1).AddHours(8), "Read UTC");
-Check((await client.ReadAsync(new CalendarSelection([]), from, until)).Events.Count == 0, "All hidden");
+var empty = await client.ReadAsync(new CalendarSelection([]), from, until);
+Check(empty.Events.Count == 0, "All hidden");
+Check(empty.UnsupportedCount == 0 && Enum.GetValues<SkipReason>().All(reason => empty.SkipCounts[reason] == 0),
+    "No skips in an empty snapshot");
+var legacy = new CalendarSnapshot([], 2);
+Check(legacy.SkipCounts[SkipReason.Structure] == legacy.UnsupportedCount, "Legacy total remains classified");
+
+const string basic = "BEGIN:VEVENT\nDTSTART:20310103T120000Z\nDTEND:20310103T130000Z\nSUMMARY:fixture\nEND:VEVENT";
+service.ExtraResources = [
+    basic + "\n" + basic,
+    basic.Replace("END:VEVENT", "RECURRENCE-ID:20310102T120000Z\nEND:VEVENT"),
+    basic.Replace("END:VEVENT", "STATUS:CANCELLED\nRRULE:FREQ=DAILY\nEND:VEVENT"),
+    basic.Replace("T130000Z", "T110000Z"),
+    basic.Replace("T130000Z", "T130000"),
+    basic.Replace("DTSTART:", "DTSTART;TZID=Not/AZone:").Replace("T120000Z", "T120000"),
+    basic.Replace("SUMMARY:", "MALFORMED\nSUMMARY:"),
+    basic.Replace("END:VEVENT", "DTEND:20310103T140000Z\nEND:VEVENT"),
+    basic.Replace("20310103", "20310201")
+];
+var mixed = await client.ReadAsync(new CalendarSelection([target]), from, until);
+Check(mixed.SkipCounts[SkipReason.Recurrence] == 2, "Multiple instances and recurrence exceptions");
+Check(mixed.SkipCounts[SkipReason.Cancelled] == 1, "First reason wins when a resource has multiple reasons");
+Check(mixed.SkipCounts[SkipReason.Time] == 3, "Reversed, floating and unknown-zone times");
+Check(mixed.SkipCounts[SkipReason.Structure] == 2, "Malformed and duplicate properties");
+Check(mixed.Events.Count == 1 && mixed.UnsupportedCount == 8 && mixed.SkipCounts.Values.Sum() == 8,
+    "One count per skipped resource, excluding valid events outside the requested range");
+service.ExtraResources = [];
+var clean = await client.ReadAsync(new CalendarSelection([target]), from, until);
+Check(clean.UnsupportedCount == 0 && mixed.SkipCounts.Values.Sum() == 8, "Counts are scoped to their snapshot");
 service.Partial = true;
 await Reject(() => client.ReadAsync(selected, from, until), "部分日程");
 service.Partial = false;

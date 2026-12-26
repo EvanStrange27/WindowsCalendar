@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Core.Tests/Core.Tests.csproj" />
+    <Project Path="tests/Desktop.Tests/Desktop.Tests.csproj" />
     <Project Path="tests/ICloud.Tests/ICloud.Tests.csproj" />
     <Project Path="tests/OutlookTasks.Tests/OutlookTasks.Tests.csproj" />
   </Folder>

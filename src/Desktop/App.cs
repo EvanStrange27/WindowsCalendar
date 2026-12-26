@@ -210,11 +210,16 @@ internal sealed class App : Application
         if (book.Demo || state.Privacy || state.Paused) return;
         if (cloudWindow == null)
         {
-            cloudWindow = new ICloudWindow(snapshot =>
+            cloudWindow = new ICloudWindow((snapshot, from, until) =>
             {
                 var events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
                     e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.Name, e.AllDay, e.Calendar.DisplayColor));
-                book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount);
+                book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount, from, until);
+                Refresh();
+            }, () =>
+            {
+                if (book.EventsReadAt == null) return;
+                book.ClearCalendarSnapshot();
                 Refresh();
             }) { Owner = settings };
             cloudWindow.Closed += (_, _) => cloudWindow = null;

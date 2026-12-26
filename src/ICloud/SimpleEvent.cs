@@ -9,8 +9,12 @@ internal static class SimpleEvent
     internal static string Utc(DateTimeOffset value) =>
         value.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
 
-    internal static CloudEvent? Parse(CloudCalendar calendar, string text)
+    internal static CloudEvent? Parse(CloudCalendar calendar, string text) => Parse(calendar, text, out _);
+
+    // On failure, count only the first reason for this resource, never its title or contents.
+    internal static CloudEvent? Parse(CloudCalendar calendar, string text, out SkipReason reason)
     {
+        reason = SkipReason.Structure;
         var lines = Regex.Replace(text, @"\r?\n[ \t]", "").ReplaceLineEndings("\n").Split('\n');
         string? title = null;
         DateTimeOffset? start = null, end = null;
@@ -20,7 +24,11 @@ internal static class SimpleEvent
         {
             if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase))
             {
-                if (seen) return null;
+                if (seen)
+                {
+                    reason = SkipReason.Recurrence;
+                    return null;
+                }
                 seen = inside = true;
             }
             if (!inside) continue;
@@ -37,7 +45,10 @@ internal static class SimpleEvent
                     inside = false;
                     break;
                 case "RRULE" or "EXRULE" or "RDATE" or "EXDATE" or "RECURRENCE-ID":
+                    reason = SkipReason.Recurrence;
+                    return null;
                 case "STATUS" when value.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase):
+                    reason = SkipReason.Cancelled;
                     return null;
                 case "SUMMARY":
                     title = Regex.Replace(value, @"\\([nN,;\\])", match =>
@@ -45,10 +56,13 @@ internal static class SimpleEvent
                     break;
                 case "DTSTART" or "DTEND":
                     var isDate = fields.Contains("VALUE=DATE", StringComparer.OrdinalIgnoreCase);
-                    if (allDay.HasValue && allDay != isDate) return null;
+                    var instant = allDay.HasValue && allDay != isDate ? null : ParseTime(value, fields, isDate);
+                    if (instant is null)
+                    {
+                        reason = SkipReason.Time;
+                        return null;
+                    }
                     allDay = isDate;
-                    var instant = ParseTime(value, fields, isDate);
-                    if (instant is null) return null;
                     if (fields[0].Equals("DTSTART", StringComparison.OrdinalIgnoreCase))
                     {
                         if (start.HasValue) return null;
@@ -62,8 +76,12 @@ internal static class SimpleEvent
                     break;
             }
         }
-        if (inside || start is null || end is null || start >= end)
+        if (inside || start is null || end is null) return null;
+        if (start >= end)
+        {
+            reason = SkipReason.Time;
             return null;
+        }
         return new CloudEvent(calendar, string.IsNullOrWhiteSpace(title) ? "无标题" : title,
             start.Value, end.Value, allDay == true);
     }
