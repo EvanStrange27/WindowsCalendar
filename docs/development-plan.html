@@ -218,8 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>v0.1.2 发布准备</strong>　累计 P6.13 至 P6.18。升级前请核对原有修改授权和后台访问范围，见<a href="#start">安装与更新</a>。当前已通过本机 Release 构建，仍需从固定提交打包、下载草稿复验与核对公开版本。</p>
-<p><strong>本机已原位更新并重启到 P6.18 独立预览包 <code>1a9c3b8</code>。</strong> 所有获得修改授权的可写日历和清单均可通过 <code>sourceId</code> 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。</p>
+<p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.2">v0.1.2 已正式发布</a></strong>　累计 P6.13 至 P6.18。标签和发布时的 main 对应 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/3f20d073024897bea29faa5a1f4b7a82c5ef746f">3f20d07</a>。匿名 Latest、五件下载资产、从 v0.1.1 升级和本机原位更新已复验。升级前请核对原有修改授权和后台访问范围，见<a href="#start">安装与更新</a>。</p>
+<p><strong>本机已从 P6.18 预览包 <code>1a9c3b8</code> 原位更新并重启到 v0.1.2。</strong> 所有获得修改授权的可写日历和清单均可通过 <code>sourceId</code> 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。</p>
 <p>在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。</p>
 <p><strong>本机 Codex 已接入账户模式的 <code>windowscalendar</code>。</strong> 新会话已确认 MCP 与 CLI 的工具清单、连接和来源能力一致，未查询个人记录。接入步骤见<a href="#automation">自动化手册</a>。</p>
 <p>iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见<a href="#start">使用说明</a>和<a href="#sync">同步约定</a>。</p>
@@ -227,7 +227,7 @@ article .refs{word-break:break-word}
 <p>双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见<a href="#start">使用说明</a>。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见<a href="#release">本机预览流程</a>。</p>
 <p><strong>此前的 P6.13 验收</strong>　真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。尚未实测手机界面、真实系列的单次改期和取消，详见<a href="#tests">验收</a>。后续测试仍优先用虚构数据，勿修改已有真实记录。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">v0.1.1 首次正式发布</a></strong>　标签与发布时的 main 指向 <code>f97fffe</code>，已核对当时的匿名 Latest 和下载内容。本机 0.1.1 预览版包含后续的重复日程逻辑，核对时请查看完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。</p>
-<p>首个 Windows x64 正式版使用 <code>v0.1.1</code>，见<a href="#release">发布流程</a>和<a href="#tests">验收清单</a>。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>Windows x64 正式包见<a href="#release">发布流程</a>和<a href="#tests">验收清单</a>。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -746,6 +746,13 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从已推送的 <code>a417d35</code> 继续。执行 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code>、<code>git ls-remote --symref origin HEAD refs/heads/main refs/heads/codex/p0-desktop &#39;refs/tags/*&#39;</code> 和 <code>git rev-list --left-right --count origin/main...HEAD</code>。开发分支领先 17 个提交。GitHub Releases API 仅返回 v0.1.1。核对提交邮箱、补丁、第三方声明和本机签名公钥。</li>
 <li>版本升到 0.1.2，同步首页、接入手册和包内说明。对照 <a href="https://api.nuget.org/v3/vulnerabilities/index.json">NuGet 公告</a> 核对六个固定包，未命中相应版本范围。用 <code>pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Runtime</code> 核对运行时包，执行 <code>dotnet restore WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false</code> 和 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>。1,492 项通过，零警告和错误。</li>
 <li>用 <code>scripts/Test-Release.ps1</code> 复核已下载的 v0.1.1 签名、标签提交和摘要，再按清单核对 494 个已解压的文件，供隔离升级测试使用。使用 Node.js 24 和隔离的 marked 17.0.5 执行 <code>node scripts/Build-Docs.cjs</code>。下一步在干净的 main 构建正式包，复验草稿、演示升级和匿名下载。</li>
+</ul>
+<h4>v0.1.2 · GitHub 正式发布与本机升级</h4>
+<ul>
+<li>推送 <code>codex/p0-desktop</code> 并核对后，用 <code>git switch main</code> 和 <code>git merge --ff-only codex/p0-desktop</code> 快进并推送 main。核对远端与提交 <code>3f20d07</code>，执行 <code>git tag -a v0.1.2 -m &quot;WindowsCalendar v0.1.2&quot;</code> 和 <code>pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName &lt;本机签名密钥名&gt;</code>。Windows 本机构建、独立包与隔离 Codex 测试通过。核对 205 个源码文件、494 个运行文件和签名，执行 <code>git push origin refs/tags/v0.1.2</code>。未使用 Actions。</li>
+<li>用 GitHub Releases API 建立草稿并上传五件资产。草稿和匿名公开下载均执行 <code>pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory &lt;下载目录&gt; -CheckSource</code>、<code>Test-PreviewLauncher</code> 和本机隔离升级脚本。草稿另执行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory &lt;解压目录&gt; -ExerciseLifecycle</code>。首次演练未取得旧版演示写权限，在临时脚本中核对开关并限时等待授权状态，两次重试通过后才公开同一批资产。匿名 Latest 和升级复验见<a href="#tests">验收记录</a>。</li>
+<li>本机用 <code>Get-FileHash</code>、ZIP 条目和 <code>wcal.exe system status --json</code> 核对预览版与公开下载。通过 Windows UI Automation 检查更新、编辑与待审批状态，备份 12 个差异文件并从设置正常退出。原位替换后以 <code>--restart --settings</code> 启动，复核设置、连接、自动化权限、快捷方式和 MCP 的 <code>system_status</code>，恢复原面板。未修改真实日程或任务，未退出 Outlook。</li>
+<li><code>git switch codex/p0-desktop</code> 后运行 <code>node scripts/Build-Docs.cjs</code> 补记发布结果。此次仅补记文档，保留发布标签和 main。下一步在正常登录时确认自启，另待验证多屏、Dot 及获准范围内的真实同步。仍需手动安装，EXE 无 Authenticode 签名。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -2103,13 +2110,13 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>U01</td>
 <td>模拟无 Release、旧版、同版、预发布、限流、断网与新稳定版</td>
 <td>提示准确，检查不会自动安装或阻断两路同步</td>
-<td>模拟响应、无版本及 v0.1.1 实际版本检查通过，双路持续同步时待验</td>
+<td>模拟响应及两路已连接时的新旧版本检查通过，见 v0.1.2。长时间连续同步待验</td>
 </tr>
 <tr>
 <td>U02</td>
 <td>损坏清单或签名、换错架构、伪造版本、加入越界路径</td>
 <td>拒绝整个包，原版本仍可运行</td>
-<td>离线清单、压缩包和本机程序版本核对通过。正式信任链待验，见 P5.2</td>
+<td>离线拒绝用例与公开下载的清单验签、标签和包内文件核对通过，见 P5.2、v0.1.2。未启用自动安装</td>
 </tr>
 <tr>
 <td>U03</td>
@@ -2130,6 +2137,13 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>v0.1.2 · 累计更新正式发布</h4>
+<ul>
+<li><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.2">GitHub Release</a> 和匿名 Latest 均返回 v0.1.2，草稿和预发布标志均为 false。标签和发布时的 main 指向 <code>3f20d073024897bea29faa5a1f4b7a82c5ef746f</code>。Windows x64 运行包共 76,670,708 字节，SHA-256 为 <code>63693FBADD0678A3973FD9D12C11A5F0B2FF59EB2D2E570D22A4395C6E81C249</code>。最新运行包链接返回 HTTP 200 和相同大小。</li>
+<li>Windows 本机 SDK 10.0.405 和自包含运行时 10.0.16。Release 构建零警告、零错误，1,492 项检查通过。解压后复测 563 项 WPF、7 项本机 ZIP、18 个 CLI 与 MCP 工具、模拟账户授权、隔离 Codex、草稿恢复和托盘。五件资产的 GitHub 摘要、草稿和匿名下载均与候选文件一致。公开前后资产 ID 未变。两次下载均通过清单验签、205 个源码文件对应的标签归档、494 个运行文件、版本和隔离切换复验。</li>
+<li>草稿首次升级演练在旧版演示授权检查时停止，尚未切换程序。临时脚本增加开关核对和限时等待，未修改运行包。草稿连续两次、公开版一次从 v0.1.1 正式版原路径升级。演示待办唯一，标识、内容、完成状态与版本均保持，权限恢复为只读，两次启动均正常退出。两个下载版本均通过启动器和托盘复测，草稿另测 CLI、MCP 重连、暂停、隐私和草稿恢复。</li>
+<li>本机从 P6.18 预览 <code>1a9c3b8</code> 原位更新，12 个备份文件与旧包一致，494 个安装文件与公开包一致。新旧设置页先后显示发现 v0.1.2、当前已是最新稳定版。账户模式单实例，CLI 和已有 MCP 连接均报告 0.1.2 和原工具清单。配置和加密授权摘要未变，桌面及登录启动快捷方式有效。两路来源均已就绪，无待送或结果不明的写入。未退出经典 Outlook，未在真实账户执行新增、修改或删除。尚未测试全新系统、真实删除、手机端传播或 Dot。</li>
+</ul>
 <h4>P6.18 · 精简后的默认标记</h4>
 <ul>
 <li>Windows x64 独立包来自 <code>1a9c3b8</code>，共 76,671,281 字节，SHA-256 为 <code>5213B42702C818CE0DA61894DF245E5F79E84B56E3A1BD1D8EAEBC8FD12AD52F</code>。Release 构建零警告、零错误，通过 1,492 项检查。解压后通过 563 项 WPF、7 项 ZIP、CLI 和 MCP 模拟账户及演示、Codex 注册调用、重连和启动器复测。</li>

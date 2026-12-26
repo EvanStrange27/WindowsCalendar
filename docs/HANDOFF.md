@@ -4,9 +4,9 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**v0.1.2 发布准备**　累计 P6.13 至 P6.18。升级前请核对原有修改授权和后台访问范围，见[安装与更新](../README.md)。当前已通过本机 Release 构建，仍需从固定提交打包、下载草稿复验与核对公开版本。
+**[v0.1.2 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.2)**　累计 P6.13 至 P6.18。标签和发布时的 main 对应 [3f20d07](https://github.com/EvanStrange27/WindowsCalendar/commit/3f20d073024897bea29faa5a1f4b7a82c5ef746f)。匿名 Latest、五件下载资产、从 v0.1.1 升级和本机原位更新已复验。升级前请核对原有修改授权和后台访问范围，见[安装与更新](../README.md)。
 
-**本机已原位更新并重启到 P6.18 独立预览包 `1a9c3b8`。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
+**本机已从 P6.18 预览包 `1a9c3b8` 原位更新并重启到 v0.1.2。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
 
 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
 
@@ -22,7 +22,7 @@ iCloud 原名保留。多账户或同一账户的重名日历可用不同显示�
 
 **[v0.1.1 首次正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1)**　标签与发布时的 main 指向 `f97fffe`，已核对当时的匿名 Latest 和下载内容。本机 0.1.1 预览版包含后续的重复日程逻辑，核对时请查看完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。
 
-首个 Windows x64 正式版使用 `v0.1.1`，见[发布流程](release.md)和[验收清单](acceptance.md)。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+Windows x64 正式包见[发布流程](release.md)和[验收清单](acceptance.md)。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -491,5 +491,12 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `a417d35` 继续。执行 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote --symref origin HEAD refs/heads/main refs/heads/codex/p0-desktop 'refs/tags/*'` 和 `git rev-list --left-right --count origin/main...HEAD`。开发分支领先 17 个提交。GitHub Releases API 仅返回 v0.1.1。核对提交邮箱、补丁、第三方声明和本机签名公钥。
 - 版本升到 0.1.2，同步首页、接入手册和包内说明。对照 [NuGet 公告](https://api.nuget.org/v3/vulnerabilities/index.json) 核对六个固定包，未命中相应版本范围。用 `pwsh -NoProfile -File scripts/Prepare-Packages.ps1 -Runtime` 核对运行时包，执行 `dotnet restore WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false` 和 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release`。1,492 项通过，零警告和错误。
 - 用 `scripts/Test-Release.ps1` 复核已下载的 v0.1.1 签名、标签提交和摘要，再按清单核对 494 个已解压的文件，供隔离升级测试使用。使用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。下一步在干净的 main 构建正式包，复验草稿、演示升级和匿名下载。
+
+### v0.1.2 · GitHub 正式发布与本机升级
+
+- 推送 `codex/p0-desktop` 并核对后，用 `git switch main` 和 `git merge --ff-only codex/p0-desktop` 快进并推送 main。核对远端与提交 `3f20d07`，执行 `git tag -a v0.1.2 -m "WindowsCalendar v0.1.2"` 和 `pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName <本机签名密钥名>`。Windows 本机构建、独立包与隔离 Codex 测试通过。核对 205 个源码文件、494 个运行文件和签名，执行 `git push origin refs/tags/v0.1.2`。未使用 Actions。
+- 用 GitHub Releases API 建立草稿并上传五件资产。草稿和匿名公开下载均执行 `pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory <下载目录> -CheckSource`、`Test-PreviewLauncher` 和本机隔离升级脚本。草稿另执行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <解压目录> -ExerciseLifecycle`。首次演练未取得旧版演示写权限，在临时脚本中核对开关并限时等待授权状态，两次重试通过后才公开同一批资产。匿名 Latest 和升级复验见[验收记录](acceptance.md)。
+- 本机用 `Get-FileHash`、ZIP 条目和 `wcal.exe system status --json` 核对预览版与公开下载。通过 Windows UI Automation 检查更新、编辑与待审批状态，备份 12 个差异文件并从设置正常退出。原位替换后以 `--restart --settings` 启动，复核设置、连接、自动化权限、快捷方式和 MCP 的 `system_status`，恢复原面板。未修改真实日程或任务，未退出 Outlook。
+- `git switch codex/p0-desktop` 后运行 `node scripts/Build-Docs.cjs` 补记发布结果。此次仅补记文档，保留发布标签和 main。下一步在正常登录时确认自启，另待验证多屏、Dot 及获准范围内的真实同步。仍需手动安装，EXE 无 Authenticode 签名。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
