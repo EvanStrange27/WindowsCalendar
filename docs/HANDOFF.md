@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P6.11 已实现 iCloud 本机加密保存和经典 Outlook 清单恢复。已保存的来源在账户模式启动、关闭隐私和暂停后会自动读取。首次仍由本人在本机设置，详见[使用说明](../README.md)。真实账号重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P6.11 的独立预览包 `253c03b` 已在本机更新并启动。已记住的 iCloud 日历和经典 Outlook 清单在账户模式启动、解除隐私和暂停后会自动读取。首次仍由本人在本机设置，详见[使用说明](../README.md)。真实账号重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -342,5 +342,10 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `a61b5a3` 继续。两路连接按当前 Windows 用户分别使用 DPAPI 保护，独立于面板、数据库和备份。iCloud 发现成功后记住登录信息，读取成功后记住可见范围和默认日历。Outlook 复用正在运行的经典版，只记住清单指纹和任务副本选项。关闭来源窗口或暂停会撤销共享，重开不恢复助手授权、定时核对或写入。
 - `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 覆盖虚构服务和临时目录。首次明文检查使用了不适用的字节序列比较，改用 `IndexOf` 后通过。执行 `pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 共 1,025 项通过，含 322 项 WPF 和 72 项 Outlook，零警告与错误。未改变 v1 契约。
 - 另用 `dotnet run --project tests/OutlookTasks.Tests -c Release --no-build -- --probe` 和加 `--activate` 的目录探针检查。仅有后台进程时，按进程判断误触发初始化向导。取消本次向导并改为核对经典版窗口后复验，不再激活。未创建配置或操作任何记录。结果见[验收](acceptance.md)。`node scripts/Build-Docs.cjs` 更新阅读版。下一步从干净提交复验独立包，真实连接需在本人登录经典 Outlook、首次设置 iCloud 后核对。
+
+### P6.11 · 独立包和本机连接窗口验收
+
+- 从已推送的 `253c03b` 运行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。1,025 项离线检查通过，解压后复验 494 个文件、322 项 WPF、7 项本地更新演练、托盘和启动器、CLI、MCP、模拟账户和隔离 Codex。ZIP 共 76,603,651 字节，SHA-256 为 `D1237DB0F9D5D6732BBA0FCD050199C05C0FD4EAF1F0BAA38AA684673B43350A`。
+- `Get-FileHash` 核对本机旧包。确认没有正在使用的连接和编辑窗口，从设置正常退出，原位更新 10 个文件。用 `Start-Process` 启动桌面快捷方式，复核提交版本和两路记住选项。运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <程序目录> -ExpectAccountLocked` 通过。用 `node scripts/Build-Docs.cjs` 更新离线版。尚待本人完成首次选择和真实重启复验。未打标签或发布。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

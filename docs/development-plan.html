@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.11 已实现 iCloud 本机加密保存和经典 Outlook 清单恢复。已保存的来源在账户模式启动、关闭隐私和暂停后会自动读取。首次仍由本人在本机设置，详见<a href="#start">使用说明</a>。真实账号重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。P6.11 的独立预览包 <code>253c03b</code> 已在本机更新并启动。已记住的 iCloud 日历和经典 Outlook 清单在账户模式启动、解除隐私和暂停后会自动读取。首次仍由本人在本机设置，详见<a href="#start">使用说明</a>。真实账号重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。正式签名、升级和发布仍未启用。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -606,6 +606,11 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从已推送的 <code>a61b5a3</code> 继续。两路连接按当前 Windows 用户分别使用 DPAPI 保护，独立于面板、数据库和备份。iCloud 发现成功后记住登录信息，读取成功后记住可见范围和默认日历。Outlook 复用正在运行的经典版，只记住清单指纹和任务副本选项。关闭来源窗口或暂停会撤销共享，重开不恢复助手授权、定时核对或写入。</li>
 <li><code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 覆盖虚构服务和临时目录。首次明文检查使用了不适用的字节序列比较，改用 <code>IndexOf</code> 后通过。执行 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 共 1,025 项通过，含 322 项 WPF 和 72 项 Outlook，零警告与错误。未改变 v1 契约。</li>
 <li>另用 <code>dotnet run --project tests/OutlookTasks.Tests -c Release --no-build -- --probe</code> 和加 <code>--activate</code> 的目录探针检查。仅有后台进程时，按进程判断误触发初始化向导。取消本次向导并改为核对经典版窗口后复验，不再激活。未创建配置或操作任何记录。结果见<a href="#tests">验收</a>。<code>node scripts/Build-Docs.cjs</code> 更新阅读版。下一步从干净提交复验独立包，真实连接需在本人登录经典 Outlook、首次设置 iCloud 后核对。</li>
+</ul>
+<h4>P6.11 · 独立包和本机连接窗口验收</h4>
+<ul>
+<li>从已推送的 <code>253c03b</code> 运行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。1,025 项离线检查通过，解压后复验 494 个文件、322 项 WPF、7 项本地更新演练、托盘和启动器、CLI、MCP、模拟账户和隔离 Codex。ZIP 共 76,603,651 字节，SHA-256 为 <code>D1237DB0F9D5D6732BBA0FCD050199C05C0FD4EAF1F0BAA38AA684673B43350A</code>。</li>
+<li><code>Get-FileHash</code> 核对本机旧包。确认没有正在使用的连接和编辑窗口，从设置正常退出，原位更新 10 个文件。用 <code>Start-Process</code> 启动桌面快捷方式，复核提交版本和两路记住选项。运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory &lt;程序目录&gt; -ExpectAccountLocked</code> 通过。用 <code>node scripts/Build-Docs.cjs</code> 更新离线版。尚待本人完成首次选择和真实重启复验。未打标签或发布。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1995,9 +2000,14 @@ git push origin &quot;refs/tags/$tag&quot;
 </ul>
 <h4>P6.11 · 启动时恢复本机连接</h4>
 <ul>
-<li>Windows x64 隔离目录验证两路独立加密、跨实例读取、文件串换与损坏、替换失败、忘记连接。检查连接文件未发现虚构标记的 UTF-8 或 UTF-16 明文。未覆盖其他 Windows 用户、转储或同用户恶意程序。</li>
-<li>内存 CalDAV 服务验证成功发现后才保存账号和 App 专用密码、地区、多选与默认日历恢复、失权和同名替换、401 后重新输入、服务临时不可用时保留重试。模拟经典 Outlook 验证直接复用、同会话备用连接、延迟打开、切换账户拒绝、取消与忘记。两路窗口在后台自动读取，不弹出选择器。暂停后关闭两路，恢复时不继承助手权限。损坏 iCloud 登录文件不影响 Outlook。未触发 PUT 或任务保存。</li>
-<li>另做真实目录探针。新版 Outlook 有窗口，经典版只有后台进程。仅查运行对象返回 NotRegistered，按进程尝试 COM 激活曾返回 Unavailable 并打开初始化向导。已取消探针触发的向导，未创建新配置。增加会话、窗口类型与进程归属核对后，使用相同参数复测返回 NotRunning，两种客户端原进程均保留，未出现新进程或向导。未读取邮件和待办内容。真实 iCloud 认证、已登录经典 Outlook 自动重连及跨 Windows 登录恢复仍待验。</li>
+<li><p>Windows x64 隔离目录验证两路独立加密、跨实例读取、文件串换与损坏、替换失败、忘记连接。检查连接文件未发现虚构标记的 UTF-8 或 UTF-16 明文。未覆盖其他 Windows 用户、转储或同用户恶意程序。</p>
+</li>
+<li><p>内存 CalDAV 服务验证成功发现后才保存账号和 App 专用密码、地区、多选与默认日历恢复、失权和同名替换、401 后重新输入、服务临时不可用时保留重试。模拟经典 Outlook 验证直接复用、同会话备用连接、延迟打开、切换账户拒绝、取消与忘记。两路窗口在后台自动读取，不弹出选择器。暂停后关闭两路，恢复时不继承助手权限。损坏 iCloud 登录文件不影响 Outlook。未触发 PUT 或任务保存。</p>
+</li>
+<li><p>另做真实目录探针。新版 Outlook 有窗口，经典版只有后台进程。仅查运行对象返回 NotRegistered，按进程尝试 COM 激活曾返回 Unavailable 并打开初始化向导。已取消探针触发的向导，未创建新配置。增加会话、窗口类型与进程归属核对后，使用相同参数复测返回 NotRunning，两种客户端原进程均保留，未出现新进程或向导。未读取邮件和待办内容。真实 iCloud 认证、已登录经典 Outlook 自动重连及跨 Windows 登录恢复仍待验。</p>
+</li>
+<li><p>本机已安装并启动 <code>253c03b</code> 的独立包，保留桌面入口和登录启动项。UI Automation 核对两路记住选项均默认开启，专用密码输入框为密码控件，经典 Outlook 无需勾选激活。没有经典版主窗口时显示等待提示。未输入账户或选择清单，打开并关闭选择器没有生成连接文件，Outlook 进程集合未改变。CLI 与 MCP 均保持仅状态诊断。</p>
+</li>
 </ul>
 <h4>P6.10 · 本机字体与日期数字</h4>
 <ul>
