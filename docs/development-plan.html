@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-26 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。已验证真实 iCloud 读取和经典 Outlook 一条普通任务的本机保存。P1.2 已建立加密存储和核心队列，下一步将编辑接到演示桌面。实际账户仍保留只读门槛，独立实机检查见 P0.8 与 P0.9。</p>
+<p>按 <a href="#tests">验收清单</a> 检查实际覆盖。独立验证程序已读回手机对原 Outlook 任务的勾选及原 iCloud 日程的改期，服务器已确认随后补写的地点。P1.2 已建立加密存储和核心队列，下一步将编辑接到演示桌面。桌面实际账户仍只读。本次两个测试项的写入已结束，勿重建、清理或继续修改。</p>
 <h3>📍 进度与证据</h3>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -240,13 +240,13 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>Outlook 探针</td>
-<td>在经典 Outlook 已配置个人账户的环境，独立 .NET Framework 探针通过 COM 找到任务文件夹。手机新增 → 电脑原位改名 → 手机看见新名并勾选 → 电脑读回完成。只有一条匹配记录</td>
-<td>证明基本链路可行。本轮 .NET 10 只读结果见下方，原写入探针不在仓库。电脑新建、电脑勾选、撤销、提醒、重复、删除均未实测</td>
+<td>原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配</td>
+<td>只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测</td>
 </tr>
 <tr>
 <td>iCloud</td>
-<td>本机真实登录成功，多选日历后两次读取均成功，已确认的默认选择在本次连接内保留</td>
-<td>跳过了部分日程。未试写，手机往返待测</td>
+<td>已验证多选读取、唯一可写默认日历、电脑新建、手机改期、电脑改地点并从服务器读回</td>
+<td>跳过了部分复杂日程。需区分服务器确认与手机显示</td>
 </tr>
 <tr>
 <td>桌面与发布</td>
@@ -397,6 +397,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从 <code>1d2f5ae</code> 继续。在核心层实现草稿、版本校验、操作幂等、撤销删除、按来源取件和未知结果隔离。写入前持久化状态，明确未发出才可延迟重试。调用方仍需负责原账户定位、外部版本核对与权限判断。</li>
 <li>执行 <code>dotnet run --project tests/Storage.Tests --no-restore</code> 和 <code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code>，44 项存储及队列检查通过，全套 338 项通过，零警告或错误。使用隔离子进程在提交中退出，重启后没有重发。未执行任何真实删除。</li>
 <li>下一步接入桌面本地编辑、自动保存草稿和状态反馈。持续保留账户隔离。尚未自动投递远端或处理三方冲突。</li>
+</ul>
+<h4>P0.10 · .NET 10 手机往返核验</h4>
+<ul>
+<li>在 P1.2 后补验。仅沿用 P0.8 的原任务和 P0.9 的单个日程回执。用户确认已在手机操作，执行 <code>AccountChecks.exe --outlook inspect &lt;编号&gt;</code> 两次均为同一对象、唯一匹配、已改名、已完成且外部状态发生变化。</li>
+<li>用 <code>AccountChecks.exe --icloud</code> 连接，核对后创建一次。手机改期后首次检查被结构保护拦下。用 <code>dotnet run --project tests/AccountChecks --no-restore</code> 验证提醒、时区定义、真实重复与原件保留等 41 项。用 <code>dotnet publish tests/AccountChecks -c Debug --no-restore -o &lt;本机隔离目录&gt;</code> 重开同一回执，只读核对新时间，再按最新 ETag 修改地点一次。服务器返回原标识、新时间及地点。关闭验证窗口。</li>
+<li>桌面原会话在创建前后及改期后刷新同一选择，汇总符合预期。未新增其他条目，未删除。手机最终地点显示与其他清单仍待确认。下一步继续 P1 本机编辑，禁止将本次授权沿用到以后。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -762,6 +768,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>勾选范围改变、开始新连接或读取失败时清除旧快照，不影响 Outlook。隐藏的默认日历失效时撤销默认确认，仍可读取其他有效日历。已勾选的日历消失时停止本次读取并提示重新选择，不自动改选同名日历。</li>
 </ul>
 <p><strong>P0.9 验收工具。</strong> 桌面仍然只读。独立验证窗口每次先按账户和集合重新发现唯一可写的「工作」，没有可输入任意标识或内容的写入口。固定一个随机 UID 和资源地址，创建用 If-None-Match，改地点前核对已展示的强 ETag 与原始时间，提交用 If-Match。遇到邀请、提醒、不同标题、重复、未知状态或其他地点即停止。只读核对不发起写入。位置和版本使用受保护的本机回执，重复启动不会生成新目标。详见 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2">CalDAV 资源创建与修改</a>。</p>
+<p><strong>P0.10 真机复核。</strong> 手机修改普通日程后，时区组件可能带规则。判断日程重复时只检查 VEVENT 内的规则，保留 VTIMEZONE 原文。含多实例、邀请、提醒、无效时间或标识不符时仍停止试写。受限探针已在原资源验证改期与地点，不能将验证结果推及其他类型。</p>
 <p>下表是后续目标。</p>
 <p><strong>认证和发现。</strong> 独立客户端先验证启用双重认证的 Apple 账户和 App 专用密码。密码仅在本机设置输入。通过 HTTPS 做 CalDAV 发现，读取 principal、calendar-home-set、日历 URL、显示名、颜色、资源类型和权限。支持地区差异，只允许受信任的 Apple 日历域名及标准 HTTPS 端口，跨域跳转必须先验证，拒绝明文降级。关闭 XML 外部实体，限制响应大小。<sup><a href="#sync-ref-2">[2]</a></sup><sup><a href="#sync-ref-3">[3]</a></sup></p>
 <div class="table-box" tabindex="0"><table>
@@ -1432,7 +1439,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>O02</td>
 <td>电脑新建无日期待办，手机改名，电脑完成，手机恢复，双方再交换一次</td>
 <td>双向状态与标题一致，未生成额外记录</td>
-<td>电脑侧探针部分通过，见 P0.8</td>
+<td>电脑侧及手机勾选探针通过，手机改名与恢复待验，见 P0.10</td>
 </tr>
 <tr>
 <td>O03</td>
@@ -1450,7 +1457,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>C01</td>
 <td>选两本日历，电脑默认新增，手机改期，电脑再改地点，手机查看</td>
 <td>只在已绑定的「工作」产生一条，另一日历无副本</td>
-<td>待测</td>
+<td>探针读回改期和地点，手机显示地点待验，见 P0.10</td>
 </tr>
 <tr>
 <td>C02</td>
@@ -1663,6 +1670,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>经用户明确授权，在已运行的经典 Outlook 中用 .NET 10 专用验证程序操作唯一的个人默认「任务」。先检查在线、完整枚举及唯一候选。只创建一条带随机编号的普通待办，未设日期和提醒。</li>
 <li>创建、改名、完成、恢复和再次只读检查分别在独立进程运行。每次通过同一 StoreID 和 EntryID 读回，复核所属目录、IPM.Task、未分派、无重复、无收件人、无提醒、无截止日和完成字段。四次保存后的编号匹配数均为一。任务保留给手机核对。未调用发送、全邮箱同步、删除或退出。</li>
 <li>这是 Outlook 本机保存的证据。手机核验、另一清单、分派和复杂字段仍未覆盖。默认构建的 13 项新增隔离检查包含跨进程回执、并发锁、超时不重发、身份变化和外部改动。验证程序未打入桌面预览包。</li>
+</ul>
+<h4>P0.10 · 经授权的两条真实记录</h4>
+<ul>
+<li>经典 Outlook 保留 P0.8 的原任务。用户确认手机操作后，独立 .NET 10 进程两次读回原任务，已从恢复状态变为已完成，清单及条目标识一致，带标记的匹配数仍为一。没有再次保存。</li>
+<li>iCloud 在唯一已核对的可写目标创建一条不占忙、无邀请、无提醒的普通日程。手机将起止时间同时推迟 15 分钟。电脑重新连接同一回执，按原资源及 UID 读回新时间，按强 ETag 加入测试地点。提交后及独立只读检查均确认原标识、改期后的时间和地点。未删除。</li>
+<li>原桌面会话刷新两本日历，普通日程总量在创建后增加一条，改期与改地点后数量稳定，跳过数量不变。未对其他日历做全库查重。服务器已确认写入，未据此推断手机已显示地点。以上是受限实验，日常客户端仍无真实写入权限。</li>
 </ul>
 <h4>P0.9 · iCloud 条件写入与模拟往返</h4>
 <ul>

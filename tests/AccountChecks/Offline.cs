@@ -101,11 +101,22 @@ internal static class Offline
             .Replace("SUMMARY:", "X-FIXTURE:keep\r\nSUMMARY:");
         server.Tag = "\"moved\"";
         await StopCloud(() => live.AddLocationAsync(created, default));
+        var ordinary = server.Stored;
+        server.Stored = ordinary.Replace("END:VEVENT", "RRULE:FREQ=DAILY\r\nEND:VEVENT");
+        await StopCloud(() => live.InspectAsync(default));
+        server.Stored = ordinary.Replace("END:VEVENT", "RDATE:20310101T010000Z\r\nEND:VEVENT");
+        await StopCloud(() => live.InspectAsync(default));
+        server.Stored = ordinary.Replace("END:VEVENT", "BEGIN:VALARM\r\nACTION:DISPLAY\r\nEND:VALARM\r\nEND:VEVENT");
+        try { await live.InspectAsync(default); throw new Exception("Unsafe alarm"); }
+        catch (GuardFailure e) { Check(e.Message.Contains("提醒") && !e.Message.Contains(bound.Code), "Redacted alarm cause"); }
+        server.Stored = ordinary.Replace("BEGIN:VEVENT", "BEGIN:VTIMEZONE\r\nBEGIN:STANDARD\r\n" +
+            "RRULE:FREQ=YEARLY\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT");
         var changed = await live.InspectAsync(default);
         Check(changed.Start == moved && server.PutCount == 1, "Stale version after remote reschedule");
         var updated = await live.AddLocationAsync(changed, default);
         Check(updated.Record.Stage == EventStage.Updated && updated.Start == moved && updated.HasLocation &&
-            server.Stored.Contains("X-FIXTURE:keep") && server.PutCount == 2, "Preserve remote time and unknown fields");
+            server.Stored.Contains("X-FIXTURE:keep") && server.Stored.Contains("RRULE:FREQ=YEARLY") &&
+            server.PutCount == 2, "Preserve remote time, zone rules and unknown fields");
         await StopCloud(() => live.AddLocationAsync(updated, default));
         server.Stored = server.Stored.Replace("SUMMARY:", "ATTENDEE:fixture\r\nSUMMARY:");
         await StopCloud(() => live.InspectAsync(default));

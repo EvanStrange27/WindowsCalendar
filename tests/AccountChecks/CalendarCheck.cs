@@ -111,18 +111,32 @@ internal sealed class CalendarCheck : IDisposable
             throw new GuardFailure("没有强版本标识，已停止。");
         var text = await response.Content.ReadAsStringAsync(ct);
         var lines = Regex.Replace(text, @"\r?\n[ \t]", "").ReplaceLineEndings("\n").Split('\n');
-        var blocked = new[] { "ATTENDEE", "ORGANIZER", "METHOD", "ATTACH", "RECURRENCE-ID", "RRULE", "RDATE" };
+        var blocked = new[] { "ATTENDEE", "ORGANIZER", "METHOD", "ATTACH" };
         bool Is(string line, string property) =>
             line.StartsWith(property + ":", StringComparison.OrdinalIgnoreCase) ||
             line.StartsWith(property + ";", StringComparison.OrdinalIgnoreCase);
         var ids = lines.Where(l => Is(l, "UID")).ToArray();
         var locations = lines.Where(l => Is(l, "LOCATION")).ToArray();
-        var item = SimpleEvent.Parse(target, text);
-        if (ids.Length != 1 || ids[0] != "UID:" + record.Uid || item?.Title != record.Title ||
-            lines.Count(l => Is(l, "SUMMARY")) != 1 || lines.Count(l => l == "END:VEVENT") != 1 ||
-            lines.Any(l => blocked.Any(p => Is(l, p)) || l.Equals("BEGIN:VALARM", StringComparison.OrdinalIgnoreCase)) ||
-            item.AllDay || locations.Length > 1)
-            throw new GuardFailure("标识、标题或日程结构不符，已停止。");
+        if (lines.Any(l => blocked.Any(p => Is(l, p))))
+            throw new GuardFailure("已停止。日程含邀请、附件或调度字段。");
+        if (lines.Any(l => l.Equals("BEGIN:VALARM", StringComparison.OrdinalIgnoreCase)))
+            throw new GuardFailure("已停止。日程含提醒。");
+        if (ids.Length != 1 || ids[0] != "UID:" + record.Uid)
+            throw new GuardFailure("已停止。日程标识不符或不唯一。");
+        // RRULE and RDATE can belong to a VTIMEZONE sibling. SimpleEvent checks the VEVENT.
+        var item = SimpleEvent.Parse(target, text, out var reason);
+        if (item == null)
+            throw new GuardFailure(reason switch
+            {
+                SkipReason.Recurrence => "已停止。日程含重复或多实例。",
+                SkipReason.Time => "已停止。无法确定原日程的时区或起止时间。",
+                SkipReason.Cancelled => "已停止。日程已取消。",
+                _ => "已停止。日程结构不符。"
+            });
+        if (item.Title != record.Title || lines.Count(l => Is(l, "SUMMARY")) != 1)
+            throw new GuardFailure("已停止。日程标题不符或不唯一。");
+        if (lines.Count(l => l == "END:VEVENT") != 1 || item.AllDay || locations.Length > 1)
+            throw new GuardFailure("已停止。日程结构、全天或地点数量不符。");
         Guard.Require(locations.Length == 0 || locations[0] == "LOCATION:WindowsCalendar",
             "已有其他地点，停止覆盖。");
         return new Original(text, tag, item, locations.Length == 1);
