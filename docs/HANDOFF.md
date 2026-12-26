@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-按 [验收清单](acceptance.md) 检查实际覆盖。P5.3 在隔离目录中覆盖程序和 SQLite 副本同时切换、回退和中断恢复。下一项是改善本机预览包的助手接入步骤。Dot 多端使用、正式签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+按 [验收清单](acceptance.md) 检查实际覆盖。P4.7 在包内增加助手接入窗口及独立操作说明。已在含中文和空格的解压目录验证 Codex，未修改现用客户端。下一项核对 iCloud 提醒的只读显示和复杂日程保护。Dot 实际端、正式签名和稳定版升级待验。 已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -268,5 +268,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从 `a9558fc` 继续。新增升级独占锁、试运行指针和故障恢复逻辑，独立测试项目复用现有加密存储。在有草稿和发送中操作的临时数据库制作在线备份，模拟迁移及进程中断。
 - `dotnet restore tests/Updater.Tests -p:NuGetAudit=false`，`dotnet run --project tests/Updater.Tests --no-restore` 从缺少类型开始，修正夹具来源和 Windows 占用错误后通过 83 项。`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 811 项，零警告零错误。用 P5.1 本机包执行 `dotnet run -c Release --project tests/Updater.Tests --no-build --no-restore -- --local-proof <本机ZIP> <打包摘要> <完整提交> <应用版本>` 另通过 7 项。`node scripts/Build-Docs.cjs` 更新离线版。
 - 未切换任何在用程序、数据或启动配置。下一步核对从实际解压路径接入 Codex 的行为，补齐包内 Dot 接入说明。
+
+### P4.7 · 从预览包接入 Codex 与 Dot
+
+- 从 `ee005fd` 继续。设置中加入按当前模式显示的「连接 Codex 与 Dot」。可复制命令、参数和核对连接的指令，仅在用户按下复制时访问剪贴板。缺程序不回退到其他路径，暂停和隐私时关闭说明。打包增加独立的 `Assistants.txt`。
+- `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 从缺少窗口开始，最终 179 项通过。`scripts/New-Preview.ps1 -VerifyApps -VerifyCodex` 在本阶段工作树验证 822 项离线检查、23 个包内文件、179 项包内 WPF、7 项更新演练、18 个演示工具和隔离 Codex 注册、路径、审批、重试与移除。首次界面测试把从属窗口当成了顶层窗口。修复测试查找后从同一解压目录运行 `scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <本轮解压目录>` 分别传 `-ExerciseLifecycle` 和 `-ExerciseScope`，全部通过。`node scripts/Build-Docs.cjs` 刷新离线版。
+- 暂存测试包仅用于验证。正式交接前从干净提交再打包。没有修改用户的 Codex 或 Dot 配置，没有向 Dot 发送内容。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

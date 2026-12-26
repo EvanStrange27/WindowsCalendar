@@ -12,16 +12,26 @@ const root = path.resolve(import.meta.dirname, '..')
 const requestDemo = process.argv.includes('--request-demo')
 const folder = process.argv.slice(2).find(arg => arg !== '--request-demo') ?? path.join(root, 'src/Automation/bin/Debug/net10.0-windows')
 const cli = realpathSync(path.join(folder, 'wcal.exe'))
-const server = 'windowscalendar-preview'
+const server = 'windowscalendar-demo'
 const artifacts = path.join(root, 'artifacts')
 mkdirSync(artifacts, { recursive: true })
 const home = mkdtempSync(path.join(artifacts, 'codex-smoke-'))
 const options = { env: { ...process.env, CODEX_HOME: home }, cwd: home, windowsHide: true }
+const registration = (...args) => execFileSync('codex.exe', ['mcp', ...args], { ...options, encoding: 'utf8' })
+const listed = () => JSON.parse(registration('list', '--json')).some(row => row.name === server)
 const demo = process.env.WCAL_DEMO_SESSION
 if (requestDemo) assert(demo, 'Use Test-Automation.ps1 -ExerciseDemoApprovals -ExerciseCodex')
 if (demo) assert.match(demo, /^[a-f0-9]{32}$/)
 const session = demo ? ['--env', 'WCAL_DEMO_SESSION=' + demo] : []
-execFileSync('codex.exe', ['mcp', 'add', server, ...session, '--', cli, 'mcp', 'serve', '--stdio', '--demo'], options)
+const params = ['mcp', 'serve', '--stdio', '--demo']
+assert.equal(listed(), false, 'Expected a fresh profile')
+registration('add', server, ...session, '--', cli, ...params)
+const configured = JSON.parse(registration('get', server, '--json'))
+assert.equal(configured.name, server)
+assert.equal(configured.transport.type, 'stdio')
+assert.equal(configured.transport.command, cli)
+assert.deepEqual(configured.transport.args, params)
+assert.equal(listed(), true)
 const child = spawn('codex.exe', ['app-server', '--listen', 'stdio://'], { ...options, stdio: ['pipe', 'pipe', 'ignore'] })
 const lines = createInterface({ input: child.stdout })
 let sequence = 0
@@ -98,4 +108,7 @@ try {
 } finally {
   child.stdin.end()
   setTimeout(() => child.kill(), 3000).unref()
+  registration('remove', server)
+  assert.equal(listed(), false, 'Registration was not removed from the test profile')
+  console.log('Codex tested registration, literal app path, arguments and removal in an isolated profile.')
 }

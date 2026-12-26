@@ -1,0 +1,66 @@
+WindowsCalendar  |  连接 Codex 与 Dot
+
+从离线演示开始
+
+把整个文件夹解压到你打算保留的位置。若旧预览仍在运行，先从旧版托盘退出 WindowsCalendar。
+双击 Start-Demo.cmd。打开「设置与布局 → 连接 Codex 与 Dot」可复制当前版本的路径和参数。
+在文件夹空白处右键打开 PowerShell，然后运行
+
+  .\wcal.exe system status --demo --json
+
+检查 ok 为 true、mode 为 demo。默认权限 read，仅可读取本机的虚构数据。
+以下命令查询演示待办，不需要注册 MCP。
+
+  .\wcal.exe task list --demo --json
+
+在 Codex 中添加本机 MCP
+
+可以直接按窗口所示填写服务名、命令和参数。参数按空格分隔，命令填完整的 wcal.exe 路径。
+也可以在同一目录用 Codex CLI。先检查是否有同名配置。若已存在，核对路径，不要重复添加。
+
+  codex mcp list
+  $cli = (Resolve-Path -LiteralPath '.\wcal.exe').Path
+
+如需在本机 Codex 中保存演示服务，确认没有同名项后执行
+
+  codex mcp add windowscalendar-demo -- $cli mcp serve --stdio --demo
+  codex mcp get windowscalendar-demo
+
+打开新的 Codex 会话，先让它用 windowscalendar-demo 调用 system_status。
+如果只要验证连接，请要求它只报告模式和权限，不要返回日程或待办。
+
+在 Dot 中验证
+
+在 Dot 中单独允许使用这台 Windows 电脑，保持电脑联网、ChatGPT 和 WindowsCalendar 运行。
+从「连接 Codex 与 Dot」复制只读指令给 Dot。连接成功后再按需要提供范围。
+如果目标任务没有本机工具或电脑离线，应报告未执行。不能替换为别的日历或邮箱。
+若该任务只能运行本地命令，请指定解压目录，用上方 CLI 状态命令核对。
+
+需要连接实际账户时
+
+运行 WindowsCalendar.exe。打开所需来源，核对并完成读取，再在「自动化权限」中勾选可读来源。
+先用 .\wcal.exe system status --json 检查授权。未授权时只能查看状态。
+账户模式有单独的 MCP 名称。先回到解压目录检查同名配置，再决定是否执行
+
+  codex mcp list
+  $cli = (Resolve-Path -LiteralPath '.\wcal.exe').Path
+  codex mcp add windowscalendar -- $cli mcp serve --stdio
+  codex mcp get windowscalendar
+
+账户连接不加 --demo。不要向助手发送专用密码、账户配置或命令的完整回显。
+同一 Windows 用户的程序可能读取授权范围内的信息。备注和地点需要额外授权。
+申请修改需要另行开启，每一条均须本人在电脑上核对。助手不可代点批准。暂不支持删除账户记录。
+结果不明时按原请求号查询 change_status，勿重新提交。读回原记录后仍需单独核对手机。
+
+断开和排查
+
+• 暂停、进入隐私模式或关闭对应来源窗口会停止共享。恢复后重新选择来源和授权。
+• HOST_UNAVAILABLE 表示没有连到对应宿主。检查应用是否运行、是否为同一 Windows 会话、模式是否一致。
+• 工具列表未更新时请重新连接 MCP。变更解压位置后，请重新核对程序路径。
+• 如需移除已添加的服务，请先撤销本机授权，再仅对本人添加且已核对的名称执行相应一行。
+
+  codex mcp remove windowscalendar-demo
+  codex mcp remove windowscalendar
+
+Codex 官方说明  https://developers.openai.com/codex/mcp/
+Dot 电脑连接    https://learn.chatgpt.com/docs/dots/computers-and-apps

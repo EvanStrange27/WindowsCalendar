@@ -6,6 +6,22 @@ _接口版本 v1 · 演示区 18 个工具已接通 · [给助手的使用说明
 
 **目标体验**　用户说「明天有哪些安排」「把下午的评审延后半小时」「提醒我周五归还样书」。客户端查清日期、来源和目标后，显示改动，得到授权再提交。在桌面上能查到代理改了哪一项、当前保存到哪一步。
 
+### 解压后连接助手
+
+打开「设置与布局 → 连接 Codex 与 Dot」。窗口会按启动模式显示服务名、程序绝对路径、参数和 PowerShell 状态命令。只提供复制，不安装服务、不申请授权，也不会替你向助手发消息。暂停或进入隐私模式将关闭这个窗口。找不到同目录的 `wcal.exe` 时，请先完整解压程序。
+
+在解压目录打开 PowerShell。以下示例用于演示，先检查名称是否已有配置。若有同名服务，停止添加并核对它的路径。只想用 CLI 时可以仅运行前两行。
+
+```powershell
+$cli = (Resolve-Path -LiteralPath '.\wcal.exe').Path
+& $cli system status --demo --json
+codex mcp list
+codex mcp add windowscalendar-demo -- $cli mcp serve --stdio --demo
+codex mcp get windowscalendar-demo
+```
+
+在新会话中只调用 `windowscalendar-demo` 的 `system_status`，核对 `mode=demo`。需要停止使用时，先撤销授权，再运行 `codex mcp remove windowscalendar-demo` 移除自己添加的注册。账户区使用单独的 `windowscalendar` 名称，需去掉 `--demo`。预览包的 `Assistants.txt` 附有两套步骤和排查说明。
+
 ### 本地演示
 
 按 [首页](../README.md) 构建并启动 `WindowsCalendar.exe --demo`。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。

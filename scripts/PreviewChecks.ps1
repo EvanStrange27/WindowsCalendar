@@ -9,7 +9,8 @@ function Test-BuiltPreview {
     }
     $expectedHashLine = "$Sha  $([IO.Path]::GetFileName($Zip))"
     if ((Get-Content -LiteralPath "$Zip.sha256" -Raw).Trim() -cne $expectedHashLine) { throw 'Local checksum mismatch' }
-    $target = (New-Item -ItemType Directory -Path (Join-Path (Split-Path -LiteralPath $Zip) 'extracted')).FullName
+    $base = (New-Item -ItemType Directory -Path (Join-Path (Split-Path -LiteralPath $Zip) 'extracted')).FullName
+    $target = (New-Item -ItemType Directory -Path (Join-Path $base "日历预览 & Demo's")).FullName
     $pending = [Collections.Generic.HashSet[string]]::new([string[]]$Files.Keys, [StringComparer]::Ordinal)
     $stream = [IO.File]::OpenRead($Zip)
     try {
@@ -45,6 +46,13 @@ function Test-BuiltPreview {
         }
     }
     if ((& "$target/wcal.exe" --version) -cne $AppVersion) { throw 'Inconsistent extracted CLI version' }
+    $guide = Get-Content -LiteralPath (Join-Path $target 'Assistants.txt') -Raw -Encoding utf8
+    foreach ($command in '.\wcal.exe system status --demo --json',
+        'codex mcp add windowscalendar-demo -- $cli mcp serve --stdio --demo',
+        'codex mcp add windowscalendar -- $cli mcp serve --stdio',
+        'codex mcp remove windowscalendar-demo','system_status','HOST_UNAVAILABLE') {
+        if (!$guide.Contains($command)) { throw 'Incomplete assistant guide' }
+    }
     "Verified $($Files.Count) files at $AppVersion+$Revision"
     $test = (New-Item -ItemType Directory -Path (Join-Path (Split-Path -LiteralPath $Zip) 'check-wpf')).FullName
     foreach ($name in 'Desktop.Tests.dll','Desktop.Tests.runtimeconfig.json','Desktop.Tests.deps.json') {

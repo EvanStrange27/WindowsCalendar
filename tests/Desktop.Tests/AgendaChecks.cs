@@ -17,7 +17,7 @@ internal static class AgendaChecks
             () => { }, () => { }, () => { }, () => { }, updates, default);
         settings.Pause.IsChecked = true;
         settings.Sync();
-        check(state.Paused && !settings.DemoAccess.IsEnabled && !settings.Activity.IsEnabled &&
+        check(state.Paused && !settings.DemoAccess.IsEnabled && !settings.Activity.IsEnabled && !settings.Assistants.IsEnabled &&
             refreshes == 1, "Pause in settings disables assistant access");
         state.Paused = false;
         state.Locked = true;
@@ -39,6 +39,10 @@ internal static class AgendaChecks
         check(!state.ClickThrough && !settings.Through.IsEnabled && !settings.Through.IsChecked!.Value,
             "Loss of the tray withdraws pass-through");
         settings.SetTrayAvailable(true);
+        check(settings.Assistants.IsEnabled, "Assistant instructions available when resumed");
+        state.Privacy = true;
+        settings.Sync();
+        check(!settings.Assistants.IsEnabled, "Hide the local path during privacy mode");
         settings.Close();
         var layer = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, ShowInTaskbar = false };
         _ = new System.Windows.Interop.WindowInteropHelper(layer).EnsureHandle();
@@ -48,8 +52,40 @@ internal static class AgendaChecks
             "Layered HWND restores normal hit testing");
         layer.Close();
         var directory = Directory.CreateTempSubdirectory("WindowsCalendar-Agenda-");
-        try { Test(Path.Combine(directory.FullName, "test.sqlite"), check); }
+        try
+        {
+            AssistantInstructions(directory, check);
+            Test(Path.Combine(directory.FullName, "test.sqlite"), check);
+        }
         finally { directory.Delete(true); }
+    }
+
+    private static void AssistantInstructions(DirectoryInfo directory, Action<bool, string> check)
+    {
+        var folder = directory.CreateSubdirectory("工具 & Demo's [version]");
+        var missing = new AssistantWindow(false, folder.FullName);
+        check(!missing.Fields.IsEnabled && missing.Executable.Text.Length == 0 &&
+            missing.Note.Text.Contains("wcal.exe"), "Never substitute a different CLI");
+        missing.Close();
+        var cli = Path.Combine(folder.FullName, "wcal.exe");
+        File.WriteAllText(cli, "inert test file");
+        foreach (bool demo in new[] { true, false })
+        {
+            var guide = new AssistantWindow(demo, folder.FullName);
+            check(guide.Fields.IsEnabled && guide.Executable.Text == cli && guide.Executable.IsReadOnly,
+                "Literal executable path handles spaces, punctuation and non-ASCII");
+            var mode = demo ? " --demo" : "";
+            check(guide.Arguments.Text == "mcp serve --stdio" + mode &&
+                guide.StatusCommand.Text == @".\wcal.exe system status" + mode + " --json",
+                "Status and MCP commands target the current mode");
+            check(guide.RegisteredName.Text == (demo ? "windowscalendar-demo" : "windowscalendar") &&
+                guide.DotTask.Text.Contains(guide.RegisteredName.Text) &&
+                guide.DotTask.Text.Contains("system_status") && guide.DotTask.Text.Contains("未执行") &&
+                !guide.DotTask.Text.Contains(folder.Name), "Mode-specific and path-free Dot prompt");
+            check(guide.DotTask.Text.Contains("演示") == demo && !guide.DotTask.Text.Contains("change_apply"),
+                "Dot prompt is read-only and cannot mix contexts");
+            guide.Close();
+        }
     }
 
     private static void Test(string path, Action<bool, string> check)

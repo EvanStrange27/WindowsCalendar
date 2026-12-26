@@ -78,7 +78,32 @@ function Test-DemoLifecycle {
     if ((Get-FixtureControl $settings Through).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'On') {
         throw 'Cannot enable click-through on fixture panel'
     }
+    if ($PreviewDirectory) {
+        Invoke-FixtureButton $settings Assistants
+        # The guide is owned by Settings. Its UI Automation node is under that window.
+        $matchGuide = [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::NameProperty, 'WindowsCalendar · 连接 Codex 与 Dot')
+        $guide = $settings.FindFirst([Windows.Automation.TreeScope]::Descendants, $matchGuide)
+        if (!$guide) { throw 'Missing owned guide on the preview settings window' }
+        $expectedGuide = @{
+            Executable = $wcal
+            RegisteredName = 'windowscalendar-demo'
+            StatusCommand = '.\wcal.exe system status --demo --json'
+            Arguments = 'mcp serve --stdio --demo'
+        }
+        foreach ($field in $expectedGuide.Keys) {
+            $value = (Get-FixtureControl $guide $field).GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+            if (!$value.Current.IsReadOnly -or $value.Current.Value -cne $expectedGuide[$field]) {
+                throw "Incorrect assistant instructions in $field"
+            }
+        }
+    }
     Switch-FixtureSetting Pause
+    if ($PreviewDirectory) {
+        if ($settings.FindFirst([Windows.Automation.TreeScope]::Descendants, $matchGuide) -or
+            (Get-FixtureControl $settings Assistants).Current.IsEnabled) { throw 'Paused guide remained accessible' }
+        'Passed assistant guide check for the extracted app and hidden paths on pause'
+    }
     $paused = Test-ReadCall 'system_status' @{}
     if (!$paused.paused -or $paused.access -ne 'read' -or (Get-FixtureControl $settings AllowChanges).Current.IsEnabled) {
         throw 'Pause did not stop demo write requests'

@@ -114,6 +114,8 @@ try {
         }
     }
     [void]$allowed.Add('Start-Demo.cmd')
+    [void]$allowed.Add('Assistants.txt')
+    Get-Content -LiteralPath 'docs/Assistants.txt' -Encoding utf8 | Set-Content -LiteralPath "$stage/Assistants.txt" -Encoding utf8BOM
     [IO.File]::WriteAllText("$stage/Start-Demo.cmd", "@echo off`r`nsetlocal DisableDelayedExpansion`r`nstart `"`" `"%~dp0WindowsCalendar.exe`" --demo`r`n", [Text.Encoding]::ASCII)
     [void]$allowed.Add('README.txt')
     @"
@@ -135,6 +137,7 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
   .\wcal.exe system status --demo --json
   .\wcal.exe task list --demo --json
 供本地 MCP 客户端启动的命令为 .\wcal.exe mcp serve --stdio --demo
+从「设置与布局 → 连接 Codex 与 Dot」复制本机路径与参数。完整操作、排查与移除步骤见 Assistants.txt。
 要试用 18 个工具，请在演示设置勾选「允许 CLI 和 MCP 申请修改演示区」。每条仍需在本机批准。
 审批窗口可稍后处理，从托盘「自动化审批」重新打开。重启后恢复只读。localSaved 仅表示离线演示已保存。
 在托盘或设置打开「最近操作」，用请求号前八位核对结果。来源已读回时，手机仍可能在同步。

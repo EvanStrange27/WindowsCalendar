@@ -26,7 +26,9 @@ pwsh -NoProfile -File .\scripts\Build-WindowsCalendar.ps1
 
 可在本机执行 `dotnet run --project tests/Desktop.Tests --no-restore -- --render-widgets`。程序用虚构数据离屏绘制五种布局的深浅色预览，输出到已忽略的 `artifacts` 目录。
 
-**用 Codex 或 Dot 测试演示区**　在同一 Windows 会话使用 `wcal.exe mcp serve --stdio --demo` 或 `wcal.exe system status --demo --json`。默认七个只读工具。要测试全部 18 个工具，勾选设置里的「允许 CLI 和 MCP 申请修改演示区」，申请提交后到 电脑上核对。可在托盘「自动化审批」找回稍后处理的申请。每条单独批准，重启恢复只读。Dot 需要单独连接此电脑，具体客户端实测见[验收记录](docs/acceptance.md)。
+**连接 Codex 与 Dot**　预览包中打开「设置与布局 → 连接 Codex 与 Dot」，复制当前模式的服务名、程序路径和参数。先用窗口里的只读指令核对连接。桌面不会替你安装服务或授权。Dot 需要单独连接此电脑。[包内操作说明](docs/Assistants.txt)包含注册、检查和移除步骤。具体客户端实测见[验收记录](docs/acceptance.md)。
+
+**用助手测试演示区**　在同一 Windows 会话使用 `wcal.exe mcp serve --stdio --demo` 或 `wcal.exe system status --demo --json`。默认七个只读工具。要测试全部 18 个工具，勾选设置里的「允许 CLI 和 MCP 申请修改演示区」，申请提交后到电脑上核对。可在托盘「自动化审批」找回稍后处理的申请。每条单独批准，重启恢复只读。
 
 在无参数模式，点「⋯ → 选择经典 Outlook 任务清单」，核对个人账户并选择清单后点「读取待办」。若已启动经典 Outlook 但接口尚不可用，可勾选「允许激活」后刷新清单。此选项可能启动进程，仅本次窗口有效。默认只在内存中显示只读内容。可另选将清单加密保存在当前用户的本机目录，重新启动应用后仍需重新选择和核对。隐私或暂停状态下不会发起读取。
 

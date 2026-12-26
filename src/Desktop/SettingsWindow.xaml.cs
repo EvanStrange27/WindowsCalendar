@@ -12,6 +12,7 @@ internal partial class SettingsWindow : Window
     private readonly CancellationToken stopping;
     private bool syncing;
     private bool trayFailed;
+    private AssistantWindow? assistantWindow;
     internal event Action? OutlookRequested;
     internal event Action? ICloudRequested;
     internal event Action? EditorRequested;
@@ -42,6 +43,18 @@ internal partial class SettingsWindow : Window
         Requests.Click += (_, _) => RequestsOpened?.Invoke();
         OutlookButton.Click += (_, _) => OutlookRequested?.Invoke();
         ICloudButton.Click += (_, _) => ICloudRequested?.Invoke();
+        Assistants.Click += (_, _) =>
+        {
+            if (state.Privacy || state.Paused) return;
+            if (assistantWindow == null)
+            {
+                assistantWindow = new AssistantWindow(demo, AppContext.BaseDirectory) { Owner = this };
+                assistantWindow.Closed += (_, _) => assistantWindow = null;
+                assistantWindow.Show();
+            }
+            assistantWindow.WindowState = WindowState.Normal;
+            assistantWindow.Activate();
+        };
         VersionText.Text = $"WindowsCalendar   {version}";
         LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双栏时间线", "四栏时间线、月历与日期" };
         ThemeChoice.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
@@ -144,6 +157,8 @@ internal partial class SettingsWindow : Window
         Editor.IsEnabled = !state.Privacy;
         DemoAccess.IsEnabled = !state.Privacy && !state.Paused;
         Activity.IsEnabled = !state.Privacy && !state.Paused;
+        Assistants.IsEnabled = !state.Privacy && !state.Paused;
+        if (!Assistants.IsEnabled) assistantWindow?.Close();
         LastRead.Text = state.Privacy ? "隐私模式已开启。" : state.Paused ? "已暂停读取，恢复后请重新连接来源。" :
             $"iCloud  {ReadTime(book.EventsReadAt)}" +
             (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +
