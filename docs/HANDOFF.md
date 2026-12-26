@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**本机 Codex 已接入账户模式的 `windowscalendar`。** WindowsCalendar 重启前后，新会话均发现 16 项工具并成功调用 `system_status`。仅验证连接和已有授权的恢复，未查询个人记录。接入步骤见[自动化手册](automation.md)。
+
 **本机已原位更新并重启到 P6.16 独立预览包 `878682f`。** iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。
@@ -14,7 +16,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 **[v0.1.1 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1)**。标签与发布时的 main 指向 `f97fffe`，已核对匿名 Latest 和下载内容。设置页同样显示 0.1.1 的本机预览版包含更新的重复日程逻辑。核对时请查看可执行文件的完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。
 
-首个 Windows x64 正式版使用 `v0.1.1`，见[发布流程](release.md)和[验收清单](acceptance.md)。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。真实账号授权重开验证待完成。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
+首个 Windows x64 正式版使用 `v0.1.1`，见[发布流程](release.md)和[验收清单](acceptance.md)。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见[使用说明](../README.md)。演示入口为 `Start-Demo.cmd`，账户入口为 `WindowsCalendar.exe`。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。
 
 ## 📍 进度与证据
 
@@ -25,7 +27,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
 | iCloud | 已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示 | 复杂例外仍需单独验证。区分服务端读回与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
-| MCP 与 CLI | 56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。模拟账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 在隔离配置中实测，Dot 待验。账户模式首次仅状态诊断。另行保存的助手授权在核对原来源后恢复，不提供凭据 |
+| MCP 与 CLI | 56 项契约用例通过。演示区默认 7 项，开启逐条审批后 18 项。账户按授权范围可用 1 至 16 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -436,5 +438,12 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 在已推送的 `878682f` 上执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，通过解压复验和双端隔离测试。用 `Get-FileHash` 和 ZIP 条目摘要核对两个版本、解压副本和安装目录。备份并核对 10 个差异文件。
 - 通过 `Get-Process`、`wcal.exe system status --json` 和 Windows UI Automation 核对原模式、窗口及未勾选状态，确认无编辑、审批或未应用选择。从设置正常退出，检查文件可独占后用 `Copy-Item` 原位替换，再用 `Start-Process` 传入 `--restart --settings`。保持原模式和连接，两路均已读取。未退出 Outlook，未向真实账户写入，未打标签或发版。
 - 重新打开「自动化权限」，确认重名 iCloud 日历显示名可区分且均可单独勾选。未替用户授权。用 `wcal.exe mcp serve --stdio` 与 CLI 对照，仍只允许状态诊断。详见[本机验收](acceptance.md)。用 `node scripts/Build-Docs.cjs` 重建离线版。下一步在本人应用授权后核对真实 CLI 和 MCP 访问范围、重启恢复和撤权。
+
+### P6.16 · 接入本机 Codex
+
+- 从已推送的 `89814bf` 继续。用 `Get-FileHash` 和 ZIP 逐项摘要核对独立包与安装目录。执行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <安装目录> -ExerciseScope`，隔离账户的 CLI 和 MCP 测试通过。
+- 用 `codex mcp list --json` 确认没有同名服务，执行 `codex mcp add windowscalendar -- $cli mcp serve --stdio`，其中 `$cli` 为已安装的 `wcal.exe` 绝对路径。用 `codex mcp get windowscalendar --json` 核对启用状态、路径和参数。注册保留在本机，仓库不保存个人配置。
+- 更新[账户模式接入示例](automation.md)，在隔离的 `CODEX_HOME` 中首次注册并重复运行，另用已有注册验证跳过添加。两次复测均确认重复运行后配置文件摘要不变。
+- 经 Windows UI Automation 核对窗口及待审批状态，从设置选择「重启应用」。重启前后均用 `codex app-server --listen stdio://` 新建临时会话，核对工具发现和 `system_status`，与 `wcal.exe system status --json` 一致。详见[验收](acceptance.md)。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。后续按本人请求验证指定来源查询，Dot 和撤权仍待实测。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

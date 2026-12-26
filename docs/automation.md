@@ -103,19 +103,26 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 Codex 支持本地 stdio。需在本机 ChatGPT 的 Dot 资料页单独允许这台电脑，保持电脑在线、ChatGPT 应用运行。仅连接 Codex 或开启 Work Sync 不会授予 Dot 电脑权限。具体任务能否调用本地工具受当前产品、宿主和权限影响，需要各自验收。[^1][^2]
 
-### 将来安装后如何交给 Codex
+### 在本机 Codex 接入账户模式
 
-安装目录保留一个稳定的 `wcal.exe` 启动入口，升级时路径不变。下例假定采用默认目录，便携安装改用实际绝对路径。先在托盘「设置 → 自动化」开启只读权限，点选允许的日历与清单。
+保持 WindowsCalendar 以账户模式运行。下例使用默认安装目录，便携安装请改用实际的 `wcal.exe` 绝对路径。先检查已注册的服务。若已有 `windowscalendar`，用 `codex mcp get windowscalendar` 核对路径和参数，跳过添加步骤。
 
 ```powershell
 $cli = Join-Path $env:LOCALAPPDATA 'Programs\WindowsCalendar\wcal.exe'
+if (!(Test-Path -LiteralPath $cli -PathType Leaf)) { throw '请核对 wcal.exe 安装路径' }
 & $cli system status --json
-codex mcp add windowscalendar -- $cli mcp serve --stdio
-codex mcp list
+if ($LASTEXITCODE -ne 0) { throw '请先确认 WindowsCalendar 正在运行' }
+$servers = codex mcp list --json | ConvertFrom-Json -ErrorAction Stop
+if ($LASTEXITCODE -ne 0) { throw '无法检查现有 MCP 服务' }
+if ('windowscalendar' -notin $servers.name) {
+    codex mcp add windowscalendar -- $cli mcp serve --stdio
+}
 codex mcp get windowscalendar
 ```
 
-若名字已存在，先核对路径，不能覆盖其他服务器。让新会话执行 `system_status` 与 `source_list`，确认只显示已授权来源。移除注册用 `codex mcp remove windowscalendar`。同时在桌面撤销授权，已运行的进程下一次调用也必须失效。发布时另附安装、启用、卸载和排错说明。无需提供 GitHub 令牌、邮箱密码或 Apple 专用密码给代理。
+在 Codex 新会话中说「只调用 windowscalendar 的 system_status 检查连接，不读取日程和待办」。返回 `ok=true` 和 `mode=account` 即表示账户模式已连通。`access=disabled` 时仅能诊断。需要查询时，由本人在「设置与布局 → 自动化权限」选择日历和清单并点「应用选择」。授权变化后，若工具清单未更新，请重新连接或新开会话。
+
+移除 Codex 注册用 `codex mcp remove windowscalendar`。如需同时停止 CLI 和已连接助手的访问，在桌面「自动化权限」点「撤销全部」。无需向助手提供账户密码或令牌。
 
 ### 可以交给 Dot 的任务描述
 
