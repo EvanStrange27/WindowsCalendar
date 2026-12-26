@@ -218,8 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>P6.15 后台刷新与助手访问已通过隔离验证，待打包更新本机。</strong> 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。</p>
-<p><strong>上轮本机已更新并重启到 P6.14 独立预览包 <code>dcb6f39</code>。</strong> iCloud 和经典 Outlook 已按原配置自动读取，设置页可见 ICS 订阅入口。双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见<a href="#start">使用说明</a>。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见<a href="#release">本机预览流程</a>。</p>
+<p><strong>本机已原位更新并重启到 P6.15 独立预览包 <code>1f1e6bd</code>。</strong> 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。</p>
+<p>双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见<a href="#start">使用说明</a>。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见<a href="#release">本机预览流程</a>。</p>
 <p><strong>此前的 P6.13 验收</strong>　真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。尚未实测手机界面、真实系列的单次改期和取消，详见<a href="#tests">验收</a>。后续测试仍优先用虚构数据，勿修改已有真实记录。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.1">v0.1.1 已正式发布</a></strong>。标签与发布时的 main 指向 <code>f97fffe</code>，已核对匿名 Latest 和下载内容。设置页同样显示 0.1.1 的本机预览版包含更新的重复日程逻辑。核对时请查看可执行文件的完整产品版本与提交号。以后发布使用新版本号，不替换已发布资产。</p>
 <p>首个 Windows x64 正式版使用 <code>v0.1.1</code>，见<a href="#release">发布流程</a>和<a href="#tests">验收清单</a>。账户模式启动、解除隐私和暂停后自动读取已记住的来源。首次授权需本人在「自动化权限」应用选择，详见<a href="#start">使用说明</a>。真实账号授权重开验证待完成。演示入口为 <code>Start-Demo.cmd</code>，账户入口为 <code>WindowsCalendar.exe</code>。本机字体和用户数据与程序分开，桌面和登录启动快捷方式指向当前用户程序目录。下次正常登录时确认自启，另待补齐可控桌面的 D02、D03 和已连接电脑上的 Dot 测试。已完成的两条实机验证见 P0.10。勿重建、清理或继续修改，原授权已用完。</p>
@@ -676,6 +676,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>从已推送的 <code>7ee23c0</code> 继续。用 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code>、<code>git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop</code> 核对远端。开发分支领先默认分支 7 个提交。账户模式复用两路连接，窗口关闭时隐藏，暂停或退出时释放。未更改 v1 契约和已保存的权限格式。</li>
 <li>执行 <code>dotnet run --project tests/Desktop.Tests -c Release --no-restore</code> 通过当时的 464 项检查。补充故障重试及失效密码用例后，<code>pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release</code> 通过 1,301 项，零警告和错误。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope</code> 通过模拟账户 CLI 与 MCP 对照。见<a href="#tests">验收记录</a>。</li>
 <li>使用 Node.js 24 与隔离目录中的 marked 17.0.5 运行 <code>node scripts/Build-Docs.cjs</code>。下一步从干净提交复验独立包，按原模式更新本机并观察后台读取时间。实际账户的首次助手授权仍由本人选择，不替用户开通。</li>
+</ul>
+<h4>P6.15 · 独立包与本机更新</h4>
+<ul>
+<li>从已推送的 <code>1f1e6bd</code> 在干净工作区执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。离线检查和解压复验通过。用 <code>Get-FileHash</code> 及 ZIP 条目摘要核对两个版本、解压副本和安装目录，备份 10 个差异文件。</li>
+<li>通过本机 PowerShell 核对 <code>Get-Process</code>、<code>wcal.exe system status --json</code> 和窗口状态。从设置正常退出，检查文件可独占后用 <code>Copy-Item</code> 原位替换，再以 <code>Start-Process</code> 传入 <code>--restart --settings</code>。检查单实例、原模式、配置、快捷方式及来源状态。未退出经典 Outlook，未向真实账户写入，未打标签或发版。</li>
+<li>在本机用 Windows UI Automation 查看两路刷新开关，关闭来源窗口后观察设置中的上次读取时间，确认 Outlook 连续推进两次、iCloud 推进一次。用包内 <code>wcal.exe mcp serve --stdio</code> 与 CLI 对照运行状态，仅有诊断权限。已打开「自动化权限」供本人选择，未更改授权。见<a href="#tests">本机验收</a>。下一步在本人选择共享范围后复验真实环境 CLI 和 MCP。手机端传播时间、长时间休眠恢复和 Dot 仍待验证。用 <code>node scripts/Build-Docs.cjs</code> 重建离线版。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -1972,7 +1978,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>A06</td>
 <td>关闭两个来源窗口和设置，保持托盘运行，观察下一次读取并通过已授权助手请求刷新</td>
 <td>两路按各自周期刷新，权限不扩大，暂停会阻止读写</td>
-<td>隔离验证通过，见 P6.15</td>
+<td>隔离验证和本机双路后台读取通过，授权访问仅用虚构来源验证，见 P6.15</td>
 </tr>
 <tr>
 <td>U01</td>
@@ -2010,6 +2016,13 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>Windows x64 Release 通过 56 项契约、126 项核心、72 项 Outlook、313 项日历与订阅、476 项 WPF、41 项账户、134 项存储及 83 项更新检查。零警告和错误。</li>
 <li>确认 iCloud 与 Outlook 的默认间隔分别为 2 分钟与 1 分钟。用虚构来源加速实际 WPF 定时器，直接关闭来源窗口或由设置窗口连带关闭后，仍读取了新日程和待办。验证仅内存读取、独立取消刷新、多清单筛选保留、编辑时跳过、暂停和恢复。临时服务错误、限流、过期密码重登及拒绝同名替代用例通过。</li>
 <li>两路窗口关闭后，共用读取服务仍能查询两路原授权并完成主动刷新，未开放额外字段、自动批准或发送修改。暂停后拒绝查询。另用隔离账户宿主在 CLI 和 MCP 两端验证按来源查询与拉取、重连、逐条审批和持久撤权。未对真实账户新增授权。</li>
+</ul>
+<h4>P6.15 · 独立包与本机验收</h4>
+<ul>
+<li>从 <code>1f1e6bd</code> 构建 Windows x64 独立预览。ZIP 为 76,653,061 字节，SHA-256 为 <code>0173EF266856CA0990A114F68831A9A5586BCD60D1AAD6EE26699780C4D60204</code>。解压后 476 项 WPF、7 项本机包校验、18 项演示工具、隔离 Codex、双端模拟账户、启动器、托盘、暂停、隐私、草稿和重启复验通过。</li>
+<li>从 <code>dcb6f39</code> 更新前后各核对 494 个文件，备份并替换 10 个文件。原路径桌面组件与账户模式均保持，重启后单实例。面板设置与两路加密连接文件摘要不变，原数据库保留，桌面及登录快捷方式指向同一程序。经典 Outlook 持续运行。重启前 Outlook 显示尚未读取，重启后两路都成功读取。</li>
+<li>两路均沿用原加密保存设置，后台刷新默认勾选。逐一打开并关闭来源窗口，未点手动读取。设置中的 Outlook 上次读取时间连续两次各前进 1 分钟，iCloud 前进 2 分钟。此处验证本机读取周期，未修改远端记录或测试手机端到端延迟。</li>
+<li>在关闭来源窗口后，包内 CLI 和 MCP 的状态一致，只有 <code>system_status</code> 可用。本机首次授权尚未应用，已确认可在「自动化权限」选择来源。实际账户的授权查询、助手主动刷新及写入未实测。</li>
 </ul>
 <h4>P6.13 · 实机安装与已连接日历只读复验</h4>
 <ul>

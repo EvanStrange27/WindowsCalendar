@@ -4,9 +4,9 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.15 后台刷新与助手访问已通过隔离验证，待打包更新本机。** 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。
+**本机已原位更新并重启到 P6.15 独立预览包 `1f1e6bd`。** 应用运行时，iCloud 默认每 2 分钟读取一次，经典 Outlook 每 1 分钟读取一次。关闭来源窗口或设置后，已授权的 CLI 和 MCP 继续访问原范围。暂停、隐私模式、退出或断开后停止共享。
 
-**上轮本机已更新并重启到 P6.14 独立预览包 `dcb6f39`。** iCloud 和经典 Outlook 已按原配置自动读取，设置页可见 ICS 订阅入口。双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见[使用说明](../README.md)。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见[本机预览流程](release.md)。
+双栏摘要与日程列表只保留同一系列最近一次，支持经典 Outlook 多清单、iCloud 多账户勾选与只读 ICS 订阅。界面入口见[使用说明](../README.md)。用户要求以后每轮开发收尾都要保留配置和数据、更新运行中的本机预览并重启，详见[本机预览流程](release.md)。
 
 **此前的 P6.13 验收**　真实 iCloud 的一组按固定间隔重复的日程已恢复显示，手动刷新和重启后逐次核对与 iCloud 一致。尚未实测手机界面、真实系列的单次改期和取消，详见[验收](acceptance.md)。后续测试仍优先用虚构数据，勿修改已有真实记录。
 
@@ -416,5 +416,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 从已推送的 `7ee23c0` 继续。用 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop` 核对远端。开发分支领先默认分支 7 个提交。账户模式复用两路连接，窗口关闭时隐藏，暂停或退出时释放。未更改 v1 契约和已保存的权限格式。
 - 执行 `dotnet run --project tests/Desktop.Tests -c Release --no-restore` 通过当时的 464 项检查。补充故障重试及失效密码用例后，`pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release` 通过 1,301 项，零警告和错误。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseScope` 通过模拟账户 CLI 与 MCP 对照。见[验收记录](acceptance.md)。
 - 使用 Node.js 24 与隔离目录中的 marked 17.0.5 运行 `node scripts/Build-Docs.cjs`。下一步从干净提交复验独立包，按原模式更新本机并观察后台读取时间。实际账户的首次助手授权仍由本人选择，不替用户开通。
+
+### P6.15 · 独立包与本机更新
+
+- 从已推送的 `1f1e6bd` 在干净工作区执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。离线检查和解压复验通过。用 `Get-FileHash` 及 ZIP 条目摘要核对两个版本、解压副本和安装目录，备份 10 个差异文件。
+- 通过本机 PowerShell 核对 `Get-Process`、`wcal.exe system status --json` 和窗口状态。从设置正常退出，检查文件可独占后用 `Copy-Item` 原位替换，再以 `Start-Process` 传入 `--restart --settings`。检查单实例、原模式、配置、快捷方式及来源状态。未退出经典 Outlook，未向真实账户写入，未打标签或发版。
+- 在本机用 Windows UI Automation 查看两路刷新开关，关闭来源窗口后观察设置中的上次读取时间，确认 Outlook 连续推进两次、iCloud 推进一次。用包内 `wcal.exe mcp serve --stdio` 与 CLI 对照运行状态，仅有诊断权限。已打开「自动化权限」供本人选择，未更改授权。见[本机验收](acceptance.md)。下一步在本人选择共享范围后复验真实环境 CLI 和 MCP。手机端传播时间、长时间休眠恢复和 Dot 仍待验证。用 `node scripts/Build-Docs.cjs` 重建离线版。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
