@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>独立实验 · iCloud 提醒事项只读验证通过。</strong> 见 <a href="https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders">PyiCloud 验证工具</a>。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。</p>
 <p><strong>P6.20 · 本机已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/4a8f406e2e75e86adfe73e22d490c3d4241cdcd4">4a8f406</a> 预览版。</strong> 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见<a href="#start">使用说明</a>和<a href="#sync">同步约定</a>。</p>
 <p><strong>P6.19 · 节假日和订阅</strong> 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。</p>
 <p><strong>用户已要求从本次起每个候选版本在发布前最多验收一轮。</strong> 按<a href="#release">本机发布流程</a>生成候选资产，上传草稿后下载一次，执行 <code>scripts/Test-Release.ps1 -Directory $download -VerifyApps</code>。不在打包前另跑测试，不重复检查同一候选包或公开下载。日常预览只运行一次 <code>New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。</p>
@@ -764,6 +765,13 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>已将单轮验收写入 <code>AGENTS.md</code> 和发布脚本。用 <code>dotnet build tests/Updater.Tests --no-restore</code> 和 <code>Updater.Tests.dll --release-proof</code> 在隔离目录确认现有 v0.1.2 签名包可以复用验签后的展开目录。未调用签名、打标签或公开发布。</li>
 <li>在干净提交 <code>37a38c2</code> 执行一次 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。构建和单轮验收通过，桌面测试只在展开的程序上执行一次。运行 <code>git push origin HEAD:refs/heads/codex/p0-desktop</code> 并以 <code>git ls-remote</code> 核对远端提交。Git 凭据助手有路径提示，推送和远端核对均成功。</li>
 <li>用 <code>Get-FileHash</code>、ZIP 条目和 <code>wcal.exe system status --json</code> 核对原程序、预览包与连接。通过 Windows UI Automation 确认无编辑或待批准请求，备份 9 个变更文件，从设置正常退出，原位更新后以 <code>--restart --settings</code> 恢复。单实例、设置入口、原有授权和两路连接均正常，详见<a href="#tests">验收</a>。未添加真实订阅或改写账户。用 Node.js 24 和隔离的 marked 17.0.5 执行 <code>node scripts/Build-Docs.cjs</code> 生成离线版。后续在用户选择的地区观察跨小时刷新，下次明确发版时再验证草稿单轮验收流程。</li>
+</ul>
+<h4>独立实验 · PyiCloud 读取提醒事项</h4>
+<ul>
+<li>工作分支 <code>codex/p0-desktop</code>。用 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code>、<code>git ls-remote --symref origin HEAD</code> 和 <code>git rev-list --left-right --count origin/main...HEAD</code> 确认远端和分支。并行进行的 P6.20 已单独推送到 <code>1347457</code>，没有混入本次工具提交。</li>
+<li>在隔离目录执行 <code>python -I -m venv .tools/reminders-py</code>，核对 PyPI wheel 的 SHA-256 与上游标签。用 <code>pwsh -NoProfile -File probes/icloud-reminders/Install.ps1</code> 检查已装依赖、执行离线测试。补齐旧版路径后执行 <code>.tools\reminders-py\Scripts\python.exe -I -B probes\icloud-reminders\test_probe.py</code>，9 项通过。依赖、固定提交和许可见工具目录说明。</li>
+<li>本人通过本机验证窗口依次登录，程序按地区加密会话。旧版读取按服务能力触发，不按地区推断。修正无控制台启动问题，关闭验证窗口后运行 <code>.\probes\icloud-reminders\Start.cmd --recheck-saved</code> 复核两区，详见<a href="#tests">验收证据</a>。用 Node.js 24、隔离的 marked 17.0.5 和 <code>node scripts/Build-Docs.cjs</code> 更新离线版。</li>
+<li>主程序无改动。用 <code>Get-FileHash</code>、<code>wcal.exe system status --json</code> 和本机 UI Automation 核对 P6.20 并正常重启。未重打包或发版。当前停留在独立只读验证，未验证长期有效性、完整字段、共享清单或写入。若后续需要扩展，先单独确定范围，保留现有 Outlook 路径。</li>
 </ul>
 <h4>P6.20 · 待办字段、条目右键与同账户移动</h4>
 <ul>
@@ -2165,6 +2173,13 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>独立实验 · iCloud 提醒事项只读验证</h4>
+<ul>
+<li>Windows x64、Python 3.12、PyiCloud 2026.12.4。9 项隔离测试通过，覆盖双区请求、分页和已删除清单、写入拦截、地区和身份核对、双重认证、会话过期、DPAPI 文件损坏与跨区隔离、缺少数据区和旧版服务。另用模拟响应走通两区登录窗口。</li>
+<li>本人完成两次登录。中国大陆入口通过新版 CloudKit 取得个人清单及标题可解析的提醒。美国入口登录成功，CloudKit 报告缺少新版个人数据区。另查数据区列表后，用 Apple 提供的旧版提醒事项服务读到有对应清单且标题可解析的记录。具体服务由账户状态决定，不能根据地区推断。没有将真实内容写入仓库。</li>
+<li>首次用启动脚本无控制台运行时，依赖导入检查标准输出失败。补齐空输出处理后，新进程依次恢复两份加密会话，再次取得两区样本，无需重新输入密码或验证码。本机目录仅有两份加密会话、单实例锁和脱敏状态文件。未保存主密码、验证码、标题或备注。登录及会话信任之外未改动账户数据，未发起提醒事项写入。未比较手机和电脑的原文、未证明长期会话或双向同步可用。</li>
+<li>独立工具没有集成到主程序。原预览 <code>4a8f406</code> 的 ZIP 摘要和 494 个安装文件一致。核对没有编辑、待批或待送操作后，从设置正常重启一次。版本不变、账户模式单实例、面板与设置摘要保持、原两路就绪、18 项工具及权限保持。经典 Outlook 持续运行。</li>
+</ul>
 <h4>P6.20 · 待办、我的一天与跨日历移动</h4>
 <ul>
 <li>在用户指定的一组测试任务上只读对照。按标题前缀定位，在经典 Outlook 仅查询个人任务对象。高、普通、低分别读到 Importance 2、1、0。用户移除重要和当天归属后，高变为普通，归属日消失，原提醒和截止日保持。另一条先有当天归属，随后新增次日截止，两个日期独立。缓存曾短暂保留旧值。</li>

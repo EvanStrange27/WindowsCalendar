@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**独立实验 · iCloud 提醒事项只读验证通过。** 见 [PyiCloud 验证工具](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders)。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。
+
 **P6.20 · 本机已原位更新并重启到 [4a8f406](https://github.com/EvanStrange27/WindowsCalendar/commit/4a8f406e2e75e86adfe73e22d490c3d4241cdcd4) 预览版。** 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
 **P6.19 · 节假日和订阅** 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。
@@ -512,6 +514,13 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 已将单轮验收写入 `AGENTS.md` 和发布脚本。用 `dotnet build tests/Updater.Tests --no-restore` 和 `Updater.Tests.dll --release-proof` 在隔离目录确认现有 v0.1.2 签名包可以复用验签后的展开目录。未调用签名、打标签或公开发布。
 - 在干净提交 `37a38c2` 执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。构建和单轮验收通过，桌面测试只在展开的程序上执行一次。运行 `git push origin HEAD:refs/heads/codex/p0-desktop` 并以 `git ls-remote` 核对远端提交。Git 凭据助手有路径提示，推送和远端核对均成功。
 - 用 `Get-FileHash`、ZIP 条目和 `wcal.exe system status --json` 核对原程序、预览包与连接。通过 Windows UI Automation 确认无编辑或待批准请求，备份 9 个变更文件，从设置正常退出，原位更新后以 `--restart --settings` 恢复。单实例、设置入口、原有授权和两路连接均正常，详见[验收](acceptance.md)。未添加真实订阅或改写账户。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs` 生成离线版。后续在用户选择的地区观察跨小时刷新，下次明确发版时再验证草稿单轮验收流程。
+
+### 独立实验 · PyiCloud 读取提醒事项
+
+- 工作分支 `codex/p0-desktop`。用 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote --symref origin HEAD` 和 `git rev-list --left-right --count origin/main...HEAD` 确认远端和分支。并行进行的 P6.20 已单独推送到 `1347457`，没有混入本次工具提交。
+- 在隔离目录执行 `python -I -m venv .tools/reminders-py`，核对 PyPI wheel 的 SHA-256 与上游标签。用 `pwsh -NoProfile -File probes/icloud-reminders/Install.ps1` 检查已装依赖、执行离线测试。补齐旧版路径后执行 `.tools\reminders-py\Scripts\python.exe -I -B probes\icloud-reminders\test_probe.py`，9 项通过。依赖、固定提交和许可见工具目录说明。
+- 本人通过本机验证窗口依次登录，程序按地区加密会话。旧版读取按服务能力触发，不按地区推断。修正无控制台启动问题，关闭验证窗口后运行 `.\probes\icloud-reminders\Start.cmd --recheck-saved` 复核两区，详见[验收证据](acceptance.md)。用 Node.js 24、隔离的 marked 17.0.5 和 `node scripts/Build-Docs.cjs` 更新离线版。
+- 主程序无改动。用 `Get-FileHash`、`wcal.exe system status --json` 和本机 UI Automation 核对 P6.20 并正常重启。未重打包或发版。当前停留在独立只读验证，未验证长期有效性、完整字段、共享清单或写入。若后续需要扩展，先单独确定范围，保留现有 Outlook 路径。
 
 ### P6.20 · 待办字段、条目右键与同账户移动
 
