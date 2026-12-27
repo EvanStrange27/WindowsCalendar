@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.25 · 日历、提醒事项和备忘录独立窗口。** 接续 `97523aa`。在有授权的 Mac 上通过 SSH 与「系统事件」核对三款原生应用的窗口、侧栏与工具栏尺寸。Windows 实现共用本机数据、主题、隐私状态和写入队列。加入第六种组合、备忘录本机加密编辑及按账户打开 iCloud，重做日程详情、新建与编辑页面，提供彩色时段预览、日期弹窗和时间滚轮。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 979 项，同项目 `--no-build -- --render-reminders` 成功导出虚构数据界面。独立演示进程中实测月历跨周拖动、待办排序、备忘录重开与跨年时间联动。发现演示日程保存了重复规则但没有展开后续日期，下一步修正并复测，再生成预览。云端写入和真实备忘录仍未测试。
+
 **P6.25 · 私有备忘录的隔离通道。** 接续 `9840968`，在固定版本的本机 Python 工作进程里新增备忘录操作。列表仅请求元数据，用户点开后读取一条正文。写入要求本机已验证的会话、私有资料、受支持的纯文本与原版本，核对目标并读回。锁定条目不返回摘要或正文。`dotnet run --project tests/ICloud.Tests -c Debug --no-restore` 通过 518 项，`.tools/reminders-py/Scripts/python.exe -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 30 项，包括调用真实 SDK 序列化并在网络适配器之前模拟失败。尚未读取或修改实际笔记。下一步将三款桌面窗口和手动读取入口接入主应用。
 
 **P6.25 · 编辑系列与保留例外。** 承接 `c1cdce2`。普通日程可原位增加重复，已有系列区分单次和整个系列。整组调整走独立的发送记录，核验原件、稳定标识、强版本、原始例外与修改后规则。在旧例外会丢失、同组有草稿或不明写入时拦截。支持 DURATION、RDATE 和同组单次取消。执行 `dotnet run --project tests/<项目> -c Debug --no-restore`，ICloud.Tests 507、Storage.Tests 162、Core.Tests 128、Desktop.Tests 784 项通过。没有真实写入。下一步制作日程详情与编辑界面并接入两种作用范围。

@@ -82,7 +82,7 @@ internal partial class SettingsWindow : Window
             assistantWindow.Activate();
         };
         VersionText.Text = $"WindowsCalendar   {version}";
-        LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双栏时间线", "四栏时间线、月历与日期" };
+        LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双栏时间线", "四栏时间线、月历与日期", "月历、备忘录和双栏摘要" };
         ThemeChoice.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
         FontOptions.Expanded += (_, _) =>
         {

@@ -14,6 +14,10 @@ internal static partial class ReminderChecks
         var folder = Directory.CreateTempSubdirectory("WindowsCalendar-Reminders-");
         try
         {
+            EventSheets(check, folder.FullName, path);
+            MacReminderChecks.Run(check, path);
+            MacCalendarChecks.Run(check, path);
+            MacNotesChecks.Run(check, path);
             var book = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
             var fake = new Fake();
             var store = new SavedConnections(folder.FullName);
@@ -61,6 +65,7 @@ internal static partial class ReminderChecks
             check(manager.DisplayOrder().Select(pair => pair.Account).SequenceEqual([cn, us]) &&
                 manager.CanUseCalendarLogin(us), "Name matching uses calendar order, not geography or casing");
             store.SaveAccounts([left, right]);
+            NotesAccounts(check, manager, cn, fake, folder.FullName, path, Wait);
             Controls(check, owner, book, fake, path);
             var accountWindow = new ReminderAccountsWindow(manager, _ => true);
             check(accountWindow.Region.SelectedIndex == 0 &&
@@ -199,7 +204,7 @@ internal static partial class ReminderChecks
         finally { folder.Delete(true); }
     }
 
-    private sealed class Fake : IRemindersClient
+    private sealed partial class Fake : IRemindersClient, INotesClient
     {
         public bool Installed => true;
         internal int Calls { get; private set; }

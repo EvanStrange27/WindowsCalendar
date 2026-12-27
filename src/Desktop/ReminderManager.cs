@@ -53,6 +53,36 @@ internal sealed class ReminderManager : IDisposable
     private Dictionary<string, ReminderItem> displayed = [];
     internal ReminderAccount[] Accounts { get; } = [new("US"), new("CN")];
     internal bool Installed => client.Installed;
+    internal bool CanReadNotes => client is INotesClient && Installed && Active;
+
+    internal async Task<CloudNotesResult> NotesAsync(ReminderAccount account, string identity, NotesQuery query,
+        CancellationToken token)
+    {
+        if (client is not INotesClient notes || !Accounts.Contains(account)) throw new ReminderException("target");
+        var owner = lifetime ?? throw new OperationCanceledException();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, owner.Token);
+        await account.Gate.WaitAsync(stop.Token);
+        try
+        {
+            stop.Token.ThrowIfCancellationRequested();
+            if (!account.Live || account.Saved is not { } saved || saved.Account != identity ||
+                account.Batch?.Account != identity) throw new ReminderException("identity");
+            account.Busy = true;
+            account.Writing = query.Mutation;
+            StatusChanged?.Invoke();
+            var result = await notes.RunNotesAsync(account.Region, identity, saved.Session, query, stop.Token);
+            if (stop.IsCancellationRequested || lifetime != owner || account.Saved?.Account != identity ||
+                result.Account != identity)
+                throw new ReminderException(query.Mutation ? "uncertain" : "identity");
+            return result;
+        }
+        finally
+        {
+            account.Busy = account.Writing = false;
+            account.Gate.Release();
+            StatusChanged?.Invoke();
+        }
+    }
     internal bool Active => lifetime != null;
     internal bool Writing => Accounts.Any(a => a.Writing);
     internal event Action? Changed;

@@ -40,6 +40,8 @@ internal partial class ReminderEditor : Window
         this.target = target;
         this.write = write;
         InitializeComponent();
+        var wheel = new ClockWheel(time => { At.Text = time.ToString("HH:mm", CultureInfo.InvariantCulture); At.SelectAll(); });
+        wheel.Bind(At, this, Scroll);
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 32);
         Save.Click += async (_, _) => await SubmitAsync(true);
         Dismiss.Click += (_, _) => Cancel();
@@ -48,6 +50,7 @@ internal partial class ReminderEditor : Window
         Closed += (_, _) => { closing.Cancel(); closing.Dispose(); };
         PreviewKeyDown += async (_, e) =>
         {
+            if (e.Key == Key.Escape && wheel.Dismiss()) { e.Handled = true; return; }
             if (e.Key == Key.Escape && !Due.IsDropDownOpen && !Lists.IsDropDownOpen && !Priority.IsDropDownOpen && !Repeat.IsDropDownOpen)
             {
                 e.Handled = true;
@@ -184,6 +187,19 @@ internal partial class ReminderEditor : Window
         Scroll.ScrollToHome();
         loading = false;
         original = State();
+    }
+
+    internal void Prefill(ReminderSeed seed)
+    {
+        loading = true;
+        TitleInput.Text = seed.Title;
+        NotesInput.Text = seed.Notes;
+        UseDate.IsChecked = true;
+        Due.SelectedDate = seed.Day;
+        UseTime.IsChecked = seed.Time != null;
+        if (seed.Time is { } time) At.Text = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+        UpdateOptions();
+        loading = false;
     }
 
     private object?[] State() =>

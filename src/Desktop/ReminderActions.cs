@@ -35,6 +35,7 @@ internal sealed partial class ReminderActions
         };
     }
 
+    internal bool CanAcceptSeed => editor == null && CanCreate;
     internal bool CanCreate => manager.Targets.Any(t => t.Writable);
     internal bool CanEdit(ReminderItem item) => manager.Active && item.Editable &&
         manager.Target(item.SourceId)?.Writable == true && Pending == null;
@@ -76,7 +77,7 @@ internal sealed partial class ReminderActions
     }
 
     private void Show(ReminderTarget target, ReminderItem? item, string? field = null, TaskFilter filter = TaskFilter.All,
-        ReminderItem? copy = null)
+        ReminderItem? copy = null, ReminderSeed? seed = null)
     {
         if (!manager.Active || suspended) return;
         if (editor != null)
@@ -87,6 +88,7 @@ internal sealed partial class ReminderActions
         }
         if (item == null && !target.Writable) return;
         var window = new ReminderEditor(manager, target, item, WriteAsync, filter, copy);
+        if (seed != null) window.Prefill(seed);
         editor = window;
         window.Closed += (_, _) => editor = null;
         window.Show();
@@ -105,7 +107,7 @@ internal sealed partial class ReminderActions
         menu.IsOpen = true;
     }
 
-    internal void Create(FrameworkElement? host, string? selected, TaskFilter filter, Action? outlook)
+    internal void Create(FrameworkElement? host, string? selected, TaskFilter filter, Action? outlook, ReminderSeed? seed = null)
     {
         var choices = manager.Targets.Where(t => t.Writable).ToArray();
         if (choices.Length == 0) { outlook?.Invoke(); return; }
@@ -113,13 +115,13 @@ internal sealed partial class ReminderActions
         {
             if (!CanPaste(target))
             {
-                Show(target, null, filter: filter);
+                Show(target, null, filter: filter, seed: seed);
                 return;
             }
             choices = [target];
             outlook = null;
         }
-        if (outlook == null && choices.Length == 1 && clip == null) { Show(choices[0], null, filter: filter); return; }
+        if (outlook == null && choices.Length == 1 && clip == null) { Show(choices[0], null, filter: filter, seed: seed); return; }
         var menu = new AppMenu { FontSize = 14, FontFamily = WidgetFonts.Text };
         if (outlook != null)
         {
@@ -133,10 +135,10 @@ internal sealed partial class ReminderActions
         foreach (var choice in choices)
         {
             var entry = new MenuItem { Header = choice.Label, MinHeight = 32 };
-            entry.Click += (_, _) => Show(choice, null, filter: filter);
+            entry.Click += (_, _) => Show(choice, null, filter: filter, seed: seed);
             menu.Items.Add(entry);
         }
-        foreach (var choice in choices.Where(CanPaste))
+        foreach (var choice in choices.Where(c => seed == null && CanPaste(c)))
         {
             var paste = new MenuItem { Header = "粘贴到 " + choice.Label, MinHeight = 32 };
             paste.Click += (_, _) => Paste(choice);

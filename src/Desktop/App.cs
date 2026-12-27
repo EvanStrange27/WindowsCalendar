@@ -110,25 +110,24 @@ internal sealed partial class App : Application
         Widgets.WidgetFonts.Apply(state.Fonts);
         AppMenu.IncludeSystemMenus();
         tray = new Tray(book.Demo);
-        panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts, new SavedConnections(PanelState.DirectoryFor(book.Demo)));
+        notes = new NotesStore(PanelState.DirectoryFor(book.Demo));
+        panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts,
+            new SavedConnections(PanelState.DirectoryFor(book.Demo)), notes);
+        panel.FullRequested += OpenFullApp;
+        panel.NoteRequested += OpenNote;
+        panel.Tasks.SortChanged += () => remindersWindow?.RefreshData();
+        notes.Changed += panel.RefreshNotes;
         MainWindow = panel;
         BindTaskEditing(panel.Tasks);
         if (workspace != null)
         {
             panel.Edit += FromDesktop;
-            panel.ToggleTask += task =>
-            {
-                try { if (!state.Privacy) workspace.Toggle(task, DateTimeOffset.UtcNow); }
-                catch (Exception e) when (IsStorageError(e) || e is ChangeRejected)
-                {
-                    panel.RefreshView();
-                    MessageBox.Show("这条待办已变化或无法保存，请重新打开核对。", "WindowsCalendar");
-                }
-            };
+            panel.ToggleTask += ToggleDemoTask;
             workspace.Changed += () =>
             {
                 service.ClearCursors();
                 panel.RefreshView();
+                RefreshFullApps();
                 agenda?.RefreshList();
                 RefreshActivity();
             };
@@ -147,6 +146,9 @@ internal sealed partial class App : Application
             settings?.RestoreHeadline(panel.OnDesktop);
         };
         tray.AddItem("显示 / 隐藏面板", Toggle);
+        tray.AddItem("日历", () => OpenFullApp(FullApp.Calendar, null));
+        tray.AddItem("提醒事项", () => OpenFullApp(FullApp.Reminders, null));
+        tray.AddItem("备忘录", () => OpenFullApp(FullApp.Notes, null));
         tray.AddItem("锁定位置", () => { state.Locked = !state.Locked; settings?.Sync(); Save(); }, () => state.Locked);
         tray.AddItem("点击穿透", () => { state.ClickThrough = !state.ClickThrough; Refresh(); }, () => state.ClickThrough);
         tray.AddItem("重置布局", Reset);
@@ -210,6 +212,8 @@ internal sealed partial class App : Application
             restarting = false;
             exiting = true;
             agenda?.FlushChanges();
+            eventSheet?.FlushDraft();
+            notesWindow?.Flush();
             accountEditor?.FlushChanges();
             SetPermission(false);
             SetConnectionsActive();
@@ -336,8 +340,14 @@ internal sealed partial class App : Application
             accountEditor?.Close();
         }
         SetConnectionsActive();
+        if (eventSheet != null)
+        {
+            eventSheet.Interaction = interaction.Token;
+            eventSheet.Suspend(state.Privacy || !book.Demo && state.Paused);
+        }
         if (state.Privacy) agenda?.HidePrivate();
         panel.RefreshView();
+        RefreshFullApps();
         ApplyPanelSettings();
         settings?.Sync();
         Save();
@@ -346,6 +356,13 @@ internal sealed partial class App : Application
     private void OpenAgenda(EditorRequest request)
     {
         if (workspace == null || state.Privacy) return;
+        if (IsEventSheet(request))
+        {
+            if (agenda?.FlushChanges() == false) { agenda.Activate(); return; }
+            ShowSheet(new EditorSession(workspace), request);
+            agenda?.RefreshList();
+            return;
+        }
         if (agenda == null)
         {
             agenda = new AgendaWindow(workspace, () => store!.CreateRecoveryPoint());
@@ -359,7 +376,13 @@ internal sealed partial class App : Application
 
     private void OpenFromPanel(EditorRequest request)
     {
-        if (!AccountActive() || accountEditor != null || accounts == null) return;
+        if (!AccountActive() || accountEditor != null || accounts == null || eventSheet != null) return;
+        if (request.Id is { } id && book.Events.FirstOrDefault(a => a.Id == id) is { } appointment &&
+            (!accounts.CanOpenCalendars || appointment.SourceId.StartsWith("ics:", StringComparison.Ordinal)))
+        {
+            ShowSheet(null, request);
+            return;
+        }
         if (request.NewTask || request.Id != null && book.Tasks.Any(task => task.Id == request.Id))
         {
             if (!accounts.CanOpenTasks || connections?.Outlook?.TryOpenEditor(request) != true) OpenOutlook();
@@ -367,7 +390,11 @@ internal sealed partial class App : Application
         else if (request.NewEvent || request.Day != null ||
             request.Id != null && book.Events.Any(item => item.Id == request.Id))
         {
-            if (!accounts.CanOpenCalendars || connections?.Cloud?.TryOpenEditor(request) != true) OpenICloud();
+            if (!accounts.CanOpenCalendars || connections?.Cloud?.TryOpenEditor(request) != true)
+            {
+                if (request.Id != null && IsEventSheet(request)) ShowSheet(null, request);
+                else OpenICloud();
+            }
         }
     }
 
@@ -464,12 +491,24 @@ internal sealed partial class App : Application
         accessWindow?.RefreshSources();
         RefreshActivity();
         panel.RefreshView();
+        RefreshFullApps();
         settings?.Sync();
     }
 
     private void EditAccount(Window owner, EditorSession session, EditorRequest request)
     {
         if (!AccountActive() || accountEditor != null) return;
+        if (IsEventSheet(request))
+        {
+            if (request.NewEvent && session.WritableCalendars.Length == 0)
+            {
+                MessageBox.Show("当前没有可写日历。请在设置中启用可写日历后重新读取。", "新建日程");
+                return;
+            }
+            try { ShowSheet(session, request); }
+            finally { RefreshAccount(); }
+            return;
+        }
         accountEditor = new AgendaWindow(session, accounts!.Backup);
         if (owner.IsVisible) accountEditor.Owner = owner;
         try
@@ -582,13 +621,19 @@ internal sealed partial class App : Application
             else { agenda.Show(); agenda.Activate(); }
             return;
         }
-        if (sendingQuick || accounts?.Reminders?.Writing == true)
+        if (sendingQuick || eventSheet?.Busy == true || accounts?.Reminders?.Writing == true)
         {
             MessageBox.Show("正在保存桌面操作，请稍后再退出。", "WindowsCalendar");
             return;
         }
+        if (eventSheet?.CanExit() == false || remindersWindow?.CanExit() == false || notesWindow?.Flush() == false)
+        {
+            MessageBox.Show("有尚未保存的编辑。请先在相应窗口检查后再退出。", "WindowsCalendar");
+            return;
+        }
         if (!panel.Tasks.CloseInline() || accounts?.ReminderUI?.CanExit() == false || accountEditor?.FlushChanges() == false || !Save()) return;
         exiting = true;
+        eventSheet?.FinishExit();
         interaction.Cancel();
         SetPermission(false);
         SetConnectionsActive();

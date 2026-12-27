@@ -46,13 +46,13 @@ public partial class TaskCard
         var ui = accounts?.ReminderUI;
         var selected = CurrentList;
         var target = accounts?.Reminders?.Target(selected);
-        var create = menu.Add("新建列表", "\uE8F4", () => ui?.Manage("createList", selected, Navigate), ui?.CanCreateList == true);
+        var create = menu.Add("新建列表", "\uE8F4", () => ManageList("createList", selected), ui?.CanCreateList == true);
         if (!create.IsEnabled) create.ToolTip = "需要已接入的新版 iCloud 个人清单";
         menu.Add(selecting ? "取消选择" : "选择提醒事项", "\uE930", () => SelectMode(!selecting));
         if (selected != null)
         {
-            var section = menu.Add("新建分区", "\uE8FD", () => ui?.Manage("createSection", selected, Navigate),
-                target is { Writable: true, Account.CanManage: true, List.SectionsLoaded: true });
+            var section = menu.Add("新建分区", "\uE8FD", () => ManageList("createSection", selected),
+                target is { Writable: true, Account.CanManage: true, List.SectionsLoaded: true, List.Version: not null });
             if (!section.IsEnabled) section.ToolTip = "当前清单不支持原生分区";
         }
         var sort = menu.Add("排序方式", "\uE8CB");
@@ -76,20 +76,23 @@ public partial class TaskCard
             reverse.Click += (_, _) => { state.ReverseTaskSort = !state.ReverseTaskSort; Render(); SortChanged?.Invoke(); };
             sort.Items.Add(reverse);
         }
-        menu.Add(expanded ? "隐藏完成项目" : "显示完成项目", expanded ? "\uED1A" : "\uE7B3", ToggleCompleted);
+        if (!CompletedOnly)
+            menu.Add(expanded ? "隐藏完成项目" : "显示完成项目", expanded ? "\uED1A" : "\uE7B3", ToggleCompleted);
         if (selected != null)
         {
             menu.Divide();
-            menu.Add("删除列表", "\uE74D", () => ui?.Manage("deleteList", selected, Navigate),
-                target is { Writable: true, Account.CanManage: true }, destructive: true);
+            menu.Add("删除列表", "\uE74D", () => ManageList("deleteList", selected),
+                target is { Writable: true, Account.CanManage: true, List.Version: not null }, destructive: true);
         }
         return menu;
     }
 
     internal void ToggleCompleted()
     {
+        if (full && (CompletedOnly || !CloseInline())) return;
         expanded = !expanded;
         Render();
+        if (full) NavigationChanged?.Invoke();
     }
 
     internal IEnumerable<Todo> Sorted(IEnumerable<Todo> items)
@@ -121,6 +124,7 @@ public partial class TaskCard
 
     private Action? cancelDrag;
     private bool redrawAfterDrag;
+    internal bool IsReordering => cancelDrag != null;
 
     private void AddGrip(DockPanel row, Todo item, Todo[] group)
     {

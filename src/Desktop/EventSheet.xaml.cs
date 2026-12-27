@@ -1,0 +1,327 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using WindowsCalendar.Desktop.Widgets;
+using WindowsCalendar.ICloud;
+
+namespace WindowsCalendar.Desktop;
+
+internal sealed record ReminderSeed(string Title, string Notes, DateTime Day, TimeOnly? Time);
+
+internal partial class EventSheet : Window
+{
+    private sealed record SourceChoice(string Id, string Name, Brush Color);
+    private sealed record MinutesChoice(int? Value, string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    private readonly EditorSession? session;
+    private readonly Appointment? appointment;
+    private readonly IReadOnlyList<Appointment> events;
+    private readonly ItemChange original;
+    private readonly RemoteItem? remote;
+    private readonly RepeatPicker repeat;
+    private readonly bool canEdit;
+    private readonly bool isSubscription;
+    private readonly DispatcherTimer draftTimer = new() { Interval = TimeSpan.FromMilliseconds(650) };
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly ComboBox[] alarms;
+    private bool loading, editing, series, closing, draftSaved;
+    private object?[] initial = [];
+    private DateTime? lastStart;
+    private ItemData baseline;
+    private int?[] priorTimes = new int?[4];
+    private Window? preview;
+    private readonly List<ClockWheel> wheels = [];
+
+    internal bool Busy { get; private set; }
+    internal bool Dirty => !closing && (editing || canEdit) && !FormState().SequenceEqual(initial);
+    internal bool ReminderAvailable { get => Reminder.IsEnabled; set => Reminder.IsEnabled = value; }
+    internal ReminderSeed? RequestedReminder { get; private set; }
+    internal string? NextAppointment { get; private set; }
+    internal Action? Backup { get; init; }
+    internal Action<string>? Unsubscribe { get; init; }
+    internal Func<string, CancellationToken, Task<bool>>? WaitForUndo { get; init; }
+    internal CancellationToken Interaction { get; set; }
+    internal bool ReminderNotesAvailable { get; set; } = true;
+    internal Func<ItemChange, bool>? Approve { get; set; }
+    private bool New => appointment == null;
+    private static Visibility Visible(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
+
+    internal EventSheet(EditorSession? session, EditorRequest request, Appointment? appointment, IReadOnlyList<Appointment> events)
+    {
+        this.session = session;
+        this.appointment = appointment;
+        this.events = events;
+        isSubscription = appointment?.SourceId.StartsWith("ics:", StringComparison.Ordinal) == true;
+        if (appointment == null)
+        {
+            if (!request.NewEvent || session == null || session.WritableCalendars.Length == 0)
+                throw new ChangeRejected("TARGET_REQUIRED");
+            string? id = request.Destination != null && session.WritableCalendars.Contains(request.Destination)
+                ? request.Destination : request.Destination == null ? session.Calendar : null;
+            if (request.Destination == null && id == null && session.WritableCalendars.Length == 1) id = session.WritableCalendars[0];
+            DateTime today = DateTime.Now;
+            var day = request.Day?.Date ?? today.Date;
+            var start = day.Add(request.AllDay ? TimeSpan.Zero : request.Clock?.ToTimeSpan() ?? TimeSpan.FromHours(today.Hour));
+            var duration = request.Duration ?? (request.AllDay ? TimeSpan.FromDays(1) : TimeSpan.FromHours(1));
+            if (duration < TimeSpan.Zero || duration.Ticks > DateTime.MaxValue.Ticks - start.Ticks ||
+                request.AllDay && (duration == TimeSpan.Zero || duration.Ticks % TimeSpan.TicksPerDay != 0))
+                throw new ChangeRejected("INVALID_INPUT");
+            var end = start.Add(duration);
+            original = new(Guid.NewGuid(), Guid.NewGuid(), 0, new(id ?? "", request.SeedTitle ?? "", request.SeedNotes,
+                When: new(start, end, DemoWorkspace.Zone, request.AllDay)));
+            canEdit = true;
+        }
+        else if (session != null)
+        {
+            original = session.Edit(appointment.Id);
+            remote = session.Queue.Item(original.ItemId)?.Value.Link?.Base;
+            canEdit = session.CanEdit(original) && !session.Queue.Drafts.Any(d => d.ItemId == original.ItemId);
+        }
+        else
+        {
+            original = new(Guid.NewGuid(), Guid.Empty, appointment.Revision,
+                new(appointment.SourceId, appointment.Title, appointment.Notes,
+                    When: new(appointment.Start, appointment.End, appointment.Zone ?? DemoWorkspace.Zone, appointment.AllDay),
+                    Location: appointment.Location, ReminderMinutes: appointment.ReminderMinutes,
+                    UnresolvedReminder: appointment.UnresolvedReminder, Options: appointment.Options));
+        }
+        baseline = original.Data;
+        InitializeComponent();
+        MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 18);
+        MaxWidth = Math.Max(MinWidth, SystemParameters.WorkArea.Width - 18);
+        alarms = [First, Second, Third];
+        repeat = new RepeatPicker(Repeat, false, RepeatAnchor);
+        repeat.Changed += Change;
+        Subject.TextChanged += (_, _) => Change();
+        Notes.TextChanged += (_, _) => Change();
+        Location.TextChanged += (_, _) => Change();
+        Url.TextChanged += (_, _) => Change();
+        StartDay.SelectedDateChanged += (_, _) => StartChanged();
+        StartClock.LostKeyboardFocus += (_, _) => StartChanged();
+        foreach (var clock in new[] { StartClock, EndClock })
+        {
+            var wheel = new ClockWheel(time =>
+            {
+                clock.Text = time.ToString("HH:mm", CultureInfo.InvariantCulture);
+                if (clock == StartClock) StartChanged();
+                clock.SelectAll();
+            });
+            wheels.Add(wheel);
+            wheel.Bind(clock, this, Scroll);
+            clock.TextChanged += (_, _) => Change();
+            clock.PreviewKeyDown += ClockKey;
+            clock.GotKeyboardFocus += (_, _) => clock.SelectAll();
+            clock.ToolTip = "单击滚动选取，或输入 24 小时制时间。用 ↑ ↓ 调整 5 分钟，按住 Shift 调整 1 小时";
+        }
+        EndDay.SelectedDateChanged += (_, _) => Change();
+        AllDay.Click += (_, _) => SetAllDay();
+        Sources.SelectionChanged += (_, _) => { if (!loading) { ColorAndMove(); Change(); } };
+        foreach (var field in alarms.Append(Travel)) field.SelectionChanged += TimeSelected;
+        ThisOne.Click += (_, _) => SwitchScope(false);
+        Entire.Click += (_, _) => SwitchScope(true);
+        Edit.Click += (_, _) => BeginEdit();
+        Dismiss.Click += (_, _) => Cancel();
+        Delete.Click += async (_, _) => await CommitAsync(true);
+        Save.Click += async (_, _) => await CommitAsync(false);
+        Reminder.Click += (_, _) => SwitchToReminder();
+        Expand.Click += (_, _) =>
+        {
+            bool full = double.IsInfinity(ReadNotes.MaxHeight);
+            ReadNotes.MaxHeight = full ? 96 : double.PositiveInfinity;
+            Expand.Content = full ? "更多内容" : "收起";
+        };
+        Scroll.ScrollChanged += (_, _) => UpdateHeader();
+        draftTimer.Tick += (_, _) => { draftTimer.Stop(); FlushDraft(); };
+        Closing += BeforeClose;
+        Closed += (_, _) => { draftTimer.Stop(); lifetime.Cancel(); lifetime.Dispose(); };
+        PreviewKeyDown += KeyPressed;
+        ShowForm(New);
+        if (appointment != null && canEdit && request.Revision == appointment.Revision &&
+            request is { Day: { } date, Duration: { } length } && length >= TimeSpan.Zero &&
+            request.AllDay == appointment.AllDay &&
+            (request.AllDay ? length > TimeSpan.Zero && length.Ticks % TimeSpan.TicksPerDay == 0 : request.Clock.HasValue))
+        {
+            var begin = date.Date.Add(request.AllDay ? TimeSpan.Zero : request.Clock!.Value.ToTimeSpan());
+            if (length.Ticks <= DateTime.MaxValue.Ticks - begin.Ticks)
+            {
+                ShowForm(true);
+                loading = true;
+                var finish = begin.Add(length);
+                StartDay.SelectedDate = begin.Date;
+                EndDay.SelectedDate = request.AllDay ? finish.Date.AddDays(-1) : finish.Date;
+                if (!request.AllDay)
+                {
+                    StartClock.Text = begin.ToString("HH:mm", CultureInfo.InvariantCulture);
+                    EndClock.Text = finish.ToString("HH:mm", CultureInfo.InvariantCulture);
+                }
+                lastStart = begin;
+                loading = false;
+                Change();
+            }
+        }
+        Loaded += (_, _) =>
+        {
+            if (editing) Subject.Focus();
+            else if (ReadNotes.Visibility == Visibility.Visible)
+                Expand.Visibility = Visible(ReadNotes.LineCount > 4 || ReadNotes.ExtentHeight > ReadNotes.ViewportHeight + 1);
+        };
+    }
+
+    private void UpdateHeader()
+    {
+        if (New) return;
+        CompactTitle.Text = editing ? "编辑日程" : Scroll.VerticalOffset > 22 ? original.Data.Title : "";
+    }
+
+    private async void KeyPressed(object sender, KeyEventArgs e)
+    {
+        if (Busy) return;
+        if (e.Key == Key.Escape && wheels.Any(wheel => wheel.Dismiss())) { e.Handled = true; return; }
+        if (e.Key == Key.Escape && !StartDay.IsDropDownOpen && !EndDay.IsDropDownOpen &&
+            !alarms.Append(Travel).Append(Sources).Append(Repeat).Any(x => x.IsDropDownOpen))
+        {
+            e.Handled = true;
+            Cancel();
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Enter && Save.IsEnabled)
+        {
+            e.Handled = true;
+            await CommitAsync(false);
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.E && Edit.IsVisible)
+        {
+            e.Handled = true;
+            BeginEdit();
+        }
+    }
+
+    internal void BeginEdit()
+    {
+        if (!canEdit || Busy || editing) return;
+        if (Dirty) { editing = true; ToggleEditing(); Change(); }
+        else ShowForm(true);
+        Subject.Focus();
+    }
+
+    internal void SwitchScope(bool entire)
+    {
+        if (series == entire || !editing || Busy || remote?.SeriesMaster == null || !DiscardChanges()) return;
+        series = entire;
+        ShowForm(true);
+    }
+
+    private void ShowForm(bool edit)
+    {
+        loading = true;
+        editing = edit;
+        if (!editing) series = false;
+        baseline = series ? remote!.SeriesMaster! : original.Data;
+        var when = baseline.When!;
+        var from = when.AllDay ? when.Start.Date : when.Start.LocalDateTime;
+        var end = when.AllDay ? when.End.Date.AddDays(-1) : when.End.LocalDateTime;
+        Subject.Text = baseline.Title;
+        Notes.Text = baseline.Notes ?? "";
+        Location.Text = baseline.Location ?? "";
+        Url.Text = baseline.Options?.Url ?? "";
+        AllDay.IsChecked = when.AllDay;
+        StartDay.SelectedDate = from.Date;
+        EndDay.SelectedDate = end.Date;
+        lastStart = from.AddSeconds(-from.Second).AddTicks(-(from.Ticks % TimeSpan.TicksPerSecond));
+        StartClock.Text = when.AllDay ? "09:00" : from.ToString("HH:mm", CultureInfo.InvariantCulture);
+        EndClock.Text = when.AllDay ? "10:00" : end.ToString("HH:mm", CultureInfo.InvariantCulture);
+        StartClock.Visibility = EndClock.Visibility = Visible(!when.AllDay);
+        repeat.Zone = EditZone();
+        repeat.Set(baseline.Options?.Repeat);
+        Repeat.IsEnabled = remote?.Recurring != true || series;
+        ThisOne.Background = series ? Brushes.Transparent : Brushes.White;
+        Entire.Background = series ? Brushes.White : Brushes.Transparent;
+        Scope.Visibility = ScopeHint.Visibility = Visible(remote?.SeriesMaster != null);
+        ScopeHint.Text = series ? "从系列首次发生日开始修改。保留已单独改期和取消的日期。" :
+            "这里只改选中的一次。要调整重复条件，请选择「整个系列」。";
+        var choices = session == null || !canEdit ? [baseline.SourceId] :
+            New ? session.WritableCalendars : session.Destinations(original);
+        var sources = choices.Distinct().Select(id => new SourceChoice(id, session?.Name(id) ?? appointment!.SourceName,
+            Palette.Color(session?.CalendarColors?.GetValueOrDefault(id) ??
+                (id == appointment?.SourceId ? appointment.Accent : null) ?? (id == DemoWorkspace.Life ? "#FE3B57" : "#37AADC")))).ToList();
+        if (!sources.Any(x => x.Id == baseline.SourceId))
+            sources.Insert(0, New ? new("", "请选择日历", Palette.Color("#BBBBBF")) :
+                new(baseline.SourceId, appointment!.SourceName, Palette.Color(appointment.Accent ?? "#37AADC")));
+        Sources.ItemsSource = sources;
+        Sources.SelectedItem = sources.FirstOrDefault(s => s.Id == baseline.SourceId) ?? sources[0];
+        Sources.IsEnabled = canEdit && sources.Count > 1;
+        ColorAndMove();
+        var offsets = baseline.Alarms();
+        for (int i = 0; i < alarms.Length; i++)
+            SetTime(alarms[i], i < offsets.Length ? offsets[i] : null, i);
+        SetTime(Travel, baseline.Options?.TravelMinutes, 3);
+        ShowAlarms();
+        if (!editing) DisplayDetails();
+        ToggleEditing();
+        loading = false;
+        initial = FormState();
+        Change();
+        Scroll.ScrollToTop();
+    }
+
+    private void ToggleEditing()
+    {
+        Title = New ? "新建日程" : editing ? "编辑日程" : "日程详情";
+        Detail.Visibility = Visible(!editing);
+        Form.Visibility = MoreForm.Visibility = Visible(editing);
+        MoreDetail.Visibility = Visible(!editing && (!string.IsNullOrEmpty(original.Data.Notes) || original.Data.Options?.Url != null));
+        Segments.Visibility = Visible(New);
+        CompactTitle.Visibility = Visible(!New);
+        Delete.Visibility = Visible(!New && !editing && (isSubscription || canEdit &&
+            (session!.Local || session.Deletable.Contains(baseline.SourceId))));
+        Delete.Content = isSubscription ? "取消订阅此日历" : remote?.Recurring == true ? "仅删除此次日程" : "删除日程";
+        SourceNotice.Visibility = Visible(!canEdit || New && baseline.SourceId == "");
+        SourceNotice.Text = canEdit ? "请选择要保存到的日历。" :
+            isSubscription ? "这是只读订阅。取消订阅只影响本机。" :
+            session == null ? "只读预览。请在设置中启用日历的本机加密保存后重新读取。" :
+            session.Queue.Drafts.Any(d => d.ItemId == original.ItemId) ? "已有待编辑草稿。请在日程与草稿窗口继续。" :
+            session.Pending(original.ItemId) != null ? "还有尚未核对的修改，请先在日历连接中重新读取。" :
+            !session.WritableCalendars.Contains(baseline.SourceId) ? "当前账户对这本日历只有读取权限。" :
+            remote?.Recurring == true ? "无法核对系列规则或个别例外。请在原日历中修改。" :
+            "包含邀请、特殊提醒或无法核对的内容。请在原日历中修改。";
+        UpdateHeader();
+    }
+
+    private void ColorAndMove()
+    {
+        if (Sources.SelectedItem is not SourceChoice selected) return;
+        DetailAccent.Background = FormAccent.Background = selected.Color;
+        bool moving = !New && selected.Id != baseline.SourceId;
+        MoveHint.Visibility = Visible(moving);
+        MoveHint.Text = moving && session!.CrossAccount(baseline.SourceId, selected.Id)
+            ? "跨账户移动将复制原日程并核对后再移除原件。其他修改会保留为草稿。"
+            : "将移动到所选日历。其他修改会保留为草稿。";
+        if (New) SourceNotice.Visibility = Visible(selected.Id.Length == 0);
+    }
+
+    private void Change()
+    {
+        if (loading || closing || Busy) return;
+        var pending = Dirty;
+        Save.Visibility = Visible(editing || pending);
+        Edit.Visibility = Visible(!editing && canEdit && !pending);
+        Save.IsEnabled = canEdit && !string.IsNullOrWhiteSpace(Subject.Text) &&
+            Sources.SelectedItem is SourceChoice { Id.Length: > 0 } && (New || pending);
+        Save.Background = Palette.Color(Save.IsEnabled ? "#FF3B30" : "#B9B9BF");
+        Save.Foreground = Save.IsEnabled ? Brushes.White : Palette.Color("#49494E");
+        Delete.IsEnabled = !pending;
+        if (pending && (draftSaved || !string.IsNullOrWhiteSpace(Subject.Text))) draftTimer.Start();
+        else if (!pending) ClearDraft();
+    }
+
+    private object?[] FormState() => [Subject.Text, Notes.Text, Location.Text, Url.Text, StartDay.SelectedDate,
+        EndDay.SelectedDate, StartClock.Text, EndClock.Text, AllDay.IsChecked, repeat.Value,
+        (Sources.SelectedItem as SourceChoice)?.Id, Offset(First), Offset(Second), Offset(Third), Offset(Travel)];
+}

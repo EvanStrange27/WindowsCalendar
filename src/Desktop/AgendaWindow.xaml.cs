@@ -13,7 +13,8 @@ namespace WindowsCalendar.Desktop;
 internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bool NewTask = false,
     bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false,
     ItemCommand Command = ItemCommand.Details, DateOnly? Due = null, bool PickDate = false,
-    TaskPriority? Priority = null, string? Destination = null, TimeOnly? Clock = null)
+    TaskPriority? Priority = null, string? Destination = null, TimeOnly? Clock = null, bool AllDay = false, string? SeedTitle = null, string? SeedNotes = null,
+    TimeSpan? Duration = null)
 {
     internal bool Direct => Id != null && (Command != ItemCommand.Details || Completed != null);
 }
@@ -154,7 +155,7 @@ internal partial class AgendaWindow : Window
         if (!FlushChanges()) return;
         Search.Clear();
         filter = request.Day?.Date;
-        if (request.NewTask || request.NewEvent) New(request.NewEvent);
+        if (request.NewTask || request.NewEvent) New(request.NewEvent, request);
         else if (request.Id is { } id)
         {
             SelectItem(id);
@@ -374,10 +375,12 @@ internal partial class AgendaWindow : Window
         }
     }
 
-    private void New(bool calendar)
+    private void New(bool calendar, EditorRequest? request = null)
     {
         if (!FlushChanges()) return;
         var target = calendar ? workspace.Calendar : workspace.TaskList;
+        if (request?.Destination is { } destination)
+            target = (calendar ? workspace.WritableCalendars : workspace.TaskLists).Contains(destination) ? destination : null;
         if ((calendar ? workspace.WritableCalendars : workspace.TaskLists).Length == 0)
         {
             Message.Text = calendar ? "请在 iCloud 窗口勾选可写日历并读取。" : "请先勾选 Outlook 清单并读取。";
@@ -385,10 +388,12 @@ internal partial class AgendaWindow : Window
             return;
         }
         var day = filter ?? DateTime.Today;
-        var start = day.AddHours(9);
+        var start = day.Date + (request?.Clock ?? new TimeOnly(9, 0)).ToTimeSpan();
         var data = calendar
             ? new ItemData(target ?? "", "", When: new(start, start.AddHours(1), DemoWorkspace.Zone))
-            : new ItemData(target ?? "", "", DueDate: filter == null ? null : DateOnly.FromDateTime(day), Priority: TaskPriority.Normal);
+            : new ItemData(target ?? "", request?.SeedTitle ?? "", workspace.Local ? request?.SeedNotes : null,
+                DueDate: filter == null ? null : DateOnly.FromDateTime(day), Priority: TaskPriority.Normal,
+                RemindAt: request?.Clock == null || filter == null ? null : new DateTimeOffset(start));
         LoadForm(new(Guid.NewGuid(), Guid.NewGuid(), 0, data));
         Dispatcher.BeginInvoke(() => target == null ? Source.Focus() : Subject.Focus());
     }

@@ -12,6 +12,8 @@ internal sealed partial class PanelWindow : Window
     private readonly PanelState state;
     private readonly TaskCard tasks;
     internal TaskCard Tasks => tasks;
+    private readonly NotesStore notes;
+    internal event Action<string?, bool>? NoteRequested;
     private readonly AccountWorkspace? accounts;
     private bool CanBrowseCalendar => !state.Privacy && (book.Demo || !state.Paused && accounts?.CanOpenCalendars == true);
     private readonly Action menu;
@@ -28,8 +30,9 @@ internal sealed partial class PanelWindow : Window
     internal event Action<SourceKind>? Connect;
 
     public PanelWindow(CalendarBook book, PanelState state, Action menu, bool allowDesktop, AccountWorkspace? accounts = null,
-        SavedConnections? preferences = null)
+        SavedConnections? preferences = null, NotesStore? notes = null)
     {
+        this.notes = notes ?? new NotesStore();
         this.accounts = accounts;
         this.book = book;
         this.state = state;
@@ -138,6 +141,7 @@ internal sealed partial class PanelWindow : Window
     internal void RenderAt(DateTime now)
     {
         if (state.Privacy || state.Paused) ItemMenus.ClearCut();
+        else if (tasks.IsReordering) return;
         rendered = now;
         dark = Palette.ResolveDark(state.Theme);
         var emptyMessage = book.CoverageOn(DateOnly.FromDateTime(rendered)) switch
@@ -178,8 +182,7 @@ internal sealed partial class PanelWindow : Window
                     else DayDetails(day, entries);
                 }, item =>
                 {
-                    if (CanBrowseCalendar && !IsSubscription(item)) Edit?.Invoke(new(Id: item.Id));
-                    else DayDetails(item.Start.Date, [item]);
+                    if (!state.Privacy && (book.Demo || !state.Paused)) Edit?.Invoke(new(Id: item.Id));
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
                 showMonthDots: !state.Privacy && !book.Demo && book.Events.Count > 0,
@@ -196,8 +199,7 @@ internal sealed partial class PanelWindow : Window
                     ItemMenus.Attach(button, item.Id, eventItem.Revision, item.Title, item.Source.Scope, true,
                         actions.Edit, actions.Delete, actions.Move, request =>
                         {
-                            if (available) Edit?.Invoke(request);
-                            else DayDetails(item.Start.Date, [item]);
+                            if (available || !request.Direct && !state.Privacy && !state.Paused) Edit?.Invoke(request);
                         }, active: () => !state.Privacy && (!available || CanBrowseCalendar));
                 });
             var size = CalendarCard.Sizes[(int)variant];
@@ -209,6 +211,11 @@ internal sealed partial class PanelWindow : Window
         }
         switch (state.Layout)
         {
+            case 5:
+                Add(Variant.Month);
+                Place(CreateNotesCard(), 212, 0);
+                Add(Variant.Summary, 0, 212);
+                break;
             case 2: Add(Variant.Agenda); break;
             case 3: Add(Variant.ShortTimeline); break;
             case 4:
@@ -227,6 +234,35 @@ internal sealed partial class PanelWindow : Window
         Content = new Viewbox { Child = canvas };
         tasks.Render();
         state.Position(this);
+    }
+
+    private NotesCard CreateNotesCard()
+    {
+        var result = new NotesCard(notes, dark, state.Privacy, state.Opacity,
+            (id, create) => { if (!state.Privacy) NoteRequested?.Invoke(id, create); });
+        BindFullWindow(result, FullApp.Notes);
+        var menu = new AppMenu();
+        if (!state.Privacy)
+        {
+            menu.Add("新建备忘录", "\uE70F", () => NoteRequested?.Invoke(null, true), notes.Available);
+            menu.Add("打开备忘录", "\uE8A5", () => FullRequested?.Invoke(FullApp.Notes, null));
+            menu.Divide();
+        }
+        menu.Add("设置", "\uE713", this.menu);
+        result.ContextMenu = menu;
+        result.Unloaded += (_, _) => menu.IsOpen = false;
+        return result;
+    }
+
+    internal void RefreshNotes()
+    {
+        if (state.Layout != 5 || Content is not Viewbox { Child: Canvas canvas } ||
+            canvas.Children.OfType<NotesCard>().FirstOrDefault() is not { } existing) return;
+        var card = CreateNotesCard();
+        Canvas.SetLeft(card, 212);
+        Canvas.SetTop(card, 0);
+        canvas.Children.Remove(existing);
+        canvas.Children.Add(card);
     }
 
     private static bool IsSubscription(Entry item) => item.Source.Scope.StartsWith("ics:", StringComparison.Ordinal);

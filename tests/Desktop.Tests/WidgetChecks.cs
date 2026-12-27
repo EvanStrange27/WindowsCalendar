@@ -11,7 +11,7 @@ using WindowsCalendar.Desktop.Widgets;
 // The live widget tree, rendered offscreen. Never capture the desktop, a provider window or existing state.
 internal static class WidgetChecks
 {
-    private static readonly string[] Names = ["panel", "compact", "agenda", "two-days", "four-days"];
+    private static readonly string[] Names = ["panel", "compact", "agenda", "two-days", "four-days", "notes"];
 
     internal static void Export()
     {
@@ -33,7 +33,7 @@ internal static class WidgetChecks
         var fixture = DateTime.Today.AddHours(8);
         var book = new CalendarBook(true, DateOnly.FromDateTime(fixture));
         var state = new PanelState { Theme = ThemePreference.Light };
-        var panel = new PanelWindow(book, state, () => { }, false);
+        var panel = new PanelWindow(book, state, () => { }, false, notes: new NotesStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
         try
         {
             foreach (var theme in new[] { ThemePreference.Light, ThemePreference.Dark })
@@ -51,14 +51,14 @@ internal static class WidgetChecks
                 view.UpdateLayout();
                 string label = Names[index] + "-" + theme.ToString().ToLowerInvariant();
                 check(size == new Size(index == 4 ? 819 : 395, 607) &&
-                    surface.Children.Count == (index < 2 || index == 4 ? 4 : 2) &&
+                    surface.Children.Count == (index < 2 || index is 4 or 5 ? 4 : 2) &&
                     surface.Children.OfType<FrameworkElement>().All(element =>
                         Canvas.GetLeft(element) >= 0 && Canvas.GetTop(element) >= 0 &&
                         element.ActualWidth > 0 && element.ActualHeight > 0 &&
                         Canvas.GetLeft(element) + element.ActualWidth <= size.Width &&
                         Canvas.GetTop(element) + element.ActualHeight <= size.Height),
                     "Widget layout bounds " + label);
-                if (index >= 3)
+                if (index is 3 or 4)
                 {
                     var indicators = Children(view).OfType<System.Windows.Shapes.Ellipse>()
                         .Where(item => item.Width == 5.5 && item.Parent is Canvas).ToArray();
@@ -91,7 +91,7 @@ internal static class WidgetChecks
         finally { panel.Close(); }
         state.Layout = 0;
         state.Opacity = .75;
-        var translucent = new PanelWindow(book, state, () => { }, false);
+        var translucent = new PanelWindow(book, state, () => { }, false, notes: new NotesStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
         try
         {
             var view = (Viewbox)translucent.Content!;
@@ -251,7 +251,7 @@ internal static class WidgetChecks
         var book = new CalendarBook(false, day);
         var state = new PanelState();
         var calls = new List<SourceKind>();
-        var panel = new PanelWindow(book, state, () => { }, false);
+        var panel = new PanelWindow(book, state, () => { }, false, notes: new NotesStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
         panel.Connect += calls.Add;
         try
         {
@@ -318,11 +318,11 @@ internal static class WidgetChecks
                 state.Layout = layout;
                 var tiles = Children(Render().View).ToArray();
                 // Layout 1 contains both a compact card with two rows and a wide list with one.
-                int rows = layout switch { 0 or 2 => 1, 1 => 3, _ => 2 };
+                int rows = layout switch { 0 or 2 or 5 => 1, 1 => 3, _ => 2 };
                 check(tiles.OfType<TextBlock>().Count(t => t.Text == "↻ Series") == rows &&
                     book.Events.Count == 2 && book.Events.All(e => e.Title == "Series"),
                     "Grouping and the repeat marker stay in the view in layout " + layout);
-                if (layout is 0 or 1 or 4)
+                if (layout is 0 or 1 or 4 or 5)
                     check(tiles.OfType<System.Windows.Shapes.Ellipse>().Count(e =>
                         e.Width == 2.6 && e.Fill == Palette.Color("#2244CC")) == 1,
                         "Month shows the source color on the occurrence date only in layout " + layout);

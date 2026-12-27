@@ -1,0 +1,143 @@
+<Window x:Class="WindowsCalendar.Desktop.RemindersWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:WindowsCalendar.Desktop"
+        Title="提醒事项" Width="933" Height="623" MinWidth="700" MinHeight="446"
+        FontSize="13" Language="zh-CN">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="MacControls.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="SmartTile" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Margin" Value="4"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="Tile" Background="{TemplateBinding Background}" CornerRadius="10">
+                <Grid>
+                  <ContentPresenter Margin="10,6,10,5"/>
+                  <Border x:Name="Glow" CornerRadius="10" Background="Transparent"/>
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Glow" Property="Background" Value="#10000000"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter TargetName="Glow" Property="Background" Value="#26000000"/></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="Glow" Property="BorderBrush" Value="{DynamicResource MacBlue}"/>
+                  <Setter TargetName="Glow" Property="BorderThickness" Value="2"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="SourceRow" TargetType="Button" BasedOn="{StaticResource MacTool}">
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Padding" Value="7,0,10,0"/>
+        <Setter Property="FontSize" Value="13"/>
+      </Style>
+      <Style x:Key="SectionCaption" TargetType="Button" BasedOn="{StaticResource SourceRow}">
+        <Setter Property="Foreground" Value="{DynamicResource MacMuted}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Height" Value="23"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0,3,0,3"/>
+      </Style>
+      <Style x:Key="ReminderTool" TargetType="Button" BasedOn="{StaticResource MacGlyph}">
+        <Setter Property="Margin" Value="3,0"/>
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+  <Grid Background="{DynamicResource MacMain}" x:Name="Surface">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="SideWidth" Width="280" MinWidth="236" MaxWidth="358"/>
+      <ColumnDefinition Width="1"/>
+      <ColumnDefinition Width="*" MinWidth="338"/>
+    </Grid.ColumnDefinitions>
+    <Grid x:Name="Sidebar" Background="{DynamicResource MacSidebar}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="51"/>
+        <RowDefinition Height="32"/>
+        <RowDefinition Height="17"/>
+        <RowDefinition Height="196"/>
+        <RowDefinition Height="13"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="32"/>
+      </Grid.RowDefinitions>
+      <Grid Grid.Row="1" Margin="9,0">
+        <TextBox x:Name="Query" Style="{StaticResource MacSearch}" Tag="搜索" Padding="0,0,25,0" Height="32"
+                 MaxLength="180" AutomationProperties.Name="搜索提醒事项" ToolTip="搜索标题、备注、列表或标签  Ctrl+F"/>
+        <Button x:Name="ClearQuery" Style="{StaticResource MacGlyph}" Content="&#xE894;"
+                HorizontalAlignment="Right" Width="23" MinWidth="0" Height="22" Padding="0" Margin="0,0,6,0"
+                Visibility="Collapsed" FontSize="14" ToolTip="清除搜索" AutomationProperties.Name="清除搜索"/>
+      </Grid>
+      <UniformGrid x:Name="SmartTiles" Grid.Row="3" Rows="3" Columns="2" Margin="6,-4"/>
+      <ScrollViewer x:Name="Sources" Grid.Row="5" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="ListRows" Margin="9,0,9,10"/>
+      </ScrollViewer>
+      <Button Grid.Row="6" x:Name="AddList" Style="{StaticResource MacTool}" HorizontalAlignment="Left"
+              Margin="4,0" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="添加列表">
+        <StackPanel Orientation="Horizontal">
+          <Path Width="16" Height="16" Data="M8,1 A7,7 0 1 1 7.99,1 M4.5,8 L11.5,8 M8,4.5 L8,11.5"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
+          <TextBlock Text="添加列表" Margin="5,0,0,0" FontSize="13" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Button>
+    </Grid>
+    <GridSplitter x:Name="Divider" Grid.Column="1" HorizontalAlignment="Stretch" Margin="-2,52,-2,0"
+                  ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" Background="Transparent" Panel.ZIndex="1"
+                  AutomationProperties.Name="调整边栏宽度">
+      <GridSplitter.Template>
+        <ControlTemplate TargetType="GridSplitter">
+          <Grid Background="Transparent"><Border Width="1" Background="{DynamicResource MacBorder}"/></Grid>
+        </ControlTemplate>
+      </GridSplitter.Template>
+    </GridSplitter>
+    <Grid Grid.Column="2">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="52"/>
+        <RowDefinition Height="53"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0">
+        <Button x:Name="Create" Style="{StaticResource ReminderTool}" ToolTip="新建提醒事项  Ctrl+N" AutomationProperties.Name="新建提醒事项">
+          <Path Data="M1,9 L17,9 M9,1 L9,17" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="1.7" Width="18" Height="18" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
+        <Button x:Name="Section" Style="{StaticResource ReminderTool}" ToolTip="新建分区" AutomationProperties.Name="新建分区">
+          <Path Data="M2,3 L13,3 M6,9 L13,9 M6,15 L11,15 M2,9 L2.1,9 M2,15 L2.1,15 M17,9 L17,15 M14,12 L20,12"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="1.9" Width="22" Height="18" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
+        <Button x:Name="More" Style="{StaticResource ReminderTool}" ToolTip="更多" AutomationProperties.Name="更多">
+          <Path Data="M10,1 A9,9 0 1 1 9.99,1 M5.6,10 H6 M9.8,10 H10.2 M14,10 H14.4"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="1.6" Width="20" Height="20" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
+      </StackPanel>
+      <DockPanel Grid.Row="1" Margin="21,0,22,4" VerticalAlignment="Center">
+        <TextBlock x:Name="Count" FontSize="31" FontWeight="SemiBold" DockPanel.Dock="Right" Margin="15,0,0,0"/>
+        <TextBlock x:Name="Heading" TextTrimming="CharacterEllipsis" FontSize="29" FontWeight="Bold"
+                   VerticalAlignment="Center"/>
+      </DockPanel>
+      <Border x:Name="ContentPane" Grid.Row="2" Background="Transparent"/>
+    </Grid>
+    <StackPanel Grid.ColumnSpan="3" HorizontalAlignment="Left" VerticalAlignment="Top" Orientation="Horizontal">
+      <local:MacLights Width="88" Height="52" HorizontalAlignment="Left"/>
+      <Button x:Name="ToggleSidebar" Style="{StaticResource MacGlyph}" ToolTip="隐藏边栏" AutomationProperties.Name="显示或隐藏边栏">
+        <Path Data="M3,2 H17 Q19,2 19,4 V14 Q19,16 17,16 H3 Q1,16 1,14 V4 Q1,2 3,2 Z M7,2 V16"
+              Width="20" Height="18" Stroke="{DynamicResource MacMuted}" StrokeThickness="1.45"/>
+      </Button>
+    </StackPanel>
+    <Border Grid.ColumnSpan="3" x:Name="Suspended" Background="{DynamicResource MacMain}" Visibility="Collapsed"
+            Panel.ZIndex="2" Margin="0,52,0,0">
+      <TextBlock x:Name="StateLabel" Foreground="{DynamicResource MacMuted}" FontSize="17"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+  </Grid>
+</Window>

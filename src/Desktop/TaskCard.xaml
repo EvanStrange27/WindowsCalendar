@@ -7,6 +7,7 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="ScrollControls.xaml"/>
       </ResourceDictionary.MergedDictionaries>
+    <SolidColorBrush x:Key="CheckAccent" Color="#007AFF"/>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -60,10 +61,10 @@
               <ContentPresenter VerticalAlignment="Center"/>
             </DockPanel>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ring" Property="BorderBrush" Value="#007AFF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource CheckAccent}"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="ring" Property="Background" Value="#007AFF"/>
-                <Setter TargetName="ring" Property="BorderBrush" Value="#007AFF"/>
+                <Setter TargetName="ring" Property="Background" Value="{DynamicResource CheckAccent}"/>
+                <Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource CheckAccent}"/>
                 <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
@@ -136,7 +137,7 @@
         <Button x:Name="CheckSelection" DockPanel.Dock="Left" Content="标记完成" Foreground="{DynamicResource DayAccent}"/>
         <TextBlock x:Name="SelectionCount" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Center"/>
       </DockPanel>
-      <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer x:Name="Viewport" FocusVisualStyle="{x:Null}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Name="Rows"/>
       </ScrollViewer>
     </DockPanel>

@@ -1,0 +1,131 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using WindowsCalendar.Core;
+using WindowsCalendar.Desktop;
+using WindowsCalendar.Storage;
+
+internal static partial class ReminderChecks
+{
+    private static void EventSheets(Action<bool, string> check, string root, string? path)
+    {
+        var day = new DateTime(2031, 1, 31);
+        var book = new CalendarBook(true, DateOnly.FromDateTime(day));
+        using var db = new WorkspaceStore(Path.Combine(root, "calendar.db"));
+        var workspace = new DemoWorkspace(book, db);
+        var session = new EditorSession(workspace);
+        var sheet = new EventSheet(session, new(Day: day, NewEvent: true, Clock: new(23, 0)), null, book.Events);
+        check(sheet.StartDay.SelectedDate == day && sheet.EndDay.SelectedDate == day.AddDays(1) &&
+            sheet.StartClock.Text == "23:00" && sheet.EndClock.Text == "00:00" && !sheet.Save.IsEnabled,
+            "Create at the clicked day and time with a disabled checkmark until a title is supplied");
+        var calendar = new Calendar
+        {
+            Style = sheet.StartDay.CalendarStyle, FirstDayOfWeek = sheet.StartDay.FirstDayOfWeek,
+            DisplayDate = day, SelectedDate = day, Language = sheet.Language
+        };
+        calendar.Measure(new Size(320, 320));
+        calendar.Arrange(new Rect(0, 0, 320, 320));
+        calendar.UpdateLayout();
+        var days = WidgetChecks.Children(calendar).OfType<CalendarDayButton>().ToArray();
+        check(days.Length == 42 && days.Single(x => x.IsSelected).DataContext is DateTime date && date == day &&
+            days[0].ActualWidth >= 32 && days[0].ActualHeight >= 32, "Sheet day picker uses six full weeks with readable selection targets");
+        calendar.DisplayMode = CalendarMode.Year;
+        calendar.UpdateLayout();
+        check(WidgetChecks.Children(calendar).OfType<CalendarButton>().Count(x => x.ActualHeight >= 32) == 12,
+            "Month selection grid retains the large targets");
+        calendar.DisplayMode = CalendarMode.Month;
+        TimeOnly chosen = default;
+        var wheel = new ClockWheel(value => chosen = value);
+        wheel.Reset(new(23, 59));
+        wheel.Advance(1, 1);
+        check(chosen == new TimeOnly(23, 0), "Minute wheel wraps independently of hour");
+        wheel.Advance(0, 1);
+        check(chosen == new TimeOnly(0, 0), "Hour wheel rolls to midnight");
+        wheel.Advance(1, -1);
+        check(chosen == new TimeOnly(0, 59), "Wheel allows single-minute adjustments in either direction");
+        if (path != null)
+        {
+            Picture(path, "clock-wheel", wheel, 184, 212);
+            Picture(path, "date-picker", calendar, 320, 320);
+            Picture(path, "event-create", sheet.Shell, 440, 774);
+            sheet.Scroll.ScrollToBottom();
+            Picture(path, "event-create-more", sheet.Shell, 440, 774);
+        }
+        sheet.Subject.Text = "团队复盘";
+        sheet.Location.Text = "研讨室";
+        sheet.Notes.Text = "准备资料\r\n带上笔记";
+        sheet.First.SelectedIndex = 5;
+        sheet.Second.SelectedIndex = 7;
+        sheet.Third.SelectedIndex = 8;
+        sheet.Travel.SelectedIndex = 3;
+        sheet.Repeat.SelectedIndex = 2;
+        sheet.Url.Text = "https://example.invalid/meeting";
+        var saved = sheet.Build();
+        check(sheet.Save.IsEnabled && saved.Data.Options is { Repeat: "FREQ=WEEKLY", TravelMinutes: 15 } &&
+            saved.Data.Alarms().SequenceEqual([30, 60, 120]) && saved.Data.When!.Start.Date == day &&
+            saved.Data.When.End.Date == day.AddDays(1), "Build all fields and three alarms");
+        sheet.StartDay.SelectedDate = day.AddDays(7);
+        check(sheet.EndDay.SelectedDate == day.AddDays(8), "Moving the start date preserves the overnight duration");
+        sheet.AllDay.IsChecked = true;
+        sheet.SetAllDay();
+        check(sheet.Build().Data.When is { AllDay: true } full && full.End.Date == day.AddDays(8) &&
+            sheet.EndDay.SelectedDate == day.AddDays(7), "Inclusive all-day controls map to exclusive stored dates");
+        sheet.First.SelectedIndex = 0;
+        check(sheet.Build().Data.Alarms().SequenceEqual([60, 120]), "Removing an alarm compacts the remaining alarms");
+        check(sheet.FlushDraft() && session.Queue.Drafts.Count == 1, "Edits can be restored from an encrypted draft");
+        sheet.CommitAsync(false).GetAwaiter().GetResult();
+        check(session.Queue.Drafts.Count == 0 && book.Events.Any(e => e.Title == "团队复盘" && e.Options?.TravelMinutes == 15),
+            "Demo save uses the same queue and releases the draft");
+        var allDay = new EventSheet(session, new(Day: day, NewEvent: true, AllDay: true), null, book.Events);
+        check(allDay.AllDay.IsChecked == true && allDay.StartDay.SelectedDate == allDay.EndDay.SelectedDate, "Create from all-day lane");
+        allDay.Close();
+        var range = new EventSheet(session, new(Day: day, NewEvent: true, AllDay: true, Duration: TimeSpan.FromDays(3)),
+            null, book.Events);
+        check(range.EndDay.SelectedDate == day.AddDays(2), "All-day drag spans display both inclusive endpoints");
+        range.Subject.Text = "跨周活动";
+        range.CommitAsync(false).GetAwaiter().GetResult();
+        var trip = book.Events.Single(e => e.Title == "跨周活动");
+        var drag = new EditorRequest(Day: day.AddDays(7), Id: trip.Id, Revision: trip.Revision,
+            AllDay: true, Duration: TimeSpan.FromDays(3));
+        var stale = new EventSheet(session, drag with { Revision = trip.Revision + 1 }, trip, book.Events);
+        check(!stale.Dirty && stale.Detail.Visibility == Visibility.Visible, "Ignore outdated drag requests");
+        stale.Close();
+        var moved = new EventSheet(session, drag, trip, book.Events);
+        check(moved.Dirty && moved.Build().Data.When is { AllDay: true } movedRange &&
+            movedRange.Start.Date == day.AddDays(7) && movedRange.End.Date == day.AddDays(10) &&
+            book.Events.Single(e => e.Id == trip.Id).Start.Date == day, "Moving an all-day span opens a preview only");
+        moved.CommitAsync(false).GetAwaiter().GetResult();
+        check(book.Events.Single(e => e.Id == trip.Id).Start.Date == day.AddDays(7), "Apply only the confirmed date selection");
+        var lostTarget = new EventSheet(session, new(Day: day, NewEvent: true, Destination: "missing"), null, book.Events);
+        check(lostTarget.Sources.SelectedIndex == 0 &&
+            lostTarget.SourceNotice.Visibility == Visibility.Visible, "Missing explicit targets require an explicit choice");
+        lostTarget.Close();
+
+        DateTimeOffset start = day.AddHours(13.5);
+        var data = new ItemData(DemoWorkspace.Work, "周末观影 · 提前取票并在影院门口集合，记得带上会员卡",
+            "取票后请核对厅号。稍后在附近的咖啡店见。", When: new(start, start.AddMinutes(151), DemoWorkspace.Zone),
+            Options: new(Repeat: "FREQ=DAILY;INTERVAL=10")).WithAlarms(30, 60);
+        var id = workspace.Apply(new(Guid.NewGuid(), Guid.NewGuid(), 0, data), start).Change.ItemId.ToString("N");
+        var movie = book.Events.Single(e => e.Id == id) with { Accent = "#0989F7" };
+        var overlap = new Appointment("read", "领取资料", start, start, "ics:demo", "社区活动", Accent: "#FFB806",
+            Location: "https://example.invalid/info", Notes: string.Join("\n", Enumerable.Repeat("在指定的时间内携带凭证到场。", 6)),
+            Zone: "UTC", UnresolvedReminder: true) { Options = new(First: 15, Second: 60, Third: 360) };
+        var detail = new EventSheet(session, new(Id: id), movie, [movie, overlap]);
+        check(detail.Detail.Visibility == Visibility.Visible && detail.Edit.Visibility == Visibility.Visible &&
+            detail.Pattern.Text.Contains("10天") && detail.Chart.Children.Count > 5 && !detail.Dirty,
+            "Details open in read mode with schedule, recurrence and adjacent events");
+        if (path != null) Picture(path, "event-detail", detail.Shell, 440, 778);
+        detail.BeginEdit();
+        check(detail.Build().Data == data && !detail.Dirty, "Open and edit without rewriting original seconds or alarm data");
+        detail.Close();
+        var readOnly = new EventSheet(null, new(Id: overlap.Id), overlap, [movie, overlap]);
+        check(readOnly.Edit.Visibility != Visibility.Visible && !readOnly.First.IsEnabled &&
+            readOnly.Delete.Content.ToString() == "取消订阅此日历" && readOnly.DetailLocation.Children.Count == 2,
+            "Subscription has an openable URL and three read-only alarms, never a delete-event command");
+        check(!EventSheet.SafeUrl("file:///example", out _) && !EventSheet.SafeUrl("https://user@example.invalid", out _) &&
+            EventSheet.SafeUrl("https://example.invalid", out _), "Open only explicit web URLs");
+        if (path != null) Picture(path, "event-readonly", readOnly.Shell, 440, 778);
+        readOnly.Close();
+    }
+}

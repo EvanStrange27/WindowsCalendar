@@ -44,7 +44,7 @@ internal sealed class PanelState
         var state = JsonSerializer.Deserialize<PanelState>(File.ReadAllText(path)) ?? throw new JsonException();
         state.Opacity = Math.Clamp(state.Opacity, .55, 1);
         state.Scale = Math.Clamp(state.Scale, .6, 1.3);
-        if (state.Layout is < 0 or > 4) state.Layout = 0;
+        if (state.Layout is < 0 or > 5) state.Layout = 0;
         if (!Enum.IsDefined(state.TaskSize)) state.TaskSize = TaskCardSize.Medium;
         if (!Enum.IsDefined(state.TaskSort)) state.TaskSort = TaskOrder.Due;
         if (!Enum.IsDefined(state.Theme)) state.Theme = Widgets.ThemePreference.System;

@@ -39,25 +39,23 @@ public partial class TaskCard : UserControl
         this.state = state;
         this.book = book;
         InitializeComponent();
+        PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (inline == null || saving || NoteChanged || PanelWindow.Interactive(e.OriginalSource, this)) return;
+            ResetInline();
+            Render();
+        };
         if (full)
         {
             Width = Height = double.NaN;
+            Background = Brushes.Transparent;
             Paper.Visibility = HeaderBar.Visibility = Visibility.Collapsed;
             Body.Margin = new(17, 1, 13, 14);
         }
         Home.Click += (_, _) => Navigate(null);
         BindSelection();
         More.Click += (_, _) => menu();
-        Add.Click += (_, _) =>
-        {
-            if (state.Privacy || !book.Demo && state.Paused) return;
-            void OutlookTask() => Edit?.Invoke(new(NewTask: true));
-            var selected = smartList == TaskFilter.All ? listFilter : null;
-            if (accounts?.ReminderUI is { CanCreate: true } ui &&
-                (selected == null || book.ReminderLists.ContainsKey(selected)))
-                ui.Create(Add, selected, smartList, accounts.CanOpenTasks ? OutlookTask : null);
-            else OutlookTask();
-        };
+        Add.Click += (_, _) => AddFrom(Add);
         void Bind(ToggleButton button, TaskFilter filter)
         {
             button.Checked += (_, _) =>
@@ -100,14 +98,37 @@ public partial class TaskCard : UserControl
     }
 
     private string ListLabel(string id, string fallback) => accounts?.Reminders?.DisplayList(id, fallback) ?? fallback;
+    internal void AddFrom(FrameworkElement host)
+    {
+        if (state.Privacy || !book.Demo && state.Paused || Add.Visibility != Visibility.Visible || CompletedOnly) return;
+        var selected = CurrentList;
+        void OutlookTask()
+        {
+            if (book.Demo || accounts?.CanOpenTasks == true)
+                Edit?.Invoke(new(NewTask: true, Destination: selected,
+                    Day: smartList is TaskFilter.Today or TaskFilter.Scheduled ? DateTime.Today : null));
+        }
+        if (selected != null && book.ReminderLists.ContainsKey(selected))
+        {
+            if (accounts?.Reminders?.Target(selected)?.Writable == true)
+                accounts.ReminderUI?.Create(host, selected, smartList, null);
+        }
+        else if (selected == null && accounts?.ReminderUI is { CanCreate: true } ui)
+            ui.Create(host, selected, smartList, accounts.CanOpenTasks ? OutlookTask : null);
+        else OutlookTask();
+    }
+
     internal void Navigate(string? id) => Navigate(id, TaskFilter.All);
 
-    internal void Navigate(string? id, TaskFilter filter)
+    internal void Navigate(string? id, TaskFilter filter) => ShowView(id, filter);
+
+    internal bool ShowView(string? id, TaskFilter filter, bool completed = false, string query = "")
     {
-        if (state.Privacy || !CloseInline()) return;
+        if (state.Privacy || !CloseInline()) return false;
         navigating = true;
         smartList = filter;
         listFilter = id;
+        CompletedOnly = full && completed;
         TodayFilter.IsChecked = filter == TaskFilter.Today;
         ScheduledFilter.IsChecked = filter == TaskFilter.Scheduled;
         FlaggedFilter.IsChecked = filter == TaskFilter.Flagged;
@@ -115,13 +136,15 @@ public partial class TaskCard : UserControl
         navigating = false;
         selecting = false;
         selectedItems.Clear();
-        Search = "";
+        Search = query;
+        ResetGroups();
         Viewport.ScrollToTop();
         Render();
         NavigationChanged?.Invoke();
+        return true;
     }
 
-    internal void ReloadOrder() { order = null; orderError = false; }
+    internal void ReloadOrder() { order = null; orderError = false; fullOwners = null; }
 
     internal void Render()
     {
@@ -153,17 +176,17 @@ public partial class TaskCard : UserControl
         Paper.Fill = Palette.Alpha(dark ? "#242426" : "#FFFFFF", (byte)Math.Round(Math.Clamp(state.Opacity, .55, 1) * 255));
         Paper.Stroke = Palette.Color(dark ? "#1CFFFFFF" : "#14000000");
         if (Filter.ContextMenu is { } menu) { menu.IsOpen = false; Filter.ContextMenu = null; }
-        if (listFilter != null && !book.TaskLists.ContainsKey(listFilter)) listFilter = null;
-        bool multiple = book.TaskLists.Count > 0 && !state.Privacy;
+        if (listFilter != null && !book.TaskLists.ContainsKey(listFilter) &&
+            !(full && (state.Privacy || state.Paused || book.Demo && listFilter == DemoWorkspace.TaskSource))) listFilter = null;
+        bool multiple = !full && book.TaskLists.Count > 0 && !state.Privacy;
         Filter.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
         bool acrossLists = smartList != TaskFilter.All;
         Filter.Content = multiple ? new TextBlock { Text = (acrossLists || listFilter == null ? "全部" : ListLabel(listFilter, book.TaskLists[listFilter])) + " ▾",
             TextTrimming = TextTrimming.CharacterEllipsis } : null;
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var tasks = book.Tasks.Where(t => acrossLists ? t.Matches(smartList, today) : listFilter == null || t.SourceId == listFilter)
-            .Where(t => string.IsNullOrWhiteSpace(Search) || t.Title.Contains(Search, StringComparison.CurrentCultureIgnoreCase) ||
-                t.Notes?.Contains(Search, StringComparison.CurrentCultureIgnoreCase) == true ||
-                t.List.Contains(Search, StringComparison.CurrentCultureIgnoreCase))
+        var tasks = book.Tasks.Where(t => acrossLists ? t.Matches(smartList, today) :
+                listFilter == null || ListId(t) == listFilter)
+            .Where(MatchesQuery)
             .DistinctBy(t => (t.SourceId, t.Id)).ToArray();
         var done = tasks.Count(t => t.Completed);
         bool unconnected = !book.Demo && book.TaskList == null;
@@ -195,7 +218,8 @@ public partial class TaskCard : UserControl
         if (state.Paused) origin += " · 暂停";
         Caption.ToolTip = origin;
         if (ContextMenu != null) ContextMenu.IsOpen = false;
-        ContextMenu = state.Privacy && full ? null : SortMenu(!state.Privacy && !unconnected);
+        ContextMenu = full && (state.Privacy || !book.Demo && state.Paused || unconnected)
+            ? null : SortMenu(!state.Privacy && !unconnected);
         if (state.Privacy || !book.Demo && state.Paused)
         {
             selectedItems.Clear();
@@ -205,6 +229,8 @@ public partial class TaskCard : UserControl
         }
         SelectionBar.Visibility = selecting ? Visibility.Visible : Visibility.Collapsed;
         Rows.Children.Clear();
+        ResultCount = 0;
+        if (full && (state.Privacy || !book.Demo && state.Paused)) return;
         if (unconnected) { shown = []; selectedItems.Clear(); }
         if (unconnected && !state.Privacy && !state.Paused)
         {
@@ -215,13 +241,14 @@ public partial class TaskCard : UserControl
                 () => ConnectRemindersRequested?.Invoke(), hint));
             Rows.Children.Add(new SourcePrompt(SourceKind.Outlook, dark,
                 () => ConnectRequested?.Invoke(), accounts?.OutlookHint));
+            RecoverOrphan();
             return;
         }
         if (!state.Privacy)
         {
-            var visible = Sorted(tasks.Where(t => !t.Completed || expanded)).ToArray();
+            var visible = Sorted(tasks.Where(t => CompletedOnly ? t.Completed : !t.Completed || expanded)).ToArray();
+            ResultCount = CompletedOnly || !string.IsNullOrWhiteSpace(Search) ? visible.Length : tasks.Length - done;
             shown = visible;
-            SyncSelection();
             var reminders = accounts?.Reminders;
             (bool Completed, string? Name, string? List, string? SectionId) Section(Todo t)
             {
@@ -229,7 +256,8 @@ public partial class TaskCard : UserControl
                     return (t.Completed, name, t.SourceId, item.SectionId);
                 return (t.Completed, null, null, null);
             }
-            foreach (var section in visible.GroupBy(Section)
+            if (full) AddFullRows(visible, AddRow);
+            else foreach (var section in visible.GroupBy(Section)
                 .OrderBy(g => g.Key.Completed).ThenBy(g => g.Key.Name != null))
             {
                 if (section.Key.Name is { } name)
@@ -239,10 +267,12 @@ public partial class TaskCard : UserControl
                 var group = section.ToArray();
                 foreach (var task in group) AddRow(task, group);
             }
+            SyncSelection();
             if (CurrentList is { } selected && reminders?.Target(selected) is { } target && Search.Length == 0)
                 foreach (var section in target.List.Sections.Where(s => !visible.Any(t => reminders.Item(t.Id)?.SectionId == s.Id)))
-                    Rows.Children.Add(new TextBlock { Text = section.Name, ToolTip = "空分区", FontWeight = FontWeights.SemiBold,
-                        Foreground = (Brush)Resources["DayAccent"], FontSize = 14, Margin = new(2, 7, 0, 7) });
+                    Rows.Children.Add(full ? FullSection(section.Name, "空分区") :
+                        new TextBlock { Text = section.Name, ToolTip = "空分区", FontWeight = FontWeights.SemiBold,
+                            Foreground = (Brush)Resources["DayAccent"], FontSize = 14, Margin = new(2, 7, 0, 7) });
             void AddRow(Todo task, Todo[] group)
             {
                 var item = task.IsReminder ? reminders?.Item(task.Id) : null;
@@ -250,11 +280,12 @@ public partial class TaskCard : UserControl
                 if (item?.ParentId != null) row.Margin = new Thickness(18, 0, 0, 0);
                 bool open = inline?.Id == task.Id && inline.SourceId == task.SourceId && !selecting && (book.Demo || !state.Paused);
                 bool decorated = open || ListStyle;
-                if (state.TaskSort == TaskOrder.Manual && !selecting && !open) AddGrip(row, task, group);
+                if (state.TaskSort == TaskOrder.Manual && !selecting) AddGrip(row, task, group);
                 var check = new CheckBox { Width = 28, IsChecked = selecting ? selectedItems.Contains(task.Id) : task.Completed,
                     VerticalAlignment = VerticalAlignment.Top,
                     IsEnabled = selecting || (task.IsReminder ? item is { Recurring: false } && ui?.CanEdit(item) == true :
                         book.Demo || toggleTargets?.Contains(task.Id) == true) };
+                if (full && !selecting) check.Resources["CheckAccent"] = ListBrush(task.SourceId);
                 AutomationProperties.SetName(check, task.Title);
                 // UI Automation toggles the value without raising Click.
                 void Preview(object sender, RoutedEventArgs args)
@@ -322,6 +353,7 @@ public partial class TaskCard : UserControl
                 if (decorated)
                     foreach (var marker in row.Children.OfType<FrameworkElement>().Where(x => x is not CheckBox && x.Cursor != Cursors.SizeNS))
                     {
+                        if (full) DockPanel.SetDock(marker, Dock.Right);
                         marker.VerticalAlignment = VerticalAlignment.Top;
                         marker.Margin = new(0, 8, 4, 0);
                     }
@@ -345,7 +377,7 @@ public partial class TaskCard : UserControl
                     date.TextAlignment = TextAlignment.Right;
                     date.ToolTip = (due == null ? "无截止日" : $"{due:yyyy/M/d} 截止") + "\n" + alarm;
                 }
-                if (!open && (!decorated || due != null || alarm.Length > 0))
+                if (!open && !full && (!decorated || due != null || alarm.Length > 0))
                 {
                     DockPanel.SetDock(date, Dock.Right);
                     if (decorated) { date.VerticalAlignment = VerticalAlignment.Top; date.Margin = new(5, 7, 1, 0); }
@@ -378,8 +410,9 @@ public partial class TaskCard : UserControl
                 if (decorated)
                 {
                     var body = new StackPanel { Margin = new(0, 0, 0, 5) };
-                    var source = task.SourceId != null ? ListLabel(task.SourceId, task.List) : task.List;
-                    label.FontSize = full ? 16 : 15;
+                    var source = full ? FullLabel(task) : task.SourceId != null ? ListLabel(task.SourceId, task.List) : task.List;
+                    label.FontSize = full ? 14.5 : 15;
+                    if (full) label.TextWrapping = TextWrapping.Wrap;
                     if (open)
                     {
                         label.TextWrapping = TextWrapping.Wrap;
@@ -392,13 +425,16 @@ public partial class TaskCard : UserControl
                         edit.Content = overview;
                         overview.Children.Add(label);
                         void Description(string text) => overview.Children.Add(new TextBlock { Text = text,
-                            FontSize = full ? 14 : 13, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis,
+                            FontSize = 13, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis,
                             Margin = new(0, 1, 0, 0) });
                         if (!string.IsNullOrWhiteSpace(task.Notes))
                             Description(task.Notes.Trim().ReplaceLineEndings(" "));
-                        Description(source);
+                        if (full) AddFullMetadata(overview, task, item, source, muted, red);
+                        else Description(source);
                         body.Children.Add(edit);
                     }
+                    if (full) body.Children.Add(new Border { Height = 1, Margin = new(4, 3, 0, -3),
+                        Background = (Brush)Resources["Line"], Opacity = .62 });
                     row.Children.Add(body);
                 }
                 else row.Children.Add(edit);
@@ -418,9 +454,12 @@ public partial class TaskCard : UserControl
                 if (open) RestoreFocus(row);
             }
         }
+        RecoverOrphan();
         if (Rows.Children.Count == 0)
-            Rows.Children.Add(new TextBlock { Foreground = muted, FontSize = 16, Margin = new Thickness(0,25,0,0),
-                Text = state.Privacy ? "已隐藏内容" : !book.Demo && book.TaskList == null ?
+            Rows.Children.Add(new TextBlock { Foreground = muted, FontSize = 16, Margin = new Thickness(0,full ? 135 : 25,0,0),
+                HorizontalAlignment = full ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+                Text = state.Privacy ? "已隐藏内容" : Search.Length > 0 ? "未找到提醒事项" :
+                    CompletedOnly ? "没有已完成的提醒事项" : !book.Demo && book.TaskList == null ?
                     "已暂停读取" : smartList switch
                     {
                         TaskFilter.Today => "今天没有未完成的待办", TaskFilter.Scheduled => "还没有计划的待办",
