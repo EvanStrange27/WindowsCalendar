@@ -4,7 +4,7 @@
     <RootNamespace>WindowsCalendar.ICloud</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="Reminders/bridge.py;Reminders/wc_session.py;Reminders/wc_read.py;Reminders/wc_sections.py;Reminders/wc_rules.py;Reminders/wc_notes.py;Reminders/wc_write.py;Reminders/Install.ps1;Reminders/requirements.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Reminders/bridge.py;Reminders/wc_session.py;Reminders/wc_read.py;Reminders/wc_sections.py;Reminders/wc_rules.py;Reminders/wc_notes.py;Reminders/wc_native_note.py;Reminders/wc_write.py;Reminders/Install.ps1;Reminders/requirements.txt" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Core/Core.csproj" />
     <InternalsVisibleTo Include="ICloud.Tests" />
     <InternalsVisibleTo Include="Desktop.Tests" />

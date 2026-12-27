@@ -17,6 +17,7 @@ from pyicloud.services.notes.exceptions import (
 )
 from wc_session import Failure, NOTES_DB, allowed, dpapi
 from wc_read import opaque
+import wc_native_note as native
 
 TRASH = "TrashFolder-CloudKit"
 DEFAULT = "DefaultFolder-CloudKit"
@@ -115,18 +116,19 @@ def changes(service, types, keys, reverse):
 def read_detail(service, name, handles, extended=None):
     # Check the same record that the SDK decodes, including read-only rich documents.
     lookup = service._lookup_note_record
-    private = False
+    snapshot = None
 
     def capture(*args, **kwargs):
-        nonlocal private
-        record = lookup(*args, **kwargs)
-        private = record.recordName == name and service._is_private_record(record)
-        return record
+        nonlocal snapshot
+        # Use the very same record for decoding, revision and shape checks.
+        snapshot = lookup(*args, desired_keys=None, require_single=True)
+        return snapshot
 
     with patch.object(service, "_lookup_note_record", capture):
         note = service.get(name, with_attachments=False)
     require(note.id == name, "identity")
-    return note, dict(detail(service, note, handles, extended), isPrivate=private)
+    private = snapshot is not None and snapshot.recordName == name and service._is_private_record(snapshot)
+    return note, dict(detail(service, note, handles, extended, snapshot), isPrivate=private)
 
 
 def body_text(note):
@@ -139,7 +141,7 @@ def body_text(note):
     return "" if text == note.title else text
 
 
-def detail(service, note, handles, extended=None):
+def detail(service, note, handles, extended=None, snapshot=None):
     require(not note.is_locked, "lockedNote")
     result = summary(note, handles)
     result.update(body=body_text(note), editable=False, version=None)
@@ -149,6 +151,14 @@ def detail(service, note, handles, extended=None):
     # Moving a record doesn't require flattening its document. Use the same
     # privacy, revision, ancestry and linked-object checks as the SDK's move.
     try:
+        if native.applies(snapshot):
+            device = native.inspect(service, snapshot, note)
+            result.update(movable=True, version=result["revision"], editable=device.editable)
+            if device.editable:
+                result["body"] = device.body
+            if extended is not None:
+                extended.append(device)
+            return result
         record, source = service._require_write_note(note.id, tag, existing_image=None)
         raw = record.fields.get_value("TextDataEncrypted")
         if not isinstance(raw, bytes) or source != note.folder_id:
@@ -276,6 +286,8 @@ def execute(service, session, handles, query):
     with one_write(service, session):
         if action == "create":
             ack = service.create_note(title, body, folder_id=folder)
+        elif extended and isinstance(extended[0], native.NativeNote):
+            ack = native.submit(service, extended[0], folder, action, title, body)
         elif action == "update" and current.get("inlineEdit"):
             require(title == current["title"], "complex")
             old, new = text_change(current["body"], body.removesuffix("\n"))

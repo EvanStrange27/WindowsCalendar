@@ -1,5 +1,6 @@
 """Run explicitly in the pinned Python environment. No network, Apple account or user data."""
 import base64
+import gzip
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -432,6 +433,114 @@ class TestNotes(unittest.TestCase):
                     self.assertRaisesRegex(session.Failure, code):
                 self.request("browse")
             self.assertFalse(self.session.sent)
+
+    def device_record(self, title="晨间", body="看书📚", folder="private-folder", rich=False):
+        from pyicloud.services.notes.protobuf import notes_pb2 as pb
+        text = title + ("\n" + body if body else "")
+        doc = validate_rich_document(base64.b64decode(encode_new_note(title, "").body))
+        content = doc.document.note
+        content.note_text = text
+        total = len(text.encode("utf-16-le")) // 2
+        content.timestamp.clock[0].replica_clock[0].clock = total
+        content.substring[1].length = total
+        del content.attribute_run[:]
+        for index, line in enumerate(text.splitlines(keepends=True)):
+            run = content.attribute_run.add(length=len(line.encode("utf-16-le")) // 2, timestamp=123)
+            run.paragraph_style.paragraph_uuid = uuid4().bytes
+            if index == 0:
+                run.paragraph_style.style_type = pb.STYLE_TYPE_TITLE
+                run.paragraph_style.writing_direction_paragraph = 1
+            elif rich:
+                run.font_weight = 1
+        raw = gzip.compress(doc.SerializeToString(), mtime=0)
+        def encrypted(b):
+            return write.field("ENCRYPTED_BYTES", base64.b64encode(b).decode(), True)
+        date = write.field("TIMESTAMP", 1700000000000)
+        rec = record("Note/device", TitleEncrypted=encrypted(title.encode()), SnippetEncrypted=encrypted(body.encode()),
+                     TextDataEncrypted=encrypted(raw), FoldersModificationDate=date, CreationDate=date,
+                     Folder=write.reference(folder), Folders=write.field("REFERENCE_LIST", [write.reference(folder)["value"]]),
+                     ModificationDate=date, PaperStyleType=write.field("INT64", 1), Deleted=write.field("INT64", 0),
+                     ReplicaIDToNotesVersionDataEncrypted=encrypted(b"replica"))
+        rec.recordName, rec.recordChangeTag = "private-record", "start"
+        return rec
+
+    def test_native_edit_roundtrip(self):
+        from wc_native_note import _document, _edit, inspect
+        for before, after in [("看书📚", "看书📚，去公园"), ("一二三", "一🚌三"), ("明天", ""),
+                              ("", "正文"), ("第一行\n", "\n第二行\n"), ("甲乙", "前甲乙"), ("留下", "留")]:
+            with self.subTest(body=after):
+                rec = self.device_record(body=before)
+                with patch.object(self.service, "_lookup_note_record", return_value=rec), \
+                        patch.object(self.service, "_folder_name", return_value=None), patch.object(self.service, "_verify_note_source_folder"):
+                    note = self.service.get(rec.recordName)
+                    native = inspect(self.service, rec, note)
+                self.assertTrue(native.editable)
+                self.assertEqual(native.body, before)
+                first = native.document.document.note.attribute_run[0].SerializeToString()
+                _edit(native, note.title, after)
+                data = _document(gzip.compress(native.document.SerializeToString()))
+                self.assertEqual(data.document.note.note_text, note.title + "\n" + after)
+                self.assertEqual(first, data.document.note.attribute_run[0].SerializeToString())
+                _edit(native, "旅行", after + "！")
+                data = _document(gzip.compress(native.document.SerializeToString()))
+                self.assertEqual(data.document.note.note_text, "旅行\n" + after + "！")
+
+    def test_native_read_write_move(self):
+        initial = self.device_record()
+        for action in ("open", "update", "trash", "restore"):
+            with self.subTest(action=action):
+                self.session.sent = False
+                source = self.device_record(folder=notes.TRASH) if action == "restore" else initial
+                destination = notes.TRASH if action == "trash" else "private-folder"
+                target = self.device_record(body="一起看书📚" if action == "update" else "看书📚", folder=destination)
+                target.recordChangeTag = "after"
+                def submit(record, folder, fields):
+                    self.assertIs(record, source)
+                    self.assertEqual(folder, destination)
+                    self.assertEqual(fields["PaperStyleType"].value, 1)
+                    self.assertEqual(base64.b64decode(fields["ReplicaIDToNotesVersionDataEncrypted"].value), b"replica")
+                    raw = base64.b64decode(fields["TextDataEncrypted"].value)
+                    if action != "update":
+                        self.assertEqual(raw, source.fields.get_value("TextDataEncrypted"))
+                    else:
+                        self.assertEqual(notes.native._document(raw).document.note.note_text, "晨间\n一起看书📚")
+                    self.session.sent = True
+                    return SimpleNamespace(id=source.recordName, record_change_tag="after")
+                args = dict(title="晨间", body="一起看书📚") if action == "update" else {}
+                if action == "restore":
+                    args["folder"] = self.folder
+                with patch.object(self.service, "_lookup_note_record", side_effect=[source, target]), \
+                        patch.object(self.service, "_folder_name", return_value=None), patch.object(self.service, "_verify_note_source_folder"), \
+                        patch.object(self.service, "_verify_private_folder_chain"), \
+                        patch.object(self.service, "_submit_note_update", side_effect=submit):
+                    row = self.request(action, **args)["selected"]
+                    self.assertTrue(row["movable"] and row["editable"] and row["isPrivate"])
+                    self.assertEqual(row["trash"], action == "trash")
+                    self.assertEqual(self.session.sent, action != "open")
+
+    def test_native_protection(self):
+        for kind in ("stale", "shared", "folder", "unrecognised", "locked", "styled", "truncated"):
+            with self.subTest(kind=kind):
+                rec = self.device_record(rich=kind == "styled")
+                if kind == "shared":
+                    rec.publicPermission = "READ_ONLY"
+                if kind == "folder":
+                    del rec.fields["Folders"]
+                if kind == "unrecognised":
+                    rec.fields["Other"] = rec.fields["PaperStyleType"]
+                if kind == "locked":
+                    rec.recordType = "PasswordProtectedNote"
+                if kind == "truncated":
+                    rec.fields["TextDataEncrypted"] = rec.fields["SnippetEncrypted"]
+                with patch.object(self.service, "_lookup_note_record", return_value=rec), \
+                        patch.object(self.service, "_folder_name", return_value=None), patch.object(self.service, "_verify_note_source_folder"), \
+                        self.assertRaises(session.Failure):
+                    self.request("update", version="old" if kind == "stale" else read.opaque(
+                        "revision", "unit", "private-record", "start"), title="晨间", body="测试")
+                self.assertFalse(self.session.sent)
+        for bad in (gzip.compress(b"x" * (notes.native.LIMIT + 1)), gzip.compress(b"x") + b"trailing"):
+            with self.assertRaises(ValueError):
+                notes.native._document(bad)
 
     def test_plain_replica_metadata(self):
         source = self.item()

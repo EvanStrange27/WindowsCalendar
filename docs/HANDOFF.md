@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.28 · 修复手机创建的备忘录。** 接续 `607f5cd`。为无短标识的私人记录及 gzip 文档保留原段落、历史和元数据。桌面无感同步约束已写入 AGENTS.md。执行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 37 项通过。用 `dotnet build` 构建隔离宿主并运行指定笔记往返，备份后按原标识修改、移至最近删除、恢复，重新读取全部原字段一致，见验收。运行 `node scripts/Build-Docs.cjs`。未对照手机显示。下一步接入后台队列、侧栏、编辑器和托盘全局同步，再按约定更新本机预览。
+
 **P6.27 · 本机已更新并核对真实笔记。** 代码 [5b02d61](https://github.com/EvanStrange27/WindowsCalendar/commit/5b02d6149a4bd0ac9a72dd55f94bea18fddf3ba9)。在首轮发现启动缩放问题后，仅补跑 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyStartup`，新包版本、图标、自检、缩放、重启、MCP 重连、来源范围和托盘均通过。用 `Get-FileHash` 和 ZIP 条目核对旧版 505 件及新版 506 件。检查无待处理操作和编辑窗口，备份 11 件后从设置正常退出，替换 11 件、新增 1 件，离线自检通过后以原路径 `--restart --settings` 重启。日历、提醒事项、备忘录快捷方式均从桌面实开，窗口图标和日期直达通过。再次核对 `Get-Process`、`wcal.exe system status --json`、`wcal.exe describe --json` 和新开 stdio 的 `tools/list`、`system_status`。原账户、布局和权限保留，仍为 24 个工具。
 
 用户允许用临时笔记测试。仅在账户 1 的默认私人文件夹创建一条随机标记的测试笔记，桌面编辑和回读、CLI 版本核对及反向修改、窗口自动刷新、重新打开缓存、桌面移入最近删除均通过。CLI 与 MCP 按测试标识复查正常列表为空。未改已有笔记，未清空最近删除。仅在隔离数据上验证断网、冲突和新建文件夹。没有改动网络或退出 Outlook。设置检查显示最新稳定版 v0.1.3，无更高签名版可做在线自升级。未打标签或发布。下一次实际正式版更新时核对跨版本安装及回退。本次只补验收记录，无需再次重启。
