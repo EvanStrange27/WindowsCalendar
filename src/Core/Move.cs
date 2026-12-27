@@ -4,7 +4,7 @@ public sealed partial class ChangeQueue
 {
     // A move is a separate, explicitly confirmed operation. The entry remains bound to
     // its original source until the provider verifies the destination AND the old path.
-    public Operation BeginMove(SourceBinding from, SourceBinding to, ItemChange edit, DateTimeOffset now)
+    public Operation BeginMove(SourceBinding from, SourceBinding to, ItemChange edit, DateTimeOffset now, bool desktop = false)
     {
         if (edit.WholeSeries || from.Id == to.Id || from.Kind != to.Kind || !IsCurrent(from) || !IsCurrent(to) ||
             edit.Data.SourceId != from.Id || edit.MoveTo != to.Id || edit.Delete ||
@@ -12,7 +12,7 @@ public sealed partial class ChangeQueue
             Item(edit.ItemId) is not { Value.Deleted: false, Value.Link: { Missing: false, Observed: null,
                 Base: { Editable: true, Recurring: false } remote } } row ||
             row.Revision != edit.ExpectedRevision || row.Value.Data != edit.Baseline || remote.Data != edit.Baseline ||
-            Outstanding.Any(o => o.Change.ItemId == edit.ItemId || o.State == DispatchState.Sending &&
+            Outstanding.Any(o => o.Change.ItemId == edit.ItemId || !desktop && o.State == DispatchState.Sending &&
                 (o.Change.Data.SourceId == from.Id || o.Change.Data.SourceId == to.Id ||
                  o.Change.MoveTo == from.Id || o.Change.MoveTo == to.Id)) ||
             drafts.TryGetValue(edit.ItemId, out var draft) && draft.Value.RequestId != edit.RequestId)
@@ -23,7 +23,8 @@ public sealed partial class ChangeQueue
         // the new physical identity. A refused move leaves that draft at the original.
         SaveDraft(edit);
         var change = edit with { RequestId = Guid.NewGuid(), Data = remote.Data, StrictVersion = true };
-        var op = new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
+        var op = desktop ? new Operation(Guid.NewGuid(), change, DispatchState.Queued, now) { Desktop = true } :
+            new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
         store.Commit(new StoreEdit(Section.Operation, op.Id, 0, op));
         requests.Add(change.RequestId, new(op.Id, 1, op));
         return op;
@@ -39,6 +40,8 @@ public sealed partial class ChangeQueue
             Item(change.ItemId) is not { Value.Deleted: false } row ||
             attempt.Remote == null || row.Value.Link?.Base != attempt.Remote)
             throw new ChangeRejected("CONFLICT");
+        if (op.Desktop && receipt.Result == Delivery.NotSent)
+            return Complete(op, Delivery.NotSent, DateTimeOffset.UtcNow, receipt.RetryAfter);
         if (receipt.Result is Delivery.Conflict or Delivery.NotSent)
             return Update(op with { State = DispatchState.Failed });
         if (receipt.Result != Delivery.Verified || receipt.Item is not { Editable: true, Recurring: false } item ||

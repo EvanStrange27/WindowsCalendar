@@ -14,6 +14,8 @@ internal sealed class EditorSession
     private readonly Action changed;
     internal ChangeQueue Queue { get; }
     internal bool Local => demo != null;
+    internal DesktopDelivery? Desktop { get; set; }
+    internal void Repaint() { if (active()) changed(); }
     internal string? Calendar { get; }
     internal IReadOnlyDictionary<string, string>? CalendarColors { get; init; }
     internal string? TaskList { get; }
@@ -84,7 +86,7 @@ internal sealed class EditorSession
     {
         if (!targets.TryGetValue(edit.Data.SourceId, out var source)) return false;
         if (Local) return true;
-        if (!active() || !Queue.IsCurrent(source) || Pending(edit.ItemId) != null) return false;
+        if (!active() || !Queue.IsCurrent(source) || Pending(edit.ItemId) != null || Queue.SeriesPending(edit.ItemId)) return false;
         if (edit.ExpectedRevision == 0)
             return source.Kind == SourceKind.Outlook || WritableCalendars.Contains(source.Id);
         return Queue.Item(edit.ItemId) is
@@ -102,17 +104,15 @@ internal sealed class EditorSession
         return edit with { StrictVersion = true };
     }
 
-    internal async Task<Operation?> QuickAsync(EditorRequest request, CancellationToken ct)
+    internal ItemChange? QuickChange(EditorRequest request)
     {
-        ct.ThrowIfCancellationRequested();
         var edit = QuickTarget(request);
         var data = edit.Data;
         if (request.Command == ItemCommand.Delete)
         {
             edit = edit with { Delete = true };
-            if (Local) return demo!.Apply(edit, DateTimeOffset.UtcNow);
-            if (!Deletable.Contains(data.SourceId)) throw new ChangeRejected("FORBIDDEN");
-            return await DeleteVerifiedAsync(edit, ct);
+            if (!Local && !Deletable.Contains(data.SourceId)) throw new ChangeRejected("FORBIDDEN");
+            return edit;
         }
         if (request.Command == ItemCommand.Move && request.Destination is { } target && target != data.SourceId
             && Destinations(edit).Contains(target))
@@ -138,11 +138,79 @@ internal sealed class EditorSession
             edit = edit with { Data = data };
         }
         else throw new ChangeRejected("TARGET_REQUIRED");
+        return edit;
+    }
+
+    internal async Task<Operation?> QuickAsync(EditorRequest request, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (QuickChange(request) is not { } edit) return null;
+        if (!Local && edit.Delete) return await DeleteVerifiedAsync(edit, ct);
         var op = Apply(edit, DateTimeOffset.UtcNow);
         return Local ? op : await DeliverAsync(op, ct);
     }
 
-    internal Operation Apply(ItemChange edit, DateTimeOffset now)
+    internal Operation Stage(ItemChange edit, DateTimeOffset now)
+    {
+        if (Local || !edit.Delete && !edit.WholeSeries) return Apply(edit, now, desktop: !Local);
+        if (!CanEdit(edit)) throw new ChangeRejected("FORBIDDEN");
+        var source = targets[edit.Data.SourceId];
+        DeliveryAttempt pending;
+        if (edit.Delete)
+        {
+            if (!Deletable.Contains(source.Id)) throw new ChangeRejected("FORBIDDEN");
+            pending = Queue.BeginDeletion(source, edit, now, desktop: true);
+        }
+        else
+        {
+            SourceBinding? destination = null;
+            if (!WritableCalendars.Contains(source.Id) || edit.MoveTo is { } to &&
+                (!Destinations(edit).Contains(to) || !WritableCalendars.Contains(to) || !targets.TryGetValue(to, out destination)))
+                throw new ChangeRejected("FORBIDDEN");
+            pending = Queue.BeginSeries(source, edit, now, destination, desktop: true);
+        }
+        changed();
+        return pending.Operation;
+    }
+
+    internal Task<Operation> Schedule(Operation operation) => Local ? Task.FromResult(operation) :
+        Desktop?.Start(this, operation) ?? (operation.Desktop ? DispatchAsync(operation, default) : DeliverAsync(operation, default));
+
+    internal async Task<Operation> DispatchAsync(Operation operation, CancellationToken ct, DateTimeOffset? now = null)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edit = operation.Change;
+        if (!operation.Desktop || !active() || send == null || !targets.TryGetValue(edit.Data.SourceId, out var source) ||
+            !Queue.IsCurrent(source) || edit.Delete && !Deletable.Contains(source.Id) ||
+            source.Kind == SourceKind.ICloud && !edit.Delete && edit.MoveTo == null && !WritableCalendars.Contains(source.Id))
+            throw new ChangeRejected("FORBIDDEN");
+        SourceBinding? destination = null;
+        if (edit.MoveTo is { } to && (!targets.TryGetValue(to, out destination) || !Queue.IsCurrent(destination) ||
+            !MoveTargets.TryGetValue(source.Id, out var allowed) || !allowed.Contains(to)))
+            throw new ChangeRejected("TARGET_REQUIRED");
+        var attempt = Queue.BeginDesktop(source, destination, edit.RequestId, now ?? DateTimeOffset.UtcNow);
+        if (attempt == null)
+        {
+            Repaint();
+            return Queue.Find(edit.RequestId) ?? throw new ChangeRejected("CONFLICT");
+        }
+        Operation result;
+        if (edit.WholeSeries)
+        {
+            DeliveryReceipt receipt;
+            try { receipt = await send(attempt, ct); }
+            catch (Exception) { receipt = new(Delivery.Uncertain); }
+            result = Queue.FinishSeries(attempt, receipt);
+        }
+        else result = await SendAsync(attempt, ct);
+        if (result.State == DispatchState.Confirmed && (edit.WholeSeries || edit.Data.Options?.Repeat != null) &&
+            active() && !ct.IsCancellationRequested)
+            await RefreshAsync(ct, retainSnapshot: true);
+        else if (edit.WholeSeries) Repaint();
+        return result;
+    }
+
+    internal Operation Apply(ItemChange edit, DateTimeOffset now, bool desktop = false)
     {
         if (!CanEdit(edit)) throw new ChangeRejected("FORBIDDEN");
         if (demo != null) return demo.Apply(edit, now);
@@ -159,11 +227,11 @@ internal sealed class EditorSession
         if (edit.MoveTo is { } to)
         {
             if (!Destinations(edit).Contains(to)) throw new ChangeRejected("FORBIDDEN");
-            var move = Queue.BeginMove(targets[edit.Data.SourceId], targets[to], edit, now);
+            var move = Queue.BeginMove(targets[edit.Data.SourceId], targets[to], edit, now, desktop);
             changed();
             return move;
         }
-        var op = Queue.Submit(edit, now);
+        var op = Queue.Submit(edit, now, desktop: desktop);
         changed();
         return op;
     }
@@ -243,6 +311,7 @@ internal sealed class EditorSession
         if (refresh == null || !active()) throw new ChangeRejected("FORBIDDEN");
         if (!retainSnapshot) foreach (var source in targets.Values) Queue.Suspend(source);
         try { await refresh(ct); }
+        catch (OperationCanceledException) when (retainSnapshot && ct.IsCancellationRequested) { throw; }
         catch
         {
             foreach (var source in targets.Values) Queue.Suspend(source);

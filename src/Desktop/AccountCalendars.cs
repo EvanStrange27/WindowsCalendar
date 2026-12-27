@@ -98,7 +98,7 @@ internal sealed partial class AccountWorkspace
     {
         if (selection == null) return;
         var selected = selection.Visible.ToDictionary(c => visible[c.Id].Id);
-        var local = Queue.Items.Where(r => selected.ContainsKey(r.Value.Data.SourceId) && !r.Value.Deleted &&
+        var local = Queue.DesktopItems().Where(r => selected.ContainsKey(r.Value.Data.SourceId) && !r.Value.Deleted &&
             r.Value.Link?.Missing != true).Select(row =>
         {
             var item = row.Value.Data;

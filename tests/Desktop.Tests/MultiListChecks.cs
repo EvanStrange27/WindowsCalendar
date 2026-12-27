@@ -104,13 +104,13 @@ internal static class MultiListChecks
         view.EditorRequested += (channel, selection, request) =>
         {
             var session = owner.OutlookEditor(channel, selection, () => true, () => { });
-            var editor = new AgendaWindow(session, owner.Backup, confirm: _ => true);
+            var editor = new AgendaWindow(session, owner.Backup);
             editor.Open(request);
             check(editor.Source.IsEnabled && editor.Source.SelectedItem as string == "House" && second.Added == 0,
                 "New-task form starts with the chosen default");
             editor.Subject.Text = "second";
             Click(editor.Save);
-            WaitUntil(() => !editor.Busy);
+            WaitUntil(() => !editor.Busy && editor.Delivery.IsCompleted);
             check(second.Added == 1 && second.Item?.Subject == "second" && first.Added == 0 &&
                 book.Tasks.Count == 2 && owner.TaskToggleTargets().Count == 2, "Add only to the chosen list");
             editor.Open(new(original.Id));
@@ -119,14 +119,14 @@ internal static class MultiListChecks
             editor.Subject.Text = "revised first";
             editor.Done.IsChecked = true;
             Click(editor.Save);
-            WaitUntil(() => !editor.Busy);
+            WaitUntil(() => !editor.Busy && editor.Delivery.IsCompleted);
             check(first.Item is { Subject: "revised first", Complete: true } && first.Saves == 2 &&
                 second.Item is { Subject: "second", Complete: false } && second.Saves == 1 &&
                 book.Tasks.Single(t => t.Id == original.Id).Completed, "Complete and edit only on the original list");
             first.Item!.Subject = "remote first";
             second.Item!.Subject = "remote second";
             Click(editor.Reload);
-            WaitUntil(() => !editor.Busy);
+            WaitUntil(() => !editor.Busy && editor.Delivery.IsCompleted);
             check(book.Tasks.Count == 2 && book.Tasks.All(t => t.Title.StartsWith("remote ")) &&
                 book.Tasks.Any(t => t.Id == original.Id), "Refresh both selected folders while preserving local ids");
             editor.Close();

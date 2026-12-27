@@ -113,6 +113,7 @@ internal sealed partial class App : Application
             var saved = new SavedConnections(directory);
             accounts = new AccountWorkspace(book, () =>
                 new WorkspaceStore(Path.Combine(directory, "workspace.sqlite")), saved);
+            desktopDelivery = new(UseDesktop, desktopChanges, () => interaction.Token, WaitForUndo, syncWarnings, accounts.Backup);
             connections = new AccountConnections(saved, CreateICloud, CreateOutlook, UpdateConnectionHint) { Warnings = syncWarnings };
             subscriptions = new SubscriptionManager(saved, book) { Warnings = syncWarnings };
             subscriptions.Changed += RefreshAccount;
@@ -431,14 +432,19 @@ internal sealed partial class App : Application
         }
         if (request.NewTask || request.Id != null && book.Tasks.Any(task => task.Id == request.Id))
         {
-            if (!accounts.CanOpenTasks || connections?.Outlook?.TryOpenEditor(request) != true) OpenOutlook();
+            if (accounts.CanOpenTasks && connections?.Outlook?.TryOpenEditor(request) == true) return;
+            if (connections?.Outlook is { } tasks && CurrentEditor(SourceKind.Outlook) is { } session)
+                EditAccount(tasks, session, request);
+            else OpenOutlook();
         }
         else if (request.NewEvent || request.Day != null ||
             request.Id != null && book.Events.Any(item => item.Id == request.Id))
         {
             if (!accounts.CanOpenCalendars || connections?.Cloud?.TryOpenEditor(request) != true)
             {
-                if (request.Id != null && IsEventSheet(request)) ShowSheet(null, request);
+                if (connections?.Cloud is { } calendar && CurrentEditor(SourceKind.ICloud) is { } session)
+                    EditAccount(calendar, session, request);
+                else if (request.Id != null && IsEventSheet(request)) ShowSheet(null, request);
                 else OpenICloud();
             }
         }
@@ -470,7 +476,11 @@ internal sealed partial class App : Application
         outlook ??= new OutlookTaskReader();
         var window = new OutlookWindow(outlook, (batch, track) =>
         {
-            try { accounts!.ReadOutlook(batch, track); }
+            try
+            {
+                accounts!.ReadOutlook(batch, track);
+                if (track) Dispatcher.BeginInvoke(() => ResumeDesktop(SourceKind.Outlook), DispatcherPriority.Background);
+            }
             finally { RefreshAccount(); }
         }, () =>
         {
@@ -484,6 +494,7 @@ internal sealed partial class App : Application
             var session = accounts!.OutlookEditor(reader, folder, AccountActive, RefreshAccount);
             EditAccount(window, session, request);
         };
+        window.TrackingEnded += () => StopSharing(SourceKind.Outlook);
         window.Track.Unchecked += (_, _) => StopSharing(SourceKind.Outlook);
         window.Closed += (_, _) => StopSharing(SourceKind.Outlook);
         return window;
@@ -502,7 +513,12 @@ internal sealed partial class App : Application
         {
             await Task.WhenAll(connections!.RefreshAllAsync(), accounts!.Reminders!.RefreshAllAsync(),
                 subscriptions!.RefreshAsync());
-            if (!token.IsCancellationRequested) syncWarnings.Success("global");
+            if (!token.IsCancellationRequested)
+            {
+                ResumeDesktop(SourceKind.Outlook);
+                ResumeDesktop(SourceKind.ICloud);
+                syncWarnings.Success("global");
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception) { if (!token.IsCancellationRequested) syncWarnings.Failed("global", "全局"); }
@@ -562,6 +578,7 @@ internal sealed partial class App : Application
     private void EditAccount(Window owner, EditorSession session, EditorRequest request)
     {
         if (!AccountActive() || accountEditor != null) return;
+        session.Desktop = desktopDelivery;
         if (IsEventSheet(request))
         {
             if (request.NewEvent && session.WritableCalendars.Length == 0)
@@ -601,7 +618,11 @@ internal sealed partial class App : Application
         }, saved: saved);
         window.TrackedRead += (selection, snapshot, from, until) =>
         {
-            try { accounts!.ReadCalendars(selection, snapshot, from, until); }
+            try
+            {
+                accounts!.ReadCalendars(selection, snapshot, from, until);
+                Dispatcher.BeginInvoke(() => ResumeDesktop(SourceKind.ICloud), DispatcherPriority.Background);
+            }
             finally { RefreshAccount(); }
         };
         window.EditorRequested += (client, selected, request) =>
@@ -677,6 +698,20 @@ internal sealed partial class App : Application
         }
     }
 
+    private bool finishing;
+    private bool Sending => desktopDelivery?.Writing == true || eventSheet?.Busy == true || accounts?.Reminders?.Writing == true;
+
+    private async Task FinishAfterWriteAsync(bool restart, Func<bool>? install)
+    {
+        finishing = true;
+        try
+        {
+            while (Sending && !exiting) await Task.Delay(120);
+            if (!exiting) Finish(restart, install);
+        }
+        finally { finishing = false; }
+    }
+
     private void Finish(bool restart, Func<bool>? install = null)
     {
         if (exiting || install != null && (approving || confirmation != null || automation?.HasActiveRequests == true)) return;
@@ -686,9 +721,9 @@ internal sealed partial class App : Application
             else { agenda.Show(); agenda.Activate(); }
             return;
         }
-        if (sendingQuick || eventSheet?.Busy == true || accounts?.Reminders?.Writing == true)
+        if (Sending)
         {
-            MessageBox.Show("正在保存桌面操作，请稍后再退出。", "WindowsCalendar");
+            if (!finishing) _ = FinishAfterWriteAsync(restart, install);
             return;
         }
         if (eventSheet?.CanExit() == false || remindersWindow?.CanExit() == false || notesWindow?.Flush() == false)

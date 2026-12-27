@@ -5,7 +5,7 @@ public sealed partial class ChangeQueue
     // A series change is journaled against the selected occurrence without replacing
     // that row with the master's date. Only a full refresh can enumerate the new set.
     public DeliveryAttempt BeginSeries(SourceBinding target, ItemChange change, DateTimeOffset now,
-        SourceBinding? destination = null)
+        SourceBinding? destination = null, bool desktop = false)
     {
         change.Data.Validate();
         if (!change.WholeSeries || !change.StrictVersion || change.Delete || change.MoveTo != destination?.Id ||
@@ -25,10 +25,11 @@ public sealed partial class ChangeQueue
         var siblings = entries.Values.Where(r => r.Value.Data.SourceId == target.Id &&
             r.Value.Link?.Base.UniqueId == prior.UniqueId).Select(r => r.Id).ToHashSet();
         if (drafts.Keys.Any(siblings.Contains) || Outstanding.Any(o => siblings.Contains(o.Change.ItemId) ||
-            o.State == DispatchState.Sending && (o.Change.Data.SourceId == target.Id || o.Change.MoveTo == target.Id ||
+            !desktop && o.State == DispatchState.Sending && (o.Change.Data.SourceId == target.Id || o.Change.MoveTo == target.Id ||
                 destination != null && (o.Change.Data.SourceId == destination.Id || o.Change.MoveTo == destination.Id))))
             throw new ChangeRejected("CONFLICT");
-        var operation = new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
+        var operation = desktop ? new Operation(Guid.NewGuid(), change, DispatchState.Queued, now) { Desktop = true } :
+            new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
         store.Commit(new StoreEdit(Section.Operation, operation.Id, 0, operation));
         requests.Add(change.RequestId, new(operation.Id, 1, operation));
         return new(target, operation, prior, destination);
@@ -46,6 +47,8 @@ public sealed partial class ChangeQueue
             attempt.Remote is not { UniqueId.Length: > 0 } prior || !Matches(attempt.Target) ||
             attempt.Target.Id != change.Data.SourceId || Item(change.ItemId)?.Value.Link?.Base != prior)
             throw new ChangeRejected("CONFLICT");
+        if (operation.Desktop && receipt.Result == Delivery.NotSent)
+            return Complete(operation, Delivery.NotSent, DateTimeOffset.UtcNow, receipt.RetryAfter);
         var state = receipt.Result switch
         {
             Delivery.Verified when destination != null && receipt.Item is { } copy &&

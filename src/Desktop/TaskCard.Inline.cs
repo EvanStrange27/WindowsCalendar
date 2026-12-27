@@ -180,7 +180,7 @@ public partial class TaskCard
         }
         var box = notesBox = new TextBox
         {
-            Text = outlook ? outlookNote ?? (accounts?.CanOpenTasks == true ? "正在读取备注…" : "请连接清单以读取备注") : notes,
+            Text = outlook ? outlookNote ?? (accounts?.CanOpenTasks == true ? "" : "请连接清单以读取备注") : notes,
             TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 22,
             MaxHeight = full ? 300 : small ? 39 : 135, IsReadOnly = !canEdit || conflict || saving,
             MaxLength = 4096, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.Transparent,

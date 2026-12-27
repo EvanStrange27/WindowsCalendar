@@ -46,7 +46,6 @@ internal partial class AgendaWindow : Window
     private readonly EditorSession workspace;
     private readonly Action backup;
     private readonly Func<EditReview, ReviewAction> decide;
-    private readonly Func<ItemChange, bool> confirm;
     private readonly CancellationTokenSource lifetime = new();
     private bool closed;
     internal bool Busy { get; private set; }
@@ -56,21 +55,19 @@ internal partial class AgendaWindow : Window
     private string[] sourceIds = [];
     private DateTime? filter;
     private Guid? undoId;
-    private CancellationTokenSource? deleteDelay;
+    internal Task Delivery { get; private set; } = Task.CompletedTask;
     private bool loading, dirty;
     private string Hint => workspace.Local ? "仅保存在本机演示区。草稿自动保存，按 Ctrl+S 提交修改。" :
-        "表单修改先存草稿，点保存时确认。条目右键快捷操作直接生效。";
+        "表单修改自动存为草稿。按 Ctrl+S 完成编辑。";
 
     internal AgendaWindow(DemoWorkspace workspace, Action backup, Func<EditReview, ReviewAction>? decide = null)
         : this(new EditorSession(workspace), backup, decide) { }
 
-    internal AgendaWindow(EditorSession workspace, Action backup, Func<EditReview, ReviewAction>? decide = null,
-        Func<ItemChange, bool>? confirm = null)
+    internal AgendaWindow(EditorSession workspace, Action backup, Func<EditReview, ReviewAction>? decide = null)
     {
         this.workspace = workspace;
         this.backup = backup;
         this.decide = decide ?? Ask;
-        this.confirm = confirm ?? Confirm;
         InitializeComponent();
         Mode.Text = workspace.Provider;
         if (!workspace.Local)
@@ -79,7 +76,7 @@ internal partial class AgendaWindow : Window
             NewEvent.Visibility = workspace.WritableCalendars.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             NewTask.Visibility = workspace.TaskLists.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             NewEvent.Margin = new Thickness(8, 0, 0, 0);
-            Save.Content = "核对并保存";
+            Save.Content = "完成";
             if (workspace.TaskLists.Length > 0)
             {
                 TaskHelp.Visibility = Visibility.Visible;
@@ -144,9 +141,8 @@ internal partial class AgendaWindow : Window
 
     internal void HidePrivate()
     {
-        deleteDelay?.Cancel();
         ItemMenus.ClearCut();
-        foreach (var dialog in OwnedWindows.OfType<Window>().Where(w => w is ReviewWindow or ConfirmWindow).ToArray())
+        foreach (var dialog in OwnedWindows.OfType<Window>().Where(w => w is ReviewWindow).ToArray())
             dialog.Close();
         Hide();
     }
@@ -169,7 +165,7 @@ internal partial class AgendaWindow : Window
         EndLabel.Text = AllDay.IsChecked == true ? "最后一天" : "结束";
         if (!workspace.Local && current is { ExpectedRevision: > 0 } item && Source.SelectedIndex >= 0 &&
             workspace.Pending(item.ItemId) == null)
-            Save.Content = sourceIds[Source.SelectedIndex] != item.Data.SourceId ? "核对并移动" : "核对并保存";
+            Save.Content = sourceIds[Source.SelectedIndex] != item.Data.SourceId ? "移动" : "完成";
     }
 
     internal void Open(EditorRequest request)
@@ -233,7 +229,7 @@ internal partial class AgendaWindow : Window
                     if (request.Due != null) Due.SelectedDate = request.Due.Value.ToDateTime(TimeOnly.MinValue);
                 }
             }
-            Message.Text = workspace.Local ? "请核对后保存。" : "这只是待办预览。点「核对并保存」并确认后才会写入 Outlook。";
+            Message.Text = workspace.Local ? "请核对后保存。" : "点「完成」即可返回待办列表。";
         }
         else
         {
@@ -264,7 +260,7 @@ internal partial class AgendaWindow : Window
             var after = span.AllDay ? span.End.Date : span.End.LocalDateTime;
             return first < filter.Value.AddDays(1) && (span.IsPoint ? first >= filter.Value : after > filter.Value);
         }
-        return workspace.Queue.Items.Where(r => !r.Value.Deleted && r.Value.Link?.Missing != true &&
+        return workspace.Queue.DesktopItems().Where(r => !r.Value.Deleted && r.Value.Link?.Missing != true &&
             Listed(r.Value.Data) && OnDate(r.Value.Data) &&
             r.Value.Data.Title.Contains(Search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase));
     }
@@ -320,7 +316,7 @@ internal partial class AgendaWindow : Window
         var content = new StackPanel();
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
-        var suffix = status != null ? "  ·  " + StateText(status.State)
+        var suffix = status != null ? status.State is DispatchState.Queued or DispatchState.Sending ? "" : "  ·  " + StateText(status.State)
             : recurring ? workspace.CanEdit(change) ? "  ·  重复 · 仅此一次" : "  ·  重复 · 只读" : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
         content.Children.Add(new TextBlock { Text = details + "  ·  " + workspace.Name(data.SourceId) + suffix,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -348,7 +344,7 @@ internal partial class AgendaWindow : Window
     private async void MenuAction(EditorRequest request)
     {
         if (closed || Busy) return;
-        if (!request.Direct || request.Command == ItemCommand.Delete) { Open(request); return; }
+        if (!request.Direct) { Open(request); return; }
         if (!FlushChanges()) return;
         SetBusy(true);
         try
@@ -362,17 +358,10 @@ internal partial class AgendaWindow : Window
                 request = selected;
             }
             if (closed || !IsVisible) return;
-            var result = await workspace.QuickAsync(request, lifetime.Token);
-            if (closed || result == null) return;
-            SelectItem(result.Change.ItemId.ToString("N"));
-            Message.Text = result.State switch
-            {
-                DispatchState.Confirmed => "已保存并读回。",
-                DispatchState.LocalOnly => "已保存在本机演示区。",
-                DispatchState.Failed => "未能保存，请检查来源及权限。",
-                _ => StateText(result.State)
-            };
-            Protect(backup);
+            if (workspace.QuickChange(request) is not { } change) return;
+            var operation = workspace.Stage(change, DateTimeOffset.UtcNow);
+            if (workspace.Local) { ClearForm(); RefreshList(); Protect(backup); }
+            else HandOff(operation);
         }
         catch (OperationCanceledException) { }
         catch (ChangeRejected) { if (!closed) Message.Text = "记录已变化或已有草稿，请先核对。"; }
@@ -445,8 +434,8 @@ internal partial class AgendaWindow : Window
         Fields.IsEnabled = workspace.CanEdit(item);
         Source.IsEnabled = choosing || Fields.IsEnabled && (sourceIds.Length > 1 || item.MoveTo != null);
         if (item.MoveTo != null && Source.SelectedIndex < 0) SourceHint.Text = "原目标不可用，请重新选择";
-        Save.IsEnabled = Fields.IsEnabled || pending?.State == DispatchState.Queued;
-        if (!workspace.Local) Save.Content = pending?.State == DispatchState.Queued ? "确认重试" : "核对并保存";
+        Save.IsEnabled = Fields.IsEnabled || pending is { Desktop: false, State: DispatchState.Queued };
+        if (!workspace.Local) Save.Content = pending is { Desktop: false, State: DispatchState.Queued } ? "重试" : "完成";
         Done.IsEnabled = workspace.Local || !newItem;
         Empty.Visibility = Visibility.Collapsed;
         Form.Visibility = Visibility.Visible;
@@ -647,75 +636,50 @@ internal partial class AgendaWindow : Window
         return true;
     }
 
-    private bool Confirm(ItemChange change)
-    {
-        string target = workspace.Name(change.Data.SourceId);
-        if (change.MoveTo is { } to) target += "  →  " + workspace.Name(to);
-        var preview = new ConfirmWindow(workspace.Provider, target, change) { Owner = this };
-        return preview.ShowDialog() == true;
-    }
-
     private static string StateText(DispatchState state) => state switch
     {
-        DispatchState.Queued => "已保存到本机，尚未发出",
-        DispatchState.Sending => "正在提交",
+        DispatchState.Queued or DispatchState.Sending => "",
         DispatchState.NeedsReview => "结果待核对，请勿重复新建",
         DispatchState.Conflict => "版本冲突，请重新核对",
         _ => "已保存"
     };
 
-    private async void SaveClick(object sender, RoutedEventArgs e)
+    private void SaveClick(object sender, RoutedEventArgs e)
     {
         if (Busy || closed || !Save.IsEnabled || current == null) return;
-        Operation? operation = null;
-        if (!Protect(() =>
+        Protect(() =>
         {
-            if (workspace.Pending(current.ItemId) is { State: DispatchState.Queued } pending)
-            {
-                if (pending.NotBefore > DateTimeOffset.UtcNow) { Message.Text = "请稍后再核对并重试。"; return; }
-                if (confirm(pending.Change)) operation = pending;
-            }
-            else SaveForm(op => operation = op);
-        }) || operation == null || workspace.Local || closed) return;
+            if (workspace.Pending(current.ItemId) is { Desktop: false, State: DispatchState.Queued } pending)
+                HandOff(pending);
+            else SaveForm(op => { if (!workspace.Local) HandOff(op); });
+        });
+    }
 
-        SetBusy(true);
-        Message.Text = "已保存到本机，正在核对并提交…";
+    private void HandOff(Operation operation)
+    {
+        dirty = false;
+        saveTimer.Stop();
+        ClearForm();
+        RefreshList();
+        if (IsVisible) Close();
+        Delivery = DeliverAsync(operation);
+    }
+
+    private async Task DeliverAsync(Operation operation)
+    {
         try
         {
-            var result = await workspace.DeliverAsync(operation, lifetime.Token);
-            if (closed) return;
-            var id = operation.Change.ItemId;
-            if (operation.Change.MoveTo != null)
-            {
-                SelectItem(id.ToString("N"));
-                Message.Text = result.State switch
-                {
-                    DispatchState.Confirmed when workspace.Queue.Drafts.Any(d => d.ItemId == id) =>
-                        "已移动。其他修改仍在草稿中，请核对后保存。",
-                    DispatchState.Confirmed => "已移动并核对原位置和新位置。",
-                    DispatchState.Failed => "未能移动，请重新核对来源、权限和服务器支持情况。已保留草稿。",
-                    _ => "移动结果待核对。请检查原位置和目标位置，可能同时保留两份，请勿重复移动。"
-                };
-                Protect(backup);
-            }
-            else if (result.State == DispatchState.Conflict && workspace.Queue.Item(id)?.Value.Link?.Observed is { CanEditHere: true })
-            {
-                LoadForm(workspace.ReopenConflict(result));
-                Message.Text = "版本冲突。已保留草稿，再次保存时可核对差异。";
-            }
-            else
-            {
-                LoadForm(workspace.Edit(id.ToString("N")));
-                Message.Text = result.State == DispatchState.Confirmed
-                    ? workspace.TaskLists.Length > 0 ? "已写入 Outlook 并读回。手机同步状态请在手机核对。" : "iCloud 已确认。"
-                    : StateText(result.State);
-            }
+            var result = await workspace.Schedule(operation);
+            if (closed || current != null) return;
+            if (result.Change.Delete) { RefreshList(); return; }
+            SelectItem(result.Change.ItemId.ToString("N"));
+            if (result.State is DispatchState.Conflict or DispatchState.NeedsReview)
+                Message.Text = StateText(result.State);
         }
         catch (Exception)
         {
-            if (!closed) Message.Text = "本机已保存，远端结果待核对。请勿重新新建。";
+            if (!closed) Message.Text = "本机已保存，远端结果待核对。请勿重复新建。";
         }
-        finally { SetBusy(false); }
     }
 
     private void SetBusy(bool value)
@@ -724,28 +688,33 @@ internal partial class AgendaWindow : Window
         if (!closed) ContentArea.IsEnabled = !value;
     }
 
-    private async void ReloadClick(object sender, RoutedEventArgs e)
+    private void ReloadClick(object sender, RoutedEventArgs e)
     {
-        if (Busy || closed || workspace.Local || !FlushChanges()) return;
-        SetBusy(true);
-        var id = current?.ItemId.ToString("N");
-        Message.Text = "正在核对来源…";
+        if (Busy || !Delivery.IsCompleted || closed || workspace.Local || !FlushChanges()) return;
+        Delivery = ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        var before = current;
         try
         {
-            await workspace.RefreshAsync(lifetime.Token);
+            await workspace.RefreshAsync(lifetime.Token, retainSnapshot: true);
             if (closed) return;
-            ClearForm();
             RefreshList();
-            Message.Text = "已从原来源重新读取。";
-            if (id != null) SelectItem(id);
+            // The user may type, change selection, or close the editor during the read.
+            if (dirty || before == null || !ReferenceEquals(current, before)) return;
+            ClearForm();
+            Message.Text = "";
+            SelectItem(before.ItemId.ToString("N"));
         }
+        catch (OperationCanceledException) when (closed) { }
         catch (Exception)
         {
             if (closed) return;
-            Fields.IsEnabled = Save.IsEnabled = Source.IsEnabled = false;
-            Message.Text = "无法完整核对来源，已暂停写入。请检查连接后重新核对。";
+            Save.IsEnabled = false;
+            Message.Text = "来源暂时不可用。可继续写草稿，稍后重新核对。";
         }
-        finally { SetBusy(false); }
     }
 
     private void SaveForm(Action<Operation> submitted)
@@ -790,19 +759,15 @@ internal partial class AgendaWindow : Window
         }
         if (change.MoveTo is { } dest && !workspace.Destinations(change).Contains(dest))
             throw new ChangeRejected("TARGET_REQUIRED");
-        if (!workspace.Local && !confirm(change))
-        {
-            if (FlushChanges()) Message.Text = "已取消写入，修改保留在本机。";
-            return;
-        }
         if (closed) return;
-        submitted(workspace.Apply(change, DateTimeOffset.UtcNow));
+        submitted(workspace.Stage(change, DateTimeOffset.UtcNow));
+        if (!workspace.Local) return;
         saveTimer.Stop();
         LoadForm(workspace.Edit(change.ItemId.ToString("N")));
         if (workspace.Local) Message.Text = review == null ? "已保存到本机演示区。" : "已合并并保存到本机演示区。";
     }
 
-    private async void DeleteClick(object sender, RoutedEventArgs e)
+    private void DeleteClick(object sender, RoutedEventArgs e)
     {
         if (Busy || !FlushChanges() || current is not { ExpectedRevision: > 0 } edit) return;
         if (workspace.Queue.Drafts.Any(d => d.ItemId == edit.ItemId))
@@ -813,62 +778,12 @@ internal partial class AgendaWindow : Window
         if (workspace.Local) { DeleteDemo(); return; }
         if (!workspace.Deletable.Contains(edit.Data.SourceId) || !workspace.CanEdit(edit)) return;
         var deletion = edit with { Delete = true, StrictVersion = true, RequestId = Guid.NewGuid() };
-        if (!confirm(deletion) || closed) return;
-        Busy = true;
-        Commands.IsEnabled = EditorBody.IsEnabled = false;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        deleteDelay = stop;
-        try
-        {
-            Message.Text = "确认删除后，关闭窗口或点撤销可取消本次删除。";
-            Undo.Visibility = Visibility.Visible;
-            for (int i = 10; i > 0; i--)
-            {
-                Undo.Content = $"撤销删除（{i} 秒）";
-                await Task.Delay(1000, stop.Token);
-            }
-            stop.Token.ThrowIfCancellationRequested();
-            if (closed || !IsVisible) return;
-            Undo.Visibility = Visibility.Collapsed;
-            deleteDelay = null;
-            Message.Text = "正在核对原件并删除…";
-            var result = await workspace.DeleteVerifiedAsync(deletion, lifetime.Token);
-            if (closed) return;
-            ClearForm();
-            RefreshList();
-            Message.Text = result.State switch
-            {
-                DispatchState.Confirmed => "已核对原位置，记录已删除。",
-                DispatchState.NeedsReview => "删除结果待核对，请勿重复删除。",
-                _ => "未能删除，请重新核对原记录和权限。"
-            };
-            Protect(backup);
-        }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
-        {
-            if (!closed) Message.Text = "已撤销，未发送删除请求。";
-        }
-        catch (Exception)
-        {
-            if (!closed) Message.Text = "请重新核对原记录和删除状态。";
-        }
-        finally
-        {
-            deleteDelay = null;
-            Busy = false;
-            if (!closed)
-            {
-                Undo.Visibility = Visibility.Collapsed;
-                Commands.IsEnabled = EditorBody.IsEnabled = true;
-            }
-        }
+        Protect(() => HandOff(workspace.Stage(deletion, DateTimeOffset.UtcNow)));
     }
 
     private void DeleteDemo() => Protect(() =>
     {
         if (!workspace.Local || current == null || current.ExpectedRevision == 0) return;
-        if (MessageBox.Show(this, "从演示区删除这条记录？10 秒内可以撤销。", "删除记录",
-            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         var item = workspace.Edit(current.ItemId.ToString("N"));
         if (item.ExpectedRevision != current.ExpectedRevision) throw new ChangeRejected("CONFLICT");
         workspace.Apply(item with { RequestId = current.RequestId, Delete = true }, DateTimeOffset.UtcNow);
@@ -891,7 +806,6 @@ internal partial class AgendaWindow : Window
 
     private void UndoClick(object sender, RoutedEventArgs e) => Protect(() =>
     {
-        if (deleteDelay != null) { deleteDelay.Cancel(); return; }
         if (undoId == null) return;
         workspace.Undo(undoId.Value, DateTimeOffset.UtcNow);
         RefreshList();

@@ -424,25 +424,26 @@ internal static class AccountWorkspaceChecks
         var snapshot = reader.ReadForSyncAsync(target).GetAwaiter().GetResult();
         owner.ReadOutlook(target, snapshot, true);
         var scanned = owner.Access.Available.Single().LastRead;
-        bool active = true, confirm = false;
+        bool active = true;
         var view = new PanelState();
         using var updates = new UpdateCheck();
         var settings = new SettingsWindow(view, book, false, () => { }, () => { }, () => { }, () => { },
             () => { }, updates, default);
-        bool pendingShown = false;
+        bool pendingTracked = false;
         var session = owner.OutlookEditor(reader, target, () => active, () =>
         {
             settings.Sync();
-            pendingShown |= settings.LastRead.Text.Contains("待处理 1");
+            pendingTracked |= book.TaskStatus?.Pending == 1;
+            check(!settings.LastRead.Text.Contains("待处理"), "Routine synchronization stays out of settings");
         });
-        var window = new AgendaWindow(session, owner.Backup, _ => ReviewAction.Local, _ => confirm);
+        var window = new AgendaWindow(session, owner.Backup, _ => ReviewAction.Local);
         void Click(Button button)
         {
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var timeout = DateTime.UtcNow.AddSeconds(6);
-            while (window.Busy && DateTime.UtcNow < timeout)
+            while ((window.Busy || !window.Delivery.IsCompleted) && DateTime.UtcNow < timeout)
                 window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
-            if (window.Busy) throw new TimeoutException("Task editor did not finish");
+            if (window.Busy || !window.Delivery.IsCompleted) throw new TimeoutException("Task editor did not finish");
         }
         window.Open(new(NewTask: true));
         check(window.NewEvent.Visibility == Visibility.Collapsed && !window.Done.IsEnabled &&
@@ -454,16 +455,15 @@ internal static class AccountWorkspaceChecks
         window.AlarmDate.SelectedDate = new DateTime(2031, 10, 4);
         window.AlarmClock.Text = "08:47:09";
         window.Priority.SelectedIndex = 2;
+        check(window.FlushChanges() && server.Saves == 0 && session.Queue.Drafts.Count == 1,
+            "Typing preserves the local draft before completion");
         Click(window.Save);
-        check(server.Saves == 0 && session.Queue.Drafts.Count == 1, "Rejected local confirmation keeps draft");
-        confirm = true;
-        Click(window.Save);
-        check(server.Saves == 1 && server.Added == 1 && window.Message.Text.Contains("已写入 Outlook") &&
-            session.Queue.Outstanding.Count == 0 && book.Tasks.Count == 1, "Confirm then read back original");
+        check(server.Saves == 1 && server.Added == 1 && !window.Message.Text.Contains("正在") &&
+            session.Queue.Outstanding.Count == 0 && book.Tasks.Count == 1, "One click and one provider readback");
         check(server.Item?.DueDate.Day == 5 && server.Item.Alarm == new DateTime(2031, 10, 4, 8, 47, 9) &&
             server.Item.Importance == 2 && server.Item.BodyReads == 0, "Dated WPF task and independent alarm round trip");
         check(book.TasksReadAt == scanned, "Saving a task must not advance the last complete Outlook scan");
-        check(pendingShown && !settings.LastRead.Text.Contains("待处理"),
+        check(pendingTracked && book.TaskStatus?.Pending == 0,
             "A pending change clears after a verified response");
         var id = book.Tasks.Single().Id;
         var state = new PanelState();

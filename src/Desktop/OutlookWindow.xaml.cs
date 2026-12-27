@@ -28,10 +28,13 @@ internal partial class OutlookWindow : Window
     private int startupRetries;
     private OutlookSelection? selection;
     private OutlookSelection? verified;
+    internal (OutlookTaskReader Reader, OutlookSelection Lists)? Applied =>
+        !closed && Track.IsChecked == true && verified != null ? (reader, verified) : null;
     private bool updatingDefault;
     private bool selectingAll;
     internal event Action<OutlookTaskReader, OutlookSelection, EditorRequest>? EditorRequested;
     internal event Action<string?>? RestoreHint;
+    internal event Action? TrackingEnded;
 
     public OutlookWindow(OutlookTaskReader reader, Action<OutlookBatch, bool> onRead,
         Action clear, SavedConnections? saved = null, TimeSpan? retryInterval = null)
@@ -336,7 +339,7 @@ internal partial class OutlookWindow : Window
     {
         if (closed || busy || editing) return null;
         if (selected == null) ResetEditor();
-        else verified = null;
+        else if (!background) verified = null;
         busy = true;
         Editor.IsEnabled = RefreshButton.IsEnabled = Folders.IsEnabled = ReadButton.IsEnabled = Track.IsEnabled =
             Reconnect.IsEnabled = NewList.IsEnabled = false;
@@ -349,7 +352,7 @@ internal partial class OutlookWindow : Window
                 SetSelection(null);
                 Track.IsChecked = false;
                 Folders.ItemsSource = null;
-                Status.Text = "正在查找经典 Outlook 的任务清单…";
+                Status.Text = "";
                 var catalog = await reader.DiscoverAsync(lifetime.Token);
                 if (closed) return null;
                 Status.Text = catalog.Message;
@@ -405,7 +408,10 @@ internal partial class OutlookWindow : Window
                 if (closed) return null;
                 if (result.State is not (OutlookState.TasksFound or OutlookState.Empty))
                 {
-                    clear();
+                    verified = null;
+                    if (background && result.State is OutlookState.Busy or OutlookState.Unavailable or OutlookState.NotRunning)
+                        TrackingEnded?.Invoke();
+                    else clear();
                     Status.Text = result.Message;
                     if (result.State == OutlookState.FolderChanged)
                     {
@@ -442,13 +448,16 @@ internal partial class OutlookWindow : Window
             return count > 0 ? OutlookState.TasksFound : OutlookState.Empty;
         }
         catch (OperationCanceledException) when (closed) { }
-        catch (ChangeRejected)
+        catch (ChangeRejected ex)
         {
-            clear();
+            verified = null;
+            if (background && ex.Code == "SOURCE_UNAVAILABLE") TrackingEnded?.Invoke();
+            else clear();
             Status.Text = "未能完整核对在线清单，已停止保存。可以取消勾选后只读查看。";
         }
         catch (Exception error) when (App.IsStorageError(error))
         {
+            verified = null;
             clear();
             Status.Text = "无法更新本机副本，请检查磁盘空间和权限。";
         }

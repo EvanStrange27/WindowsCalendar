@@ -7,20 +7,21 @@ public sealed record DeliveryReceipt(Delivery Result, RemoteItem? Item = null, T
 
 public sealed partial class ChangeQueue
 {
-    // Account deletion waits for undo before this call. Keep the original visible until the provider
-    // verifies removal. Store the sending marker first, so a crash never causes an automatic retry.
-    public DeliveryAttempt BeginDeletion(SourceBinding target, ItemChange change, DateTimeOffset now)
+    // Desktop deletion is queued during undo. The verified original stays in
+    // the store until readback proves removal. Automation already waited for undo.
+    public DeliveryAttempt BeginDeletion(SourceBinding target, ItemChange change, DateTimeOffset now, bool desktop = false)
     {
         if (change.WholeSeries || change.MoveTo != null || !change.Delete || !change.StrictVersion || change.RequestId == Guid.Empty ||
             Find(change.RequestId) != null || !IsCurrent(target) || change.Data.SourceId != target.Id ||
             drafts.ContainsKey(change.ItemId) || Outstanding.Any(o => o.Change.ItemId == change.ItemId ||
-                o.Change.Data.SourceId == target.Id && o.State == DispatchState.Sending) ||
+                !desktop && o.Change.Data.SourceId == target.Id && o.State == DispatchState.Sending) ||
             Item(change.ItemId) is not { Value.Deleted: false, Value.Link: { Missing: false, Observed: null,
                 Base: { CanEditHere: true } remote } } row ||
             row.Revision != change.ExpectedRevision || row.Value.Data != change.Data ||
             change.Data != change.Baseline || remote.Data != change.Data)
             throw new ChangeRejected("CONFLICT");
-        var operation = new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
+        var operation = desktop ? new Operation(Guid.NewGuid(), change, DispatchState.Queued, now.AddSeconds(10)) { Desktop = true } :
+            new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
         store.Commit(new StoreEdit(Section.Operation, operation.Id, 0, operation));
         requests.Add(change.RequestId, new(operation.Id, 1, operation));
         return new(target, operation, remote);
@@ -30,7 +31,7 @@ public sealed partial class ChangeQueue
     public DeliveryAttempt? BeginDelivery(SourceBinding target, Guid requestId, DateTimeOffset now, bool paused = false)
     {
         if (paused || !IsCurrent(target) || Find(requestId) is not { State: DispatchState.Queued } op ||
-            op.NotBefore > now || op.Change.Data.SourceId != target.Id || op.Change.Delete) return null;
+            op.NotBefore > now || op.Change.Data.SourceId != target.Id || op.Change.Delete || op.Change.WholeSeries || op.Change.MoveTo != null) return null;
         var change = op.Change;
         if (Outstanding.Any(o => (o.Change.Data.SourceId == target.Id && o.State == DispatchState.Sending) ||
             (o.Change.ItemId == change.ItemId && o.Change.ExpectedRevision < change.ExpectedRevision))) return null;
@@ -54,6 +55,8 @@ public sealed partial class ChangeQueue
 
         if (change.Delete)
         {
+            if (operation.Desktop && receipt.Result == Delivery.NotSent)
+                return Complete(operation, Delivery.NotSent, now, receipt.RetryAfter);
             // A failed condition or an unsent request leaves no local edit to rebase.
             var state = receipt.Result switch
             {

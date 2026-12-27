@@ -200,7 +200,7 @@ internal static partial class ReminderChecks
             CalendarOwners = new System.Collections.Generic.Dictionary<string, string?> { [source.Id] = "一", [target.Id] = "二" },
             DisplayNames = new System.Collections.Generic.Dictionary<string, string> { [source.Id] = "账户 1 · 工作", [target.Id] = "账户 2 · 居家" }
         };
-        var sheet = new EventSheet(session, new(Id: slot.Id), slot, [slot]) { Approve = _ => true };
+        var sheet = new EventSheet(session, new(Id: slot.Id), slot, [slot]);
         sheet.BeginEdit();
         check(sheet.Scope.Visibility == Visibility.Visible && !sheet.Sources.IsEnabled && sheet.Build().Data == change,
             "A single changed occurrence cannot move a series");
@@ -211,10 +211,8 @@ internal static partial class ReminderChecks
         var desired = sheet.Build();
         check(desired.MoveTo == target.Id && sheet.MoveHint.Text.Contains("整个系列"), "Explicit series move and exception warning");
         if (path != null) Picture(path, "event-series-move", sheet.Shell, 440, 778);
-        var confirmation = new ConfirmWindow("iCloud", "工作 → 居家", desired);
-        check(confirmation.Heading.Text.Contains("整个") && confirmation.Approve.Content.ToString()!.Contains("整个系列"),
-            "The final confirmation cannot be mistaken for moving only one date");
-        confirmation.Close();
+        check(desired.WholeSeries && sheet.OwnedWindows.Count == 0,
+            "The selected move scope is visible in the sheet with no second modal");
         sheet.Subject.Text = "误改";
         bool protectedEdits = false;
         try { sheet.Build(); } catch (FormatException) { protectedEdits = true; }

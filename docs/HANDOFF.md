@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.28 · 日程和 Outlook 待办。** 接续 `a6c2e6a`。桌面表单和快捷操作先持久化并更新预览，移除同步确认与等待。应用重取原来源并回读，断网时保留画面，暂停写入。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和 Desktop.Tests.dll，1335 项通过。用同一方式构建并运行 Core.Tests.dll，128 项通过。运行 `pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1`，24 个工具 94 例通过。运行 `node scripts/Build-Docs.cjs`。仅用虚构账户验证。下一步补齐只读订阅、复查备忘录边界并升级本机预览。
+
 **P6.28 · 提醒事项。** 接续 `38325b6`。编辑器完成即返回，列表、行内编辑、快捷操作、分区及批量完成使用同一份加密队列。发送前落盘，后台按版本提交，保留需核对的本机副本。删除后可从托盘撤销。执行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和 Desktop.Tests.dll，更新原有「勾选后回退」断言，1310 项通过。延迟回执、临时网络故障、无回执的重启、依赖新清单的创建及撤销使用隔离账户。没有对真实提醒事项写入。运行 `node scripts/Build-Docs.cjs`。下一步接入日历和 Outlook 后台提交，做整体验证并原位升级。
 
 **P6.28 · 备忘录后台提交和托盘。** 接续 `2680c0d`。备忘录停笔、切换、关窗都加密排队，分账户后台刷新与提交，回执丢失只回查。重排三栏、专注编辑和窄窗工具，修正旗标任务的来源对齐。新增托盘「全局同步」和无弹窗撤销。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 及 Desktop.Tests.dll（另用 `--render-reminders` 看虚构数据）。发现未应用的存储设置会阻止原只读刷新，修正后 1274 项通过，包括编辑中延迟回执、关窗、断网、撤销和隐藏的来源选择窗口。运行 `node scripts/Build-Docs.cjs`。未改公共接口。下一步将提醒事项、列表、日程和待办编辑路径都改为本机先行，核对后台失败及预览升级。

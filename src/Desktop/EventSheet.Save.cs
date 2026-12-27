@@ -66,7 +66,6 @@ internal partial class EventSheet
         suspended = value;
         if (value)
         {
-            preview?.Close();
             FlushDraft();
             if (IsVisible) WindowState = WindowState.Minimized;
         }
@@ -112,7 +111,6 @@ internal partial class EventSheet
     private void Cancel()
     {
         if (Busy || suspended) return;
-        if (settled) { Done(); return; }
         if (editing && !New)
         {
             if (DiscardChanges()) { Notice(""); ShowForm(false); }
@@ -140,21 +138,6 @@ internal partial class EventSheet
         Done();
     }
 
-    private bool Confirm(ItemChange change)
-    {
-        if (Approve != null) return Approve(change);
-        if (session!.Local && !change.Delete) return true;
-        if (session.Local)
-            return MessageBox.Show(this, LocalSeries ? $"删除「{change.Data.Title}」的整个系列？" : $"删除「{change.Data.Title}」？", "删除日程", MessageBoxButton.YesNo,
-                MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
-        string name = session.Name(change.Data.SourceId);
-        if (change.MoveTo is { } to) name += "  →  " + session.Name(to);
-        var dialog = new ConfirmWindow(session.Provider, name, change) { Owner = this };
-        preview = dialog;
-        try { return dialog.ShowDialog() == true; }
-        finally { preview = null; }
-    }
-
     internal async Task CommitAsync(bool delete)
     {
         if (Busy || suspended || closing || !delete && !Save.IsEnabled || delete && Dirty) return;
@@ -171,9 +154,7 @@ internal partial class EventSheet
         if (session == null || !canEdit || delete && (New || !session.Local && !session.Deletable.Contains(original.Data.SourceId)))
             return;
         draftTimer.Stop();
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Interaction, lifetime.Token);
-        var ct = stop.Token;
-        bool journaled = false;
+        var ct = Interaction;
         try
         {
             var change = delete ? original with { Delete = true, StrictVersion = true } : Build();
@@ -186,69 +167,27 @@ internal partial class EventSheet
             if (!session.CanEdit(change)) throw new ChangeRejected("FORBIDDEN");
             if (!change.Delete && change.MoveTo == null && change.Data == change.Baseline)
             { if (ClearDraft()) Done(); return; }
-            if (!Confirm(change) || closing || suspended) { FlushDraft(); return; }
+            ct.ThrowIfCancellationRequested();
             if ((delete || change.WholeSeries) && !ClearDraft()) return;
             Busy = true;
-            Scroll.IsEnabled = Bar.IsEnabled = false;
-            if (delete && WaitForUndo != null)
+            var operation = session.Stage(change, DateTimeOffset.UtcNow);
+            initial = FormState();
+            draftSaved = false;
+            Done();
+            if (session.Local)
             {
-                Notice("等待撤销…", false);
-                if (!await WaitForUndo("删除日程 · " + change.Data.Title, ct)) { Notice("已撤销删除。", false); return; }
+                Backup?.Invoke();
+                if (delete && WaitForUndo != null && !await WaitForUndo("", ct) && !ct.IsCancellationRequested)
+                    session.Undo(change.RequestId, DateTimeOffset.UtcNow);
             }
-            ct.ThrowIfCancellationRequested();
-            Notice("正在保存并核对…", false);
-            Operation result;
-            if (!session.Local && change.WholeSeries) result = await session.ChangeSeriesAsync(change, ct);
-            else if (!session.Local && delete) result = await session.DeleteVerifiedAsync(change, ct);
-            else
-            {
-                var operation = session.Apply(change, DateTimeOffset.UtcNow);
-                journaled = true;
-                result = session.Local ? operation : await session.DeliverAsync(operation, ct);
-            }
-            journaled = true;
-            if (result.State == DispatchState.Confirmed || session.Local)
-            {
-                bool refresh = !session.Local && (change.WholeSeries || change.Data.Options?.Repeat != null);
-                initial = FormState();
-                draftSaved = false;
-                try
-                {
-                    Backup?.Invoke();
-                    if (refresh) await session.RefreshAsync(ct, retainSnapshot: true);
-                }
-                catch (Exception)
-                {
-                    SavedNotice("写入已确认。本机备份或刷新未完成，请稍后重新读取。");
-                    return;
-                }
-                if (change.MoveTo != null && session.Queue.Drafts.Any(d => d.ItemId == change.ItemId))
-                { SavedNotice("已移动。其余修改已保留在目标日历的本机草稿中。"); return; }
-                Done();
-                return;
-            }
-            if (change.WholeSeries && result.State is DispatchState.Failed or DispatchState.Conflict)
-            {
-                Notice(change.MoveTo != null ? "系列未移动。请核对两边的日历权限及尚未保存的系列更改。" :
-                    remote?.HasExceptions == true ? "规则可能排除了已改期或取消的日期，或原件已变化。请保留这些日期并核对后再保存。" :
-                    "系列未保存。请检查开始日期和规则，或重新读取并核对原件。");
-                return;
-            }
-            SavedNotice(result.State switch
-            {
-                DispatchState.Conflict => "原件已变化或权限不足，请在日历连接中重新读取并核对。",
-                DispatchState.Failed => "未能提交。请核对来源和可用权限。",
-                DispatchState.Queued => "已保存在本机，尚未发出。请在日程与草稿窗口中继续。",
-                _ => "结果待核对。请重新读取原日历，不要重复提交。"
-            });
+            else await session.Schedule(operation);
         }
-        catch (OperationCanceledException) when (!journaled) { Notice("已取消。", false); }
+        catch (OperationCanceledException) { }
         catch (FormatException e) { Notice(e.Message); }
         catch (ArgumentOutOfRangeException) { Notice("日期超出支持范围。"); }
         catch (ChangeRejected ex)
         {
-            if (journaled) SavedNotice("结果待核对。请先重新读取日历。");
-            else Notice(ex.Code switch
+            if (!closing) Notice(ex.Code switch
             {
                 "CONFLICT" => "原件已变化，或同一日程还有草稿和待处理操作。请先核对。",
                 "INVALID_INPUT" => "请检查标题、日期、地点和备注长度。",
@@ -258,28 +197,8 @@ internal partial class EventSheet
         }
         catch (Exception)
         {
-            if (journaled || session.Queue.Find(original.RequestId) != null) SavedNotice("结果待核对，请先重新读取日历。");
-            else Notice("未能保存，请检查本机存储和连接。");
+            if (!closing) Notice("未能保存，请检查本机存储和连接。");
         }
-        finally
-        {
-            if (!closing)
-            {
-                Bar.IsEnabled = true;
-                Scroll.IsEnabled = !settled;
-            }
-            Busy = false;
-        }
-    }
-
-    private bool settled;
-    private void SavedNotice(string text)
-    {
-        settled = true;
-        initial = FormState();
-        draftSaved = false;
-        Save.Visibility = Reminder.Visibility = Edit.Visibility = Visibility.Collapsed;
-        Save.IsEnabled = false;
-        Notice(text);
+        finally { Busy = false; }
     }
 }

@@ -80,6 +80,7 @@ internal static class ConnectionChecks
                     return new ICloudClient(user, password, region, calendar);
                 }, store);
             picker.TrackedRead += account.ReadCalendars;
+            picker.TrackingEnded += () => account.StopSharing(SourceKind.ICloud);
             picker.Closed += (_, _) => account.StopSharing(SourceKind.ICloud);
             return picker;
         }
@@ -87,6 +88,7 @@ internal static class ConnectionChecks
         {
             var picker = new OutlookWindow(reader, account.ReadOutlook, account.DetachOutlook, store,
                 TimeSpan.FromMilliseconds(15));
+            picker.TrackingEnded += () => account.StopSharing(SourceKind.Outlook);
             picker.Closed += (_, _) => account.StopSharing(SourceKind.Outlook);
             return picker;
         }
@@ -145,6 +147,15 @@ internal static class ConnectionChecks
         check(account.Access.Granted.Count == 2 && account.Access.Granted.All(s =>
             !s.RefreshFailed && s.LastRead > prior[s.Id]) && !cloud.IsVisible && !outlook.IsVisible,
             "Assistant refresh completes without reopening a picker or changing the grant");
+        var lastScan = book.EventsReadAt;
+        calendar.Override = _ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
+        var missed = cloud.RefreshSelectionAsync(manual: true);
+        PumpUntil(() => missed.IsCompleted);
+        missed.GetAwaiter().GetResult();
+        check(lastScan != null && lastScan == book.EventsReadAt && !account.CanOpenCalendars &&
+            !account.Access.CanWrite(source.Id) && account.CanOpenTasks,
+            "One transient calendar outage preserves the last desktop snapshot but revokes live writes");
+        calendar.Override = null;
         sessions.SetActive(false);
         check(sessions.Cloud == null && sessions.Outlook == null && !account.CanOpenCalendars &&
             !account.CanOpenTasks && account.Access.Granted.Count == 0 && !account.Access.Locations &&

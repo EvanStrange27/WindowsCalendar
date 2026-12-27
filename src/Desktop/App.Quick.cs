@@ -10,7 +10,7 @@ namespace WindowsCalendar.Desktop;
 internal sealed partial class App
 {
     private readonly SemaphoreSlim desktopChanges = new(1, 1);
-    private bool sendingQuick;
+    private readonly DesktopDelivery? desktopDelivery;
     private CancellationTokenSource interaction = new();
 
     private void BindTaskEditing(TaskCard card)
@@ -54,6 +54,44 @@ internal sealed partial class App
         };
     }
 
+    private EditorSession? CurrentEditor(SourceKind kind)
+    {
+        if (!AccountActive() || accounts == null) return null;
+        try
+        {
+            EditorSession? session = null;
+            if (kind == SourceKind.Outlook && accounts.CanOpenTasks && connections?.Outlook?.Applied is { } outlook)
+                session = accounts.OutlookEditor(outlook.Reader, outlook.Lists, AccountActive, RefreshAccount);
+            if (kind == SourceKind.ICloud && accounts.CanOpenCalendars && connections?.Cloud?.Applied is { } calendar)
+                session = accounts.CalendarEditor(calendar.Client, calendar.Books, AccountActive, RefreshAccount);
+            if (session != null) session.Desktop = desktopDelivery;
+            return session;
+        }
+        catch (ChangeRejected) { return null; }
+    }
+
+    private void ResumeDesktop(SourceKind kind)
+    {
+        if (!AccountActive()) return;
+        try
+        {
+            if (CurrentEditor(kind) is { } session) desktopDelivery?.Resume(session);
+        }
+        catch (Exception ex) when (ex is ChangeRejected || IsStorageError(ex)) { }
+    }
+
+    private Task UseDesktop(SourceKind kind, Func<EditorSession, CancellationToken, Task> action)
+    {
+        if (!AccountActive() || accounts == null) throw new OperationCanceledException();
+        if (kind == SourceKind.Outlook && connections?.Outlook is { } tasks && tasks.Applied != null)
+            return tasks.UseVerified((reader, lists, lifetime) =>
+                action(accounts.OutlookEditor(reader, lists, AccountActive, RefreshAccount), lifetime));
+        if (kind == SourceKind.ICloud && connections?.Cloud is { } calendar && calendar.Applied != null)
+            return calendar.UseVerified((client, books, lifetime) =>
+                action(accounts.CalendarEditor(client, books, AccountActive, RefreshAccount), lifetime));
+        throw new ChangeRejected("TARGET_REQUIRED");
+    }
+
     private async void FromDesktop(EditorRequest request)
     {
         if (!request.Direct)
@@ -64,90 +102,41 @@ internal sealed partial class App
         }
         if (state.Privacy || exiting || !book.Demo && state.Paused) return;
         var token = interaction.Token;
-        // Let the original context menu close before opening a date or destination picker.
-        await Dispatcher.Yield(DispatcherPriority.Background);
         try
         {
-            await desktopChanges.WaitAsync(token);
-            try
+            if (book.Demo && (workspace == null || agenda?.FlushChanges() == false)) return;
+            var kind = book.Tasks.Any(t => !t.IsReminder && t.Id == request.Id) ? SourceKind.Outlook : SourceKind.ICloud;
+            var session = workspace != null ? new EditorSession(workspace) :
+                CurrentEditor(kind) ?? throw new ChangeRejected("TARGET_REQUIRED");
+            var edit = session.QuickTarget(request);
+            if (request.PickDate || request.Command == ItemCommand.Move && request.Destination == null)
             {
-                if (book.Demo)
-                {
-                    if (workspace == null || agenda?.FlushChanges() == false) return;
-                    await RunQuick(new EditorSession(workspace), request, token);
-                    agenda?.RefreshList();
-                }
-                else if (AccountActive() && accountEditor == null && accounts != null)
-                {
-                    if (connections?.Outlook is { } tasks && book.Tasks.Any(t => !t.IsReminder && t.Id == request.Id))
-                        await tasks.UseVerified((reader, lists, ct) => RunQuick(accounts.OutlookEditor(reader,
-                            lists, AccountActive, RefreshAccount), request, token, ct));
-                    else if (connections?.Cloud is { } calendar && book.Events.Any(e => e.Id == request.Id))
-                        await calendar.UseVerified((client, selection, ct) => RunQuick(accounts.CalendarEditor(client,
-                            selection, AccountActive, RefreshAccount), request, token, ct));
-                    else throw new ChangeRejected("TARGET_REQUIRED");
-                }
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                token.ThrowIfCancellationRequested();
+                if (await PickQuick(panel, session, edit, request, token) is not { } picked) return;
+                request = picked;
             }
-            finally { desktopChanges.Release(); }
+            token.ThrowIfCancellationRequested();
+            if (session.QuickChange(request) is not { } change) return;
+            var op = session.Stage(change, DateTimeOffset.UtcNow);
+            if (!session.Local) { _ = session.Schedule(op); return; }
+            store!.CreateRecoveryPoint();
+            agenda?.RefreshList();
+            if (change.Delete && !await WaitForUndo("", token) && !token.IsCancellationRequested)
+            {
+                session.Undo(change.RequestId, DateTimeOffset.UtcNow);
+                agenda?.RefreshList();
+            }
         }
         catch (OperationCanceledException) { }
-        catch (Exception e)
+        catch (ChangeRejected)
         {
-            if (!token.IsCancellationRequested && !exiting)
-                MessageBox.Show(e is ChangeRejected { Code: "BUSY" }
-                    ? "来源正在刷新，稍后可以再试。"
-                    : e is ChangeRejected ? "这条记录已变化、已有草稿或无法编辑，请打开详细信息核对。"
-                    : "本次保存结果待核对，请检查详细信息，勿重复操作。", "WindowsCalendar");
+            if (!token.IsCancellationRequested) RefreshAccount();
         }
-    }
-
-    private async Task RunQuick(EditorSession session, EditorRequest request, CancellationToken interactionToken,
-        CancellationToken lifetime = default)
-    {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(interactionToken, lifetime, stopping.Token);
-        var ct = stop.Token;
-        ct.ThrowIfCancellationRequested();
-        var edit = session.QuickTarget(request);
-        if (request.PickDate || request.Command == ItemCommand.Move && request.Destination == null)
+        catch (Exception ex) when (IsStorageError(ex))
         {
-            if (await PickQuick(panel, session, edit, request, ct) is not { } picked) return;
-            request = picked;
+            if (!token.IsCancellationRequested) MessageBox.Show("无法保存本机修改。请检查目录和剩余空间。", "WindowsCalendar");
         }
-        if (request.Command == ItemCommand.Move && request.Destination is { } to &&
-            session.CrossAccount(edit.Data.SourceId, to) &&
-            MessageBox.Show($"将「{edit.Data.Title}」从 {session.Name(edit.Data.SourceId)} 移到 {session.Name(to)}？\n\n" +
-                "日程及备注会复制到另一个账户。核对副本后才会删除原日程。",
-                "跨账户移动", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-            return;
-        if (request.Command == ItemCommand.Delete)
-        {
-            var label = $"{session.Name(edit.Data.SourceId)}  ·  {edit.Data.Title}";
-            if (MessageBox.Show($"删除「{label}」？", "WindowsCalendar", MessageBoxButton.YesNo,
-                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes || ct.IsCancellationRequested)
-                return;
-            if (!await WaitForUndo(label, ct)) return;
-        }
-        ct.ThrowIfCancellationRequested();
-        sendingQuick = true;
-        try
-        {
-            var result = await session.QuickAsync(request, ct);
-            if (result == null) return;
-            if (session.Local) store!.CreateRecoveryPoint();
-            else accounts!.Backup();
-            if (ct.IsCancellationRequested) return;
-            if (result.State is DispatchState.Confirmed or DispatchState.LocalOnly) return;
-            if (result.State == DispatchState.Conflict && session.Queue.Item(edit.ItemId)?.Value.Link?.Observed is { CanEditHere: true })
-                session.ReopenConflict(result);
-            MessageBox.Show(result.State switch
-            {
-                DispatchState.Conflict => "原记录已变化，未覆盖新内容。请打开详细信息核对。",
-                DispatchState.Queued => "更改只保存到了本机，请在详细信息里检查同步状态。",
-                DispatchState.Failed => "操作未完成，请检查原记录和写入权限。",
-                _ => "写入结果待核对，请检查原应用，勿重复操作。"
-            }, "WindowsCalendar");
-        }
-        finally { sendingQuick = false; }
     }
 
     internal static async Task<EditorRequest?> PickQuick(FrameworkElement anchor, EditorSession session,

@@ -40,6 +40,7 @@ internal static partial class ReminderChecks
                 catch (ReminderException e) { check(e.Code == code, $"Reject {code}"); }
             }
 
+            DesktopDeliveryChecks(check, folder.FullName, Wait);
             OfflineReminders(check, folder.FullName, Wait);
             Wait(manager.SetActiveAsync(true));
             check(fake.Calls == 0 && book.Tasks.Count == 0, "No automatic adoption or network for a new profile");

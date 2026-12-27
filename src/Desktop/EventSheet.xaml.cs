@@ -30,14 +30,12 @@ internal partial class EventSheet : Window
     private readonly bool canEdit;
     private readonly bool isSubscription;
     private readonly DispatcherTimer draftTimer = new() { Interval = TimeSpan.FromMilliseconds(650) };
-    private readonly CancellationTokenSource lifetime = new();
     private readonly ComboBox[] alarms;
     private bool loading, editing, series, closing, draftSaved;
     private object?[] initial = [];
     private DateTime? lastStart;
     private ItemData baseline;
     private int?[] priorTimes = new int?[4];
-    private Window? preview;
     private readonly List<ClockWheel> wheels = [];
 
     internal bool Busy { get; private set; }
@@ -52,7 +50,6 @@ internal partial class EventSheet : Window
     internal Func<string, CancellationToken, Task<bool>>? WaitForUndo { get; init; }
     internal CancellationToken Interaction { get; set; }
     internal bool ReminderNotesAvailable { get; set; } = true;
-    internal Func<ItemChange, bool>? Approve { get; set; }
     private bool New => appointment == null;
     private static Visibility Visible(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
 
@@ -145,7 +142,7 @@ internal partial class EventSheet : Window
         Scroll.ScrollChanged += (_, _) => UpdateHeader();
         draftTimer.Tick += (_, _) => { draftTimer.Stop(); FlushDraft(); };
         Closing += BeforeClose;
-        Closed += (_, _) => { draftTimer.Stop(); lifetime.Cancel(); lifetime.Dispose(); };
+        Closed += (_, _) => draftTimer.Stop();
         PreviewKeyDown += KeyPressed;
         ShowForm(New || request.StartEditing && canEdit && request.Revision == appointment?.Revision);
         if (appointment != null && canEdit && request.Revision == appointment.Revision &&

@@ -53,14 +53,7 @@ internal static class CalendarEditorChecks
         check(browser.Editor.Visibility == Visibility.Visible && fake.PutCount == 0, "Tracking never writes remotely");
         Click(browser.Editor);
         check(editor?.Calendar != null && editor.Name(editor.Calendar) == "工作", "Confirmed visible default");
-        var window = new AgendaWindow(editor!, owner.Backup, _ => ReviewAction.Local, item =>
-        {
-            var preview = new ConfirmWindow(editor!.Provider, editor.Name(item.Data.SourceId), item);
-            check(preview.Destination.Text.Contains("工作") && preview.Summary.Text == item.Data.Title &&
-                preview.Notes.Text == (item.Data.Notes ?? "") && !preview.Approve.IsDefault, "Review target and exact fields");
-            preview.Close();
-            return true;
-        });
+        var window = new AgendaWindow(editor!, owner.Backup, _ => ReviewAction.Local);
         window.Open(new(NewEvent: true));
         check(owner.CanOpenCalendars && browser.TryOpenEditor(new(Day: DateTime.Today)) && fake.PutCount == 0,
             "Calendar shortcut uses the verified connection without modifying any event");
@@ -73,12 +66,12 @@ internal static class CalendarEditorChecks
         void Save()
         {
             Click(window.Save);
-            Wait(() => window.Busy);
+            Wait(() => window.Busy || !window.Delivery.IsCompleted);
         }
         void Refresh()
         {
             Click(window.Reload);
-            Wait(() => window.Busy);
+            Wait(() => window.Busy || !window.Delivery.IsCompleted);
         }
         var scanned = owner.Access.Available.Min(s => s.LastRead);
         Save();
@@ -86,7 +79,7 @@ internal static class CalendarEditorChecks
             "Moving is offered without advancing the full read time");
         check(pendingShown && book.CalendarStatus is { Pending: 0, Uncertain: 0 } && book.TaskStatus == null,
             "Calendar pending count clears after a verified result without touching Outlook");
-        check(window.Message.Text.Contains("iCloud 已确认") && fake.PutCount == 1 &&
+        check(!window.Message.Text.Contains("正在") && fake.PutCount == 1 &&
             book.Events.Single().Start.LocalDateTime.Hour == 9, "Desktop conditional submit and readback");
         string original = book.Events.Single().Id;
         fake.Stored = fake.Stored!.Replace("SUMMARY:Morning", "SUMMARY:Mobile");
@@ -168,12 +161,7 @@ internal static class CalendarEditorChecks
             DateTime.Today.AddDays(181))), day.AddDays(-30), day.AddDays(181));
         var destination = owner.Access.Available.Single(t => t.Name == "生活");
         var editor = owner.CalendarEditor(client, selection, () => true, () => { });
-        string? reviewed = null;
-        var window = new AgendaWindow(editor, owner.Backup, confirm: change =>
-        {
-            reviewed = change.Data.SourceId;
-            return true;
-        });
+        var window = new AgendaWindow(editor, owner.Backup);
         window.Open(new(NewEvent: true));
         check(window.Source.Items.Count == 2 && !window.Source.Items.Contains("共享") &&
             window.Source.SelectedItem as string == "工作", "Do not offer read-only calendars in the new-event picker");
@@ -183,19 +171,19 @@ internal static class CalendarEditorChecks
             "A draft keeps the chosen destination without sending anything");
         window.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (window.Busy && DateTime.UtcNow < deadline)
+        while ((window.Busy || !window.Delivery.IsCompleted) && DateTime.UtcNow < deadline)
             window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
-        if (window.Busy) throw new TimeoutException("Calendar write did not finish");
-        check(reviewed == destination.Id && book.Events.Single().SourceId == destination.Id &&
+        if (window.Busy || !window.Delivery.IsCompleted) throw new TimeoutException("Calendar write did not finish");
+        check(book.Events.Single().SourceId == destination.Id &&
             fake.PutCount == 1 && fake.Address!.AbsolutePath.StartsWith(fake.ExpectedWritePath) && window.Source.IsEnabled,
-            "Approval and verified delivery use the selected calendar even when the default differs");
+            "A single completion uses the selected calendar even when the default differs");
         var original = book.Events.Single();
         window.Source.SelectedItem = "工作";
         check(window.FlushChanges() && editor.Queue.Drafts.Single().MoveTo == editor.Calendar && fake.MoveCount == 0,
-            "Moving is a local draft pending approval");
+            "Moving stays a local draft until the user finishes the form");
         window.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         deadline = DateTime.UtcNow.AddSeconds(5);
-        while (window.Busy && DateTime.UtcNow < deadline)
+        while ((window.Busy || !window.Delivery.IsCompleted) && DateTime.UtcNow < deadline)
             window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
         check(!window.Busy && fake.MoveCount == 1 && book.Events.Single().Id == original.Id &&
             book.Events.Single().SourceId == editor.Calendar && editor.Queue.Outstanding.Count == 0 &&

@@ -47,7 +47,7 @@ internal partial class SettingsWindow : Window
         UpdateStatus.Text = demo ? "离线演示不会连接网络。" : "从 GitHub 检查稳定版。安装前会核对签名，保留本机数据和设置。";
         RestoreHeadline(desktop);
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
-            "默认后台刷新日历和待办，iCloud 日历每 2 分钟，提醒事项每 3 分钟，Outlook 每 1 分钟。关闭窗口后继续读取并保留共享。可在「自动化权限」中设置 MCP 和 CLI 自动批准。";
+            "应用常驻时后台刷新。iCloud 日历每 2 分钟，提醒事项和备忘录每 3 分钟，Outlook 每 1 分钟。右键托盘图标可全局同步。可在「自动化权限」中设置 MCP 和 CLI 自动批准。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Automation.Visibility = Connections.Visibility;
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;

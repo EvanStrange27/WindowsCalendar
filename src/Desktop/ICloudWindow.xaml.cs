@@ -23,6 +23,9 @@ internal partial class ICloudWindow : Window
     private IReadOnlyList<CloudCalendar> catalog = [];
     private CloudCalendar? boundDefault;
     private CalendarSelection? tracked;
+    internal (ICloudSession Client, CalendarSelection Books)? Applied =>
+        !lifetime.IsCancellationRequested && Credentials.Visibility != Visibility.Visible &&
+        Track.IsChecked == true && tracked != null ? (client, tracked) : null;
     private bool editing, rebuilding, initialized, trackingPending;
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(2) };
     private DateTimeOffset retryAfter;
@@ -110,8 +113,8 @@ internal partial class ICloudWindow : Window
         if (Credentials.Visibility == Visibility.Visible && (IsVisible || client.Accounts.Count > 0)) return;
         if (DefaultBook.IsDropDownOpen || Accounts.IsDropDownOpen ||
             Watch.Visibility != Visibility.Visible) return;
-        if (reconnect.Count > 0) await RunAsync(restore: true, retry: true);
-        else if (Choices.Visibility == Visibility.Visible) await RunAsync(restore: false);
+        if (reconnect.Count > 0) await RunAsync(restore: true, retry: true, background: true);
+        else if (Choices.Visibility == Visibility.Visible) await RunAsync(restore: false, background: true);
     }
 
     internal async Task UseVerified(Func<ICloudSession, CalendarSelection, CancellationToken, Task> action)
@@ -159,7 +162,7 @@ internal partial class ICloudWindow : Window
         await RunAsync(restore: false);
     }
 
-    private async Task RunAsync(bool restore, bool retry = false)
+    private async Task RunAsync(bool restore, bool retry = false, bool background = false)
     {
         if (editing || !Proceed.IsEnabled || lifetime.IsCancellationRequested) return;
         initialized = true;
@@ -189,7 +192,10 @@ internal partial class ICloudWindow : Window
             {
                 ResetEditor();
                 ClearSkipDetails();
-                clearRead();
+                // A network outage revokes live access but leaves the last view in place.
+                // Identity, permission and selection failures must still clear it.
+                if (!background || error is not CalDavException { Retryable: true, AuthenticationRequired: false })
+                    clearRead();
                 if (!adding && error is CalDavException { Retryable: true } transient)
                 {
                     RespectRetryDelay(transient);
@@ -307,7 +313,7 @@ internal partial class ICloudWindow : Window
     {
         var previous = catalog.Count == 0 ? null : new CalendarSelection(VisibleBooks(), boundDefault);
         SavedICloud? prior = null;
-        Notice.Text = "正在查找日历…";
+        Notice.Text = "";
         await client.AddAsync(login.Account, openSession(login.Account, login.Password, login.Mainland), ct);
         try
         {

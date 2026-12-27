@@ -102,7 +102,12 @@ public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = n
 public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly, Failed }
 public enum Delivery { Verified, NotSent, Uncertain, Conflict }
 public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
-    DateTimeOffset NotBefore, int Attempts = 0);
+    DateTimeOffset NotBefore, int Attempts = 0)
+{
+    // Explicit desktop edits only. Older queues, drafts and automation approvals
+    // must never be adopted by the background desktop dispatcher.
+    public bool Desktop { get; init; }
+}
 
 /// <summary>Owned by the desktop dispatcher. No network or user interaction occurs inside a transaction.</summary>
 public sealed partial class ChangeQueue
@@ -155,7 +160,7 @@ public sealed partial class ChangeQueue
         foreach (var group in outstanding.GroupBy(o => o.Change.ItemId))
         {
             var head = group.MinBy(o => o.Change.ExpectedRevision)!;
-            if (head.State != DispatchState.Queued || head.NotBefore > now) continue;
+            if (head.Desktop || head.State != DispatchState.Queued || head.NotBefore > now) continue;
             if (head.Change.ExpectedRevision == 0 && group.All(o => o is { State: DispatchState.Queued, Attempts: 0 })
                 && group.SingleOrDefault(o => o.Change.Delete) is { } deletion)
             {
@@ -270,9 +275,9 @@ public sealed partial class ChangeQueue
         drafts.Remove(itemId);
     }
 
-    public Operation Submit(ItemChange change, DateTimeOffset now, bool localOnly = false)
+    public Operation Submit(ItemChange change, DateTimeOffset now, bool localOnly = false, bool desktop = false)
     {
-        if (change.WholeSeries || change.MoveTo != null && !localOnly) throw new ChangeRejected("TARGET_REQUIRED");
+        if (change.WholeSeries || change.MoveTo != null && !localOnly || desktop && change.Delete) throw new ChangeRejected("TARGET_REQUIRED");
         if (Find(change.RequestId) is { } previous)
             return previous.Change == change ? previous : throw new ChangeRejected("IDEMPOTENCY_MISMATCH");
         if (change.RequestId == Guid.Empty || change.ItemId == Guid.Empty || change.ExpectedRevision < 0)
@@ -296,7 +301,7 @@ public sealed partial class ChangeQueue
         var item = new LocalItem(data, change.Delete, before?.Value.Link,
             before?.Value.CreatedAt ?? (localOnly && before == null && data.When == null ? now.LocalDateTime : null));
         var op = new Operation(Guid.NewGuid(), change, localOnly ? DispatchState.LocalOnly : DispatchState.Queued,
-            change.Delete ? now.AddSeconds(10) : now);
+            change.Delete ? now.AddSeconds(10) : now) { Desktop = desktop && !localOnly };
         List<StoreEdit> edits = [
             new(Section.Entry, change.ItemId, change.ExpectedRevision, item),
             new(Section.Operation, op.Id, 0, op)
