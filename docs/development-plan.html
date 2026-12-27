@@ -218,9 +218,10 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>P6.24 · 旧版提醒事项与连接页面。</strong> 在 <code>a5275e6</code> 后为旧版私人清单接入独立的 CalDAV 条件写入。用本机授权账户的临时记录核对新建、修改、过期版本拒绝、完成、恢复、删除与清理。修正旧版日期尾部累计分钟的解析。两种 iCloud 连接使用同一清单行和账户编号规则，移除连接相互独立。执行 <code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code>、<code>dotnet run --project tests/Desktop.Tests -c Debug --no-build</code> 与 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>，分别通过 448、755、18 项。另用 <code>--render-reminders</code> 检视窗口。下一步构建、原位更新并核对本机连接与订阅周期。</p>
-<p><strong>P6.24 · 待办卡片与 ICS 刷新。</strong> 在 <code>ac313e0</code> 后固定四个筛选的位置和颜色，右键空白可选中、大、长。ICS 每本独立设置周期，缺省 24 小时。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 735 项，另用 <code>--render-reminders</code>、<code>--render-holidays</code> 检视隔离渲染。本机指定订阅待最终更新后单独调为每小时，接下来接入旧版提醒事项条件写回与账户管理。</p>
-<p><strong>P6.24 · CloudKit 原生分区。</strong> 从 <code>7f33be8</code> 继续。右键可创建或选择清单内的原生分区，也可移出。已用获准的临时清单双向验证手机与电脑、实测跨清单移动并清理。执行 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>、<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code>，17 项组件与 684 项隔离桌面检查通过。旧版清单写入另行处理，最终预览待构建。</p>
+<p><strong>P6.24 · 已原位更新至 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/79d21fc42d514f18739aed68dfc8e9f99980562e">79d21fc</a> 本机预览。</strong> 运行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，单轮验收通过。备份 12 个旧文件，安装后逐项核对全部 503 个文件并正常重启一次。已通过设置为匹配的旧版账户启用独立编辑凭据，复核两个账户的显示、周期读取、指定订阅的单独周期和原有自动化权限。手机已确认原生分区，样本已清理。详见<a href="#tests">验收记录</a>。正式版仍为 v0.1.3。未验证共享、购物清单与手机闹钟实际响铃。</p>
+<p><strong>P6.24 · 旧版提醒事项与连接页面。</strong> 在 <code>a5275e6</code> 后为旧版私人清单接入独立的 CalDAV 条件写入。用本机授权账户的临时记录核对新建、修改、过期版本拒绝、完成、恢复、删除与清理。修正旧版日期尾部累计分钟的解析。两种 iCloud 连接使用同一清单行和账户编号规则，移除连接相互独立。执行 <code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code>、<code>dotnet run --project tests/Desktop.Tests -c Debug --no-build</code> 与 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>，分别通过 448、755、18 项。另用 <code>--render-reminders</code> 检视窗口。本机复核结果见本轮预览记录。</p>
+<p><strong>P6.24 · 待办卡片与 ICS 刷新。</strong> 在 <code>ac313e0</code> 后固定四个筛选的位置和颜色，右键空白可选中、大、长。ICS 每本独立设置周期，缺省 24 小时。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 735 项，另用 <code>--render-reminders</code>、<code>--render-holidays</code> 检视隔离渲染。本机指定订阅已单独调为每小时。</p>
+<p><strong>P6.24 · CloudKit 原生分区。</strong> 从 <code>7f33be8</code> 继续。右键可创建或选择清单内的原生分区，也可移出。已用获准的临时清单双向验证手机与电脑、实测跨清单移动并清理。执行 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>、<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code>，17 项组件与 684 项隔离桌面检查通过。旧版清单写入与最终预览均已另行验收。</p>
 <p><strong>P6.23 · 已原位更新至 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/a7f10e9d2a2040a95a24336a34c884076fd1e00d">a7f10e9</a> 本机预览。</strong> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，通过单轮验收并完成备份、替换和正常重启。已在账户模式从设置导入两份本机加密登录，核对新版、旧版清单、四项筛选及首次自动刷新。既有日历、Outlook 和自动化权限保留。详见<a href="#tests">验收记录</a>。本轮正式版仍为 v0.1.3，提醒事项仅进入开发预览。后续重点是手机端通知、跨清单移动和 Apple 原生分区的兼容性。</p>
 <p><strong>P6.23 · 待办接入 iCloud 提醒事项。</strong> 从 <code>57ea3f6</code> 继续，加入新版清单的专用右键菜单、分组详情、子任务和图像上传，旧版及复杂记录只读。分区为本机功能，信息联系人由 iPhone 设置。使用 <code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 681 项隔离检查，另用 <code>--render-reminders</code>、<code>--render-widgets</code> 导出虚构界面核对图标与布局。13 项组件检查、80 个契约用例、<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 通过。在隔离目录由 WPF 表单新建获准的临时记录，重连、修改、完成、软删除后读回并确认清理。本机导入与定时读取均已复核。</p>
 <p><strong>P6.23 · 分地区保存连接。</strong> 从 <code>abac2fd</code> 继续，加入设置入口、登录与验证码、逐区导入与忘记、清单选择、三分钟刷新、暂停和隐私清理。只有主程序持有账户状态，按清单另授自动化只读权。执行 <code>dotnet build src/Desktop --no-restore -c Debug</code>、<code>dotnet run --project tests/Desktop.Tests --no-restore -c Debug</code>，通过 654 项隔离桌面检查。该步骤只涉及连接管理。</p>
@@ -290,7 +291,7 @@ article .refs{word-break:break-word}
 </tbody></table></div>
 <h4>已定的产品选择</h4>
 <ul>
-<li>日历通过 <strong>iCloud CalDAV</strong>。个人待办可来自经典 Outlook 任务对象或 <strong>iCloud 提醒事项</strong>。后者的 PyiCloud 组件按实际存储方式区分新版私人 CloudKit 和旧版只读清单。无需自建服务器、Microsoft Entra 应用注册、额外手机应用或迁移原数据。</li>
+<li>日历通过 <strong>iCloud CalDAV</strong>。个人待办可来自经典 Outlook 任务对象或 <strong>iCloud 提醒事项</strong>。后者的 PyiCloud 组件按实际存储方式区分新版私人 CloudKit 和旧版清单。旧版私人清单可另行启用带版本核验的 CalDAV 编辑。无需自建服务器、Microsoft Entra 应用注册、额外手机应用或迁移原数据。</li>
 <li>Windows 桌面面板和托盘属于同一个用户会话。关闭面板后程序继续工作，「退出」才结束本应用。托盘与设置共用一个更新流程。</li>
 <li>公开 GitHub Releases 供匿名更新。版本在维护者本机打包和校验，禁止使用 GitHub Actions 打包。普通代码推送不触发发布。</li>
 <li>「任务」仅作为 Outlook 首选候选清单。首次选定目标后按标识保存。示例名称、时区、机器环境均不得写死为用户配置。</li>
@@ -2233,6 +2234,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.24 · 本机预览与设置复核</h4>
+<ul>
+<li><input checked="" disabled="" type="checkbox"> 干净提交 <code>79d21fc</code> 运行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。独立包 SHA-256 为 <code>D26C6C6FEC4E1A356291714B6941C9C6F94C868687F7BB329DBA2E1B12E4458B</code>。通过 80 个契约样例、128 项核心、101 项 Outlook、448 项 iCloud、755 项桌面、41 项账户、157 项存储、83 项更新检查。18 个 CLI 和 MCP 工具、Codex 隔离注册、审批与撤权、模拟来源、草稿、运行时、托盘和启动器检查通过。</li>
+<li><input checked="" disabled="" type="checkbox"> 通过 <code>Get-Process</code>、<code>Get-FileHash</code>、<code>wcal.exe system status --json</code> 和本机 UI 自动化核对。原有 502 个文件匹配上轮预览，备份并替换 12 个，新增分区模块。确认无编辑、待批准、待提交和待核对的变更，从应用内正常退出，以 <code>--restart --settings</code> 原位重启一次。503 个程序文件全部与新包匹配。单实例运行，账户模式、可见窗口、权限、数据目录、快捷方式、原 Outlook 与 MCP 进程保留。原两类授权来源就绪，未新增助手授权。</li>
+<li><input checked="" disabled="" type="checkbox"> 两个连接窗口的账户显示名称和次序逐项一致，日历复选行最小高度 32。通过新版设置启用匹配的旧版私人清单编辑，独立凭据保存在提醒事项连接中。重开设置后 CalDAV 和 CloudKit 均有任务，首次后台刷新成功。验证前后本机设置摘要，原选择、布局、字体、账户和其他订阅设置保留。未在真实账户进行解绑试验，隔离目录验证了双向独立解绑。</li>
+</ul>
 <h4>P6.24 · 旧版 CalDAV 待办和账户窗口</h4>
 <ul>
 <li><input checked="" disabled="" type="checkbox"> 在允许的旧版私人清单中用随机标识建临时项。旧服务不能可靠拒绝已过期的版本，只保留读取。CalDAV 以强版本提交，实测新建、修改标题、备注、网址、优先级、定时、全天、清除字段、拒绝旧版本、完成、恢复、删除。每次结束从两种服务复核临时项消失、原有项目仍在。旧服务末位是累计分钟，修正后两个入口的全天日期和定时时间一致。未验证手机的实际闹钟通知。</li>
@@ -2243,7 +2250,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <ul>
 <li><input checked="" disabled="" type="checkbox"> 执行 <code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code>，735 项通过。0、两位数和四位数时四个筛选的横坐标一致，选中仍保留四色。右键依次切换大、长、中，卡片逻辑高度为 366、549、183。五种布局、工作区缩放、面板设置往返通过。</li>
 <li><input checked="" disabled="" type="checkbox"> 隔离目录和模拟时钟覆盖旧设置与新增订阅默认 24 小时、修改单本至 1 小时、逾期更新、失败保留副本、隐藏暂停、手动刷新、重启。<code>--render-reminders</code> 和 <code>--render-holidays</code> 检视虚构数据的卡片与逐行周期选择。</li>
-<li><input disabled="" type="checkbox"> 本机现有订阅的个别周期和预览安装在最终构建后复核。</li>
+<li><input checked="" disabled="" type="checkbox"> 在安装后的设置页把指定订阅调为 1 小时。重新打开窗口并核对本机加密设置，其余均为 24 小时，链接、颜色、可见性和代理设置保留。周期触发采用模拟时钟验证。</li>
 </ul>
 <h4>P6.24 · CloudKit 原生分区与跨清单移动</h4>
 <ul>
