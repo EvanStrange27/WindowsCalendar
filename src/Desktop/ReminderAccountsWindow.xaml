@@ -24,7 +24,6 @@
     </Border>
     <DockPanel DockPanel.Dock="Bottom" Margin="22,0,22,20">
       <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-        <ProgressBar x:Name="Working" Height="3" Margin="0,0,0,8" IsIndeterminate="True" Visibility="Collapsed"/>
         <TextBlock x:Name="Summary" TextWrapping="Wrap" Foreground="#636366" FontSize="13"
                    AutomationProperties.LiveSetting="Polite"/>
         <TextBlock x:Name="Problem" Foreground="#BB2630" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"

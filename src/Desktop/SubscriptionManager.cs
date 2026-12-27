@@ -65,6 +65,7 @@ internal sealed class SubscriptionManager : IDisposable
     private readonly Dictionary<string, Feed> feeds = [];
     private CancellationTokenSource? active;
     private bool storageFailed;
+    internal SyncWarnings? Warnings { get; init; }
 
     internal event Action? Changed;
     internal bool Busy { get; private set; }
@@ -302,8 +303,16 @@ internal sealed class SubscriptionManager : IDisposable
 
     private async Task TryReadAsync(Feed feed, CancellationToken ct)
     {
-        try { await ReadAsync(feed, ct); }
-        catch (Exception error) when (!ct.IsCancellationRequested) { feed.Error = Explain(error); }
+        try
+        {
+            await ReadAsync(feed, ct);
+            Warnings?.Success("feed:" + feed.Id);
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            feed.Error = Explain(error);
+            Warnings?.Failed("feed:" + feed.Id, "订阅日历");
+        }
     }
 
     private async Task ReadAsync(Feed feed, CancellationToken ct)

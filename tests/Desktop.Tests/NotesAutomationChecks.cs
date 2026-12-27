@@ -137,7 +137,7 @@ internal static partial class ReminderChecks
             var deleted = Result(deletion.Submit(default));
             check(deletion.Change.Delete && item.Trash && deleted.Id == id && deleted.Version == null && sends == 2,
                 "Delete is a confirmed move into Recently Deleted and does not return a writable version");
-            check(watching.CloudBody.Text.EndsWith("保留本机正在输入的文字") && !watching.CloudSave.IsEnabled &&
+            check(watching.CloudBody.Text.EndsWith("保留本机正在输入的文字") && !watching.CanSubmit &&
                 watching.CloudStatus.Text.Contains("原件已变化"),
                 "A confirmed automation deletion cannot discard or overwrite a working desktop draft");
             watching.CloudBody.Text = original;

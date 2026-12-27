@@ -281,7 +281,7 @@ internal sealed partial class PanelWindow : Window
         var owner = accounts?.Reminders?.DisplayOrder().FirstOrDefault(a => a.Number == 1).Account?.Saved?.Account;
         if (!state.Privacy && !state.Paused && owner != null && notes.Archive != null)
         {
-            try { archived = notes.Archive.Load(owner).Rows; }
+            try { archived = notes.Archive.Preview(owner).Rows; }
             catch (Exception e) when (App.IsStorageError(e)) { }
         }
         var result = new NotesCard(notes, dark, state.Privacy, state.Opacity, (id, create) =>

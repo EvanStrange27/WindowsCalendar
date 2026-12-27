@@ -12,7 +12,6 @@ internal partial class NotesWindow
     private bool Bound => cloudId != null && cloudAccount?.Saved?.Account == cloudId &&
         cloudManager is { Active: true } && cloudManager.Accounts.Contains(cloudAccount);
     private bool CanBrowse => CloudConnected || archive != null && Bound;
-    private bool Offline => archive != null && (!CloudConnected || cloudHandle == null || cloudSyncError != null);
     private bool CanDraft => archive != null && Bound && hasCatalog && !CloudBusy && !cloudUncertain && !cloudConflict;
 
     private void ConfigureAccountOnly()
@@ -25,10 +24,11 @@ internal partial class NotesWindow
         ClearCloudSelection("请连接 iCloud 账户");
     }
 
-    private NotesArchive.Snapshot? Snapshot()
+    private NotesArchive.Snapshot? Snapshot() => cloudId == null ? null : ReadPreview(cloudId);
+
+    private NotesArchive.Snapshot? ReadPreview(string owner)
     {
-        if (archive == null || cloudId == null || !Bound) return null;
-        try { return archive.Load(cloudId); }
+        try { return (archive ?? cloudSync?.Archive)?.Preview(owner); }
         catch (Exception ex) when (App.IsStorageError(ex))
         {
             archiveFailed = true;
@@ -37,31 +37,29 @@ internal partial class NotesWindow
         }
     }
 
-    private void SaveSnapshot(CloudNote? opened = null, bool complete = false, bool written = false)
+    private void RememberCloudNote(CloudNote note)
     {
-        if (archive == null || cloudId == null || !Bound || !hasCatalog) return;
+        if (cloudId == null || cloudSync == null) return;
         try
         {
-            archive.Store(cloudId, cloudFolders, cloudRows, opened, written ? draftKey : null, complete);
-            archiveFailed = false;
+            var data = cloudSync.Archive.Load(cloudId);
+            cloudSync.Archive.Store(cloudId, data.Folders,
+                data.Rows.Where(r => r.Id != note.Id).Prepend(NotesArchive.Row(note)).ToList(), note);
+            if (Snapshot() is { } preview) cloudRows = preview.Rows.ToList();
         }
-        catch (Exception e) when (App.IsStorageError(e))
-        {
-            archiveFailed = true;
-            UpdateCloudSyncLabel();
-        }
+        catch (Exception ex) when (App.IsStorageError(ex)) { archiveFailed = true; UpdateCloudSyncLabel(); }
     }
 
     private bool SaveDraft()
     {
-        if (archive == null || cloudId == null || !Bound || !CloudDirty) return false;
+        if (archive == null || cloudId == null || !CloudDirty) return false;
         try
         {
             draftKey ??= Guid.NewGuid().ToString("N");
             archive.SaveDraft(cloudId, new(draftKey, cloudNote, cloudCreating, CloudTitle.Text,
                 CloudBody.Text.ReplaceLineEndings("\n"), cloudUncertain, DateTimeOffset.Now));
             DrawCloudSources();
-            CloudStatus.Text = cloudUncertain ? "草稿已加密保存，请先核对云端结果。" : "草稿已加密保存。联网后请核对并确认上传。";
+            if (cloudUncertain) CloudStatus.Text = CloudError("uncertain");
             return true;
         }
         catch (Exception e) when (App.IsStorageError(e))
@@ -76,15 +74,18 @@ internal partial class NotesWindow
         if (CloudBusy || !ReleaseCloudInput() || Snapshot()?.Drafts.Contains(draft) != true) return;
         CancelCloudRefresh();
         PresentCloudNote(draft.Original, draft.Folder);
+        cloudLoading = true;
         draftKey = draft.Key;
         CloudTitle.Text = draft.Title;
         CloudBody.Text = draft.Body;
+        cloudLoading = false;
+        openingDraft = true;
         cloudUncertain = draft.Uncertain;
         cloudConflict = draft.Original != null && !NotesArchive.SameVersion(draft.Original,
             cloudRows.Find(n => n.Id == draft.Original.Id)) ||
             draft.Folder != null && !cloudFolders.Any(f => f.Id == draft.Folder && !f.Trash);
         CloudStatus.Text = cloudUncertain ? CloudError("uncertain") : cloudConflict ? CloudError("conflict") :
-            Offline ? "离线草稿，尚未上传。" : "草稿尚未上传，请核对后保存。";
+            "本机草稿 · 继续编辑即可同步";
         CloudControls();
     }
 
@@ -92,6 +93,8 @@ internal partial class NotesWindow
     {
         cloudAccount = account;
         cloudId = identity;
+        expandedAccounts.Add(identity);
+        cloudHandle = cloudSync?.Handle(identity);
         if (Snapshot() is { } saved)
         {
             cloudFolders = saved.Folders;
@@ -99,22 +102,22 @@ internal partial class NotesWindow
             hasCatalog = saved.Checked.HasValue;
             lastCloudSync = saved.Checked;
         }
-        ClearCloudSelection(hasCatalog ? "选择一条备忘录" : "正在连接 iCloud…");
+        ClearCloudSelection();
         DrawCloudSources();
         DrawCloudRows();
-        cloudTimer.Start();
+
     }
 
     internal async Task DefaultAccountAsync(string? id = null, bool create = false)
     {
         if (archive == null || closed || CloudBusy || cloudManager is not { Active: true } manager) return;
-        var account = manager.DisplayOrder().FirstOrDefault(a => a.Number == 1).Account;
+        var account = manager.DisplayOrder().FirstOrDefault(a => a.Account.Saved != null).Account;
         if (account?.Saved == null)
         {
             if (!Bound) ClearCloudSelection("请连接 iCloud 账户 1，或在侧栏选择账户");
             return;
         }
-        if (account != cloudAccount || !Bound) await BrowseCloudAsync(account);
+        if (account != cloudAccount || !Bound) await BrowseCloudAsync(account, preferArchive: true);
         else if (!hasCatalog && (create || id != null) && firstBrowse is { IsCompleted: false } pending)
             await pending;
         if (closed || !Bound || account != cloudAccount) return;
@@ -124,7 +127,7 @@ internal partial class NotesWindow
 
     private async Task CreateCloudFolderAsync()
     {
-        if (cloudManager == null || cloudAccount == null || !CloudAvailable || Offline || !ReleaseCloudInput()) return;
+        if (cloudManager == null || cloudAccount == null || !CloudAvailable || !ReleaseCloudInput()) return;
         CancelCloudRefresh();
         var account = cloudAccount;
         var identity = cloudId;
@@ -137,13 +140,14 @@ internal partial class NotesWindow
         if (cloudAccount != account || cloudId != identity || !CloudAvailable || prompt.Value.Length == 0) return;
         if (cloudFolders.Any(f => f.Parent == null && f.Name.Equals(prompt.Value, StringComparison.OrdinalIgnoreCase)))
         { CloudStatus.Text = "已有同名文件夹。"; return; }
-        var result = await RequestCloudAsync(new("createFolder", cloudHandle, Title: prompt.Value));
-        if (result?.CreatedFolder == null) return;
-        cloudFolders = result.Folders;
-        cloudRows = result.Rows.ToList();
-        hasCatalog = true;
-        CompleteCloudSync();
-        ShowCloudFolder(result.CreatedFolder);
-        CloudStatus.Text = "文件夹已创建并核对。";
+        if (cloudSync == null || identity == null) return;
+        try
+        {
+            var change = cloudSync.Archive.Enqueue(identity, "createFolder", null, null, prompt.Value, "", null);
+            LoadPreview();
+            ShowCloudFolder(change.Id);
+            await cloudSync.DrainAsync(account, identity);
+        }
+        catch (Exception ex) when (App.IsStorageError(ex)) { StorageFailure(); }
     }
 }

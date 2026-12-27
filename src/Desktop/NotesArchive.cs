@@ -7,26 +7,30 @@ using WindowsCalendar.ICloud.Reminders;
 namespace WindowsCalendar.Desktop;
 
 // Per verified account. Never persist sessions, CloudKit locators, or locked content.
-internal sealed class NotesArchive(string directory)
+internal sealed partial class NotesArchive(string? directory)
 {
     internal sealed record Draft(string Key, CloudNote? Original, string? Folder, string Title, string Body,
         bool Uncertain, DateTimeOffset Modified);
     internal sealed record Snapshot(string Owner, CloudFolder[] Folders, CloudNote[] Rows, CloudNote[] Opened,
-        Draft[] Drafts, DateTimeOffset? Checked);
+        Draft[] Drafts, DateTimeOffset? Checked)
+    {
+        // Older manual drafts never become queued writes on upgrade.
+        public Change[] Outbox { get; init; } = [];
+    }
     private const int Limit = 48 * 1024 * 1024;
     private readonly Dictionary<string, Snapshot> memory = new();
     internal event Action? Changed;
 
     private static byte[] Context(string owner) => Encoding.UTF8.GetBytes("WindowsCalendar.notes.archive.1." + owner);
     private string Location(string owner) =>
-        Path.Combine(directory, "Notes", Convert.ToHexString(SHA256.HashData(Context(owner))) + ".protected");
+        Path.Combine(directory!, "Notes", Convert.ToHexString(SHA256.HashData(Context(owner))) + ".protected");
 
     internal Snapshot Load(string owner)
     {
         if (memory.TryGetValue(owner, out var cached)) return cached;
-        var path = Location(owner);
+        var path = directory == null ? "" : Location(owner);
         Snapshot result = new(owner, [], [], [], [], null);
-        if (File.Exists(path))
+        if (directory != null && File.Exists(path))
         {
             using var file = File.OpenRead(path);
             if (file.Length is <= 0 or > Limit) throw new InvalidDataException();
@@ -36,7 +40,7 @@ internal sealed class NotesArchive(string directory)
             try
             {
                 result = JsonSerializer.Deserialize<Snapshot>(bytes) ?? throw new InvalidDataException();
-                if (result.Owner != owner || result.Opened.Any(n => n.Locked || !n.IsPrivate || n.Body == null) ||
+                if (result.Owner != owner || result.Outbox == null || result.Outbox.Any(c => !c.Valid) || result.Opened.Any(n => n.Locked || !n.IsPrivate || n.Body == null) ||
                     result.Rows.Any(n => n.Body != null || n.Locked && (n.Title.Length != 0 || n.Snippet.Length != 0)))
                     throw new InvalidDataException();
             }
@@ -55,15 +59,15 @@ internal sealed class NotesArchive(string directory)
         string? completedDraft = null, bool checkedCatalog = false)
     {
         var old = Load(owner);
-        var index = rows.Where(n => n.IsPrivate).ToDictionary(n => n.Id);
+        var index = rows.Where(n => n.IsPrivate || directory == null).ToDictionary(n => n.Id);
         var retained = old.Opened.Where(n => n.Id != selected?.Id && SameVersion(n, index.GetValueOrDefault(n.Id)));
-        if (selected is { IsPrivate: true, Locked: false, Body: not null } && SameVersion(selected, index.GetValueOrDefault(selected.Id)))
+        if (selected is { Locked: false, Body: not null } && (directory == null || SameVersion(selected, index.GetValueOrDefault(selected.Id))))
             retained = retained.Prepend(selected);
         int chars = 0;
         var next = old with
         {
             Checked = checkedCatalog ? DateTimeOffset.Now : old.Checked,
-            Folders = folders.Where(f => f.IsPrivate).ToArray(), Rows = index.Values.ToArray(),
+            Folders = folders.Where(f => f.IsPrivate || directory == null).ToArray(), Rows = index.Values.ToArray(),
             Opened = retained.TakeWhile(n => (chars += n.Body!.Length) <= 4_000_000).Take(250).ToArray(),
             Drafts = old.Drafts.Where(d => d.Key != completedDraft).ToArray()
         };
@@ -82,8 +86,14 @@ internal sealed class NotesArchive(string directory)
         Save(old with { Drafts = old.Drafts.Where(d => d.Key != key).ToArray() });
     }
 
-    private void Save(Snapshot next)
+    internal void Save(Snapshot next)
     {
+        if (directory == null)
+        {
+            memory[next.Owner] = next;
+            Changed?.Invoke();
+            return;
+        }
         var path = Location(next.Owner);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

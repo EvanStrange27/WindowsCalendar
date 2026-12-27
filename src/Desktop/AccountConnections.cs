@@ -10,6 +10,11 @@ internal sealed class AccountConnections(SavedConnections saved,
     Action<SourceKind, string?> hint)
 {
     private bool active;
+    internal SyncWarnings? Warnings { get; init; }
+
+    internal Task RefreshAllAsync() => !active ? Task.CompletedTask :
+        Task.WhenAll(Cloud?.RefreshSelectionAsync(manual: true) ?? Task.CompletedTask,
+            Outlook?.RefreshSelectionAsync(manual: true) ?? Task.CompletedTask);
     internal ICloudWindow? Cloud { get; private set; }
     internal OutlookWindow? Outlook { get; private set; }
 
@@ -25,7 +30,6 @@ internal sealed class AccountConnections(SavedConnections saved,
         }
         if (saved.HasOutlook)
         {
-            hint(SourceKind.Outlook, "正在连接经典 Outlook…");
             _ = EnsureOutlook().RestoreAsync();
         }
         if (saved.HasICloud) _ = RestoreCloudAsync(EnsureCloud());
@@ -35,6 +39,7 @@ internal sealed class AccountConnections(SavedConnections saved,
     {
         if (Cloud != null) return Cloud;
         Cloud = createCloud(saved);
+        Cloud.Warnings = Warnings;
         Cloud.Closing += HidePicker;
         Cloud.Closed += (_, _) =>
         {
@@ -48,6 +53,7 @@ internal sealed class AccountConnections(SavedConnections saved,
     {
         if (Outlook != null) return Outlook;
         Outlook = createOutlook(saved);
+        Outlook.Warnings = Warnings;
         Outlook.Closing += HidePicker;
         Outlook.RestoreHint += text => hint(SourceKind.Outlook, text);
         Outlook.Closed += (_, _) =>
@@ -102,7 +108,6 @@ internal sealed class AccountConnections(SavedConnections saved,
 
     private async Task RestoreCloudAsync(ICloudWindow picker)
     {
-        hint(SourceKind.ICloud, "正在连接 iCloud…");
         await picker.RestoreAsync();
         if (Cloud == picker && !picker.IsVisible)
             hint(SourceKind.ICloud, "点此检查连接或选择日历");

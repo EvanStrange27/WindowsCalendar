@@ -113,8 +113,8 @@ internal sealed partial class App : Application
             var saved = new SavedConnections(directory);
             accounts = new AccountWorkspace(book, () =>
                 new WorkspaceStore(Path.Combine(directory, "workspace.sqlite")), saved);
-            connections = new AccountConnections(saved, CreateICloud, CreateOutlook, UpdateConnectionHint);
-            subscriptions = new SubscriptionManager(saved, book);
+            connections = new AccountConnections(saved, CreateICloud, CreateOutlook, UpdateConnectionHint) { Warnings = syncWarnings };
+            subscriptions = new SubscriptionManager(saved, book) { Warnings = syncWarnings };
             subscriptions.Changed += RefreshAccount;
             accounts.Reminders!.Changed += RefreshAccount;
             accounts.ReminderUI = new ReminderActions(accounts.Reminders, desktopChanges, () => interaction.Token,
@@ -128,6 +128,16 @@ internal sealed partial class App : Application
         tray = new Tray(book.Demo);
         notes = book.Demo ? new NotesStore(PanelState.DirectoryFor(true)) :
             new NotesStore(new NotesArchive(PanelState.DirectoryFor(false)));
+        syncWarnings.Show = tray.SyncWarning;
+        if (accounts?.Reminders is { } manager && notes.Archive != null)
+        {
+            manager.Warnings = syncWarnings;
+            manager.Notes = new NotesSync(manager, notes.Archive, syncWarnings) { Undo = WaitForUndo };
+            manager.NoteConfirmed += (account, owner) =>
+            {
+                if (account.Saved?.Account == owner) _ = manager.Notes.RefreshAsync(account, manual: true);
+            };
+        }
         panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts,
             new SavedConnections(PanelState.DirectoryFor(book.Demo)), notes);
         panel.FullRequested += OpenFullApp;
@@ -166,6 +176,8 @@ internal sealed partial class App : Application
             settings?.RestoreHeadline(panel.OnDesktop);
         };
         tray.AddItem("显示 / 隐藏面板", Toggle);
+        if (!book.Demo) tray.AddItem("全局同步", SyncAll, enabled: AccountActive);
+        tray.AddItem("撤销删除", deletions.Undo, visible: () => !state.Privacy && !state.Paused && deletions.Available);
         tray.AddItem("锁定位置", () => { state.Locked = !state.Locked; settings?.Sync(); Save(); }, () => state.Locked);
         tray.AddItem("点击穿透", () => { state.ClickThrough = !state.ClickThrough; Refresh(); }, () => state.ClickThrough);
         tray.AddItem("重置布局", Reset);
@@ -355,12 +367,15 @@ internal sealed partial class App : Application
         Refresh();
     }
 
+    private readonly SyncWarnings syncWarnings = new();
+
     private void Refresh()
     {
         bool suspended = state.Privacy || state.Paused;
         if (accessWindow != null && accessWindow.Suspended != suspended) accessWindow.Close();
         if (suspended)
         {
+            syncWarnings.Reset();
             interaction.Cancel();
             interaction.Dispose();
             interaction = new();
@@ -475,6 +490,24 @@ internal sealed partial class App : Application
     }
 
     private bool AccountActive() => !book.Demo && !exiting && !state.Privacy && !state.Paused;
+
+    private bool syncingAll;
+
+    private async void SyncAll()
+    {
+        if (!AccountActive() || syncingAll) return;
+        syncingAll = true;
+        var token = interaction.Token;
+        try
+        {
+            await Task.WhenAll(connections!.RefreshAllAsync(), accounts!.Reminders!.RefreshAllAsync(),
+                subscriptions!.RefreshAsync());
+            if (!token.IsCancellationRequested) syncWarnings.Success("global");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { if (!token.IsCancellationRequested) syncWarnings.Failed("global", "全局"); }
+        finally { syncingAll = false; }
+    }
 
     private void SetConnectionsActive()
     {

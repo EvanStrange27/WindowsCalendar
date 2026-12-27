@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.28 · 备忘录后台提交和托盘。** 接续 `2680c0d`。备忘录停笔、切换、关窗都加密排队，分账户后台刷新与提交，回执丢失只回查。重排三栏、专注编辑和窄窗工具，修正旗标任务的来源对齐。新增托盘「全局同步」和无弹窗撤销。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 及 Desktop.Tests.dll（另用 `--render-reminders` 看虚构数据）。发现未应用的存储设置会阻止原只读刷新，修正后 1274 项通过，包括编辑中延迟回执、关窗、断网、撤销和隐藏的来源选择窗口。运行 `node scripts/Build-Docs.cjs`。未改公共接口。下一步将提醒事项、列表、日程和待办编辑路径都改为本机先行，核对后台失败及预览升级。
+
 **P6.28 · 修复手机创建的备忘录。** 接续 `607f5cd`。为无短标识的私人记录及 gzip 文档保留原段落、历史和元数据。桌面无感同步约束已写入 AGENTS.md。执行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 37 项通过。用 `dotnet build` 构建隔离宿主并运行指定笔记往返，备份后按原标识修改、移至最近删除、恢复，重新读取全部原字段一致，见验收。运行 `node scripts/Build-Docs.cjs`。未对照手机显示。下一步接入后台队列、侧栏、编辑器和托盘全局同步，再按约定更新本机预览。
 
 **P6.27 · 本机已更新并核对真实笔记。** 代码 [5b02d61](https://github.com/EvanStrange27/WindowsCalendar/commit/5b02d6149a4bd0ac9a72dd55f94bea18fddf3ba9)。在首轮发现启动缩放问题后，仅补跑 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyStartup`，新包版本、图标、自检、缩放、重启、MCP 重连、来源范围和托盘均通过。用 `Get-FileHash` 和 ZIP 条目核对旧版 505 件及新版 506 件。检查无待处理操作和编辑窗口，备份 11 件后从设置正常退出，替换 11 件、新增 1 件，离线自检通过后以原路径 `--restart --settings` 重启。日历、提醒事项、备忘录快捷方式均从桌面实开，窗口图标和日期直达通过。再次核对 `Get-Process`、`wcal.exe system status --json`、`wcal.exe describe --json` 和新开 stdio 的 `tools/list`、`system_status`。原账户、布局和权限保留，仍为 24 个工具。

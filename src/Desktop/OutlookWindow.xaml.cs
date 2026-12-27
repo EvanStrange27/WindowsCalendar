@@ -71,10 +71,18 @@ internal partial class OutlookWindow : Window
         };
     }
 
-    internal async void Poll()
+    internal SyncWarnings? Warnings { get; set; }
+
+    internal void Poll() => _ = RefreshSelectionAsync();
+
+    internal async Task RefreshSelectionAsync(bool manual = false)
     {
-        if (closed || busy || editing || !poll.IsEnabled || selection == null || NewList.IsDropDownOpen) return;
+        if (closed || busy || editing || !manual && !poll.IsEnabled || selection == null ||
+            Watch.Visibility != Visibility.Visible || NewList.IsDropDownOpen) return;
         var result = await QueryAsync(selection, background: true);
+        if (closed) return;
+        if (result is OutlookState.TasksFound or OutlookState.Empty) Warnings?.Success("tasks:read");
+        else Warnings?.Failed("tasks:read", "Outlook 待办");
         if (!closed && !IsVisible)
             RestoreHint?.Invoke(result is OutlookState.TasksFound or OutlookState.Empty
                 ? null : "点此检查连接或重新选择清单");
@@ -392,7 +400,6 @@ internal partial class OutlookWindow : Window
             for (int i = 0; i < selected.Folders.Length; i++)
             {
                 var folder = selected.Folders[i];
-                Status.Text = $"正在读取清单 {i + 1}/{results.Length}…";
                 var result = await (track ? reader.ReadForSyncAsync(folder, lifetime.Token) :
                     reader.ReadAsync(folder, lifetime.Token));
                 if (closed) return null;

@@ -37,7 +37,8 @@ internal static partial class ReminderChecks
         };
         NotesWindow Open(NotesArchive storage)
         {
-            var view = new NotesWindow(new NotesStore(storage), storage) { ConfirmCloud = _ => true };
+            manager.Notes = new NotesSync(manager, storage, new()) { Delay = (_, _) => Task.CompletedTask };
+            var view = new NotesWindow(new NotesStore(storage), storage);
             MacFrame.Theme(view, false);
             view.SetCloud(manager);
             return view;
@@ -55,22 +56,21 @@ internal static partial class ReminderChecks
         archive = new NotesArchive(directory);
         window = Open(archive);
         wait(window.SelectCloudNoteAsync(note.Id));
-        check(window.CloudBody.Text.ReplaceLineEndings("\n") == note.Body && !window.CloudTrash.IsEnabled &&
-            window.CloudSyncLabel.Text.Contains("离线") && !window.CloudBody.IsReadOnly && opens == 1,
+        check(window.CloudBody.Text.ReplaceLineEndings("\n") == note.Body && window.CloudTrash.IsEnabled &&
+            window.CloudSyncLabel.Visibility == Visibility.Collapsed && !window.CloudBody.IsReadOnly && opens == 1,
             "Offline cold start shows the account-scoped body instantly");
         window.CloudBody.AppendText("下午回来。");
         wait(window.WriteCloudAsync("update"));
-        var draft = new NotesArchive(directory).Load(id).Drafts.Single();
+        var draft = new NotesArchive(directory).Load(id).Outbox.Single();
         check(writes == 0 && draft.Body.EndsWith("下午回来。") && archive.Load(Key()).Rows.Length == 0 &&
             !File.ReadAllText(Directory.GetFiles(Path.Combine(directory, "Notes")).Single()).Contains(note.Title),
             "Encrypted offline draft cannot be submitted or read by a different owner");
         window.Close();
         offline = false;
         window = Open(archive);
-        window.OpenDraft(draft);
-        check(window.CloudSave.IsEnabled && writes == 0, "Reconnection alone never submits drafts");
-        wait(window.WriteCloudAsync("update"));
-        check(writes == 1 && note.Body == draft.Body && archive.Load(id).Drafts.Length == 0, "Confirmed draft uses original revision");
+        wait(window.SelectCloudNoteAsync(note.Id));
+        check(writes == 1 && !window.CanSubmit, "Reconnection drains queued edits against the original version");
+        check(writes == 1 && note.Body == draft.Body && archive.Load(id).Outbox.Length == 0, "Confirmed draft uses original revision");
         revision = Key();
         note = note with { Body = "来自其他设备", Version = revision, Revision = revision };
         wait(window.RefreshCloudAsync());
@@ -81,7 +81,7 @@ internal static partial class ReminderChecks
         note = note with { Body = "冲突", Version = revision, Revision = revision };
         wait(window.RefreshCloudAsync());
         wait(window.WriteCloudAsync("update"));
-        check(writes == 1 && !window.CloudSave.IsEnabled && window.CloudBody.Text.EndsWith("本机编辑") &&
+        check(writes == 1 && !window.CanSubmit && window.CloudBody.Text.EndsWith("本机编辑") &&
             archive.Load(id).Opened.Length == 0, "Stale cached body evicted, unsaved input never overwritten");
         wait(window.ReconcileCloudAsync());
         check(window.CloudBody.Text == "冲突" && archive.Load(id).Drafts.Single().Body.EndsWith("本机编辑"),
@@ -91,6 +91,7 @@ internal static partial class ReminderChecks
         wait(window.RefreshCloudAsync());
         check(window.CloudTitle.IsReadOnly && window.CloudTrash.IsEnabled, "Read-only formatting does not prohibit soft deletion");
         window.SetCloud(null);
+        manager.Notes = null;
         check(window.CloudBody.Text.Length == 0 && window.CloudList.Items.Count == 0 && window.CloudActive,
             "Suspension clears account content without falling back to a local notebook");
         window.Close();

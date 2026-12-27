@@ -91,6 +91,18 @@ internal static partial class ReminderChecks
                 card.Paper.Data.Bounds.Height == height - 1 && Positions(card).SequenceEqual(normal) &&
                 Sizes().Single(m => m.IsChecked == true).Content.Equals(label),
                 "Card size changes preserve the header, outline and clipping");
+            if (height == 549)
+            {
+                var offsets = card.Rows.Children.OfType<DockPanel>()
+                    .Where(row => row.Tag is Todo).Select(row =>
+                    {
+                        var lines = WidgetChecks.Children(row).OfType<StackPanel>()
+                            .First(stack => stack.Children.OfType<TextBlock>().Any(block => block.LineHeight == 19));
+                        return lines.Children.OfType<TextBlock>().Last().TranslatePoint(new Point(), card).X;
+                    }).ToList();
+                check(offsets.Count >= 2 && offsets.Max() - offsets.Min() < .5,
+                    "Flag, priority and urgent markers never indent the list name");
+            }
             if (path != null && height != 183) Picture(path, "tasks-" + height, card, 395, height);
         }
         MenuItem? Menu(string header) => card.ContextMenu.Items.OfType<MenuItem>().SingleOrDefault(x => Equals(x.Header, header));

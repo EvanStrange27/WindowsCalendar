@@ -389,6 +389,7 @@ internal partial class NotesWindow : Window
         double inset = Math.Clamp((available + 324 - left - list) * .065, 21, 88);
         Editor.Padding = new(inset, 6, inset - 4, 24);
         CloudDraft.Margin = new(inset, 0, inset - 4, 4);
+        FitCloudTools();
     }
 
     private void SetGallery(bool value)

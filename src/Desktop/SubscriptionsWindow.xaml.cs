@@ -58,7 +58,7 @@ internal partial class SubscriptionsWindow : Window
         SelectAllSubscriptions.UpdateSelection(selected, rows.Count);
         RefreshAll.IsEnabled = manager.CanModify && selected > 0;
         Confirm.IsEnabled = manager.CanModify;
-        Notice.Text = manager.Busy ? "正在读取订阅…" : manager.Message;
+        Notice.Text = manager.Message;
         Notice.Visibility = Notice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Actions.Visibility = removing == null ? Visibility.Visible : Visibility.Collapsed;
         Confirmation.Visibility = removing == null ? Visibility.Collapsed : Visibility.Visible;

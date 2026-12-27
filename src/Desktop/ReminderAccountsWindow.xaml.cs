@@ -165,7 +165,6 @@ internal partial class ReminderAccountsWindow : Window
         Region.IsEnabled = !running;
         SignIn.IsEnabled = Selection.IsEnabled = Forget.IsEnabled = Legacy.IsEnabled = !busy;
         Apply.IsEnabled = !busy && a.Live;
-        Working.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         SignIn.Visibility = reminders.Installed ? Visibility.Visible : Visibility.Collapsed;
         Installation.Visibility = reminders.Installed ? Visibility.Collapsed : Visibility.Visible;
         bool canAdopt = canImport(a.Region) && !a.Live;
@@ -180,8 +179,7 @@ internal partial class ReminderAccountsWindow : Window
             _ => ""
         };
         Badge.Text = a.Name + (mode.Length == 0 ? "" : " · " + mode);
-        Summary.Text = busy ? a.Writing ? "正在保存并读回…" : "正在连接或读取…" :
-            batch != null ? $"{mode}  ·  {batch.Lists.Length} 个清单，{batch.Tasks.Length} 项  ·  " +
+        Summary.Text = batch != null ? $"{mode}  ·  {batch.Lists.Length} 个清单，{batch.Tasks.Length} 项  ·  " +
                 $"上次读取 {a.LastRead?.LocalDateTime:M/d HH:mm}" + (a.Live ? "" : "  ·  暂停编辑和共享") :
             saved ? "已保存登录，尚未读取。" : "尚未连接";
         Problem.Text = (error ?? a.Error ?? a.DavIssue) is { } code ? ReminderInfo.Message(code) : "";

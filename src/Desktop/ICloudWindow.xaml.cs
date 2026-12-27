@@ -97,15 +97,21 @@ internal partial class ICloudWindow : Window
         ResetEditor();
     }
 
-    internal void Poll()
+    internal SyncWarnings? Warnings { get; set; }
+
+    internal void Poll() => _ = RefreshSelectionAsync();
+
+    internal async Task RefreshSelectionAsync(bool manual = false)
     {
-        if (!poll.IsEnabled || Watch.IsChecked != true || editing || !Proceed.IsEnabled ||
+        if (!manual && (!poll.IsEnabled || Watch.IsChecked != true) || editing || !Proceed.IsEnabled ||
             lifetime.IsCancellationRequested || DateTimeOffset.UtcNow < retryAfter) return;
-        // Do not submit the login form, replace a pending choice, or interrupt an open dropdown.
+        // Even a tray request cannot submit a login, enable storage, or apply
+        // uncommitted choices from the picker.
         if (Credentials.Visibility == Visibility.Visible && (IsVisible || client.Accounts.Count > 0)) return;
-        if (DefaultBook.IsDropDownOpen || Accounts.IsDropDownOpen) return;
-        if (reconnect.Count > 0) _ = RunAsync(restore: true, retry: true);
-        else if (Choices.Visibility == Visibility.Visible) _ = RunAsync(restore: false);
+        if (DefaultBook.IsDropDownOpen || Accounts.IsDropDownOpen ||
+            Watch.Visibility != Visibility.Visible) return;
+        if (reconnect.Count > 0) await RunAsync(restore: true, retry: true);
+        else if (Choices.Visibility == Visibility.Visible) await RunAsync(restore: false);
     }
 
     internal async Task UseVerified(Func<ICloudSession, CalendarSelection, CancellationToken, Task> action)
@@ -178,6 +184,7 @@ internal partial class ICloudWindow : Window
         catch (Exception error)
         {
             if (ct.IsCancellationRequested) return;
+            if (!adding) Warnings?.Failed("calendar:read", "日历");
             if (!adding || client.Accounts.Count == 0)
             {
                 ResetEditor();
@@ -242,7 +249,6 @@ internal partial class ICloudWindow : Window
         var logins = saved!.LoadAccounts();
         if (logins.Length == 0) { StopPolling(); return; }
         remembered.UnionWith(logins.Select(l => l.Account));
-        Notice.Text = "正在连接已保存的账户…";
         var connected = new List<SavedICloud>();
         CalDavException? failure = null;
         if (retry && client.Accounts.Count > 0)
@@ -618,7 +624,6 @@ internal partial class ICloudWindow : Window
     {
         var visible = VisibleBooks();
         if (visible.Length == 0) throw new CalDavException("请先勾选要读取的日历。");
-        Notice.Text = "正在核对日历与权限…";
         var current = await session.DiscoverAsync(new CalendarSelection(visible, boundDefault), ct);
         ct.ThrowIfCancellationRequested();
         // Revoking a write target must not block reads from still-visible calendars.
@@ -648,7 +653,6 @@ internal partial class ICloudWindow : Window
         CancellationToken ct)
     {
         var today = DateTime.Today;
-        Notice.Text = "正在读取所选日程…";
         var from = today.AddDays(-30);
         var until = today.AddDays(181);
         bool track = !trackingPending && Track.IsChecked == true && TrackedRead != null;
@@ -667,6 +671,8 @@ internal partial class ICloudWindow : Window
             onRead(snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
         }
         EnablePolling();
+        if (reconnect.Count == 0) Warnings?.Success("calendar:read");
+        else Warnings?.Failed("calendar:read", "日历");
         var recurring = snapshot.Events.Count(e => e.Recurring);
         var status = selection.IsDefaultHidden ? "默认日历已隐藏。" : defaultLost ? "默认日历已失效，请重新确认。" : "";
         if (track)

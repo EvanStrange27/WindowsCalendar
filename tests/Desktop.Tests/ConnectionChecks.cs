@@ -280,6 +280,14 @@ internal static class ConnectionChecks
         outlook.Watch.IsChecked = false;
         PumpUntil(() => outlook.RefreshButton.IsEnabled);
         lastTasks = taskReads;
+        var manual = sessions.RefreshAllAsync();
+        PumpUntil(() => manual.IsCompleted);
+        manual.GetAwaiter().GetResult();
+        check(taskReads == lastTasks + 1 && cloudReads == lastCloud + 1 &&
+            cloud.Watch.IsChecked == false && outlook.Watch.IsChecked == false &&
+            !cloud.IsVisible && !outlook.IsVisible && !saved.LoadOutlook()!.Track && !saved.LoadICloud()!.Track,
+            "Tray refresh updates only applied selections without changing polling or storage");
+        lastTasks = taskReads;
         cloud.Watch.IsChecked = true;
         PumpUntil(() => cloudReads >= lastCloud + 2);
         check(taskReads == lastTasks, "Turning off Outlook polling leaves iCloud running");

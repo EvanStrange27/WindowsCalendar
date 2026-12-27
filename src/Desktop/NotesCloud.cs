@@ -16,16 +16,20 @@ internal partial class NotesWindow
     private Action? connectCloud;
     private Task? firstBrowse;
     private string? cloudId, cloudHandle, cloudFolder, cloudCreating;
-    private bool accountCollapsed;
+    private readonly HashSet<string> expandedAccounts = [];
+    private NotesSync? cloudSync;
+    private string? previewId;
+    private bool openingDraft;
+    private bool alphabetical;
     private CloudNote? cloudNote;
     private CloudFolder[] cloudFolders = [];
     private List<CloudNote> cloudRows = [];
     private CancellationTokenSource? cloudRequest;
-    private bool cloudDrawing, cloudLoading, cloudUncertain, cloudWriting, cloudConflict;
+    private bool cloudDrawing, cloudLoading, cloudUncertain, cloudConflict;
     private AppMenu? cloudMenu;
     internal bool CloudActive => CloudVisible;
     internal Func<string, CancellationToken, Task<bool>>? CloudUndo { get; init; }
-    internal Func<string, bool>? ConfirmCloud { get; set; }
+    internal bool CanSubmit => (CloudAvailable || CanDraft) && CloudDirty;
     private bool CloudConnected => cloudManager?.CanReadNotes == true && cloudAccount?.Live == true &&
         cloudManager.Accounts.Contains(cloudAccount) && cloudId != null && cloudAccount.Saved?.Account == cloudId &&
         cloudAccount.Batch?.Account == cloudId;
@@ -33,7 +37,7 @@ internal partial class NotesWindow
     private bool CloudDirty => CloudHasNote && !CloudBody.IsReadOnly &&
         (CloudTitle.Text != (cloudNote?.Title ?? "") || CloudBody.Text.ReplaceLineEndings("\n") != (cloudNote?.Body ?? ""));
     private bool CloudBusy => cloudRequest != null;
-    private bool CloudAvailable => CloudConnected && cloudHandle != null && !CloudBusy && !cloudUncertain && !cloudConflict;
+    private bool CloudAvailable => CanBrowse && hasCatalog && !CloudBusy && !cloudUncertain && !cloudConflict;
 
     partial void ConfigureCloud(StackPanel sources)
     {
@@ -54,11 +58,10 @@ internal partial class NotesWindow
         {
             if (e.Key == Key.Enter) { CloudBody.Focus(); e.Handled = true; }
         };
-        CloudReload.Click += async (_, _) => await RefreshCloudAsync();
+        ConfigureCloudTools();
         CloudReconcile.Click += async (_, _) => await ReconcileCloudAsync();
         CloudNew.Click += (_, _) => PickCloudFolder(true);
         CloudCopy.Click += (_, _) => CopyCloudNote();
-        CloudSave.Click += async (_, _) => await WriteCloudAsync(cloudCreating != null ? "create" : "update");
         CloudMove.Click += (_, _) => PickCloudFolder(false);
         CloudTrash.Click += async (_, _) => await WriteCloudAsync("trash");
         PreviewKeyDown += async (_, e) =>
@@ -87,7 +90,7 @@ internal partial class NotesWindow
                 return;
             }
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
-            if (e.Key == Key.S && CloudSave.IsEnabled) { e.Handled = true; await WriteCloudAsync(cloudCreating != null ? "create" : "update"); }
+            if (e.Key == Key.S && CanSubmit) { e.Handled = true; await WriteCloudAsync(cloudCreating != null ? "create" : "update"); }
             if (e.Key == Key.N && CloudNew.IsEnabled) { e.Handled = true; PickCloudFolder(true); }
             if (e.Key == Key.F) { e.Handled = true; ShowCloudSearch(true); }
             if (e.Key == Key.D0) { e.Handled = true; SetSidebar(LeftPane.Width.Value == 0); }
@@ -95,7 +98,7 @@ internal partial class NotesWindow
         };
         Closed += (_, _) =>
         {
-            if (cloudManager != null) cloudManager.NoteConfirmed -= NoteConfirmed;
+            UnbindSync();
             ResetCloud();
         };
     }
@@ -112,22 +115,27 @@ internal partial class NotesWindow
     {
         if (cloudManager != manager)
         {
+            if (archive != null && cloudId != null && CloudDirty && !StageInput(start: false)) return;
             StopCloudSync();
-            if (cloudManager != null) cloudManager.NoteConfirmed -= NoteConfirmed;
-            if (manager != null) manager.NoteConfirmed += NoteConfirmed;
+            UnbindSync();
+            cloudManager = manager;
+            if (manager != null)
+            {
+                cloudSync = manager.Notes ?? new NotesSync(manager, archive ?? new NotesArchive(null), new())
+                    { Undo = CloudUndo };
+                cloudSync.Refreshed += CatalogArrived;
+                cloudSync.Completed += CloudCompleted;
+                if (manager.Notes == null) manager.NoteConfirmed += NoteConfirmed;
+            }
         }
-        cloudManager = manager;
         connectCloud = connect;
         if (CloudVisible && !CanBrowse && cloudAccount != null)
         {
-            StopCloudSync();
-            cloudMenu?.SetCurrentValue(ContextMenu.IsOpenProperty, false);
-            if (cloudWriting) cloudUncertain = true;
-            cloudRequest?.Cancel();
-            if (!CloudBusy && !CloudDirty)
+            if (archive == null && !CloudDirty) LeaveCloud();
+            else if (archive != null)
             {
-                if (archive == null) LeaveCloud();
-                else { ResetCloud(); ClearCloudSelection("连接已暂停或账户已断开"); }
+                ResetCloud();
+                ClearCloudSelection("连接已暂停或账户已断开");
             }
             else
             {
@@ -136,12 +144,7 @@ internal partial class NotesWindow
                 cloudFolders = [];
                 CloudFind.Clear();
                 ClearPageFind();
-                CloudFind.IsUndoEnabled = false;
-                CloudFind.IsUndoEnabled = true;
                 DrawCloudRows();
-                CloudSyncLabel.Text = "同步已暂停";
-                CloudStatus.Text = "连接已暂停。请保留当前文字，恢复连接后重新核对原件。";
-                CloudControls();
             }
         }
         DrawCloudSources();
@@ -150,8 +153,18 @@ internal partial class NotesWindow
         if (archive != null && !closed && !CloudBusy && !CloudDirty)
         {
             if (cloudAccount == null) firstBrowse = DefaultAccountAsync();
-            else if (CloudConnected && cloudHandle == null && cloudRefresh == null && cloudSyncError == null) _ = RefreshCloudAsync();
+            else if (CloudConnected && cloudHandle == null && cloudRefresh == null && cloudSyncError == null)
+                _ = RefreshCloudAsync();
         }
+    }
+
+    private void UnbindSync()
+    {
+        if (cloudManager != null) cloudManager.NoteConfirmed -= NoteConfirmed;
+        if (cloudSync == null) return;
+        cloudSync.Refreshed -= CatalogArrived;
+        cloudSync.Completed -= CloudCompleted;
+        cloudSync = null;
     }
 
     private void DrawCloudSources()
@@ -191,24 +204,43 @@ internal partial class NotesWindow
             bool active = CloudVisible && cloudAccount == account && CanBrowse;
             string name = $"iCloud · 账户 {pair.Number}";
             var header = new DockPanel();
-            var arrow = AppMenu.Symbol(active && !accountCollapsed ? "\uE70D" : "\uE76C", 13);
+            var identity = account.Saved!.Account;
+            bool expanded = expandedAccounts.Contains(identity);
+            var arrow = AppMenu.Symbol(expanded ? "\uE70D" : "\uE76C", 13);
             DockPanel.SetDock(arrow, Dock.Right);
             header.Children.Add(arrow);
             header.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
             var entry = new Button { Style = (Style)FindResource("Section"), Content = header };
             AutomationProperties.SetName(entry, name);
             Sources.Children.Add(entry);
-            entry.ToolTip = $"{account.Name} · 打开后每 3 分钟刷新目录和当前备忘录。只读取点开的正文。";
+            entry.ToolTip = $"{account.Name} · 应用常驻时每 3 分钟自动刷新目录，只读取打开的正文。";
             entry.Click += async (_, _) =>
             {
-                if (active && hasCatalog) { accountCollapsed = !accountCollapsed; DrawCloudSources(); }
-                else await BrowseCloudAsync(account);
+                if (account.Saved?.Account != identity) return;
+                if (expanded) { expandedAccounts.Remove(identity); DrawCloudSources(); }
+                else { expandedAccounts.Add(identity); await BrowseCloudAsync(account); }
             };
-            if (!active || accountCollapsed) continue;
-            foreach (var d in Snapshot()?.Drafts ?? [])
+            if (!expanded) continue;
+            var cache = ReadPreview(identity);
+            var folders = active ? cloudFolders : cache?.Folders ?? [];
+            var rows = active ? cloudRows : cache?.Rows.ToList() ?? [];
+            async Task SelectFolderAsync(string? folder, bool create = false)
             {
-                var draft = Add("草稿 · " + d.Title, "\uE70F", d.Key == draftKey);
-                draft.Click += (_, _) => OpenDraft(d);
+                if (account.Saved?.Account != identity) return;
+                if (cloudId != identity) await BrowseCloudAsync(account, preferArchive: true);
+                if (cloudId != identity || folder != null && !cloudFolders.Any(f => f.Id == folder)) return;
+                if (create) NewCloudNote(folder!);
+                else ShowCloudFolder(folder);
+            }
+            foreach (var d in cache?.Drafts ?? [])
+            {
+                var draft = Add("草稿 · " + d.Title, "\uE70F", active && d.Key == draftKey);
+                draft.Click += async (_, _) =>
+                {
+                    if (account.Saved?.Account != identity) return;
+                    if (cloudId != identity) await BrowseCloudAsync(account, preferArchive: true);
+                    if (cloudId == identity) OpenDraft(d);
+                };
                 var menu = new AppMenu();
                 menu.Add("丢弃草稿", "\uE74D", () =>
                 {
@@ -221,30 +253,35 @@ internal partial class NotesWindow
                 }, destructive: true);
                 draft.ContextMenu = menu;
             }
-            if (!hasCatalog) continue;
-            var all = Add("iCloud 全部备忘录", "\uE8B7", cloudFolder == null, count: cloudRows.Count(n => !n.Trash), all: true);
-            all.Click += (_, _) => ShowCloudFolder(null);
+            if (!(active ? hasCatalog : cache?.Checked != null))
+            {
+                var placeholder = Add("iCloud 全部备忘录", "\uE8B7", active);
+                placeholder.Click += async (_, _) => await BrowseCloudAsync(account);
+                continue;
+            }
+            var all = Add("iCloud 全部备忘录", "\uE8B7", active && cloudFolder == null, count: rows.Count(n => !n.Trash), all: true);
+            all.Click += async (_, _) => await SelectFolderAsync(null);
             var seen = new HashSet<string>();
-            var counts = cloudRows.Where(n => n.Folder != null).GroupBy(n => n.Folder!).ToDictionary(g => g.Key, g => g.Count());
-            var nodes = cloudFolders.Where(f => !f.Trash).OrderByDescending(f => f.IsDefault)
+            var counts = rows.Where(n => n.Folder != null).GroupBy(n => n.Folder!).ToDictionary(g => g.Key, g => g.Count());
+            var nodes = folders.Where(f => !f.Trash).OrderByDescending(f => f.IsDefault)
                 .ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToLookup(f => f.Parent);
             void AddFolderRow(CloudFolder f, int depth)
             {
                 if (!seen.Add(f.Id)) return;
-                var child = Add(f.Trash ? "最近删除" : f.Name, f.Trash ? "\uE74D" : "\uE8B7", cloudFolder == f.Id,
+                var child = Add(f.Trash ? "最近删除" : f.Name, f.Trash ? "\uE74D" : "\uE8B7", active && cloudFolder == f.Id,
                     depth, counts.GetValueOrDefault(f.Id));
-                child.Click += (_, _) => ShowCloudFolder(f.Id);
-                CloudFolderDrop(child, f);
+                child.Click += async (_, _) => await SelectFolderAsync(f.Id);
+                if (active) CloudFolderDrop(child, f);
                 if (!f.Trash)
                 {
                     var menu = new AppMenu();
-                    menu.Add("在此新建备忘录", "\uE70F", () => NewCloudNote(f.Id));
+                    menu.Add("在此新建备忘录", "\uE70F", async () => await SelectFolderAsync(f.Id, true));
                     child.ContextMenu = menu;
                 }
                 if (depth < 8) foreach (var nested in nodes[f.Id]) AddFolderRow(nested, depth + 1);
             }
             foreach (var f in nodes[null]) AddFolderRow(f, 0);
-            foreach (var f in cloudFolders.OrderBy(f => f.Trash)) AddFolderRow(f, 0);
+            foreach (var f in folders.OrderBy(f => f.Trash)) AddFolderRow(f, 0);
         }
         if (Sources.Children.Count == 0 && connectCloud != null)
         {
@@ -258,10 +295,19 @@ internal partial class NotesWindow
     {
         var names = cloudFolders.ToDictionary(f => f.Id, f => f.Name);
         var query = CloudFind.Text.Trim();
-        var rows = cloudRows.Where(n => cloudFolder == null ? !n.Trash : n.Folder == cloudFolder)
+        IEnumerable<CloudNote> visible = cloudRows;
+        var selectedId = cloudNote?.Id ?? previewId;
+        if (!cloudLoading && CloudDirty && !cloudConflict && !cloudUncertain && selectedId != null)
+        {
+            var preview = new CloudNote(selectedId, cloudCreating ?? cloudNote?.Folder, CloudTitle.Text,
+                CloudBody.Text[..Math.Min(300, CloudBody.Text.Length)], DateTimeOffset.Now, false, false);
+            visible = visible.Where(n => n.Id != selectedId).Prepend(preview);
+        }
+        var rows = visible.Where(n => cloudFolder == null ? !n.Trash : n.Folder == cloudFolder)
             .Where(n => n.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                 n.Snippet.Contains(query, StringComparison.CurrentCultureIgnoreCase))
-            .OrderByDescending(n => n.Modified)
+            .OrderBy(n => alphabetical ? n.Title : "", StringComparer.CurrentCultureIgnoreCase)
+            .ThenByDescending(n => n.Modified)
             .Select(n =>
             {
                 var date = n.Modified?.LocalDateTime;
@@ -276,7 +322,7 @@ internal partial class NotesWindow
         var view = new ListCollectionView(rows);
         view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NoteRow.Group)));
         CloudList.ItemsSource = view;
-        CloudList.SelectedValue = cloudNote?.Id;
+        CloudList.SelectedValue = selectedId;
         cloudDrawing = false;
         CloudNoRows.Visibility = rows.Count == 0 && !CloudBusy ? Visibility.Visible : Visibility.Collapsed;
         CloudNoRows.Text = query.Length == 0 ? "没有备忘录" : "没有搜索结果";
@@ -298,7 +344,7 @@ internal partial class NotesWindow
     private void ShowCloudFolder(string? id)
     {
         if (cloudFolder == id && CloudFind.Text.Length == 0 && !cloudConflict && !cloudUncertain) return;
-        if (CloudBusy || !CanBrowse || !ReleaseCloudInput()) return;
+        if (!CanBrowse || !ReleaseCloudInput()) return;
         CancelCloudRefresh();
         cloudFolder = id;
         ClearCloudSelection();
@@ -309,8 +355,9 @@ internal partial class NotesWindow
 
     private void ClearCloudSelection(string empty = "选择一条备忘录")
     {
-        draftKey = null;
-        cloudConflict = false;
+        editTimer.Stop();
+        previewId = draftKey = null;
+        openingDraft = cloudUncertain = cloudConflict = false;
         cloudCreating = null;
         cloudNote = null;
         ClearPageFind();
@@ -329,25 +376,24 @@ internal partial class NotesWindow
     private void CloudEdited()
     {
         if (cloudLoading || !CloudVisible || !CloudHasNote) return;
-        if (!cloudUncertain && !cloudConflict && CloudConnected && !CloudBusy)
-            CloudStatus.Text = CloudDirty ? "尚未保存到 iCloud" : "";
+        openingDraft = false;
+        editTimer.Stop();
+        if (CloudDirty) editTimer.Start();
+        if (!cloudUncertain && !cloudConflict) CloudStatus.Text = "";
+        DrawCloudRows();
         CloudControls();
     }
 
     private void CloudControls()
     {
         var selected = cloudNote;
-        bool ready = CloudAvailable && !Offline, writable = ready && selected is { CanRelocate: true } && !CloudDirty;
-        if (archive != null)
-        {
-            AddFolder.IsEnabled = ready && !CloudDirty;
-            CloudSave.Content = Offline ? "存草稿" : "保存";
-            CloudSave.ToolTip = Offline ? "保存加密草稿  Ctrl+S" : "确认保存到 iCloud  Ctrl+S";
-        }
+        bool ready = CloudAvailable, writable = ready && (selected is { CanRelocate: true } ||
+            selected is { Editable: true, Version: null } && Snapshot()?.Outbox.Any(c =>
+                c.Id == selected.Id && c.Action == "create") == true);
+        if (archive != null) AddFolder.IsEnabled = ready;
         CloudNew.IsEnabled = (ready || CanDraft) && CloudDestinations(true).Any();
         CloudCopy.IsEnabled = store.Available && !CloudBusy && CloudHasNote &&
             (!string.IsNullOrWhiteSpace(CloudTitle.Text) || !string.IsNullOrWhiteSpace(CloudBody.Text));
-        CloudSave.IsEnabled = (ready || CanDraft) && CloudDirty && (Offline || !string.IsNullOrWhiteSpace(CloudTitle.Text));
         CloudMove.IsEnabled = (writable || ready && cloudCreating != null) &&
             CloudDestinations(false).Any();
         CloudMove.ToolTip = selected?.Trash == true ? "恢复到文件夹" : "移至文件夹";
@@ -359,7 +405,9 @@ internal partial class NotesWindow
         CloudDraft.Visibility = CloudHasNote ? Visibility.Visible : Visibility.Collapsed;
         CloudEmpty.Visibility = CloudHasNote ? Visibility.Collapsed : Visibility.Visible;
         CloudDraft.IsEnabled = !CloudBusy;
-        CloudList.IsEnabled = !CloudBusy;
+        CloudInsert.IsEnabled = CloudHasNote && !CloudBody.IsReadOnly;
+        CloudShare.IsEnabled = CloudHasNote;
+        CloudList.IsEnabled = CanBrowse;
         CloudReload.IsEnabled = !CloudBusy && CanBrowse && cloudRefresh == null;
         CloudReconcile.Visibility = (cloudConflict || cloudUncertain) && CloudDirty && CloudConnected &&
             (store.Available || archive != null) ? Visibility.Visible : Visibility.Collapsed;
@@ -370,7 +418,10 @@ internal partial class NotesWindow
     private void PresentCloudNote(CloudNote? note, string? createIn = null)
     {
         if (note == null || note.Id != cloudNote?.Id) ClearPageFind();
+        editTimer.Stop();
+        previewId = createIn == null ? null : Guid.NewGuid().ToString("N");
         draftKey = null;
+        openingDraft = cloudUncertain = false;
         cloudLoading = true;
         cloudConflict = false;
         cloudNote = note;
@@ -391,8 +442,7 @@ internal partial class NotesWindow
             note is { Editable: false, CanRelocate: true } ? "正文含特殊内容。可移动或移至最近删除。" :
             note is { Editable: false } ? "此内容无法安全改写，请在原设备编辑。" :
             note is { InlineEdit: true } ? "可修改正文中的一处文字，保留其他格式。" :
-            Offline ? "离线存档 · 按 Ctrl+S 保存加密草稿。" :
-            note == null ? "输入标题和正文，按 Ctrl+S 保存到 iCloud。" : "";
+            "";
         cloudLoading = false;
         CloudControls();
         DrawCloudRows();
@@ -405,5 +455,6 @@ internal partial class NotesWindow
         string name = folder?.Trash == true ? "最近删除" : folder?.Name ?? "iCloud";
         string? date = cloudNote?.Modified?.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese);
         CloudStamp.Text = name + "   " + (date ?? (cloudCreating == null ? "" : "新建备忘录"));
+        CloudTitle.ToolTip = CloudStamp.Text;
     }
 }

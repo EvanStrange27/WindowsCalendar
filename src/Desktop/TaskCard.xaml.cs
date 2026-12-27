@@ -345,13 +345,17 @@ public partial class TaskCard : UserControl
                 else if (tracked || task.IsReminder) check.ToolTip = check.IsEnabled ?
                     (task.Completed ? "恢复待办" : "完成待办") : "点标题查看详情";
                 row.Children.Add(check);
+                // Compact list markers belong to the title line, not the entire
+                // column. List names and notes always start at the same x.
+                var heading = new DockPanel();
+                var markers = decorated && !full ? heading : row;
                 void Mark(string glyph, string name, string color)
                 {
                     var icon = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
                         FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0),
                         Foreground = task.Completed ? muted : Palette.Color(color), ToolTip = name };
                     AutomationProperties.SetName(icon, name);
-                    row.Children.Add(icon);
+                    markers.Children.Add(icon);
                 }
                 if (!open && task.Flagged == true) Mark("\uE7C1", "旗标", dark ? "#FFAD49" : "#DC7100");
                 if (!open && task.Urgent == true)
@@ -359,7 +363,7 @@ public partial class TaskCard : UserControl
                     var clock = new AlarmIcon { Width = 18, Height = 18, ToolTip = "紧急", Margin = new(-1, 0, 4, 0),
                         Foreground = task.Completed ? muted : Palette.Color(dark ? "#FF655D" : "#D4291D") };
                     AutomationProperties.SetName(clock, "紧急");
-                    row.Children.Add(clock);
+                    markers.Children.Add(clock);
                 }
                 if (!decorated && (task.Priority is TaskPriority.High or TaskPriority.Low || task.IsReminder && task.Priority == TaskPriority.Normal))
                 {
@@ -374,8 +378,6 @@ public partial class TaskCard : UserControl
                     AutomationProperties.SetName(priority, (string)priority.ToolTip);
                     row.Children.Add(priority);
                 }
-                if (ui?.Pending == task.Id)
-                    Mark("\uE895", "正在保存", dark ? "#64ACFF" : "#0066CC");
                 if (decorated)
                     foreach (var marker in row.Children.OfType<FrameworkElement>().Where(x => x is not CheckBox && x.Cursor != Cursors.SizeNS))
                     {
@@ -457,7 +459,12 @@ public partial class TaskCard : UserControl
                     {
                         var overview = new StackPanel { Margin = full ? new(0, 6, 0, 6) : new(0, 5, 0, 2) };
                         edit.Content = overview;
-                        overview.Children.Add(label);
+                        if (heading.Children.Count > 0)
+                        {
+                            heading.Children.Add(label);
+                            overview.Children.Add(heading);
+                        }
+                        else overview.Children.Add(label);
                         void Description(string text) => overview.Children.Add(new TextBlock { Text = text,
                             FontSize = full ? 14 : 13, Foreground = muted,
                             TextWrapping = full ? TextWrapping.Wrap : TextWrapping.NoWrap,

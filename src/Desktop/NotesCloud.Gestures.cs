@@ -48,7 +48,7 @@ internal partial class NotesWindow
         {
             if (pressed == null || e.LeftButton != MouseButtonState.Pressed || cloudDragged != null ||
                 cloudNote is not { CanRelocate: true } note || pressed != note.Id || CloudList.SelectedValue as string != pressed ||
-                !CloudAvailable || CloudDirty) return;
+                !CloudAvailable) return;
             var delta = e.GetPosition(CloudList) - start;
             if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
                 Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
@@ -79,19 +79,41 @@ internal partial class NotesWindow
 
     internal AppMenu? CloudRowMenu(string id)
     {
-        if (!CloudVisible || !CloudConnected || CloudBusy ||
+        if (!CloudVisible || !CanBrowse || CloudBusy ||
             cloudRows.Find(n => n.Id == id) is not { } row) return null;
         var menu = new AppMenu();
         var account = cloudAccount;
         var owner = cloudId;
         var selected = cloudNote;
-        bool Current() => CloudVisible && CloudConnected && cloudAccount == account && cloudId == owner &&
+        bool Current() => CloudVisible && CanBrowse && cloudAccount == account && cloudId == owner &&
             ReferenceEquals(selected, cloudNote) && !CloudBusy;
         if (row.Locked) menu.Add("已锁定，请在原设备查看", "\uE72E", enabled: false);
         else if (selected?.Id != id)
         {
             // A context click on an unopened row must not fetch its body.
             menu.Add("打开备忘录", "\uE8A5", async () => { if (Current()) await SelectCloudNoteAsync(id); });
+            if (archive != null && owner != null && account != null && cloudSync != null &&
+                row is { Trash: false, IsPrivate: true, Revision: not null } &&
+                cloudFolders.FirstOrDefault(f => f.Trash) is { } trash)
+            {
+                menu.Divide();
+                menu.Add("移至最近删除", "\uE74D", async () =>
+                {
+                    // Use the catalog revision only as a precondition. The
+                    // worker still has to inspect the full original before moving.
+                    if (!Current() || !cloudRows.Contains(row) || !cloudFolders.Contains(trash) ||
+                        !CloudAvailable || !StageInput()) return;
+                    try
+                    {
+                        CancelCloudRefresh();
+                        var original = Snapshot()?.Opened.FirstOrDefault(n => n.Id == id) ?? row with { Version = row.Revision };
+                        archive.Enqueue(owner, "trash", original, trash.Id, original.Title, original.Body ?? "", null);
+                        LoadPreview();
+                        await cloudSync.DrainAsync(account, owner);
+                    }
+                    catch (Exception ex) when (App.IsStorageError(ex)) { StorageFailure(); }
+                }, destructive: true);
+            }
         }
         else
         {
@@ -118,7 +140,7 @@ internal partial class NotesWindow
     }
 
     private bool CanTransferCloudNote(CloudFolder folder) =>
-        CloudAvailable && !CloudDirty && cloudNote is { CanRelocate: true } selected &&
+        CloudAvailable && cloudNote is { CanRelocate: true } selected &&
         selected.Folder != folder.Id && cloudFolders.Contains(folder) &&
         (folder.Trash ? CloudTrash.IsEnabled : CloudMove.IsEnabled);
 

@@ -1,0 +1,45 @@
+using System.Windows.Threading;
+
+namespace WindowsCalendar.Desktop;
+
+// A transient failure belongs to one operation or source. A successful pull
+// must not clear failures of a different write on the same account.
+internal sealed class SyncWarnings
+{
+    private readonly Dictionary<string, int> failures = [];
+    private readonly Dictionary<string, string> pending = [];
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    internal Action<string>? Show { get; set; }
+
+    internal SyncWarnings() => timer.Tick += (_, _) => Flush();
+
+    internal void Failed(string key, string source)
+    {
+        int count = failures[key] = failures.GetValueOrDefault(key) + 1;
+        if (count != 3 || Show == null) return;
+        pending[key] = source;
+        timer.Start();
+    }
+
+    internal void Success(string key)
+    {
+        failures.Remove(key);
+        pending.Remove(key);
+    }
+
+    internal void Flush()
+    {
+        timer.Stop();
+        if (pending.Count == 0) return;
+        string labels = string.Join("、", pending.Values.Distinct());
+        pending.Clear();
+        Show?.Invoke($"{labels}多次同步未成功。请检查连接，或从托盘选择“全局同步”重试。");
+    }
+
+    internal void Reset()
+    {
+        timer.Stop();
+        pending.Clear();
+        failures.Clear();
+    }
+}

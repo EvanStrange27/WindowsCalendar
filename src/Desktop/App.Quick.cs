@@ -187,29 +187,6 @@ internal sealed partial class App
         finally { menu.IsOpen = false; }
     }
 
-    private static async Task<bool> WaitForUndo(string label, CancellationToken ct)
-    {
-        var undo = new Button { Padding = new Thickness(10, 6, 10, 6), MinWidth = 140 };
-        var body = new StackPanel { Margin = new Thickness(14) };
-        body.Children.Add(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(0, 0, 0, 10) });
-        body.Children.Add(undo);
-        var notice = new Window { Content = body, Title = "待删除", Width = 340, SizeToContent = SizeToContent.Height,
-            WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize,
-            ShowInTaskbar = false, FontFamily = WidgetFonts.Text, FontSize = 14 };
-        using var timer = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        undo.Click += (_, _) => timer.Cancel();
-        notice.Closed += (_, _) => timer.Cancel();
-        notice.Show();
-        try
-        {
-            for (int i = 10; i > 0; i--)
-            {
-                undo.Content = $"撤销删除（{i} 秒）";
-                await Task.Delay(1000, timer.Token);
-            }
-            return !timer.IsCancellationRequested;
-        }
-        finally { if (notice.IsVisible) notice.Close(); }
-    }
+    private readonly DeleteUndo deletions = new();
+    private Task<bool> WaitForUndo(string _, CancellationToken token) => deletions.WaitAsync(token);
 }

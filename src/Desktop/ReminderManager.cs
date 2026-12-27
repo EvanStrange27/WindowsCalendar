@@ -53,6 +53,8 @@ internal sealed partial class ReminderManager : IDisposable
     private Dictionary<string, ReminderItem> displayed = [];
     internal ReminderAccount[] Accounts { get; } = [new("US"), new("CN")];
     internal bool Installed => client.Installed;
+    internal NotesSync? Notes { get; set; }
+    internal SyncWarnings? Warnings { get; set; }
     internal bool CanReadNotes => client is INotesClient && Installed && Active;
 
     internal async Task<CloudNotesResult> NotesAsync(ReminderAccount account, string identity, NotesQuery query,
@@ -132,6 +134,7 @@ internal sealed partial class ReminderManager : IDisposable
             var previous = lifetime;
             lifetime = null;
             refresh.Stop();
+            Notes?.Suspend();
             previous!.Cancel();
             previous.Dispose();
             foreach (var a in Accounts)
@@ -154,16 +157,23 @@ internal sealed partial class ReminderManager : IDisposable
         await RefreshSavedAsync(true);
     }
 
-    private Task RefreshSavedAsync(bool startup)
+    internal Task RefreshAllAsync() => Active ? RefreshSavedAsync(false, manual: true) : Task.CompletedTask;
+
+    private Task RefreshSavedAsync(bool startup, bool manual = false)
     {
         async Task Pull(ReminderAccount account)
         {
             try { await RefreshAsync(account); }
             catch (Exception e) when (e is OperationCanceledException or ReminderException) { }
         }
-        return Task.WhenAll(Accounts.Where(a => a.Saved != null && (startup || !a.Busy && a.Saved.Refresh &&
-            a.Error is not ("expired" or "identity" or "region" or "storage" or "terms" or "locked" or "version" or "consent" or "blocked")))
-            .Select(Pull));
+        async Task RefreshOwner(ReminderAccount account)
+        {
+            if (startup || manual || !account.Busy && account.Saved?.Refresh == true &&
+                account.Error is not ("expired" or "identity" or "region" or "storage" or "terms" or "locked" or "version" or "consent" or "blocked"))
+                await Pull(account);
+            if (Notes != null) await Notes.RefreshAsync(account, manual);
+        }
+        return Task.WhenAll(Accounts.Where(a => a.Saved != null).Select(RefreshOwner));
     }
 
     internal Task RefreshSourceAsync(AccessSource source, CancellationToken token)
@@ -355,6 +365,7 @@ internal sealed partial class ReminderManager : IDisposable
                 a.LastRead = DateTimeOffset.UtcNow;
                 a.Error = null;
                 a.DavIssue = davIssue;
+                if (change == null) Warnings?.Success("reminders:read:" + a.Region);
                 Publish();
                 return result;
             }
@@ -366,6 +377,7 @@ internal sealed partial class ReminderManager : IDisposable
                 if (login == null && enable == null && (change == null || ex.Code is "uncertain" or "conflict" or "expired"
                     or "identity" or "region" or "storage" or "network" or "davPassword" or "davList" or "incomplete" or "version" or "consent" or "blocked"))
                 {
+                    if (change == null) Warnings?.Failed("reminders:read:" + a.Region, "提醒事项");
                     a.Error = ex.Code;
                     if (ex.Code is "expired" or "identity" or "region" or "locked")
                     {
@@ -445,6 +457,7 @@ internal sealed partial class ReminderManager : IDisposable
     public void Dispose()
     {
         refresh.Stop();
+        Notes?.Suspend();
         lifetime?.Cancel();
         lifetime?.Dispose();
         lifetime = null;

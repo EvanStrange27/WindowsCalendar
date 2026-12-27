@@ -31,21 +31,35 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
         Ready = Shell_NotifyIcon(Add, ref data);
     }
 
-    public void AddItem(string text, Action action, Func<bool>? isChecked = null)
+    public void AddItem(string text, Action action, Func<bool>? isChecked = null, Func<bool>? enabled = null,
+        Func<bool>? visible = null)
     {
         var glyph = text switch
         {
             "日程、待办与草稿…" => "\uE70F",
             "显示 / 隐藏面板" => "\uE7F4", "锁定位置" => "\uE72E", "点击穿透" => "\uE962",
+            "全局同步" => "\uE895", "撤销删除" => "\uE7A7",
             "重置布局" => "\uE7A7", "隐私模式" => "\uED1A", "暂停读取" => "\uE769",
             "设置与布局…" => "\uE713", "自动化权限…" => "\uEA18", "检查更新…" => "\uE895",
             "重启应用" => "\uE777", "退出" => "\uE7E8", _ => "\uEA18"
         };
         var item = menu.Add(text, glyph, action, destructive: text == "退出");
         if (isChecked != null) menu.Opened += (_, _) => item.IsChecked = isChecked();
+        if (enabled != null) menu.Opened += (_, _) => item.IsEnabled = enabled();
+        if (visible != null) menu.Opened += (_, _) => item.Visibility = visible() ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public void Separator() => menu.Divide();
+
+    internal void SyncWarning(string message)
+    {
+        var hint = data;
+        hint.Flags = 0x10;
+        hint.InfoTitle = "WindowsCalendar";
+        hint.Info = message;
+        hint.InfoFlags = 2;
+        if (!Shell_NotifyIcon(Modify, ref hint)) { Ready = false; Failed?.Invoke(); }
+    }
 
     public void Hint()
     {
