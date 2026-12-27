@@ -4,6 +4,10 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.29 · 已原位更新并验证桌面冷启动。** 程序提交 [4474734](https://github.com/EvanStrange27/WindowsCalendar/commit/447473411660f184c1786f64f497fd429494c59a)。从干净分支执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，全部通过。用 `Get-FileHash` 和 ZIP 清单逐件核对两版各 507 件，检查编辑窗口、待处理操作和占用，备份 9 件并从设置正常退出。原位更换 9 件，复核安装及 `--check-installation`。从开发环境以 `--restart --settings` 启动，确认首进程交给资源管理器。再次核对两份本机备份，原重定向目录的 18 件文件完整移入本机备份区。
+
+分别正常退出后，通过资源管理器打开桌面主程序和日历快捷方式。用 `Get-CimInstance`、`Get-Process`、设置和日历侧栏、`wcal.exe system status --json`、`wcal.exe describe --json`、新建 stdio 的 `tools/list` 与 `system_status` 核对原账户、订阅、权限、显示和单实例，详见验收。程序保持账户模式常驻，原面板可见。未退出 Outlook、修改真实记录、打标签或发布。运行 `node scripts/Build-Docs.cjs` 补记结果，无需再次重启。提醒事项与备忘录已实测常驻时的转交，单独冷启动仅检查参数。后续若出现两套都有编辑的旧资料，需先分别核对，未做自动合并。
+
 **P6.29 · 桌面快捷方式与账户目录。** 接续 `c814ad2`。通过 `GetFinalPathNameByHandle` 对照桌面和开发环境，确认原安装程序相同，数据写进了不同目录。退出状态下验证加密配置、备份及队列后恢复桌面资料。用资源管理器打开主快捷方式，核对设置和 `wcal.exe system status --json`，结果见验收。新增首次启动写入位置检查，命中包缓存时仅向桌面转交一次。用 `dotnet build` 和隔离宿主验证实际转交和临时文件清理。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 及 Desktop.Tests.dll，1364 项通过。运行 `node scripts/Build-Docs.cjs`。下一步合并打包验证，原位更新后对照开发环境和桌面冷启动，检查账户、订阅与窗口。未修改接口或真实账户记录。
 
 **P6.28 · 本机已升级，指定原件已复核。** 程序提交 [d22663d](https://github.com/EvanStrange27/WindowsCalendar/commit/d22663d0c0ccba8b7b9ba2384ab21199149c43f4)。从干净分支执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 一次，构建和验证通过。用 `Get-FileHash` 和 ZIP 清单核对旧版 506 件、新版 507 件。核对账户状态、待处理数、文件占用及只读窗口，备份 12 件，正常关闭只读预览并从设置退出。原位替换 12 件、新增 1 件，安装自检通过后以原路径 `--restart --settings` 重启。原先面板可见，磁盘记录为隐藏，正常退出按可见状态写回。通过托盘隐藏再恢复，复核可见性与保存的设置均与升级前一致。未退出 Outlook，未改网络，未打标签或发版。
