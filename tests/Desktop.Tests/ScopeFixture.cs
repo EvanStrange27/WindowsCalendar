@@ -49,7 +49,7 @@ internal static class ScopeFixture
             new("sibling", "Other task", day, SourceId: "other")]);
         book.DisplayReminders([
             new("apple-item", "Train", DateOnly.FromDateTime(DateTime.Today), SourceId: "apple",
-                Notes: "Not shared", Flagged: true, Urgent: false, IsReminder: true),
+                Notes: "Not shared", Flagged: true, Urgent: false, IsReminder: true) { ReminderVersion = "revision-a" },
             new("urgent", "Flight", day, SourceId: "apple", Flagged: false, Urgent: true, IsReminder: true)],
             new Dictionary<string, string> { ["apple"] = "Reminders" }, now);
         var service = new ReadService(book, scope: scope);

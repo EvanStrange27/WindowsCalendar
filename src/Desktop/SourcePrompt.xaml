@@ -6,7 +6,7 @@
   <Button x:Name="ConnectButton" Cursor="Hand" BorderThickness="0" HorizontalContentAlignment="Stretch">
     <Button.Template>
       <ControlTemplate TargetType="Button">
-        <Border x:Name="Plate" CornerRadius="15" Background="Transparent" Padding="9,14">
+        <Border x:Name="Plate" CornerRadius="15" Background="Transparent" Padding="9,4">
           <ContentPresenter VerticalAlignment="Center"/>
         </Border>
         <ControlTemplate.Triggers>
@@ -28,7 +28,7 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="16"/>
       </Grid.ColumnDefinitions>
-      <Grid Width="54" Height="54">
+      <Grid Width="54" Height="54" x:Name="BadgeArea">
         <Border CornerRadius="15" x:Name="Badge">
           <Border.Background>
             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">

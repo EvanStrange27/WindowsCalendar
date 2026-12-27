@@ -19,7 +19,7 @@
       </Style>
     </ResourceDictionary>
   </Window.Resources>
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <ScrollViewer Background="#F2F2F7" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="22,19,22,21">
       <TextBlock Text="iCloud 提醒事项" FontWeight="SemiBold" FontSize="22"/>
       <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,14" Text="两个地区可同时连接。选中的个人清单会出现在「待办」中。需要与助手共享时，请单独设置自动化权限。"/>

@@ -9,7 +9,7 @@ using WindowsCalendar.ICloud.Reminders;
 
 internal static partial class ReminderChecks
 {
-    internal static void Run(Action<bool, string> check)
+    internal static void Run(Action<bool, string> check, string? path = null)
     {
         var folder = Directory.CreateTempSubdirectory("WindowsCalendar-Reminders-");
         try
@@ -49,10 +49,11 @@ internal static partial class ReminderChecks
             var item = cn.Batch.Tasks.Single();
             var legacy = us.Batch!.Tasks.Single();
             var desktop = book.Tasks.Single(t => t.Id == item.Id);
-            check(desktop.IsReminder && desktop.Flagged == true && desktop.Urgent == true &&
+            check(desktop.IsReminder && desktop.Flagged == true && desktop.Urgent == true && desktop.ReminderVersion == item.Version &&
                 desktop.Priority is TaskPriority.Normal && desktop.RemindAt != null, "Projection keeps independent states");
             check(manager.Target(legacy.SourceId)?.Writable == false && manager.Target(list.Id)?.Writable == true,
                 "Legacy source is read-only");
+            Controls(check, owner, book, fake, path);
             var accountWindow = new ReminderAccountsWindow(manager, _ => true);
             check(accountWindow.Lists.Children.Count == 2 && accountWindow.Summary.Text.Contains("CloudKit"),
                 "Mainland selection shows private lists");

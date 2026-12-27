@@ -13,6 +13,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         if (args is ["--scope-fixture"]) { ScopeFixture.Run(); return; }
+        if (args is ["--render-reminders"]) { ReminderChecks.Export(); return; }
         if (args is ["--render-widgets"]) { WidgetChecks.Export(); return; }
         if (args is ["--render-holidays"])
         {

@@ -101,6 +101,8 @@ internal sealed partial class App : Application
             subscriptions = new SubscriptionManager(saved, book);
             subscriptions.Changed += RefreshAccount;
             accounts.Reminders!.Changed += RefreshAccount;
+            accounts.ReminderUI = new ReminderActions(accounts.Reminders, desktopChanges, () => interaction.Token,
+                WaitForUndo, RefreshAccount);
         }
         accounts?.EnableRefresh(UseAccount);
         service = new ReadService(book, scope: accounts?.Access);
@@ -157,9 +159,17 @@ internal sealed partial class App : Application
             {
                 if (kind == SourceKind.ICloud) OpenICloud();
                 if (kind == SourceKind.Outlook) OpenOutlook();
+                if (kind == SourceKind.Reminders) OpenReminderAccounts();
             };
             tray.AddItem("新建日程…", () => OpenFromPanel(new(NewEvent: true)));
-            tray.AddItem("新建待办…", () => OpenFromPanel(new(NewTask: true)));
+            tray.AddItem("新建待办…", () =>
+            {
+                if (!AccountActive()) return;
+                void OutlookTask() => OpenFromPanel(new(NewTask: true));
+                if (accounts!.ReminderUI is { CanCreate: true } ui)
+                    ui.Create(null, null, TaskFilter.All, accounts.CanOpenTasks ? OutlookTask : null);
+                else OutlookTask();
+            });
             tray.AddItem("自动化权限…", OpenAccess);
             tray.AddItem("自动化审批…", () => ShowApproval(true));
             accounts!.Access.PermissionsChanged += () => Dispatcher.BeginInvoke(RefreshAuthorization);
@@ -413,6 +423,7 @@ internal sealed partial class App : Application
             subscriptionWindow?.Close();
             reminderAccounts?.Close();
         }
+        accounts?.ReminderUI?.SetActive(active);
         if (accounts?.Reminders is { } reminders) _ = reminders.SetActiveAsync(active);
         connections?.SetActive(active);
         if (subscriptions != null) _ = subscriptions.SetActiveAsync(active);
@@ -573,7 +584,7 @@ internal sealed partial class App : Application
             MessageBox.Show("正在保存桌面操作，请稍后再退出。", "WindowsCalendar");
             return;
         }
-        if (accountEditor?.FlushChanges() == false || !Save()) return;
+        if (accounts?.ReminderUI?.CanExit() == false || accountEditor?.FlushChanges() == false || !Save()) return;
         exiting = true;
         interaction.Cancel();
         SetPermission(false);

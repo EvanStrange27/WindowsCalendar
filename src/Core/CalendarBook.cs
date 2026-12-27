@@ -23,6 +23,10 @@ public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Compl
     string? SourceId = null, bool UnresolvedReminder = false, TaskPriority? Priority = null,
     DateTime? CreatedAt = null, bool? Flagged = null, bool? Urgent = null, bool IsReminder = false)
 {
+    // The CloudKit projection has its own opaque, version-checked read token.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ReminderVersion { get; init; }
+
     public bool Matches(TaskFilter filter, DateOnly today)
     {
         DateOnly? alarm = !UnresolvedReminder && RemindAt is { } at ? DateOnly.FromDateTime(at.LocalDateTime) : null;

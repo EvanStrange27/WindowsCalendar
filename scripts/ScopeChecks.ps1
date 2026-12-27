@@ -76,7 +76,7 @@ function Test-ScopedOperations {
     $planned = (Test-ReadCall 'task_list' @{smartList='scheduled';sourceId='apple'}).items
     if ($flagged.Count -ne 1 -or !$flagged[0].flagged -or $flagged[0].urgent -or $flagged[0].writable -or
         $flagged[0].PSObject.Properties['notes'] -or $urgent.Count -ne 1 -or !$urgent[0].urgent -or
-        $urgent[0].flagged -or $dueToday.id -notcontains 'apple-item' -or $planned.Count -ne 2 -or
+        $urgent[0].flagged -or $flagged[0].version -cne 'revision-a' -or $dueToday.id -notcontains 'apple-item' -or $planned.Count -ne 2 -or
         (Test-ReadCall 'system_status' @{}).sources.provider -notcontains 'reminders') {
         throw 'Reminder smart lists, capabilities or scope mismatch'
     }

@@ -263,7 +263,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     {
         var data = new Dictionary<string, object?>
         {
-            ["kind"] = "task", ["id"] = task.Id, ["version"] = $"v{task.Revision}", ["sourceId"] = task.SourceId ?? TaskSource,
+            ["kind"] = "task", ["id"] = task.Id, ["version"] = task.IsReminder && task.ReminderVersion != null
+                ? task.ReminderVersion : $"v{task.Revision}", ["sourceId"] = task.SourceId ?? TaskSource,
             ["title"] = Title(task.Title), ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
             ["writable"] = !task.IsReminder && CanModify(task.Id)
         };

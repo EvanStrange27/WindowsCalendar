@@ -21,6 +21,7 @@ internal sealed partial class AccountWorkspace : IDisposable
     internal string? CloudHint { get; set; }
     internal string? OutlookHint { get; set; }
     internal ReminderManager? Reminders { get; }
+    internal ReminderActions? ReminderUI { get; set; }
     internal AccountPermissions Permissions { get; }
     internal AccountScope Access => Permissions.Scope;
     internal bool CanOpenTasks => taskSources.Count > 0 && taskSources.Values.All(Queue.IsCurrent);

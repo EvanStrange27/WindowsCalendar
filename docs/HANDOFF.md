@@ -4,19 +4,21 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.23 · 分地区保存连接。** 从 `abac2fd` 继续，加入设置入口、登录与验证码、逐区导入与忘记、清单选择、三分钟刷新、暂停和隐私清理。只有主程序持有账户状态，按清单另授自动化只读权。执行 `dotnet build src/Desktop --no-restore -c Debug`、`dotnet run --project tests/Desktop.Tests --no-restore -c Debug`，通过 654 项隔离桌面检查。接下来对接提醒事项专用菜单和详情，完成预览更新后在实际桌面导入两份本机登录。
+**P6.23 · 待办接入 iCloud 提醒事项。** 从 `57ea3f6` 继续，加入新版清单的专用右键菜单、分组详情、子任务和图像上传，旧版及复杂记录只读。分区为本机功能，信息联系人由 iPhone 设置。使用 `dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 681 项隔离检查，另用 `--render-reminders`、`--render-widgets` 导出虚构界面核对图标与布局。13 项组件检查、80 个契约用例、`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 通过。在隔离目录由 WPF 表单新建获准的临时记录，重连、修改、完成、软删除后读回并确认清理。下一步由干净提交生成本机预览，保留原配置原位更新，从设置导入两份登录并检查状态。
 
-**P6.23 · PyiCloud 连接与读写。** 从 `e711430` 继续。执行 `pwsh -NoProfile -File src/ICloud/Reminders/Install.ps1` 安装独立运行时，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 13 项离线检查通过，`dotnet build src/ICloud -c Debug --no-restore` 通过。本地隔离 .NET 宿主从两个地区原加密会话导入并各启新进程读回，真实 CloudKit 临时记录验证和清理见[验收](acceptance.md)。已更新预览文件清单、源码归档白名单与许可。下一步是主程序加密持久化、任务入口和预览原位更新。
+**P6.23 · 分地区保存连接。** 从 `abac2fd` 继续，加入设置入口、登录与验证码、逐区导入与忘记、清单选择、三分钟刷新、暂停和隐私清理。只有主程序持有账户状态，按清单另授自动化只读权。执行 `dotnet build src/Desktop --no-restore -c Debug`、`dotnet run --project tests/Desktop.Tests --no-restore -c Debug`，通过 654 项隔离桌面检查。该步骤只涉及连接管理。
 
-**P6.23 · 四个待办筛选。** 从 `3e68ed8` 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、`dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false`、核心、Outlook、桌面检查和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 均通过。新源接入、预览打包和本机重启待后续一起完成。
+**P6.23 · PyiCloud 连接与读写。** 从 `e711430` 继续。执行 `pwsh -NoProfile -File src/ICloud/Reminders/Install.ps1` 安装独立运行时，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 13 项离线检查通过，`dotnet build src/ICloud -c Debug --no-restore` 通过。本地隔离 .NET 宿主从两个地区原加密会话导入并各启新进程读回，真实 CloudKit 临时记录验证和清理见[验收](acceptance.md)。已更新预览文件清单、源码归档白名单与许可。该步骤先在隔离目录验证接口。
 
-**[v0.1.3 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.3)**　标签与发布时的 main 指向 [c7b6b77](https://github.com/EvanStrange27/WindowsCalendar/commit/c7b6b775003c5b799031c28eafa596a9da3fe2c9)。累计 P6.19 至 P6.22，新增订阅的代理选项在链接输入区下方。工作区核对后将 main 快进，执行 `git tag -a v0.1.3`、`pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName` 及单标签推送。GitHub API 上传草稿后核对五件回执及 SHA-256，原样公开。匿名 Latest 已指向该版本。按要求免测，未下载或运行候选验收。已切回工作分支继续开发，下一步接入提醒事项和四种筛选，仅更新本机预览。
+**P6.23 · 四个待办筛选。** 从 `3e68ed8` 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、`dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false`、核心、Outlook、桌面检查和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 均通过。该步骤先用虚构来源验证。
+
+**[v0.1.3 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.3)**　标签与发布时的 main 指向 [c7b6b77](https://github.com/EvanStrange27/WindowsCalendar/commit/c7b6b775003c5b799031c28eafa596a9da3fe2c9)。累计 P6.19 至 P6.22，新增订阅的代理选项在链接输入区下方。工作区核对后将 main 快进，执行 `git tag -a v0.1.3`、`pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName` 及单标签推送。GitHub API 上传草稿后核对五件回执及 SHA-256，原样公开。匿名 Latest 已指向该版本。按要求免测，未下载或运行候选验收。已切回工作分支。之后的提醒事项和四种筛选仅进入开发预览。
 
 **P6.22 · 已原位更新并重启到 [745a46e](https://github.com/EvanStrange27/WindowsCalendar/commit/745a46e49d436f65908ee8903ec84dc7a3c6e73d) 预览版。** 新增订阅选择系统代理后预选「由代理解析域名」，旧订阅维持原有选择。指定链接在隔离窗口添加和恢复时均成功。仅对可信代理启用，详见[同步约定](sync-contracts.md)和[验收清单](acceptance.md)。
 
 **P6.21 · 桌面快捷操作。** 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见[使用说明](../README.md)和[验收清单](acceptance.md)。
 
-**独立实验 · iCloud 提醒事项只读验证通过。** 见 [PyiCloud 验证工具](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders)。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。
+**独立实验 · iCloud 提醒事项只读验证通过。** 见 [PyiCloud 验证工具](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders)。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。P6.23 起，桌面可在用户选择后导入该工具的本机加密会话。导入不会扩大自动化授权。
 
 **P6.20 · 待办与跨日历移动。** 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
@@ -53,12 +55,12 @@ Windows x64 正式包见[发布流程](release.md)和[验收清单](acceptance.m
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | P6.20 已只读核对截止日、提醒、优先级、我的一天及纯文本备注。跨清单、带提醒和删除的真实写入仍待验证 |
 | iCloud | 已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示 | 复杂例外仍需单独验证。区分服务端读回与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
-| MCP 与 CLI | 76 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
+| MCP 与 CLI | 80 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
 
-- 日历通过 **iCloud CalDAV**。手机待办来自 **iOS「提醒事项」里的个人 Outlook 清单**，Windows 通过经典 Outlook 的原生任务对象访问。两条路径互相独立。无需自建服务器、Microsoft Entra 应用注册、额外手机应用或迁移原数据。
+- 日历通过 **iCloud CalDAV**。个人待办可来自经典 Outlook 任务对象或 **iCloud 提醒事项**。后者的 PyiCloud 组件按实际存储方式区分新版私人 CloudKit 和旧版只读清单。无需自建服务器、Microsoft Entra 应用注册、额外手机应用或迁移原数据。
 - Windows 桌面面板和托盘属于同一个用户会话。关闭面板后程序继续工作，「退出」才结束本应用。托盘与设置共用一个更新流程。
 - 公开 GitHub Releases 供匿名更新。版本在维护者本机打包和校验，禁止使用 GitHub Actions 打包。普通代码推送不触发发布。
 - 「任务」仅作为 Outlook 首选候选清单。首次选定目标后按标识保存。示例名称、时区、机器环境均不得写死为用户配置。

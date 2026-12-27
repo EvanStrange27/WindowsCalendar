@@ -20,7 +20,7 @@ internal sealed class ReminderAccount(string region)
     internal bool Visible(string id) => Saved?.Visible.Contains(id) == true;
     internal string Label(ReminderList list)
     {
-        var same = Batch!.Lists.Where(l => l.Name == list.Name).ToArray();
+        var same = Batch?.Lists.Where(l => l.Name == list.Name).ToArray() ?? [];
         var suffix = same.Length > 1 ? $" ({Array.IndexOf(same, list) + 1})" : "";
         return $"{list.Name}{suffix} · iCloud {Name}";
     }
@@ -28,9 +28,10 @@ internal sealed class ReminderAccount(string region)
 
 internal sealed record ReminderTarget(ReminderAccount Account, ReminderList List)
 {
+    public string Name => List.Name;
     internal string Label => Account.Label(List);
     internal bool Writable => Account.Live && Account.Batch!.Backend == "cloudkit" && List.Writable && Account.Visible(List.Id);
-    public override string ToString() => Label;
+    public override string ToString() => Name;
 }
 
 // All state changes run on the desktop dispatcher. Keep the two sessions independent.
@@ -43,6 +44,7 @@ internal sealed class ReminderManager : IDisposable
     private readonly IRemindersClient client;
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMinutes(3) };
     private CancellationTokenSource? lifetime;
+    private Dictionary<string, ReminderItem> displayed = [];
     internal ReminderAccount[] Accounts { get; } = [new("CN"), new("US")];
     internal bool Installed => client.Installed;
     internal bool Active => lifetime != null;
@@ -72,8 +74,7 @@ internal sealed class ReminderManager : IDisposable
             new AccessSource(t.List.Id, t.List.Name, SourceKind.Reminders, false, t.Account.LastRead!.Value,
                 Label: t.Label, CanWrite: false));
 
-    internal ReminderItem? Item(string id) => Accounts.SelectMany(a => a.Batch?.Tasks ?? [])
-        .FirstOrDefault(t => t.Id == id && Target(t.SourceId) != null);
+    internal ReminderItem? Item(string id) => displayed.GetValueOrDefault(id);
 
     internal ReminderItem[] Children(ReminderItem parent) =>
         Target(parent.SourceId)?.Account.Batch?.Tasks.Where(t => t.ParentId == parent.Id &&
@@ -119,7 +120,7 @@ internal sealed class ReminderManager : IDisposable
             catch (Exception e) when (e is OperationCanceledException or ReminderException) { }
         }
         return Task.WhenAll(Accounts.Where(a => a.Saved != null && (startup || !a.Busy && a.Saved.Refresh &&
-            a.Error is not ("expired" or "identity" or "region" or "storage" or "terms" or "locked" or "version" or "consent")))
+            a.Error is not ("expired" or "identity" or "region" or "storage" or "terms" or "locked" or "version" or "consent" or "blocked")))
             .Select(Pull));
     }
 
@@ -210,7 +211,7 @@ internal sealed class ReminderManager : IDisposable
                 // A rejected replacement login cannot detach a working account. An
                 // uncertain write blocks further edits and sharing until a fresh read.
                 if (login == null && (change == null || ex.Code is "uncertain" or "conflict" or "expired"
-                    or "identity" or "region" or "storage" or "network" or "incomplete" or "version" or "consent"))
+                    or "identity" or "region" or "storage" or "network" or "incomplete" or "version" or "consent" or "blocked"))
                 {
                     a.Error = ex.Code;
                     if (ex.Code is "expired" or "identity" or "region" or "locked")
@@ -272,11 +273,13 @@ internal sealed class ReminderManager : IDisposable
     private void Publish()
     {
         var lists = Targets.ToDictionary(t => t.List.Id, t => t.Label);
-        var tasks = Accounts.SelectMany(a => a.Batch?.Tasks ?? []).Where(t => lists.ContainsKey(t.SourceId))
-            .Select(t => new Todo(t.Id, t.Title, t.DueDate, t.Completed,
+        displayed = Accounts.SelectMany(a => a.Batch?.Tasks ?? []).Where(t => lists.ContainsKey(t.SourceId))
+            .ToDictionary(t => t.Id);
+        var tasks = displayed.Values.Select(t => new Todo(t.Id, t.Title, t.DueDate, t.Completed,
                 List: lists[t.SourceId], Notes: t.Notes, RemindAt: t.Time, SourceId: t.SourceId,
                 Priority: t.Priority switch { 1 => TaskPriority.High, 5 => TaskPriority.Normal, 9 => TaskPriority.Low, _ => null },
-                CreatedAt: t.CreatedAt?.LocalDateTime, Flagged: t.Flagged, Urgent: t.Urgent, IsReminder: true));
+                CreatedAt: t.CreatedAt?.LocalDateTime, Flagged: t.Flagged, Urgent: t.Urgent, IsReminder: true)
+                { ReminderVersion = t.Version });
         book.DisplayReminders(tasks, lists, Accounts.Min(a => a.LastRead));
         if (Active) permissions.Restore();
         else permissions.Scope.Revoke(SourceKind.Reminders);

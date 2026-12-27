@@ -20,10 +20,10 @@ def receive():
     return json.loads(raw)
 
 
-def emit(value):
+def emit(value, *, mutation=False):
     data = json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
     if len(data) > 32 * 1024 * 1024:
-        data = b'{"ok":false,"error":"limit"}'
+        data = b'{"ok":false,"error":"uncertain"}' if mutation else b'{"ok":false,"error":"limit"}'
     sys.stdout.buffer.write(data + b"\n")
     sys.stdout.buffer.flush()
 
@@ -69,6 +69,7 @@ if __name__ == "__main__":
     if sys.stdin.isatty() or sys.stdout.isatty():
         sys.exit(2)
     try:
-        emit(run(receive()))
+        command = receive()
+        emit(run(command), mutation=command.get("mode") == "write")
     except Exception as error:
         emit({"ok": False, "error": classify(error)})

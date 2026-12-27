@@ -14,6 +14,7 @@ internal static class ReminderInfo
         "locked" => "Apple 账户已锁定。请先通过 Apple 恢复访问。",
         "consent" => "请在受信任设备上允许此次 iCloud 网页访问后重新读取。",
         "code" => "未通过双重认证。请重新登录并输入最新的六位验证码。",
+        "blocked" => "Apple 返回的服务地址与当前连接不符。已停止请求，请核对地区并重新登录。",
         "network" or "cloud" or "service" => "暂时无法访问 iCloud。请检查网络后重新读取。",
         "busy" => "正在读取或保存，请稍后再试。",
         "zone" or "legacy" => "未能确认个人提醒事项服务。请在 Apple 设备上核对 iCloud 提醒事项设置。",

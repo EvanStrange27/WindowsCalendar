@@ -18,6 +18,7 @@ public partial class TaskCard : UserControl
     internal event Action<EditorRequest>? Edit;
     internal event Action<Todo>? ToggleTask;
     internal event Action? ConnectRequested;
+    internal event Action? ConnectRemindersRequested;
 
     internal TaskCard(CalendarBook book, PanelState state, Action menu, AccountWorkspace? accounts = null, SavedConnections? preferences = null)
     {
@@ -29,7 +30,16 @@ public partial class TaskCard : UserControl
         Clip = CalendarCard.Shell(new Size(395,183), 0);
         Paper.Data = CalendarCard.Shell(new Size(395,183), .5);
         More.Click += (_, _) => menu();
-        Add.Click += (_, _) => Edit?.Invoke(new(NewTask: true));
+        Add.Click += (_, _) =>
+        {
+            if (state.Privacy || !book.Demo && state.Paused) return;
+            void OutlookTask() => Edit?.Invoke(new(NewTask: true));
+            var selected = smartList == TaskFilter.All ? listFilter : null;
+            if (accounts?.ReminderUI is { CanCreate: true } ui &&
+                (selected == null || book.ReminderLists.ContainsKey(selected)))
+                ui.Create(Add, selected, smartList, accounts.CanOpenTasks ? OutlookTask : null);
+            else OutlookTask();
+        };
         Completed.Click += (_, _) => { expanded = !expanded; Render(); };
         void Bind(ToggleButton button, TaskFilter filter)
         {
@@ -104,12 +114,24 @@ public partial class TaskCard : UserControl
         Caption.Foreground = red;
         bool tracked = !state.Privacy && !state.Paused && accounts?.CanOpenTasks == true;
         var toggleTargets = tracked ? accounts!.TaskToggleTargets() : null;
-        Add.Visibility = (book.Demo || tracked) && !state.Privacy ? Visibility.Visible : Visibility.Collapsed;
+        var ui = !state.Paused && !state.Privacy ? accounts?.ReminderUI : null;
+        bool all = acrossLists || listFilter == null;
+        bool newReminder = ui?.CanCreate == true && (all || accounts!.Reminders?.Target(listFilter)?.Writable == true);
+        bool newOutlook = tracked && (all || !book.ReminderLists.ContainsKey(listFilter!));
+        Add.Visibility = (book.Demo || newOutlook || newReminder) && !state.Privacy ? Visibility.Visible : Visibility.Collapsed;
+        Add.ToolTip = newReminder ? (newOutlook ? "选择清单并新建待办" : "新建提醒事项") : "新建待办或日程";
+        AutomationProperties.SetName(Add, (string)Add.ToolTip);
         Add.Foreground = red;
         SmartLists.Visibility = state.Privacy || unconnected ? Visibility.Collapsed : Visibility.Visible;
         string origin = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" :
             book.TaskList == null ? "尚未连接" :
             $"{(tracked ? "Outlook" : "只读")}{SnapshotText.Changes(book.TaskStatus)} · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
+        if (!state.Privacy && !state.Paused && book.RemindersReadAt != null)
+        {
+            origin = $"iCloud 提醒事项 · {book.RemindersReadAt:M/d HH:mm}";
+            if (book.TasksReadAt != null) origin += $"\nOutlook · {book.TasksReadAt:M/d HH:mm}{SnapshotText.Changes(book.TaskStatus)}";
+            if (accounts?.Reminders?.Accounts.Any(a => a.Error != null) == true) origin += "\n部分提醒事项未能刷新，请在设置中检查。";
+        }
         if (Window.GetWindow(this) is PanelWindow { OnDesktop: false }) origin += " · 兼容窗口";
         if (state.Paused) origin += " · 暂停";
         Caption.ToolTip = origin;
@@ -123,6 +145,11 @@ public partial class TaskCard : UserControl
         Rows.Children.Clear();
         if (unconnected && !state.Privacy && !state.Paused)
         {
+            var failed = accounts?.Reminders?.Accounts.FirstOrDefault(a => a.Error != null);
+            string? hint = failed != null ? $"{failed.Name} · 请检查连接" :
+                accounts?.Reminders?.Accounts.Any(a => a.Busy) == true ? "正在读取已保存的清单…" : null;
+            Rows.Children.Add(new SourcePrompt(SourceKind.Reminders, dark,
+                () => ConnectRemindersRequested?.Invoke(), hint));
             Rows.Children.Add(new SourcePrompt(SourceKind.Outlook, dark,
                 () => ConnectRequested?.Invoke(), accounts?.OutlookHint));
             return;
@@ -132,12 +159,26 @@ public partial class TaskCard : UserControl
             var visible = Sorted(tasks.Where(t => !t.Completed || expanded)).ToArray();
             var groups = state.TaskSort == TaskOrder.Manual ? visible.GroupBy(t => t.Completed)
                 .ToDictionary(g => g.Key, g => g.ToArray()) : null;
-            foreach (var task in visible)
+            var reminders = accounts?.Reminders;
+            string? Section(Todo t) => t.IsReminder && reminders?.Item(t.Id) is { } reminder ? reminders.Section(reminder) : null;
+            foreach (var section in visible.GroupBy(t => (t.Completed, Name: Section(t), List: Section(t) != null ? t.SourceId : null))
+                .OrderBy(g => g.Key.Completed).ThenBy(g => g.Key.Name != null))
             {
+                if (section.Key.Name is { } name)
+                    Rows.Children.Add(new TextBlock { Text = name, ToolTip = name + "（本机分区）",
+                        Margin = new(2, 5, 0, 1), FontSize = 13, FontWeight = FontWeights.SemiBold,
+                        TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)Resources["DayAccent"] });
+                foreach (var task in section) AddRow(task);
+            }
+            void AddRow(Todo task)
+            {
+                var item = task.IsReminder ? reminders?.Item(task.Id) : null;
                 var row = new DockPanel { Tag = task };
+                if (item?.ParentId != null) row.Margin = new Thickness(18, 0, 0, 0);
                 if (groups != null) AddGrip(row, task, groups[task.Completed]);
                 var check = new CheckBox { Width = 28, IsChecked = task.Completed,
-                    IsEnabled = book.Demo || toggleTargets?.Contains(task.Id) == true };
+                    IsEnabled = task.IsReminder ? item != null && ui?.CanEdit(item) == true :
+                        book.Demo || toggleTargets?.Contains(task.Id) == true };
                 AutomationProperties.SetName(check, task.Title);
                 // UI Automation toggles the value without raising Click.
                 void Preview(object sender, RoutedEventArgs args)
@@ -145,12 +186,18 @@ public partial class TaskCard : UserControl
                     if (book.Demo) { ToggleTask?.Invoke(task); return; }
                     if (check.IsChecked == task.Completed) return;
                     check.IsChecked = task.Completed;
-                    if (check.IsEnabled && !state.Privacy && !state.Paused && accounts?.CanOpenTasks == true)
+                    if (!check.IsEnabled || state.Privacy || state.Paused) return;
+                    if (task.IsReminder)
+                    {
+                        if (item != null) ui?.Complete(item);
+                        return;
+                    }
+                    if (accounts?.CanOpenTasks == true)
                         Edit?.Invoke(new(Id: task.Id, Completed: !task.Completed, Revision: task.Revision));
                 }
                 check.Checked += Preview;
                 check.Unchecked += Preview;
-                if (tracked) check.ToolTip = check.IsEnabled ?
+                if (tracked || task.IsReminder) check.ToolTip = check.IsEnabled ?
                     (task.Completed ? "恢复待办" : "完成待办") : "点标题查看详情";
                 row.Children.Add(check);
                 void Mark(string glyph, string name, string color)
@@ -162,7 +209,13 @@ public partial class TaskCard : UserControl
                     row.Children.Add(icon);
                 }
                 if (task.Flagged == true) Mark("\uE7C1", "旗标", dark ? "#FFAD49" : "#DC7100");
-                if (task.Urgent == true) Mark("\uE91F", "紧急", dark ? "#FF655D" : "#D4291D");
+                if (task.Urgent == true)
+                {
+                    var clock = new AlarmIcon { Width = 18, Height = 18, ToolTip = "紧急", Margin = new(-1, 0, 4, 0),
+                        Foreground = task.Completed ? muted : Palette.Color(dark ? "#FF655D" : "#D4291D") };
+                    AutomationProperties.SetName(clock, "紧急");
+                    row.Children.Add(clock);
+                }
                 if (task.Priority is TaskPriority.High or TaskPriority.Low)
                 {
                     var priority = new TextBlock
@@ -176,6 +229,8 @@ public partial class TaskCard : UserControl
                     AutomationProperties.SetName(priority, (string)priority.ToolTip);
                     row.Children.Add(priority);
                 }
+                if (ui?.Pending == task.Id)
+                    Mark("\uE895", "正在保存", dark ? "#64ACFF" : "#0066CC");
                 var due = task.DueDate;
                 var date = new TextBlock { Text = due == null ? "无日期" : due < today ? "逾期" :
                     due == today ? "今天" : due == today.AddDays(1) ? "明天" : $"{due:M/d}",
@@ -187,6 +242,11 @@ public partial class TaskCard : UserControl
                 {
                     date.Text = (due == null ? "无截止日" : due < today ? "已逾期" : date.Text + "截止") + "\n" +
                         ReminderText.Task(task.RemindAt, task.UnresolvedReminder, compact: true);
+                    if (item?.Time is { } time)
+                    {
+                        var day = due == today ? "今天" : due == today.AddDays(1) ? "明天" : $"{due:M/d}";
+                        date.Text = $"{day}\n{time.LocalDateTime:HH:mm}";
+                    }
                     date.FontSize = 11.5;
                     date.TextAlignment = TextAlignment.Right;
                     date.ToolTip = (due == null ? "无截止日" : $"{due:yyyy/M/d} 截止") + "\n" + alarm;
@@ -195,7 +255,9 @@ public partial class TaskCard : UserControl
                 row.Children.Add(date);
                 if (multiple && (acrossLists || listFilter == null))
                 {
-                    var source = new TextBlock { Text = task.List, ToolTip = task.List, Foreground = muted,
+                    var labelText = item != null && reminders?.Target(item.SourceId) is { } target
+                        ? target.List.Name + (target.Account.Region == "CN" ? " · 大陆" : " · 美国") : task.List;
+                    var source = new TextBlock { Text = labelText, ToolTip = task.List, Foreground = muted,
                         MaxWidth = 82, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
                         TextTrimming = TextTrimming.CharacterEllipsis,
                         Margin = new Thickness(5, 0, 2, 0) };
@@ -206,17 +268,22 @@ public partial class TaskCard : UserControl
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     ToolTip = task.List + " · " + task.Title + (task.Priority is null ? "" : "\n优先级" + ReminderText.Priority(task.Priority)) + (alarm.Length == 0 ? "" : "\n" + alarm) };
                 if (task.Completed) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = muted; }
-                if (book.Demo || tracked)
+                if (task.IsReminder ? item != null && ui != null : book.Demo || tracked)
                 {
                     var edit = new Button { Content = label, Foreground = Foreground, Padding = new Thickness(0),
                         HorizontalContentAlignment = HorizontalAlignment.Stretch };
                     AutomationProperties.SetName(edit, "编辑 " + task.Title);
-                    edit.Click += (_, _) => Edit?.Invoke(new(Id: task.Id));
+                    edit.Click += (_, _) =>
+                    {
+                        if (item != null) ui?.Open(item);
+                        else if (!task.IsReminder) Edit?.Invoke(new(Id: task.Id));
+                    };
                     row.Children.Add(edit);
                 }
                 else row.Children.Add(label);
                 row.Background = Brushes.Transparent;
-                if (book.Demo || tracked)
+                if (task.IsReminder && item != null && ui != null) ui.Attach(row, item);
+                else if (!task.IsReminder && (book.Demo || tracked))
                     ItemMenus.Attach(row, task.Id, task.Revision, task.Title, task.SourceId ?? DemoWorkspace.TaskSource,
                         false, check.IsEnabled, check.IsEnabled, check.IsEnabled && accounts?.CanMoveList(task.SourceId) == true,
                         request => Edit?.Invoke(request), task.Completed, task.DueDate, task.Priority,

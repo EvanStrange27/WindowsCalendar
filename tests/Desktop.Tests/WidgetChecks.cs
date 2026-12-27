@@ -230,10 +230,10 @@ internal static class WidgetChecks
                 state.Theme = theme;
                 state.Layout = layout;
                 var (view, prompts) = Render();
-                check(prompts.Length == 2 && prompts.Select(p => p.Kind).Distinct().Count() == 2 &&
+                check(prompts.Length == 3 && prompts.Select(p => p.Kind).Distinct().Count() == 3 &&
                     prompts.All(p => p.ConnectButton.ActualWidth > 100 && p.ConnectButton.ActualHeight > 32 &&
                         p.ActualWidth <= 356 && p.ActualHeight <= 120),
-                    "Exactly two discoverable source actions in layout " + layout);
+                    "Calendar and both task source actions in layout " + layout);
                 if (path != null && layout == 0)
                 {
                     var image = new RenderTargetBitmap(790, 1214, 192, 192, PixelFormats.Pbgra32);
@@ -251,17 +251,18 @@ internal static class WidgetChecks
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Click(SourceKind.ICloud);
             Click(SourceKind.Outlook);
-            check(calls.SequenceEqual([SourceKind.ICloud, SourceKind.Outlook]), "Open only the requested provider");
+            Click(SourceKind.Reminders);
+            check(calls.SequenceEqual([SourceKind.ICloud, SourceKind.Outlook, SourceKind.Reminders]), "Open only the requested provider");
             state.Privacy = true;
             Click(SourceKind.ICloud);
-            check(Render().Prompts.Length == 0 && calls.Count == 2, "No setup action while private");
+            check(Render().Prompts.Length == 0 && calls.Count == 3, "No setup action while private");
             state.Privacy = false;
             state.Paused = true;
             Click(SourceKind.Outlook);
-            check(Render().Prompts.Length == 0 && calls.Count == 2, "No setup action while paused");
+            check(Render().Prompts.Length == 0 && calls.Count == 3, "No setup action while paused");
             state.Paused = false;
             book.DisplayCalendarSnapshot([], 0, day, day.AddDays(1));
-            check(Render().Prompts.Single().Kind == SourceKind.Outlook, "An empty calendar can still be connected");
+            check(Render().Prompts.Select(p => p.Kind).ToHashSet().SetEquals([SourceKind.Outlook, SourceKind.Reminders]), "An empty calendar can still be connected");
             book.DisplayOutlookSnapshot("Fixture", []);
             check(Render().Prompts.Length == 0, "An empty list can still be connected");
             var eventTime = new DateTimeOffset(fixture.AddHours(1));

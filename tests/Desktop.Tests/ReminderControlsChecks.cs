@@ -1,0 +1,158 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using WindowsCalendar.Core;
+using WindowsCalendar.Desktop;
+using WindowsCalendar.Desktop.Widgets;
+using WindowsCalendar.ICloud.Reminders;
+
+internal static partial class ReminderChecks
+{
+    internal static void Export()
+    {
+        var directory = Directory.CreateDirectory($"artifacts/reminder-ui-{Guid.NewGuid():N}").FullName;
+        Run((ok, test) => { if (!ok) throw new InvalidOperationException(test); }, directory);
+        Console.WriteLine(directory);
+    }
+
+    private static void Picture(string directory, string name, FrameworkElement element, double width, double height)
+    {
+        var size = new Size(width, height);
+        element.Measure(size);
+        element.Arrange(new Rect(size));
+        element.UpdateLayout();
+        var image = new RenderTargetBitmap((int)width * 2, (int)height * 2, 192, 192, PixelFormats.Pbgra32);
+        image.Render(element);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var file = File.Create(Path.Combine(directory, name + ".png"));
+        encoder.Save(file);
+    }
+
+    private static void Controls(Action<bool, string> check, AccountWorkspace owner, CalendarBook book,
+        Fake fake, string? path)
+    {
+        var manager = owner.Reminders!;
+        var ui = new ReminderActions(manager, new(1, 1), () => default, (_, _) => Task.FromResult(false), () => { });
+        owner.ReminderUI = ui;
+        var item = manager.Account("CN").Batch!.Tasks.Single();
+        var legacy = manager.Account("US").Batch!.Tasks.Single();
+        var list = manager.Target(item.SourceId)!;
+        var other = manager.Targets.Single(t => t.Writable && t.List.Id != list.List.Id);
+        var menu = ui.Menu(item);
+        var card = new TaskCard(book, new PanelState { Theme = ThemePreference.Light }, () => { }, owner);
+        int outlookRequests = 0;
+        card.Edit += _ => outlookRequests++;
+        var editor = new ReminderEditor(manager, list, item, manager.SaveAsync);
+        if (path != null)
+        {
+            Picture(path, "tasks", card, 395, 183);
+            Picture(path, "menu", menu, 274, 423);
+            var content = (FrameworkElement)editor.Content;
+            Picture(path, "details", content, 466, 774);
+            editor.Scroll.ScrollToEnd();
+            Picture(path, "bottom", content, 466, 774);
+            var connection = new ReminderAccountsWindow(manager, _ => true);
+            Picture(path, "connection", (FrameworkElement)connection.Content, 455, 676);
+            connection.Close();
+        }
+        check(editor.Headline.Text == "详细信息" && editor.Dirty == false && editor.BuildChange() == null,
+            "Opening details does not rewrite reminder values");
+        check(editor.Lists.Items.Count == 2 && editor.Priority.Items.Count == 4 && editor.Urgent.IsChecked == true &&
+            editor.Flag.IsChecked == true && editor.PickImage.IsEnabled && !editor.Messaging.IsEnabled,
+            "Reminder-only fields, independent flag, urgency and four priority levels");
+        editor.Flag.IsChecked = false;
+        check(editor.BuildChange()?.Patch is { Count: 1 } flag && Equals(flag["flagged"], false),
+            "Toggling a flag is a single-field update");
+        editor.Flag.IsChecked = true;
+        editor.UseDate.IsChecked = false;
+        check(editor.UseTime.IsChecked == false && editor.Urgent.IsChecked == false &&
+            editor.BuildChange()?.Patch is { Count: 3 } schedule && schedule["dueDate"] == null &&
+            schedule["time"] == null && Equals(schedule["urgent"], false), "Clear clock and urgent together");
+        editor.Urgent.IsChecked = true;
+        check(editor.UseTime.IsChecked == true && editor.UseDate.IsChecked == true &&
+            TimeOnly.TryParse(editor.At.Text, out var time) && time.Minute == 0,
+            "Turning on urgent without a clock selects a full hour");
+        editor.Due.SelectedDate = item.DueDate!.Value.ToDateTime(TimeOnly.MinValue);
+        editor.At.Text = "17:00";
+        editor.Lists.SelectedItem = other;
+        check(editor.BuildChange()?.Patch is { Count: 1 } move && Equals(move["destination"], other.List.Id),
+            "Details can move to another visible private list in the same account");
+        editor.Lists.SelectedItem = list;
+        editor.TagsInput.Text = "#周末 #地点 #周末";
+        check(editor.BuildChange()?.Patch?["tags"] is string[] tags && tags.SequenceEqual(["周末", "地点"]),
+            "Tags are normalized, not appended to the title");
+        editor.TagsInput.Text = "#周末 #出行";
+        editor.UsePlace.IsChecked = true;
+        try { editor.BuildChange(); throw new Exception("Invalid location"); }
+        catch (ReminderException e) { check(e.Code == "location", "Validate coordinate inputs before network"); }
+        editor.UsePlace.IsChecked = false;
+        check(!editor.Dirty, "Restoring all original controls clears the dirty marker");
+        editor.NotesInput.Text = "保留当前输入";
+        manager.Select(list.Account, [other.List.Id], false);
+        editor.CheckSource();
+        check(!editor.Save.IsEnabled && !editor.Form.IsEnabled && editor.NotesInput.Text == "保留当前输入",
+            "A hidden source cannot overwrite an in-flight form");
+        manager.Select(list.Account, [list.List.Id, other.List.Id], true);
+        editor.CheckSource();
+        check(editor.Save.IsEnabled && editor.Form.IsEnabled && editor.Dirty, "Rebinding retains unsaved notes");
+        editor.NotesInput.Text = item.Notes;
+        editor.Close();
+        var empty = new ReminderEditor(manager, list, null, manager.SaveAsync, TaskFilter.Flagged);
+        empty.TitleInput.Text = "新建普通提醒";
+        check(empty.BuildChange() is { Action: "create", Patch.Count: 2, RequestId: not null },
+            "Create on the selected smart list without spurious fields");
+        empty.TitleInput.Text = "";
+        empty.Close();
+        var old = new ReminderEditor(manager, manager.Target(legacy.SourceId)!, legacy, manager.SaveAsync);
+        check(old.TitleInput.IsReadOnly && !old.UseDate.IsEnabled && !old.Urgent.IsEnabled &&
+            old.Save.Visibility == Visibility.Collapsed && !old.PickImage.IsEnabled, "Legacy details read-only");
+        old.Close();
+        var next = ReminderFields.NextHour(new DateTime(2030, 3, 31, 23, 45, 38), null);
+        check(next == new DateTime(2030, 4, 1, 0, 0, 0), "Urgent default rolls over midnight");
+        check(Enumerable.SequenceEqual(menu.Items.OfType<MenuItem>().Skip(1).Select(m => m.Header as string),
+            ["标记为完成", "截止日期", "取消紧急", "移至列表", "用所选项目新建分区\n（1 个项目）", "标签", "优先级", "剪切", "拷贝"]),
+            "Native menu groups and order");
+        check(menu.FlagAction.Text == "取消旗标" && menu.Flag.IsEnabled && menu.Delete.IsEnabled,
+            "Three top shortcuts respect the item's state");
+        void Invoke(Action act, string field)
+        {
+            fake.Last = null;
+            act();
+            var stop = DateTime.UtcNow.AddSeconds(3);
+            while (ui.Pending != null && DateTime.UtcNow < stop)
+                Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            check(fake.Last is { Mode: "write", Region: "CN", Change: { } c } && c.Id == item.Id &&
+                c.SourceId == item.SourceId && c.Version == item.Version && c.Patch?.ContainsKey(field) == true,
+                "Menu sends only the concrete CloudKit edit for " + field);
+        }
+        Invoke(() => menu.Flag.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)), "flagged");
+        MenuItem Choice(string label) => menu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, label));
+        Invoke(() => Choice("取消紧急").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)), "urgent");
+        Invoke(() => ((MenuItem)Choice("优先级").Items[3]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)), "priority");
+        Invoke(() => ((MenuItem)Choice("截止日期").Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)), "dueDate");
+        Invoke(() => ((MenuItem)Choice("移至列表").Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)), "destination");
+        var active = card.Rows.Children.OfType<DockPanel>().Single(row => row.Tag is Todo t && t.Id == item.Id);
+        Invoke(() => active.Children.OfType<CheckBox>().Single().IsChecked = true, "completed");
+        check(outlookRequests == 0, "Reminders never use the Outlook mutation path");
+        card.FlaggedFilter.IsChecked = true;
+        check(card.Rows.Children.OfType<DockPanel>().Count() == 1 && card.Caption.Text == "待办 1",
+            "Only the flagged reminder passes the filter");
+        card.UrgentFilter.IsChecked = true;
+        check(card.FlaggedFilter.IsChecked == false && card.UrgentFilter.IsChecked == true, "Filters stay exclusive");
+        card.UrgentFilter.IsChecked = false;
+        check(card.Rows.Children.OfType<DockPanel>().Count() == 3, "Clear smart filter");
+        var pixel = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgr32, null, new byte[] { 0, 90, 240, 0 }, 4);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(pixel));
+        using var stream = new MemoryStream();
+        png.Save(stream);
+        stream.Position = 0;
+        var encoded = ReminderEditor.EncodeImage(stream);
+        check(encoded.Data.Width == 1 && encoded.Data.Height == 1 && encoded.Data.Data.StartsWith("/9j/", StringComparison.Ordinal),
+            "Re-encode an attachment as JPEG");
+    }
+}

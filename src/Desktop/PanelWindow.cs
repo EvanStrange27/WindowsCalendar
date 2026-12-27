@@ -44,6 +44,7 @@ internal sealed class PanelWindow : Window
         tasks.Edit += request => Edit?.Invoke(request);
         tasks.ToggleTask += item => ToggleTask?.Invoke(item);
         tasks.ConnectRequested += () => RequestConnection(SourceKind.Outlook);
+        tasks.ConnectRemindersRequested += () => RequestConnection(SourceKind.Reminders);
         SourceInitialized += (_, _) =>
         {
             OnDesktop = allowDesktop && !state.Compatibility && DesktopLayer.Attach(this);
