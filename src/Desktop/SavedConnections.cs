@@ -12,7 +12,7 @@ internal sealed record SavedICloud(string Account, string Password, bool Mainlan
 }
 
 internal sealed record SavedReminders(string Region, string Account, string Session, string[] Visible,
-    bool Refresh, Dictionary<string, string> Sections)
+    bool Refresh, Dictionary<string, string> Sections, string? LoginName = null, string? DavPassword = null)
 {
     public override string ToString() => nameof(SavedReminders);
 }
@@ -103,6 +103,10 @@ internal sealed class SavedConnections(string directory)
             rule.Sources.Where(s => s.Kind == SourceKind.Outlook).GroupBy(s => s.Name).All(g => g.Count() == 1)) return;
         if (value is SavedReminders { Region: "CN" or "US", Session.Length: > 0 and < 800000,
                 Visible: not null, Sections: not null } r && Guid.TryParseExact(r.Account, "N", out _) &&
+            (r.LoginName == null || !string.IsNullOrWhiteSpace(r.LoginName) && r.LoginName.Length <= 320 &&
+                !r.LoginName.Any(char.IsControl)) &&
+            (r.DavPassword == null || r.LoginName != null && !string.IsNullOrWhiteSpace(r.DavPassword) &&
+                r.DavPassword.Length <= 256 && !r.DavPassword.Any(char.IsControl)) &&
             r.Visible.All(id => Guid.TryParseExact(id, "N", out _)) && r.Visible.Distinct().Count() == r.Visible.Length &&
             r.Sections.All(p => Guid.TryParseExact(p.Key, "N", out _) &&
                 !string.IsNullOrWhiteSpace(p.Value) && p.Value.Length <= 64 && !p.Value.Any(char.IsControl))) return;

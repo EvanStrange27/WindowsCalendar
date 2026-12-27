@@ -13,6 +13,7 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
     private static readonly XNamespace Apple = "http://apple.com/ns/ical/";
     private readonly string accountKey;
     private readonly DavTransport transport;
+    internal DavTransport Transport => transport;
     private IReadOnlyDictionary<string, CloudCalendar> calendars = new Dictionary<string, CloudCalendar>();
     private Dictionary<Uri, (string Tag, string Text)> cache = [];
 
@@ -27,7 +28,7 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
 
     private static string Digest(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    private static XElement[] Properties(XElement response)
+    internal static XElement[] Properties(XElement response)
     {
         static bool Ok(XElement? status) => status?.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .ElementAtOrDefault(1) == "200";
@@ -54,6 +55,15 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
 
     public async Task<IReadOnlyList<CloudCalendar>> DiscoverAsync(CancellationToken ct = default)
     {
+        var found = await DiscoverCollectionsAsync(false, ct);
+        CloudCalendar.LabelCatalog(found.Values);
+        calendars = found;
+        return found.Values.ToArray();
+    }
+
+    // The event catalog and cache never include the Reminders collections.
+    internal async Task<Dictionary<string, CloudCalendar>> DiscoverCollectionsAsync(bool todos, CancellationToken ct)
+    {
         var principal = await LocateAsync(transport.Root, Dav + "current-user-principal", ct);
         var home = await LocateAsync(principal, Cal + "calendar-home-set", ct);
         var request = Find(Dav + "resourcetype", Dav + "displayname", Dav + "current-user-privilege-set",
@@ -67,9 +77,9 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
             var types = props.GetValueOrDefault(Dav + "resourcetype");
             if (types?.Element(Cal + "calendar") is null)
                 continue;
-            if (props.TryGetValue(Cal + "supported-calendar-component-set", out var components) &&
-                !components.Elements(Cal + "comp").Any(c => (string?)c.Attribute("name") == "VEVENT"))
-                continue;
+            var components = props.GetValueOrDefault(Cal + "supported-calendar-component-set");
+            if (components == null ? todos : !components.Elements(Cal + "comp").Any(c =>
+                (string?)c.Attribute("name") == (todos ? "VTODO" : "VEVENT"))) continue;
 
             var address = DavTransport.Child(collection, row.Element(Dav + "href")?.Value, collection: true);
             var id = Digest(accountKey + address.AbsoluteUri);
@@ -85,9 +95,7 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
             if (!found.TryAdd(id, calendar))
                 throw new CalDavException("日历标识重复，请重新连接。");
         }
-        CloudCalendar.LabelCatalog(found.Values);
-        calendars = found;
-        return found.Values.ToArray();
+        return found;
     }
 
     public Task<CalendarSnapshot> ReadAsync(CalendarSelection selection, DateTimeOffset from,

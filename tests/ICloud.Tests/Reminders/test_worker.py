@@ -242,6 +242,12 @@ class TestBridge(unittest.TestCase):
         self.assertEqual([raw], json.loads(ops[1].record.fields.get_value("ReminderIDs")))
         self.assertEqual(self.other, ops[2].record.parent.recordName)
 
+    def test_legacy_clock(self):
+        timed = read.legacy_date([20310312, 2031, 3, 12, 9, 30, 570])
+        self.assertTrue(timed.startswith("2031-03-12T09:30:00"))
+        self.assertEqual("2031-03-12", read.legacy_date([20310312, 2031, 3, 12, 8, 0, 480], True))
+        self.assertIsNone(read.legacy_date([20310312, 2031, 3, 12, 25, 30, 1530]))
+
     def test_legacy(self):
         data = dict(Collections=[dict(guid="a", title="One"), dict(guid="b", title="Two", deleted=True)],
                     Reminders=[dict(guid="1", pGuid="a", title="Example",

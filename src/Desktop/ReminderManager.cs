@@ -13,16 +13,20 @@ internal sealed class ReminderAccount(string region)
     internal ReminderBatch? Batch { get; set; }
     internal DateTimeOffset? LastRead { get; set; }
     internal string? Error { get; set; }
+    internal string? DavIssue { get; set; }
+    internal string? LoginName => Saved?.LoginName;
     internal bool Busy { get; set; }
     internal bool Writing { get; set; }
     internal SemaphoreSlim Gate { get; } = new(1, 1);
     internal bool Live => Batch != null && Saved != null && Error == null;
     internal bool Visible(string id) => Saved?.Visible.Contains(id) == true;
-    internal string Label(ReminderList list)
+    internal string Label(ReminderList list) => $"{ListName(list)} · iCloud {Name}";
+
+    internal string ListName(ReminderList list)
     {
         var same = Batch?.Lists.Where(l => l.Name == list.Name).ToArray() ?? [];
         var suffix = same.Length > 1 ? $" ({Array.IndexOf(same, list) + 1})" : "";
-        return $"{list.Name}{suffix} · iCloud {Name}";
+        return list.Name + suffix;
     }
 }
 
@@ -30,7 +34,7 @@ internal sealed record ReminderTarget(ReminderAccount Account, ReminderList List
 {
     public string Name => List.Name;
     internal string Label => Account.Label(List);
-    internal bool Writable => Account.Live && Account.Batch!.Backend == "cloudkit" && List.Writable && Account.Visible(List.Id);
+    internal bool Writable => Account.Live && Account.Batch!.Backend is "cloudkit" or "caldav" && List.Writable && Account.Visible(List.Id);
     public override string ToString() => Name;
 }
 
@@ -42,10 +46,11 @@ internal sealed class ReminderManager : IDisposable
     private readonly SavedConnections store;
     private readonly AccountPermissions permissions;
     private readonly IRemindersClient client;
+    private readonly LegacyReminderClient legacy;
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMinutes(3) };
     private CancellationTokenSource? lifetime;
     private Dictionary<string, ReminderItem> displayed = [];
-    internal ReminderAccount[] Accounts { get; } = [new("CN"), new("US")];
+    internal ReminderAccount[] Accounts { get; } = [new("US"), new("CN")];
     internal bool Installed => client.Installed;
     internal bool Active => lifetime != null;
     internal bool Writing => Accounts.Any(a => a.Writing);
@@ -55,12 +60,13 @@ internal sealed class ReminderManager : IDisposable
     internal bool Saved(ReminderAccount account) => store.HasReminders(account.Region);
 
     internal ReminderManager(CalendarBook book, SavedConnections store, AccountPermissions permissions,
-        IRemindersClient client)
+        IRemindersClient client, LegacyReminderClient? legacy = null)
     {
         this.book = book;
         this.store = store;
         this.permissions = permissions;
         this.client = client;
+        this.legacy = legacy ?? new();
         refresh.Tick += async (_, _) => await RefreshSavedAsync(false);
     }
 
@@ -101,7 +107,7 @@ internal sealed class ReminderManager : IDisposable
             {
                 a.Batch = null;
                 a.Saved = null;
-                a.Error = null;
+                a.Error = a.DavIssue = null;
                 a.LastRead = null;
             }
             Publish();
@@ -145,6 +151,48 @@ internal sealed class ReminderManager : IDisposable
             ? ExchangeAsync(Account(login.Region), login, null, challenge, token)
             : throw new ReminderException("input");
 
+    // Match names only for local presentation and an explicit one-time copy. A
+    // calendar connection never owns, refreshes or revokes a Reminders session.
+    private SavedICloud[] Calendars()
+    {
+        try { return store.LoadAccounts(); }
+        catch (Exception e) when (App.IsStorageError(e)) { return []; }
+    }
+
+    private static bool SameName(ReminderAccount a, SavedICloud c) =>
+        !string.IsNullOrWhiteSpace(a.LoginName) &&
+        string.Equals(a.LoginName.Trim(), c.Account.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    internal (ReminderAccount Account, int Number, string? Login)[] DisplayOrder()
+    {
+        var calendars = Calendars();
+        var numbers = new Dictionary<ReminderAccount, int>();
+        foreach (var a in Accounts)
+        {
+            int i = Array.FindIndex(calendars, c => SameName(a, c));
+            if (i >= 0) numbers[a] = i + 1;
+        }
+        int next = calendars.Length + 1;
+        foreach (var a in Accounts.Where(a => !numbers.ContainsKey(a))) numbers[a] = next++;
+        return Accounts.Select(a => (Account: a, Number: numbers[a],
+                Login: numbers[a] <= calendars.Length ? calendars[numbers[a] - 1].Account.Trim() : a.LoginName))
+            .OrderBy(pair => pair.Number).ToArray();
+    }
+
+    private SavedICloud? MatchingLogin(ReminderAccount a) =>
+        Calendars().FirstOrDefault(c => SameName(a, c) && c.Mainland == (a.Region == "CN"));
+
+    internal bool CanUseCalendarLogin(ReminderAccount a) => MatchingLogin(a) != null;
+
+    internal Task EnableEditingAsync(ReminderAccount a, string? appPassword, CancellationToken token)
+    {
+        if (!a.Live || a.Batch?.Backend is not ("legacy" or "caldav") || a.LoginName == null)
+            throw new ReminderException("target");
+        var password = appPassword ?? MatchingLogin(a)?.Password;
+        if (string.IsNullOrWhiteSpace(password)) throw new ReminderException("davPassword");
+        return ExchangeAsync(a, null, null, null, token, new ReminderLogin(a.LoginName, password));
+    }
+
     internal Task<ReminderBatch> SaveAsync(ReminderChange change, CancellationToken token)
     {
         var target = Target(change.SourceId);
@@ -162,6 +210,8 @@ internal sealed class ReminderManager : IDisposable
                 item.SourceId != change.SourceId || item.Version != change.Version)
                 throw new ReminderException("conflict");
         }
+        if (a.Batch?.Backend == "caldav" && (change.ParentId != null || change.Patch?.ContainsKey("destination") == true))
+            throw new ReminderException("target");
         if (change.ParentId is { } parent && (Item(parent) is not { Editable: true } p ||
             p.SourceId != change.SourceId || p.Version != change.ParentVersion))
             throw new ReminderException("conflict");
@@ -171,7 +221,7 @@ internal sealed class ReminderManager : IDisposable
     }
 
     private async Task<ReminderBatch> ExchangeAsync(ReminderAccount a, ReminderRequest? login, ReminderChange? change,
-        Func<bool, string?>? challenge, CancellationToken token)
+        Func<bool, string?>? challenge, CancellationToken token, ReminderLogin? enable = null)
     {
         var owner = lifetime ?? throw new OperationCanceledException();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(owner.Token, token);
@@ -183,8 +233,12 @@ internal sealed class ReminderManager : IDisposable
             if (change != null) CheckChange(a, change);
             if (a.Saved == null && Saved(a)) throw new ReminderException("storage");
             if (a.Saved == null && login == null) throw new ReminderException("missing");
-            var request = login ?? new ReminderRequest(change == null ? "read" : "write", a.Region,
-                a.Saved!.Account, a.Saved.Session, Change: change);
+            bool davWrite = change != null && a.Batch?.Backend == "caldav";
+            // The Python worker can only read legacy reminders. The App-specific
+            // password remains in this process and is never part of its request.
+            var cloudChange = davWrite ? null : change;
+            var request = login ?? new ReminderRequest(cloudChange == null ? "read" : "write", a.Region,
+                a.Saved!.Account, a.Saved.Session, Change: cloudChange);
             a.Busy = true;
             a.Writing = change != null;
             StatusChanged?.Invoke();
@@ -193,13 +247,35 @@ internal sealed class ReminderManager : IDisposable
                 var result = await client.RunAsync(request, challenge, ct);
                 ct.ThrowIfCancellationRequested();
                 if (a.Saved != null && a.Saved.Account != result.Account) throw new ReminderException("identity");
+                var davLogin = enable ?? (a.Saved is { LoginName: { } name, DavPassword: { } secret }
+                    ? new ReminderLogin(name, secret) : null);
+                if ((davWrite || enable != null) && (result.Backend != "legacy" || davLogin == null))
+                    throw new ReminderException("conflict");
+                string? davIssue = null;
+                if (result.Backend == "legacy" && davLogin != null)
+                {
+                    try
+                    {
+                        if (a.DavIssue == "davPassword" && enable == null && login == null && !davWrite)
+                            throw new ReminderException("davPassword");
+                        result = await legacy.RunAsync(result, a.Region, davLogin, change, ct);
+                        if (enable != null && !result.Lists.Any(l => l.Writable)) throw new ReminderException("readonly");
+                    }
+                    catch (ReminderException ex) when (change == null && enable == null)
+                    {
+                        // Keep read-only access to the verified legacy service when CalDAV is unavailable.
+                        davIssue = ex.Code;
+                    }
+                }
+                ct.ThrowIfCancellationRequested();
                 var ids = result.Lists.Select(l => l.Id).ToHashSet();
                 var tasks = result.Tasks.Where(t => t.SectionId == null).Select(t => t.Id).ToHashSet();
                 if (change?.Id is { } id && (change.Patch?.ContainsKey("section") == true ||
                     change.Patch?.ContainsKey("destination") == true)) tasks.Remove(id);
                 var settings = new SavedReminders(a.Region, result.Account, result.Session,
                     a.Saved?.Visible.Where(ids.Contains).ToArray() ?? ids.ToArray(), a.Saved?.Refresh ?? true,
-                    a.Saved?.Sections.Where(p => tasks.Contains(p.Key)).ToDictionary() ?? []);
+                    a.Saved?.Sections.Where(p => tasks.Contains(p.Key)).ToDictionary() ?? [],
+                    result.LoginName?.Trim(), result.Backend == "cloudkit" || davIssue == "identity" ? null : davLogin?.Password);
                 try { store.SaveReminders(settings); }
                 catch (Exception ex) when (App.IsStorageError(ex))
                 {
@@ -209,6 +285,7 @@ internal sealed class ReminderManager : IDisposable
                 a.Batch = result;
                 a.LastRead = DateTimeOffset.UtcNow;
                 a.Error = null;
+                a.DavIssue = davIssue;
                 Publish();
                 return result;
             }
@@ -217,8 +294,8 @@ internal sealed class ReminderManager : IDisposable
                 if (owner != lifetime) throw new OperationCanceledException();
                 // A rejected replacement login cannot detach a working account. An
                 // uncertain write blocks further edits and sharing until a fresh read.
-                if (login == null && (change == null || ex.Code is "uncertain" or "conflict" or "expired"
-                    or "identity" or "region" or "storage" or "network" or "incomplete" or "version" or "consent" or "blocked"))
+                if (login == null && enable == null && (change == null || ex.Code is "uncertain" or "conflict" or "expired"
+                    or "identity" or "region" or "storage" or "network" or "davPassword" or "davList" or "incomplete" or "version" or "consent" or "blocked"))
                 {
                     a.Error = ex.Code;
                     if (ex.Code is "expired" or "identity" or "region" or "locked")
@@ -273,7 +350,7 @@ internal sealed class ReminderManager : IDisposable
         account.Saved = null;
         account.Batch = null;
         account.LastRead = null;
-        account.Error = null;
+        account.Error = account.DavIssue = null;
         Publish();
     }
 

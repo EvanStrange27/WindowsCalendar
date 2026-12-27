@@ -14,7 +14,11 @@ internal partial class ReminderAccountsWindow : Window
     private bool running;
     private string? error;
     private ReminderBatch? displayed;
-    private ReminderAccount Current => reminders.Account(Region.SelectedIndex == 0 ? "CN" : "US");
+    private (ReminderAccount Account, int Number, string? Login)[] order = [];
+    private int displayedNumber;
+    private bool displayedLive;
+    private bool rendering;
+    private ReminderAccount Current => order[Math.Max(0, Region.SelectedIndex)].Account;
 
     internal ReminderAccountsWindow(ReminderManager reminders, Func<string, bool>? available = null)
     {
@@ -24,7 +28,29 @@ internal partial class ReminderAccountsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 24;
         var installer = Path.Combine(AppContext.BaseDirectory, "Reminders", "Install.ps1");
         InstallCommand.Text = $"pwsh -NoProfile -File '{installer.Replace("'", "''")}'";
-        Region.SelectionChanged += (_, _) => { ClearLogin(); error = null; displayed = null; Render(); };
+        BindAccounts(null);
+        Region.SelectionChanged += (_, _) =>
+        {
+            if (rendering || Region.SelectedIndex < 0) return;
+            ClearLogin();
+            error = null;
+            displayed = null;
+            Scroll.ScrollToTop();
+            Render();
+        };
+        Dismiss.Click += (_, _) => Close();
+        SelectAllLists.SelectionRequested += selected =>
+        {
+            foreach (var choice in Lists.Children.OfType<CheckBox>()) choice.IsChecked = selected;
+            ShowCount();
+        };
+        UseCalendar.Click += (_, _) => Run(() => reminders.EnableEditingAsync(Current, null, closing.Token));
+        Enable.Click += (_, _) => Run(() =>
+        {
+            string password = AppPassword.Password.Trim();
+            AppPassword.Clear();
+            return reminders.EnableEditingAsync(Current, password, closing.Token);
+        });
         Detect.Click += (_, _) => Render();
         Adopt.Click += (_, _) => Run(() =>
             reminders.ConnectAsync(PyiCloudClient.Import(Current.Region), null, closing.Token));
@@ -46,11 +72,12 @@ internal partial class ReminderAccountsWindow : Window
         });
         Forget.Click += (_, _) =>
         {
-            if (MessageBox.Show(this, $"忘记「{Current.Name}」的本机连接和本机分区？iCloud 数据及验证工具的登录将保留。",
+            if (MessageBox.Show(this, $"忘记「{Current.Name}」的提醒事项连接和本机分区？日历连接、iCloud 数据和验证工具的登录不受影响。",
                     "iCloud 提醒事项", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
                 != MessageBoxResult.Yes) return;
             Run(() => { reminders.Forget(Current); return Task.CompletedTask; });
         };
+        Activated += (_, _) => Render();
         reminders.StatusChanged += Render;
         Closed += (_, _) =>
         {
@@ -66,7 +93,8 @@ internal partial class ReminderAccountsWindow : Window
     {
         LoginName.Clear();
         Secret.Clear();
-        Credentials.IsExpanded = false;
+        AppPassword.Clear();
+        DavCredentials.IsExpanded = Credentials.IsExpanded = false;
     }
 
     private async void Run(Func<Task> work)
@@ -107,31 +135,73 @@ internal partial class ReminderAccountsWindow : Window
         return result;
     }
 
+    private void BindAccounts(ReminderAccount? active)
+    {
+        var updated = reminders.DisplayOrder();
+        var names = updated.Select(pair => pair.Login != null ? ConnectionControls.Label(pair.Number, pair.Login) :
+            (pair.Account.Saved != null ? "已保存 · " : "未连接 · ") + pair.Account.Name).ToArray();
+        if (names.SequenceEqual(Region.Items.Cast<string>()) && order.SequenceEqual(updated)) return;
+        rendering = true;
+        order = updated;
+        Region.ItemsSource = names;
+        Region.SelectedIndex = Math.Max(0, Array.FindIndex(order, pair => pair.Account == active));
+        rendering = false;
+    }
+
+    private void ShowCount()
+    {
+        var checks = Lists.Children.OfType<CheckBox>().ToArray();
+        SelectAllLists.UpdateSelection(checks.Count(c => c.IsChecked == true), checks.Length);
+    }
+
     private void Render()
     {
         if (closing.IsCancellationRequested) return;
         var a = Current;
-        var busy = running || a.Busy;
+        BindAccounts(a);
+        bool busy = running || a.Busy;
         var batch = a.Batch;
-        var saved = reminders.Saved(a);
+        bool saved = reminders.Saved(a);
         Region.IsEnabled = !running;
-        SignIn.IsEnabled = Selection.IsEnabled = SavedButtons.IsEnabled = !busy;
+        SignIn.IsEnabled = Selection.IsEnabled = Forget.IsEnabled = Legacy.IsEnabled = !busy;
+        Apply.IsEnabled = !busy && a.Live;
         Working.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         SignIn.Visibility = reminders.Installed ? Visibility.Visible : Visibility.Collapsed;
         Installation.Visibility = reminders.Installed ? Visibility.Collapsed : Visibility.Visible;
-        var canAdopt = canImport(a.Region);
+        bool canAdopt = canImport(a.Region) && !a.Live;
         Adopt.Visibility = ImportNote.Visibility = canAdopt ? Visibility.Visible : Visibility.Collapsed;
+        Credentials.Header = a.Live ? "重新登录 Apple 账户" : "使用 Apple 账户登录";
         if (!canAdopt && !saved) Credentials.IsExpanded = true;
+        string mode = batch?.Backend switch
+        {
+            "cloudkit" => "CloudKit",
+            "caldav" => "CalDAV",
+            "legacy" => "旧版 · 只读",
+            _ => ""
+        };
+        Badge.Text = a.Name + (mode.Length == 0 ? "" : " · " + mode);
         Summary.Text = busy ? a.Writing ? "正在保存并读回…" : "正在连接或读取…" :
-            batch != null ? $"{(batch.Backend == "cloudkit" ? "新版 · CloudKit" : "旧版 · 只读")}    {batch.Lists.Length} 个清单，{batch.Tasks.Length} 项\n" +
+            batch != null ? $"{mode}  ·  {batch.Lists.Length} 个清单，{batch.Tasks.Length} 项  ·  " +
                 $"上次读取 {a.LastRead?.LocalDateTime:M/d HH:mm}" + (a.Live ? "" : "  ·  暂停编辑和共享") :
             saved ? "已保存登录，尚未读取。" : "尚未连接";
-        Problem.Text = (error ?? a.Error) is { } code ? ReminderInfo.Message(code) : "";
+        Problem.Text = (error ?? a.Error ?? a.DavIssue) is { } code ? ReminderInfo.Message(code) : "";
         Problem.Visibility = Problem.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        Selection.Visibility = batch == null ? Visibility.Collapsed : Visibility.Visible;
-        SavedButtons.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
-        Reload.IsEnabled = a.Saved != null && reminders.Installed;
-        if (batch == displayed) return;
+        Selection.Visibility = Apply.Visibility = batch == null ? Visibility.Collapsed : Visibility.Visible;
+        Forget.Visibility = Reload.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
+        Reload.IsEnabled = !busy && a.Saved != null && reminders.Installed;
+        bool old = batch?.Backend is "legacy" or "caldav";
+        Legacy.Visibility = old && a.Live ? Visibility.Visible : Visibility.Collapsed;
+        bool enabled = batch?.Backend == "caldav" && batch.Lists.Any(l => l.Writable);
+        bool matching = old && !enabled && reminders.CanUseCalendarLogin(a);
+        UseCalendar.Visibility = matching ? Visibility.Visible : Visibility.Collapsed;
+        DavCredentials.Header = enabled ? "更新 App 专用密码" : "使用 App 专用密码";
+        DavHint.Text = enabled ? "已启用 CalDAV 编辑。App 专用密码单独加密保存，忘记日历连接不会影响这里。" :
+            matching ? "可以导入同名日历账户的 App 专用密码。验证成功后单独加密保存，两项连接可分别移除。" :
+            "使用这个 Apple 账户的 App 专用密码验证私人清单的写入权限。验证成功后单独加密保存。";
+        var number = order[Region.SelectedIndex].Number;
+        if (batch == displayed && batch != null && number == displayedNumber && displayedLive == a.Live) return;
+        displayedNumber = number;
+        displayedLive = a.Live;
         var previous = displayed;
         displayed = batch;
         var proposed = Lists.Children.OfType<CheckBox>().ToDictionary(c => (string)c.Tag, c => c.IsChecked);
@@ -140,13 +210,13 @@ internal partial class ReminderAccountsWindow : Window
         if (previous == null) AutoRefresh.IsChecked = a.Saved!.Refresh;
         foreach (var list in batch.Lists)
         {
-            var label = a.Label(list);
-            Lists.Children.Add(new CheckBox
-            {
-                Tag = list.Id, Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, MaxWidth = 330 },
-                IsChecked = previous != null && proposed.TryGetValue(list.Id, out var proposedValue) ? proposedValue : a.Visible(list.Id),
-                Margin = new(0, 5, 0, 1)
-            });
+            var label = ConnectionControls.Label(number, a.ListName(list));
+            bool selected = previous != null && proposed.TryGetValue(list.Id, out var proposedValue)
+                ? proposedValue == true : a.Visible(list.Id);
+            var choice = ConnectionControls.Row(list.Id, label, list.Color, a.Live && list.Writable, selected);
+            choice.Click += (_, _) => ShowCount();
+            Lists.Children.Add(choice);
         }
+        ShowCount();
     }
 }

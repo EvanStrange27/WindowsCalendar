@@ -88,7 +88,9 @@ internal static partial class ReminderChecks
             editor.Scroll.ScrollToEnd();
             Picture(path, "bottom", content, 466, 774);
             var connection = new ReminderAccountsWindow(manager, _ => true);
-            Picture(path, "connection", (FrameworkElement)connection.Content, 455, 676);
+            Picture(path, "connection", (FrameworkElement)connection.Content, 462, 570);
+            connection.Region.SelectedIndex = 1;
+            Picture(path, "connection-cloud", (FrameworkElement)connection.Content, 462, 570);
             connection.Close();
         }
         check(editor.Headline.Text == "详细信息" && editor.Dirty == false && editor.BuildChange() == null,

@@ -121,7 +121,7 @@ internal static class SimpleEvent
             start.Value, end.Value, allDay == true, minutes, alarm != null && minutes == null);
     }
 
-    private static DateTimeOffset? ParseTime(string value, string[] fields, bool isDate)
+    internal static DateTimeOffset? ParseTime(string value, string[] fields, bool isDate)
     {
         var utc = !isDate && value.EndsWith('Z');
         var format = isDate ? "yyyyMMdd" : utc ? "yyyyMMdd'T'HHmmss'Z'" : "yyyyMMdd'T'HHmmss";

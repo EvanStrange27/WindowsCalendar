@@ -1,6 +1,6 @@
 namespace WindowsCalendar.ICloud.Reminders;
 
-// Only the local session and opaque IDs cross the boundary. The desktop never needs
+// Local settings can show the verified login name. The desktop never needs
 // a CloudKit URL, record name, DSID, cookie, asset token or PyiCloud client object.
 public sealed record ReminderSection(string Id, string Name, string Version)
 {
@@ -54,6 +54,7 @@ public sealed class ReminderItem
 public sealed class ReminderBatch
 {
     public required string Account { get; init; }
+    public string? LoginName { get; init; }
     public required string Backend { get; init; }
     public required string Session { get; init; }
     public required ReminderList[] Lists { get; init; }
@@ -65,6 +66,7 @@ public sealed class ReminderBatch
     {
         static bool Id(string? value) => Guid.TryParseExact(value, "N", out _);
         if (!Id(Account) || request.Account != null && Account != request.Account ||
+            LoginName != null && (string.IsNullOrWhiteSpace(LoginName) || LoginName.Length > 320 || LoginName.Any(char.IsControl)) ||
             Session is not { Length: > 0 and < 800000 } || Backend is not ("cloudkit" or "legacy") ||
             Lists == null || Tasks == null || Tasks.Length > 50000 ||
             Lists.Any(l => l == null || !Id(l.Id) || string.IsNullOrWhiteSpace(l.Name) ||

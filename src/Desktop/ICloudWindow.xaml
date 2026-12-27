@@ -7,42 +7,7 @@
     FontSize="14" FontFamily="{DynamicResource CalendarTextFont}"
     TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
-    <ResourceDictionary>
-    <ResourceDictionary.MergedDictionaries>
-      <ResourceDictionary Source="EditingControls.xaml"/>
-    </ResourceDictionary.MergedDictionaries>
-    <Style TargetType="Button">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Padding" Value="16,7"/>
-      <Setter Property="Foreground" Value="#007AFF"/>
-      <Setter Property="Background" Value="#F2F2F7"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Surface" CornerRadius="7" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".83"/></Trigger>
-              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".67"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".5"/></Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-    <Style x:Key="Field" TargetType="Border">
-      <Setter Property="CornerRadius" Value="8"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="Background" Value="#F2F2F7"/>
-      <Style.Triggers>
-        <Trigger Property="IsKeyboardFocusWithin" Value="True">
-          <Setter Property="BorderBrush" Value="#007AFF"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-    </ResourceDictionary>
+    <ResourceDictionary Source="ConnectionControls.xaml"/>
   </Window.Resources>
   <DockPanel Background="White">
     <Border DockPanel.Dock="Top" Padding="22,18,22,6">

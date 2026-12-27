@@ -18,6 +18,8 @@ internal static class ReminderInfo
         "network" or "cloud" or "service" => "暂时无法访问 iCloud。请检查网络后重新读取。",
         "busy" => "正在读取或保存，请稍后再试。",
         "zone" or "legacy" => "未能确认个人提醒事项服务。请在 Apple 设备上核对 iCloud 提醒事项设置。",
+        "davPassword" => "无法用 App 专用密码访问旧版提醒事项。请重新导入或输入同一账户的 App 专用密码。",
+        "davList" => "未找到与此账户匹配的私人 CalDAV 提醒清单。请核对账户并重新读取。",
         "uncertain" => "保存结果待核对。请重新读取并检查清单，勿重复提交。",
         "conflict" => "这条提醒事项已变化。请重新读取，核对最新内容后再编辑。",
         "readonly" or "complex" => "这条提醒事项或所选属性只能查看。请在 Apple 设备上编辑。",

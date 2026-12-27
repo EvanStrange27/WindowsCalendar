@@ -58,7 +58,8 @@ def run(request, ask=challenge):
                     snapshot, result_id = commit(api, snapshot, request["change"])
                 data, cache = snapshot.data(), snapshot.cache
             verify(api, region, {"identity": identity})
-            return dict(ok=True, account=account, session=seal(api, region, cache), changedId=result_id, **data)
+            return dict(ok=True, account=account, loginName=api.account_name, session=seal(api, region, cache),
+                        changedId=result_id, **data)
         except Exception as error:
             if api.session.sent:
                 raise Failure("uncertain") from error

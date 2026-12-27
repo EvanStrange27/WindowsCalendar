@@ -85,7 +85,7 @@ internal partial class ReminderEditor : Window
         var editing = Editable;
         var batch = target.Account.Batch!;
         bool cloud = batch.Backend == "cloudkit";
-        bool changeSchedule = editing && (item?.CanSchedule ?? true) && (item == null || item.Urgent != null);
+        bool changeSchedule = editing && (item?.CanSchedule ?? true) && (!cloud || item == null || item.Urgent != null);
         Headline.Text = item != null ? "详细信息" : parent != null ? "新建子任务" : "新建提醒事项";
         Dismiss.Content = back != null ? "\uE72B" : "\uE711";
         Dismiss.ToolTip = back != null ? "返回上级" : "取消";
@@ -117,12 +117,12 @@ internal partial class ReminderEditor : Window
         Urgent.IsChecked = item?.Urgent == true || filter == TaskFilter.Urgent && batch.CanUrgent;
         Urgent.IsEnabled = editing && (item?.CanUrgent ?? batch.CanUrgent)
             && (changeSchedule || item?.Time != null || item?.Urgent == true);
-        UnknownUrgent.Visibility = item is { Urgent: null } ? Visibility.Visible : Visibility.Collapsed;
+        UnknownUrgent.Visibility = cloud && item is { Urgent: null } ? Visibility.Visible : Visibility.Collapsed;
         UrgentHelp.Text = !cloud ? "旧版提醒事项不提供紧急闹钟。" :
             item is { Urgent: null } ? "未能确认原闹钟，已保留原有设置。请重新读取。" :
             !batch.CanUrgent ? ReminderInfo.Message("person") : "将此提醒事项标注为紧急以设定闹钟。";
-        Flag.IsChecked = data?.Flagged == true || filter == TaskFilter.Flagged;
-        Flag.IsEnabled = editing && (item == null || item.Flagged != null);
+        Flag.IsChecked = data?.Flagged == true || cloud && filter == TaskFilter.Flagged;
+        Flag.IsEnabled = editing && cloud && (item == null || item.Flagged != null);
         var levels = new[] { 0, 9, 5, 1, data?.Priority ?? 0 }.Distinct().Select(p => new Level(p, ReminderInfo.Priority(p))).ToArray();
         Priority.ItemsSource = levels;
         Priority.SelectedValue = data?.Priority ?? 0;
@@ -131,16 +131,16 @@ internal partial class ReminderEditor : Window
             (t.List.Id == target.List.Id || t.Writable)).ToArray();
         Lists.ItemsSource = choices;
         Lists.SelectedItem = choices.Single(t => t.List.Id == target.List.Id);
-        Lists.IsEnabled = editing && choices.Length > 1 && parent == null && item?.ParentId == null && item?.HasChildren != true;
-        TagsInput.IsReadOnly = !editing || item?.CanTags == false;
+        Lists.IsEnabled = editing && (cloud || item == null) && choices.Length > 1 && parent == null && item?.ParentId == null && item?.HasChildren != true;
+        TagsInput.IsReadOnly = !editing || !cloud || item?.CanTags == false;
         originalTags = TagsInput.Text = string.Join(" ", data?.Tags.Select(t => "#" + t) ?? []);
         PickTags.IsEnabled = !TagsInput.IsReadOnly;
         ExpandChildren(false);
         ChildItems.Children.Clear();
         var children = item == null ? [] : manager.Children(item);
         ChildCount.Text = children.Length.ToString(CultureInfo.CurrentCulture);
-        Subtasks.IsEnabled = children.Length > 0 || editing && parent == null && item?.ParentId == null;
-        CreateSubtask.Visibility = editing && parent == null && item?.ParentId == null ? Visibility.Visible : Visibility.Collapsed;
+        Subtasks.IsEnabled = children.Length > 0 || editing && cloud && parent == null && item?.ParentId == null;
+        CreateSubtask.Visibility = editing && cloud && parent == null && item?.ParentId == null ? Visibility.Visible : Visibility.Collapsed;
         foreach (var child in children)
         {
             var button = new Button
@@ -152,20 +152,20 @@ internal partial class ReminderEditor : Window
             ChildItems.Children.Add(button);
         }
         UsePlace.IsChecked = item?.Location != null;
-        UsePlace.IsEnabled = Place.IsEnabled = editing && (item?.CanLocation ?? true);
+        UsePlace.IsEnabled = Place.IsEnabled = editing && cloud && (item?.CanLocation ?? true);
         PlaceName.Text = item?.Location?.Name ?? "";
         Latitude.Text = item?.Location?.Lat.ToString(CultureInfo.InvariantCulture) ?? "";
         Longitude.Text = item?.Location?.Lon.ToString(CultureInfo.InvariantCulture) ?? "";
         Radius.Text = (item?.Location?.Radius ?? 100).ToString(CultureInfo.InvariantCulture);
         Proximity.SelectedIndex = item?.Location?.Leaving == true ? 1 : 0;
         Messaging.IsChecked = item?.Messaging == true;
-        PickImage.IsEnabled = editing;
-        ImageLabel.Text = editing ? "添加图像…" : "图像";
+        PickImage.IsEnabled = editing && cloud;
+        ImageLabel.Text = PickImage.IsEnabled ? "添加图像…" : "图像";
         ImageCount.Text = item?.ImageCount > 0 ? $"{item.ImageCount} 张" : "";
         SetImage(null, null);
         Footer.Text = target.Label + (editing ? "  ·  保存后同步到 iCloud" : "  ·  只读");
         if (!editing) ShowNotice(!target.Account.Live ? ReminderInfo.Message(target.Account.Error) :
-            !cloud ? "这是旧版提醒事项，只能查看。" : item?.Recurring == true ? "重复提醒事项请在 Apple 设备上编辑。" :
+            batch.Backend == "legacy" ? "可在「连接 iCloud 提醒事项」中为旧版清单启用编辑。" : item?.Recurring == true ? "重复提醒事项请在 Apple 设备上编辑。" :
             "包含暂不支持修改的设置，内容已保留。", !target.Account.Live);
         else if (!changeSchedule) ShowNotice("包含其他闹钟或未确认的设置，日期与时间仅供查看。");
         UpdateOptions();

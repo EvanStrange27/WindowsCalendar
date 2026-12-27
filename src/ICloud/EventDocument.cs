@@ -9,7 +9,7 @@ namespace WindowsCalendar.ICloud;
 // Keep the original physical content lines. The lossy display projection is never serialized back.
 internal static partial class EventDocument
 {
-    private sealed record Line(string Raw, string Head, string Name, string Value);
+    internal sealed record Line(string Raw, string Head, string Name, string Value);
     private static readonly string[] Blocked = ["METHOD", "ATTENDEE", "ORGANIZER", "ATTACH", "DURATION",
         "RECURRENCE-ID", "EXDATE", "EXRULE", "RDATE", "RRULE", "X-APPLE-STRUCTURED-LOCATION",
         "X-APPLE-TRAVEL-DURATION", "CONFERENCE", "RELATED-TO", "X-ALT-DESC"];
@@ -28,7 +28,7 @@ internal static partial class EventDocument
             line.Name.Contains("ATTENDEE") || line.Name.Contains("ORGANIZER") ||
             line.Name.Contains("INVIT") || line.Name.Contains("SCHEDULE-"));
 
-    private static IEnumerable<Line> Lines(string text)
+    internal static IEnumerable<Line> Lines(string text)
     {
         var parts = text.ReplaceLineEndings("\n").Split('\n');
         for (int i = 0; i < parts.Length; i++)
@@ -45,13 +45,13 @@ internal static partial class EventDocument
         }
     }
 
-    private static string? Decode(string? value) => value == null ? null :
+    internal static string? Decode(string? value) => value == null ? null :
         Regex.Replace(value, @"\\([nN,;\\])", m => m.Value[1] is 'n' or 'N' ? "\n" : m.Value[1..]);
 
-    private static string Encode(string value) => value.Replace("\\", "\\\\").ReplaceLineEndings("\\n")
+    internal static string Encode(string value) => value.Replace("\\", "\\\\").ReplaceLineEndings("\\n")
         .Replace(",", "\\,").Replace(";", "\\;");
 
-    private static string Fold(string value)
+    internal static string Fold(string value)
     {
         var result = new StringBuilder();
         int width = 0;

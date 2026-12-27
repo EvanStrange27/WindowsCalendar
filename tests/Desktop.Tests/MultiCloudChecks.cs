@@ -67,6 +67,10 @@ internal static class MultiCloudChecks
         Login("right");
         check(picker.Accounts.Items.Count == 2 && picker.Books.Children.Count == 6 &&
             Choice(1).IsChecked == true && Choice(4).IsChecked == false, "A second login keeps prior checkboxes");
+        picker.Books.Measure(new Size(395, double.PositiveInfinity));
+        picker.Books.Arrange(new Rect(new Point(), picker.Books.DesiredSize));
+        check(picker.Books.Children.OfType<CheckBox>().All(c => c.ActualHeight >= 32) &&
+            picker.Books.ActualHeight >= 32 * 6, "All calendar lists have distinct, comfortably spaced hit targets");
         var sent = first.Sent + second.Sent;
         var invalidations = clears;
         check(picker.SelectAllBooks.IsChecked == null, "A rebuilt catalog shows its partial selection");

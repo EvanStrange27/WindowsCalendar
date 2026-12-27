@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.24 · 旧版提醒事项与连接页面。** 在 `a5275e6` 后为旧版私人清单接入独立的 CalDAV 条件写入。用本机授权账户的临时记录核对新建、修改、过期版本拒绝、完成、恢复、删除与清理。修正旧版日期尾部累计分钟的解析。两种 iCloud 连接使用同一清单行和账户编号规则，移除连接相互独立。执行 `dotnet run --project tests/ICloud.Tests -c Debug --no-restore`、`dotnet run --project tests/Desktop.Tests -c Debug --no-build` 与 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`，分别通过 448、755、18 项。另用 `--render-reminders` 检视窗口。下一步构建、原位更新并核对本机连接与订阅周期。
+
 **P6.24 · 待办卡片与 ICS 刷新。** 在 `ac313e0` 后固定四个筛选的位置和颜色，右键空白可选中、大、长。ICS 每本独立设置周期，缺省 24 小时。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 735 项，另用 `--render-reminders`、`--render-holidays` 检视隔离渲染。本机指定订阅待最终更新后单独调为每小时，接下来接入旧版提醒事项条件写回与账户管理。
 
 **P6.24 · CloudKit 原生分区。** 从 `7f33be8` 继续。右键可创建或选择清单内的原生分区，也可移出。已用获准的临时清单双向验证手机与电脑、实测跨清单移动并清理。执行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`、`dotnet run --project tests/Desktop.Tests -c Debug --no-restore`，17 项组件与 684 项隔离桌面检查通过。旧版清单写入另行处理，最终预览待构建。

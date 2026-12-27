@@ -49,13 +49,13 @@ internal sealed partial class AccountWorkspace : IDisposable
     }
 
     internal AccountWorkspace(CalendarBook book, Func<WorkspaceStore> open, SavedConnections? saved = null,
-        IRemindersClient? reminderClient = null)
+        IRemindersClient? reminderClient = null, LegacyReminderClient? legacy = null)
     {
         if (book.Demo) throw new InvalidOperationException();
         this.book = book;
         this.open = open;
         Permissions = new AccountPermissions(new AccountScope(AccessSources), saved);
-        if (saved != null) Reminders = new ReminderManager(book, saved, Permissions, reminderClient ?? new PyiCloudClient());
+        if (saved != null) Reminders = new ReminderManager(book, saved, Permissions, reminderClient ?? new PyiCloudClient(), legacy);
     }
 
     // A conditional write verifies one item. Only a complete source refresh moves LastFullRead.

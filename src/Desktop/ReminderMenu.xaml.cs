@@ -69,8 +69,9 @@ internal sealed partial class ReminderActions
         var target = manager.Target(item.SourceId)!;
         var menu = new ReminderMenu();
         bool editable = CanEdit(item);
-        bool movable = editable && !item.HasChildren && item.ParentId == null;
-        bool canSetDay = editable && item.CanSchedule && item.Urgent != null;
+        bool cloud = target.Account.Batch?.Backend == "cloudkit";
+        bool movable = editable && cloud && !item.HasChildren && item.ParentId == null;
+        bool canSetDay = editable && item.CanSchedule && (!cloud || item.Urgent != null);
         void Shortcut(Button button, Action command, bool enabled)
         {
             button.IsEnabled = enabled;
@@ -102,7 +103,7 @@ internal sealed partial class ReminderActions
             menu.Flag.Foreground = Palette.Color("#CC6D00");
             AutomationProperties.SetName(menu.Flag, "取消旗标");
         }
-        Shortcut(menu.Flag, () => Change(item, new() { ["flagged"] = item.Flagged != true }), editable);
+        Shortcut(menu.Flag, () => Change(item, new() { ["flagged"] = item.Flagged != true }), editable && cloud && item.Flagged != null);
         Shortcut(menu.Delete, () => Quick(item, ReminderChange.Delete(item)), editable && !item.HasChildren);
         if (item.HasChildren) menu.Delete.ToolTip = "请先处理子任务";
         Add(menu, item.Completed ? "标记为未完成" : "标记为完成", item.Completed ? "\uE7A7" : "\uE930",
@@ -125,7 +126,7 @@ internal sealed partial class ReminderActions
             () => Change(item, ReminderFields.ToggleUrgent(item, DateTime.Now)),
             editable && item.CanUrgent && (item.Urgent == true || item.Time != null || canSetDay));
         if (item.Time == null) urgent.ToolTip = "没有指定时间时，将设置下一个整点的闹钟";
-        if (!item.CanUrgent) urgent.ToolTip = "当前没有可验证的闹钟身份或状态";
+        if (!item.CanUrgent) urgent.ToolTip = cloud ? "当前没有可验证的闹钟身份或状态" : "旧版清单不支持紧急闹钟";
         menu.Items.Add(new Separator());
         var lists = Add(menu, "移至列表", "\uE8DE", enabled: movable);
         foreach (var choice in manager.Targets.Where(t => t.Account == target.Account && t.Writable))

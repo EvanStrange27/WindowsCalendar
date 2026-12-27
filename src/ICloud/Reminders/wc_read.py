@@ -234,8 +234,9 @@ def legacy_date(values, all_day=False):
     if not isinstance(values, list) or len(values) < 4:
         return None
     try:
-        # The leading YYYYMMDD value is a calendar key; remaining parts are local components.
-        parts = [int(v) for v in values[1:7]]
+        # [date key, year, month, day, hour, minute, minutes since midnight].
+        # A full-day entry may also include a nonzero local offset.
+        parts = [int(v) for v in values[1:4 if all_day else 6]]
         if len(parts) < 3:
             return None
         value = datetime(*parts, tzinfo=get_localzone())

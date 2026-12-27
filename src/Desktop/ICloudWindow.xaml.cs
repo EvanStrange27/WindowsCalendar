@@ -489,7 +489,7 @@ internal partial class ICloudWindow : Window
         var online = client.Accounts;
         managed = online.Concat(remembered.Except(online, StringComparer.OrdinalIgnoreCase)).ToArray();
         Accounts.ItemsSource = managed.Select((a, i) => i >= online.Count ? "未连接 · " + a :
-            $"账户 {i+1} · {a}" + (remembered.Contains(a) ? "" : "（仅本次）")).ToArray();
+            ConnectionControls.Label(i + 1, a) + (remembered.Contains(a) ? "" : "（仅本次）")).ToArray();
         Accounts.SelectedIndex = Math.Max(0, Array.IndexOf(managed, last));
         Height = Math.Min(MaxHeight, 690);
         Account.Clear();
@@ -499,20 +499,10 @@ internal partial class ICloudWindow : Window
         Proceed.Content = "读取所选日程";
         foreach (var book in calendars)
         {
-            var row = new DockPanel();
-            var flag = new TextBlock { Text = book.CanWrite ? "可写" : "只读",
-                Foreground = new SolidColorBrush(Color.FromRgb(138, 138, 141)), FontSize = 13 };
-            DockPanel.SetDock(flag, Dock.Right);
-            row.Children.Add(flag);
-            row.Children.Add(new Border { Background = Widgets.Palette.Color(book.DisplayColor), Width = 9, Height = 9,
-                Margin = new Thickness(6,0,7,0), CornerRadius = new CornerRadius(5) });
-            row.Children.Add(new TextBlock { Text = book.DisplayName, TextTrimming = TextTrimming.CharacterEllipsis });
-            var choice = new CheckBox { Content = row, Tag = book, IsChecked = visible?.Contains(book.Id) == true,
-                Padding = new Thickness(2,5,4,5),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var choice = ConnectionControls.Row(book, book.DisplayName, book.DisplayColor, book.CanWrite,
+                visible?.Contains(book.Id) == true);
             choice.Checked += VisibilityChanged;
             choice.Unchecked += VisibilityChanged;
-            System.Windows.Automation.AutomationProperties.SetName(choice, book.DisplayName);
             Books.Children.Add(choice);
         }
         var candidates = calendars.Where(c => !c.HasDuplicateName && c.CanWrite).ToArray();

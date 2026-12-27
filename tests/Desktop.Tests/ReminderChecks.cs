@@ -17,7 +17,9 @@ internal static partial class ReminderChecks
             var book = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
             var fake = new Fake();
             var store = new SavedConnections(folder.FullName);
-            using var owner = new AccountWorkspace(book, () => throw new Exception("Not Outlook"), store, fake);
+            using var dav = new LegacyServer();
+            using var owner = new AccountWorkspace(book, () => throw new Exception("Not Outlook"), store, fake,
+                new LegacyReminderClient(dav));
             var manager = owner.Reminders!;
             void Wait(Task task)
             {
@@ -53,13 +55,26 @@ internal static partial class ReminderChecks
                 desktop.Priority is TaskPriority.Normal && desktop.RemindAt != null, "Projection keeps independent states");
             check(manager.Target(legacy.SourceId)?.Writable == false && manager.Target(list.Id)?.Writable == true,
                 "Legacy source is read-only");
+            var left = new SavedICloud("WEST@example.invalid", "fixture-app", false, [], null, false);
+            var right = new SavedICloud("east@example.invalid", "fixture-east", true, [], null, false);
+            store.SaveAccounts([right, left]);
+            check(manager.DisplayOrder().Select(pair => pair.Account).SequenceEqual([cn, us]) &&
+                manager.CanUseCalendarLogin(us), "Name matching uses calendar order, not geography or casing");
+            store.SaveAccounts([left, right]);
             Controls(check, owner, book, fake, path);
             var accountWindow = new ReminderAccountsWindow(manager, _ => true);
-            check(accountWindow.Lists.Children.Count == 2 && accountWindow.Summary.Text.Contains("CloudKit"),
-                "Mainland selection shows private lists");
+            check(accountWindow.Region.SelectedIndex == 0 &&
+                accountWindow.Region.Items.Cast<string>().SequenceEqual(["账户 1 · WEST@example.invalid", "账户 2 · east@example.invalid"]) &&
+                accountWindow.Lists.Children.Count == 1 && accountWindow.Summary.Text.Contains("只读") &&
+                accountWindow.UseCalendar.Visibility == Visibility.Visible &&
+                accountWindow.Lists.Children.OfType<CheckBox>().All(c => c.MinHeight >= 32),
+                "Local account names and list numbers align with calendars without implicit credential reuse");
             accountWindow.Region.SelectedIndex = 1;
-            check(accountWindow.Lists.Children.Count == 1 && accountWindow.Summary.Text.Contains("只读"),
-                "Account switch displays the other account without changing visibility");
+            check(accountWindow.Lists.Children.Count == 2 && accountWindow.Summary.Text.Contains("CloudKit") &&
+                accountWindow.Legacy.Visibility == Visibility.Collapsed, "Mainland selection shows private lists");
+            accountWindow.SelectAllLists.ToggleSelection();
+            check(accountWindow.SelectAllLists.IsChecked == false && cn.Saved!.Visible.Length == 2,
+                "Bulk visibility selection is staged independently of saved connections");
             accountWindow.Close();
             var source = owner.Access.Available.Single(s => s.Id == list.Id);
             owner.Permissions.Apply([source], false, false, []);
@@ -100,7 +115,56 @@ internal static partial class ReminderChecks
             Wait(manager.SetActiveAsync(true));
             check(manager.Section(item) == "本机分区" && manager.Target(list.Id)?.Writable == true && book.Tasks.Count == 3,
                 "Resume same selected lists with their encrypted settings");
+            var legacyWindow = new ReminderAccountsWindow(manager);
+            legacyWindow.UseCalendar.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(us.Batch?.Backend == "caldav" && store.LoadReminders("US")?.DavPassword == "fixture-app" &&
+                legacyWindow.Summary.Text.Contains("CalDAV") && !File.ReadAllText(
+                    Path.Combine(folder.FullName, "reminders-US.secrets.dpapi"), Encoding.UTF8).Contains("fixture-app"),
+                "Explicit enrollment verifies CalDAV before saving a separate encrypted credential");
+            if (path != null) Picture(path, "connected", (FrameworkElement)legacyWindow.Content, 462, 570);
+            legacyWindow.Close();
+            store.SaveAccounts([right]);
+            Wait(manager.SetActiveAsync(false));
+            Wait(manager.SetActiveAsync(true));
+            check(us.Live && us.Batch?.Backend == "caldav" && manager.Target(legacy.SourceId)?.Writable == true &&
+                !manager.CanUseCalendarLogin(us) && !manager.AccessSources().Single(s => s.Id == legacy.SourceId).CanWrite,
+                "Calendar removal keeps editing after restart without granting automation writes");
+            Wait(manager.SaveAsync(ReminderChange.Create(legacy.SourceId, new Dictionary<string, object?>
+                { ["title"] = "Check" }), default));
+            var created = us.Batch!.Tasks.Single();
+            check(created.Editable && fake.Last is { Mode: "read", Change: null, Login: null } && dav.Writes == 1,
+                "Only the CalDAV client writes legacy tasks");
+            var editor = new ReminderEditor(manager, manager.Target(created.SourceId)!, created, manager.SaveAsync);
+            check(editor.Save.IsEnabled && editor.UseDate.IsEnabled && editor.UseTime.IsEnabled &&
+                editor.Priority.IsEnabled && !editor.Flag.IsEnabled && !editor.Urgent.IsEnabled &&
+                !editor.PickImage.IsEnabled && !editor.Subtasks.IsEnabled && editor.TagsInput.IsReadOnly &&
+                editor.BuildChange() == null, "Legacy editor offers only supported changes");
+            editor.Close();
+            var legacyMenu = owner.ReminderUI!.Menu(created);
+            check(legacyMenu.Delete.IsEnabled && !legacyMenu.Flag.IsEnabled &&
+                legacyMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "截止日期")).IsEnabled &&
+                !legacyMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "移至列表")).IsEnabled,
+                "Legacy context menu respects CalDAV capabilities");
+            Wait(manager.SaveAsync(ReminderChange.Delete(created), default));
+            dav.RejectLogin = true;
+            Wait(manager.RefreshAsync(us));
+            int rejectedReads = dav.Reads;
+            Wait(manager.RefreshAsync(us));
+            check(us.Live && us.DavIssue == "davPassword" && dav.Reads == rejectedReads &&
+                !manager.Target(legacy.SourceId)!.Writable, "Do not resubmit rejected credentials automatically");
+            dav.RejectLogin = false;
+            Wait(manager.EnableEditingAsync(us, "fixture-reset", default));
+            check(manager.Target(legacy.SourceId)!.Writable && store.LoadReminders("US")?.DavPassword == "fixture-reset",
+                "A replacement app-specific password works with no calendar connection");
+            dav.NoMatch = true;
+            Wait(manager.RefreshAsync(us));
+            check(us.Live && us.DavIssue == "davList" && !manager.Target(legacy.SourceId)!.Writable &&
+                manager.Item(legacy.Id) != null, "Unmatched collection falls back to read-only legacy data");
+            store.SaveAccounts([left, right]);
             manager.Forget(us);
+            check(store.LoadAccounts().Select(a => (a.Account, a.Password)).SequenceEqual(
+                [(left.Account, left.Password), (right.Account, right.Password)]),
+                "Forgetting reminders preserves calendar connections");
             check(!store.HasReminders("US") && store.HasReminders("CN") && book.Tasks.Count == 2,
                 "Forgetting one region keeps the other and Outlook");
             book.ClearOutlookSnapshot();
@@ -132,11 +196,13 @@ internal static partial class ReminderChecks
         private static ReminderBatch Batch(bool cloud)
         {
             static string Key() => Guid.NewGuid().ToString("N");
-            var source = new ReminderList(Key(), "提醒", "#FF9500", cloud) { SectionsLoaded = cloud };
+            var account = Key();
+            var source = new ReminderList(cloud ? Key() : LegacyTodo.Key(account, LegacyServer.Id), "提醒", "#FF9500", cloud) { SectionsLoaded = cloud };
             var today = DateTime.Today;
             return new()
             {
-                Backend = cloud ? "cloudkit" : "legacy", Account = Key(), Session = "synthetic-secret",
+                Backend = cloud ? "cloudkit" : "legacy", Account = account, Session = "synthetic-secret",
+                LoginName = cloud ? "east@example.invalid" : "west@example.invalid",
                 CanUrgent = cloud, Lists = cloud ? [source, new(Key(), "工作", "#3867F3", true)] : [source],
                 Tasks = [new()
                 {
