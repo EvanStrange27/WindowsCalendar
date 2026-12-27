@@ -4,11 +4,11 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.21 · 桌面快捷操作、待办排序、订阅代理和时间点**　待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见[使用说明](../README.md)和[验收清单](acceptance.md)。
+**P6.21 · 已原位更新并重启到 [70ae95b](https://github.com/EvanStrange27/WindowsCalendar/commit/70ae95b031e98576feb14a31ce690e7844c27dde) 预览版。** 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见[使用说明](../README.md)和[验收清单](acceptance.md)。
 
 **独立实验 · iCloud 提醒事项只读验证通过。** 见 [PyiCloud 验证工具](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders)。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。
 
-**P6.20 · 本机已原位更新并重启到 [4a8f406](https://github.com/EvanStrange27/WindowsCalendar/commit/4a8f406e2e75e86adfe73e22d490c3d4241cdcd4) 预览版。** 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
+**P6.20 · 待办与跨日历移动。** 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
 **P6.19 · 节假日和订阅** 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。
 
@@ -536,6 +536,9 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 基于已推送的 `24302c0`。用 `git status -sb`、`git remote -v`、`git log -5 --oneline` 和 `git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop` 核对工作分支和默认分支。独立提醒事项探针保持不变。
 - 先修改 v1 输入、输出和样例，运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`，76 项通过。修正排序标识变量重名后，`dotnet build WindowsCalendar.slnx --no-restore` 零警告、零错误。用 PowerShell 和 WPF RenderTargetBitmap 在隔离目录检视虚构待办、手柄、归属日和仅开始时间表单。用 Node.js 24、隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。
-- 用经典 Outlook 的 Items.Restrict 和 PropertyAccessor 只读复核之前指定的测试项，确认创建时间和归属日存储形式。未写入真实账户或更改系统网络策略。后续进行单轮打包验收与本机更新。
+- 用经典 Outlook 的 Items.Restrict 和 PropertyAccessor 只读复核之前指定的测试项，确认创建时间和归属日存储形式。未写入真实账户或更改系统网络策略。
+- 基于干净的 `70ae95b` 运行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，1,582 项检查和 CLI、MCP、Codex 联测通过。运行 `git push origin HEAD:refs/heads/codex/p0-desktop` 并以 `git ls-remote` 复核远端提交。凭据助手有路径提示，已确认远端更新。未打标签或发布。
+- 用 `Get-FileHash`、ZIP 条目、`wcal.exe system status --json` 和 Windows UI Automation 核对包、编辑窗口、审批与来源。备份 9 个文件后正常退出，替换程序并以 `--restart --settings` 重启，核对原模式、原窗口和两路连接。用 `task list --input - --json`、MCP 的 `task_list` 和桌面筛选复核指定测试组，见[验收](acceptance.md)。再用 `node scripts/Build-Docs.cjs` 同步离线版。
+- 后续在另行明确授权的测试范围内核对真实写回和手机同步。实际代理连通性待验，若环境要求代理认证或拒绝 IP 隧道，仍保持公网地址校验。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

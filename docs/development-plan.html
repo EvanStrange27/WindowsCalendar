@@ -218,9 +218,9 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>P6.21 · 桌面快捷操作、待办排序、订阅代理和时间点</strong>　待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见<a href="#start">使用说明</a>和<a href="#tests">验收清单</a>。</p>
+<p><strong>P6.21 · 已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/70ae95b031e98576feb14a31ce690e7844c27dde">70ae95b</a> 预览版。</strong> 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见<a href="#start">使用说明</a>和<a href="#tests">验收清单</a>。</p>
 <p><strong>独立实验 · iCloud 提醒事项只读验证通过。</strong> 见 <a href="https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders">PyiCloud 验证工具</a>。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。</p>
-<p><strong>P6.20 · 本机已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/4a8f406e2e75e86adfe73e22d490c3d4241cdcd4">4a8f406</a> 预览版。</strong> 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见<a href="#start">使用说明</a>和<a href="#sync">同步约定</a>。</p>
+<p><strong>P6.20 · 待办与跨日历移动。</strong> 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见<a href="#start">使用说明</a>和<a href="#sync">同步约定</a>。</p>
 <p><strong>P6.19 · 节假日和订阅</strong> 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。</p>
 <p><strong>用户已要求从本次起每个候选版本在发布前最多验收一轮。</strong> 按<a href="#release">本机发布流程</a>生成候选资产，上传草稿后下载一次，执行 <code>scripts/Test-Release.ps1 -Directory $download -VerifyApps</code>。不在打包前另跑测试，不重复检查同一候选包或公开下载。日常预览只运行一次 <code>New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.2">v0.1.2 已正式发布</a></strong>　累计 P6.13 至 P6.18。标签和发布时的 main 对应 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/3f20d073024897bea29faa5a1f4b7a82c5ef746f">3f20d07</a>。匿名 Latest、五件下载资产、从 v0.1.1 升级和本机原位更新已复验。升级前请核对原有修改授权和后台访问范围，见<a href="#start">安装与更新</a>。</p>
@@ -786,7 +786,10 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>基于已推送的 <code>24302c0</code>。用 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code> 和 <code>git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop</code> 核对工作分支和默认分支。独立提醒事项探针保持不变。</li>
 <li>先修改 v1 输入、输出和样例，运行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>，76 项通过。修正排序标识变量重名后，<code>dotnet build WindowsCalendar.slnx --no-restore</code> 零警告、零错误。用 PowerShell 和 WPF RenderTargetBitmap 在隔离目录检视虚构待办、手柄、归属日和仅开始时间表单。用 Node.js 24、隔离的 marked 17.0.5 执行 <code>node scripts/Build-Docs.cjs</code>。</li>
-<li>用经典 Outlook 的 Items.Restrict 和 PropertyAccessor 只读复核之前指定的测试项，确认创建时间和归属日存储形式。未写入真实账户或更改系统网络策略。后续进行单轮打包验收与本机更新。</li>
+<li>用经典 Outlook 的 Items.Restrict 和 PropertyAccessor 只读复核之前指定的测试项，确认创建时间和归属日存储形式。未写入真实账户或更改系统网络策略。</li>
+<li>基于干净的 <code>70ae95b</code> 运行一次 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，1,582 项检查和 CLI、MCP、Codex 联测通过。运行 <code>git push origin HEAD:refs/heads/codex/p0-desktop</code> 并以 <code>git ls-remote</code> 复核远端提交。凭据助手有路径提示，已确认远端更新。未打标签或发布。</li>
+<li>用 <code>Get-FileHash</code>、ZIP 条目、<code>wcal.exe system status --json</code> 和 Windows UI Automation 核对包、编辑窗口、审批与来源。备份 9 个文件后正常退出，替换程序并以 <code>--restart --settings</code> 重启，核对原模式、原窗口和两路连接。用 <code>task list --input - --json</code>、MCP 的 <code>task_list</code> 和桌面筛选复核指定测试组，见<a href="#tests">验收</a>。再用 <code>node scripts/Build-Docs.cjs</code> 同步离线版。</li>
+<li>后续在另行明确授权的测试范围内核对真实写回和手机同步。实际代理连通性待验，若环境要求代理认证或拒绝 IP 隧道，仍保持公网地址校验。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -2200,6 +2203,10 @@ git push origin &quot;refs/tags/$tag&quot;
 <ul>
 <li>Windows 经典 Outlook 按用户指定范围仅读取测试待办。CreationTime 可读，CommittedDay 是零点的无时区 DateTime。保留日历日期语义，不随本机偏移换算。</li>
 <li>在虚构数据上观察待办卡片手动排序、优先级和今日归属日，也检查了「仅开始时间」隐藏结束栏后的表单。真实写回、手机同步和实际系统代理连接待验证。</li>
+<li>Windows x64 自带运行时预览包来自 <code>70ae95b</code>，共 76,719,957 字节，SHA-256 为 <code>ED00FF23ADE34D794D783AEDE1BD45B7E5FFE4D91FF6AEDB1DA0DA21F395DEE5</code>。一次打包完成 Release 构建和单轮验收。76 项契约、128 项核心、103 项 Outlook、386 项日历与订阅、608 项桌面、41 项账户、157 项存储和 83 项更新检查，共 1,582 项通过。CLI、MCP、隔离 Codex、模拟账户、重连、草稿恢复和托盘启动器通过。</li>
+<li>隔离样例覆盖完成、恢复、截止日、优先级及加入与移出「我的一天」直接读回，无中间草稿。旧菜单版本无法写入。五种排序、反向、手动顺序和归属日控件均已检查。时间点覆盖午夜、重复、创建、从区间改为时间点及反向转换，CLI 与 MCP 读回省略结束字段。模拟代理覆盖绕过、混合公网和内网解析、IPv4 与 IPv6 数值目标、代理拒绝、重定向和异常响应。加密订阅恢复保留逐项选择。</li>
+<li>核对原版本 <code>4a8f406</code> 与新包，确认无编辑或待批准请求。从设置正常退出，备份并替换 9 个程序文件，全部 494 个文件与新包一致。重启后为 <code>0.1.2+70ae95b031e98576feb14a31ce690e7844c27dde</code> 单实例账户模式，原窗口、设置和授权校验值、快捷方式、18 项工具均保持。两路来源就绪，无待送或结果不明的写入。原 Outlook 与助手进程仍在。</li>
+<li>新版 CLI、MCP 仅读取此前指定的测试组，6 项的标题、完成状态、日期、提醒、归属日、优先级和可写标记一致。首次用固定延迟检查面板没有稳定捕获切换状态。重新获取当前控件并等待状态和行数同时匹配后，6 项中 3 项命中「我的一天」，分别命中今天的归属、截止和提醒。退出筛选恢复 6 项。未更改真实任务、日程或订阅。</li>
 </ul>
 <h4>P6.20 · 待办、我的一天与跨日历移动</h4>
 <ul>
