@@ -4,7 +4,9 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.23 · 待办接入 iCloud 提醒事项。** 从 `57ea3f6` 继续，加入新版清单的专用右键菜单、分组详情、子任务和图像上传，旧版及复杂记录只读。分区为本机功能，信息联系人由 iPhone 设置。使用 `dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 681 项隔离检查，另用 `--render-reminders`、`--render-widgets` 导出虚构界面核对图标与布局。13 项组件检查、80 个契约用例、`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 通过。在隔离目录由 WPF 表单新建获准的临时记录，重连、修改、完成、软删除后读回并确认清理。下一步由干净提交生成本机预览，保留原配置原位更新，从设置导入两份登录并检查状态。
+**P6.23 · 已原位更新至 [a7f10e9](https://github.com/EvanStrange27/WindowsCalendar/commit/a7f10e9d2a2040a95a24336a34c884076fd1e00d) 本机预览。** 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，通过单轮验收并完成备份、替换和正常重启。已在账户模式从设置导入两份本机加密登录，核对新版、旧版清单、四项筛选及首次自动刷新。既有日历、Outlook 和自动化权限保留。详见[验收记录](acceptance.md)。本轮正式版仍为 v0.1.3，提醒事项仅进入开发预览。后续重点是手机端通知、跨清单移动和 Apple 原生分区的兼容性。
+
+**P6.23 · 待办接入 iCloud 提醒事项。** 从 `57ea3f6` 继续，加入新版清单的专用右键菜单、分组详情、子任务和图像上传，旧版及复杂记录只读。分区为本机功能，信息联系人由 iPhone 设置。使用 `dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 681 项隔离检查，另用 `--render-reminders`、`--render-widgets` 导出虚构界面核对图标与布局。13 项组件检查、80 个契约用例、`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 通过。在隔离目录由 WPF 表单新建获准的临时记录，重连、修改、完成、软删除后读回并确认清理。本机导入与定时读取均已复核。
 
 **P6.23 · 分地区保存连接。** 从 `abac2fd` 继续，加入设置入口、登录与验证码、逐区导入与忘记、清单选择、三分钟刷新、暂停和隐私清理。只有主程序持有账户状态，按清单另授自动化只读权。执行 `dotnet build src/Desktop --no-restore -c Debug`、`dotnet run --project tests/Desktop.Tests --no-restore -c Debug`，通过 654 项隔离桌面检查。该步骤只涉及连接管理。
 

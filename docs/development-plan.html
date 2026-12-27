@@ -218,7 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>P6.23 · 待办接入 iCloud 提醒事项。</strong> 从 <code>57ea3f6</code> 继续，加入新版清单的专用右键菜单、分组详情、子任务和图像上传，旧版及复杂记录只读。分区为本机功能，信息联系人由 iPhone 设置。使用 <code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 681 项隔离检查，另用 <code>--render-reminders</code>、<code>--render-widgets</code> 导出虚构界面核对图标与布局。13 项组件检查、80 个契约用例、<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 通过。在隔离目录由 WPF 表单新建获准的临时记录，重连、修改、完成、软删除后读回并确认清理。下一步由干净提交生成本机预览，保留原配置原位更新，从设置导入两份登录并检查状态。</p>
+<p><strong>P6.23 · 已原位更新至 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/a7f10e9d2a2040a95a24336a34c884076fd1e00d">a7f10e9</a> 本机预览。</strong> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，通过单轮验收并完成备份、替换和正常重启。已在账户模式从设置导入两份本机加密登录，核对新版、旧版清单、四项筛选及首次自动刷新。既有日历、Outlook 和自动化权限保留。详见<a href="#tests">验收记录</a>。本轮正式版仍为 v0.1.3，提醒事项仅进入开发预览。后续重点是手机端通知、跨清单移动和 Apple 原生分区的兼容性。</p>
+<p><strong>P6.23 · 待办接入 iCloud 提醒事项。</strong> 从 <code>57ea3f6</code> 继续，加入新版清单的专用右键菜单、分组详情、子任务和图像上传，旧版及复杂记录只读。分区为本机功能，信息联系人由 iPhone 设置。使用 <code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 681 项隔离检查，另用 <code>--render-reminders</code>、<code>--render-widgets</code> 导出虚构界面核对图标与布局。13 项组件检查、80 个契约用例、<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 通过。在隔离目录由 WPF 表单新建获准的临时记录，重连、修改、完成、软删除后读回并确认清理。本机导入与定时读取均已复核。</p>
 <p><strong>P6.23 · 分地区保存连接。</strong> 从 <code>abac2fd</code> 继续，加入设置入口、登录与验证码、逐区导入与忘记、清单选择、三分钟刷新、暂停和隐私清理。只有主程序持有账户状态，按清单另授自动化只读权。执行 <code>dotnet build src/Desktop --no-restore -c Debug</code>、<code>dotnet run --project tests/Desktop.Tests --no-restore -c Debug</code>，通过 654 项隔离桌面检查。该步骤只涉及连接管理。</p>
 <p><strong>P6.23 · PyiCloud 连接与读写。</strong> 从 <code>e711430</code> 继续。执行 <code>pwsh -NoProfile -File src/ICloud/Reminders/Install.ps1</code> 安装独立运行时，<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 13 项离线检查通过，<code>dotnet build src/ICloud -c Debug --no-restore</code> 通过。本地隔离 .NET 宿主从两个地区原加密会话导入并各启新进程读回，真实 CloudKit 临时记录验证和清理见<a href="#tests">验收</a>。已更新预览文件清单、源码归档白名单与许可。该步骤先在隔离目录验证接口。</p>
 <p><strong>P6.23 · 四个待办筛选。</strong> 从 <code>3e68ed8</code> 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、<code>dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false</code>、核心、Outlook、桌面检查和 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 均通过。该步骤先用虚构来源验证。</p>
@@ -2227,12 +2228,19 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.23 · 本机预览与会话迁移</h4>
+<ul>
+<li>从干净的 <code>a7f10e9</code> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。Windows x64 预览包共 76,799,445 字节，SHA-256 为 <code>D5D424B85AE1D517A25017063395B92CEF9E7CDFAFAD63F26F7EA5F449FBBA8D</code>。一次打包与验收，零警告、零错误。80 项契约、128 项核心、101 项 Outlook、412 项 iCloud、681 项桌面、41 项账户、157 项存储、83 项更新检查，共 1,683 项通过。CLI、MCP、隔离 Codex、双端授权与撤权、草稿恢复、重连及托盘启动器通过。</li>
+<li>使用 <code>Get-FileHash</code> 逐一核对两个预览包和程序文件。通过 Windows UI 自动化检查编辑、审批、隐私与暂停状态，使用 <code>wcal.exe system status --json</code> 核对授权、待处理和结果不明的请求。确认没有待处理的写入、审批或未保存的编辑后从设置正常退出。备份并替换 11 个文件，新增 8 个文件。原位更新后 502 个文件全部匹配，重启为 <code>0.1.3+a7f10e9d2a2040a95a24336a34c884076fd1e00d</code> 单实例账户模式。</li>
+<li>退出时重写了面板布局文件，因此配置文件的整体摘要有变化。原加密文件的修改时间均早于更新。布局锚点与字体设置仍在，面板可见且位于屏幕内，原快捷方式有效。原 Outlook 进程与助手连接进程保持，日历与 Outlook 均恢复读取。18 项工具与原授权状态保留。</li>
+<li>在运行中的「连接 iCloud 提醒事项」依次导入两个地区的登录。原探针文件摘要不变，主程序分别加密保存，两个地区均读到已选清单及待办。中国大陆为新版 CloudKit，美国为旧版只读。用 UI 自动化逐个选中再取消「今天」「计划」「旗标」「紧急」，核对卡片数量及恢复原窗口。首次三分钟定时刷新后，两份加密连接均已更新，重新打开设置确认清单勾选状态、数量与刷新状态。自动化授权文件摘要未变，助手未获得新来源。</li>
+</ul>
 <h4>P6.23 · 提醒事项菜单与编辑器</h4>
 <ul>
 <li><code>dotnet build WindowsCalendar.slnx -c Debug --no-restore</code> 零警告、零错误。最终 681 项隔离 WPF 检查通过，涵盖界面选项与提交差异、新建、旗标、紧急、完成、日期、移动目标、位置校验、图片转换、暂停与隐藏来源。使用虚构数据渲染「待办」、菜单、弹窗上下部分和两种主题初始入口。修正缺字、闹钟图形和优先级内部值显示。</li>
 <li><code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 80 个样例。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 通过。双端确认了提醒事项四种筛选、版本、授权范围、备注保护和撤权，不向已有助手新增真实来源。</li>
 <li>经授权，以临时目录中的 WPF 表单对中国大陆个人清单新建随机编号测试项。核对卡片上的旗标、紧急和优先级，暂停后两个账户均从加密连接恢复。重新开表单未产生多余修改。清除日期与紧急、改旗标和优先级后原标签仍在。完成和软删除已读回，复核测试项消失，旧版账户保持可用。临时目录已清理。</li>
-<li>当前分区为加密的本机分区，不写入 Apple 原生分区。信息联系人仅能在 iPhone 设置。旧版只读，未验证手机实际响铃和定位通知。尚待打包和原位升级。</li>
+<li>当前分区为加密的本机分区，不写入 Apple 原生分区。信息联系人仅能在 iPhone 设置。旧版只读，未验证手机实际响铃和定位通知。打包和原位更新结果见上方记录。</li>
 </ul>
 <h4>P6.23 · 双地区桌面连接</h4>
 <ul>
