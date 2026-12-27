@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WindowsCalendar.Core;
@@ -33,7 +35,8 @@ internal static class WidgetChecks
         var fixture = DateTime.Today.AddHours(8);
         var book = new CalendarBook(true, DateOnly.FromDateTime(fixture));
         var state = new PanelState { Theme = ThemePreference.Light };
-        var panel = new PanelWindow(book, state, () => { }, false, notes: new NotesStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        int settingsOpened = 0;
+        var panel = new PanelWindow(book, state, () => settingsOpened++, false, notes: new NotesStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
         try
         {
             foreach (var theme in new[] { ThemePreference.Light, ThemePreference.Dark })
@@ -49,6 +52,23 @@ internal static class WidgetChecks
                 view.Measure(size);
                 view.Arrange(new Rect(size));
                 view.UpdateLayout();
+                if (index == 0)
+                {
+                    var row = Children(panel.Tasks).OfType<DockPanel>().First(r => r.Tag is Todo);
+                    var titleText = Children(row).OfType<TextBlock>().First(t => t.Text.Contains(((Todo)row.Tag).Title));
+                    var run = titleText.Inlines.OfType<Run>().Last();
+                    foreach (var target in new object[] { run, titleText, panel.Tasks.Caption, panel.Tasks })
+                    {
+                        var click = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right)
+                            { RoutedEvent = UIElement.MouseRightButtonUpEvent, Source = target };
+                        panel.RaiseEvent(click);
+                        check(!click.Handled && settingsOpened == 0, "Right-clicking task text never invokes settings");
+                    }
+                    check(row.ContextMenu is AppMenu && panel.Tasks.ContextMenu is AppMenu &&
+                        row.ContextMenu != panel.Tasks.ContextMenu && panel.ContextMenu is AppMenu &&
+                        row.ContextMenu.Items.OfType<MenuItem>().Any(i => i.Header as string == "详细信息"),
+                        "Task rows, captions and widget gaps have independent menus");
+                }
                 string label = Names[index] + "-" + theme.ToString().ToLowerInvariant();
                 check(size == new Size(index == 4 ? 819 : 395, 607) &&
                     surface.Children.Count == (index < 2 || index is 4 or 5 ? 4 : 2) &&

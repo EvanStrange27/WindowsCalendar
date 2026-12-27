@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p630-rich-notes</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.31 · 小组件右键与接口约束。</strong> 接续 <code>036e991</code>，移除面板级右键直接打开设置的处理，改由 WPF 路由行菜单、卡片菜单及组件间隙的设置菜单。中文行内文字、普通标题、待办栏和卡片背景加入浅色与深色回归。<code>AGENTS.md</code> 明确现有与新增桌面能力均须覆盖 MCP 和 CLI。日程附件、双端补齐和本机合包验收在后续步骤进行。</p>
 <p><strong>P6.30 · 编辑边界与回执校验。</strong> 接续 <code>c9bcd65</code>。已处理列表续行、在清单前插入、标题分段、拖放和粘贴、加密存档内重复媒体、版本匹配的预览保留和上传结果不明时的逐字节核对。未知历史只显示可核实的样式，不用它写回。<code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; --no-restore</code> 和 <code>dotnet &lt;隔离目录中的 Desktop.Tests.dll&gt;</code> 通过 1400 项，<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 50 项，<code>node scripts/Build-Docs.cjs</code> 更新离线版。已核实运行中旧预览、三类来源和无待处理操作。新增任务为日程附件，接下来用隔离测试与单条授权的虚构日程核验，完成后合并更新预览并检查真实快捷方式。临时备忘录待安装核验后移至最近删除。</p>
 <p><strong>P6.30 · 持续输入与带格式单元格。</strong> 接续 <code>572760b</code>。每个加密账户存档独立生成本地命名空间，每篇文档只用一个本机编辑标识，表格单元格沿用已有字符样式。读取旧缓存时重新核实缺少结构的正文。<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 49 项，<code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; --no-restore</code> 和 <code>dotnet &lt;隔离目录中的 Desktop.Tests.dll&gt;</code> 通过 1387 项，另执行 <code>--render-reminders</code> 核对表头、勾选和置顶时间。虚构样本宿主验证局部加粗、链接、文字拆分和新附件。<code>node scripts/Build-Docs.cjs</code> 更新离线版。下一步核对编辑边界、队列容量和安装版本。</p>
 <p><strong>P6.30 · 桌面富文本和加密队列。</strong> 接续 <code>472a8c5</code>。正文改用可编辑段落、勾选框、单元格与媒体控件。草稿、离线预览和发送回执保留样式与媒体。仅改表格时保留原始正文字节，其他段落变更时保留跨段样式。<code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; --no-restore</code> 和 <code>dotnet &lt;隔离目录中的 Desktop.Tests.dll&gt;</code> 通过 1385 项，另用 <code>--render-reminders</code> 检查虚构数据宽窄窗口。<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 46 项。<code>node scripts/Build-Docs.cjs</code> 更新离线版。临时笔记的控件写入、移入最近删除与恢复和旧样本只读结果见验收。接下来复核持续编辑与单元格格式，更新本机预览，结束时将同一条临时笔记移入最近删除。</p>
@@ -2111,6 +2112,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<p><strong>P6.31 · 小组件右键。</strong> <code>dotnet build tests/Desktop.Tests</code> 后在隔离输出运行 <code>dotnet Desktop.Tests.dll</code>，1,410 项通过。四个命中位置各用两种配色模拟右键，设置回调均为零，并核对条目与卡片菜单独立。尚未接管用户桌面点击真实待办。</p>
 <p><strong>P6.30 · 编辑与附件恢复边界。</strong> 隔离检查通过清单首部和尾部回车、空项退出、前插表格和标题分段不丢勾选或链接、文件导入、离线重开共享附件、相同子版本保留图片预览。模拟上传回执丢失，下载同名同大小不同内容的文件三次后保留草稿，字节相同一次确认，全程没有重传。不可验证的文档历史仍显示经核对的文字格式，拒绝写入。已测试文件处理路径，尚未手动操作系统拖放手势。</p>
 <p><strong>P6.30 · 连续修改。</strong> 隔离样本连续改正文 310 次、改带字重和链接的表格 265 次。每篇的正文和表格始终各只有原始及本机两个标识。末尾表情、清空后再填、区间样式与另一格的属性都保持。无法核实字符历史的表格可读但不改写。对同一条临时记录连续两次修改勾选和单元格，分别收到了笔记和表格的两个回执。第三个独立进程确认两次共用同一编辑标识，原值恢复、关联附件都存在。</p>
 <p><strong>P6.30 · 编辑器、离线重启和恢复。</strong> 用隔离的桌面控件在授权测试记录上直接勾选和改单元格，走应用的后台通道提交。另一进程核对记录身份、回执版本、内容和格式一致。移入最近删除和恢复均通过，移动前后原始正文字节相同，最近删除中两个附件下载逐字节一致。只读核对两条旧版曾限制编辑的记录和一条置顶记录，均可编辑、可移动，未改动时在内存重新编码后全量文档一致。隔离测试覆盖含附件的队列写盘重开、发送期间继续编辑、收到新标识后保留后续输入、不重传附件、结果未知时保留草稿。未改旧笔记。</p>
@@ -3199,6 +3201,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>开源参考先读 <a href="#reuse">复用清单</a>。按固定提交选择性引入，记录原文件和许可。不要同步上游的工作流、未获授权的字体或现成账号配置。</li>
 <li><a href="#automation">MCP 和 CLI</a> 都属于首版。桌面、CLI、MCP 共用一份业务逻辑与唯一写入者。改接口时先更新 <a href="../contracts/v1/tools.json">v1 契约</a>、结果结构和样例，执行 <code>pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1</code>。另做运行时测试，契约检查不能替代双端实测。</li>
 </ol>
+<h3>🧩 桌面、MCP 和 CLI 功能一致</h3>
+<ul>
+<li>当前应用能做的事都要同时开放给 MCP 和 CLI。补齐已有能力，新增或修改桌面功能时，同步提供两端可发现、可调用、可核验的等价操作。包括读取、编辑、附件、移动、同步、视图和设置，不得只开放简化的纯文本子集。</li>
+<li>三端共用数据模型、校验、持久化、后台队列和回读逻辑。遵守同一账户与来源边界、隐私开关、审批和版本冲突保护。登录、输入凭据、提升自身权限和批准自身请求等必须本人参与的步骤，由接口打开对应的本机交互并返回明确状态，不向助手返回凭据或代替本人同意。</li>
+<li>按桌面能力逐项维护接口对照、契约、示例和说明。验收同时覆盖 CLI 和 MCP 的真实运行、授权与拒绝、变更后回读及格式保留。只有菜单、占位接口或仅通过契约检查均不算交付。</li>
+</ul>
 <h3>🔄 无感同步是桌面交互约束</h3>
 <ul>
 <li>备忘录、日程、提醒事项、Outlook 待办及列表操作均先更新本机预览，再由应用的唯一写入者在后台提交并回读。备忘录输入自动存稿和提交，切换条目、关窗不丢输入。表单点完成即返回。不得为常规同步增加二次确认、等待窗口、进度条、行内同步图标或成功弹窗。可恢复删除先从本机移除，保留撤销机会。</li>

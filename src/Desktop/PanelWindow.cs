@@ -60,13 +60,11 @@ internal sealed partial class PanelWindow : Window
             OnDesktop = allowDesktop && !state.Compatibility && DesktopLayer.Attach(this);
             RefreshView();
         };
-        MouseRightButtonUp += (_, e) =>
-        {
-            for (var node = e.OriginalSource as DependencyObject; node is Visual; node = VisualTreeHelper.GetParent(node))
-                if (node is FrameworkElement { ContextMenu: not null }) return;
-            e.Handled = true;
-            menu();
-        };
+        // Let WPF route the request from inline Runs as well as Visuals.
+        // A window-level mouse-up handler used to steal the row's context menu.
+        var background = new AppMenu();
+        background.Add("设置与布局", "\uE713", menu);
+        ContextMenu = background;
         MouseLeftButtonDown += BeginPanelDrag;
         MouseMove += DragPanel;
         PreviewMouseLeftButtonUp += (_, _) => dragFrom = null;
@@ -74,6 +72,7 @@ internal sealed partial class PanelWindow : Window
         state.CalendarDisplay.Changed += RefreshCalendars;
         Closed += (_, _) =>
         {
+            background.IsOpen = false;
             state.CalendarDisplay.Changed -= RefreshCalendars;
             singleClick.Stop();
         };

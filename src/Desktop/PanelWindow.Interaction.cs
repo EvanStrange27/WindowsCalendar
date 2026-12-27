@@ -76,8 +76,9 @@ internal sealed partial class PanelWindow
         root.ContextMenuOpening += (_, e) =>
         {
             if (e.Handled) return;
-            for (var node = e.OriginalSource as DependencyObject; node is Visual && node != root; node = VisualTreeHelper.GetParent(node))
-                if (node is FrameworkElement { ContextMenu: not null }) return;
+            for (var node = e.OriginalSource as DependencyObject; node != null && node != root;
+                node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+                if (ContextMenuService.GetContextMenu(node) != null) return;
             if (state.Privacy || !book.Demo && state.Paused) { e.Handled = true; return; }
             when = card.Hit(Mouse.GetPosition(root));
             create.Header = $"新建日程 · {when.Day:M月d日}" + (when.Clock is { } clock ? $" {clock:HH:mm}" : "");
