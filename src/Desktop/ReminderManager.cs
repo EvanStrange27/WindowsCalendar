@@ -221,6 +221,9 @@ internal sealed partial class ReminderManager : IDisposable
         !string.IsNullOrWhiteSpace(a.LoginName) &&
         string.Equals(a.LoginName.Trim(), c.Account.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    internal ReminderAccount? DefaultNotesAccount =>
+        DisplayOrder().FirstOrDefault(a => a.Account.Saved != null).Account;
+
     internal (ReminderAccount Account, int Number, string? Login)[] DisplayOrder()
     {
         var calendars = Calendars();

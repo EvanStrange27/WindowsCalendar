@@ -131,8 +131,8 @@ internal partial class NotesWindow
         if (local?.Opened.FirstOrDefault(n => n.Id == id && (staged || NotesArchive.SameVersion(n, item))) is { } cached)
         {
             PresentCloudNote(cached);
-            // A previous app version may have marked a phone document read-only.
-            if (staged || !CloudConnected || cached.CanRelocate) return;
+            if (staged || !CloudConnected || cached.Editable ||
+                cloudId != null && inspected.Contains((cloudId, id, cached.Revision))) return;
         }
         if (CloudConnected && cloudHandle == null && archive != null)
         {
@@ -144,7 +144,7 @@ internal partial class NotesWindow
         }
         if (!CloudConnected || cloudHandle == null)
         {
-            ClearCloudSelection("这条备忘录尚未存档，请联网后打开。");
+            if (cloudNote?.Id != id) ClearCloudSelection("这条备忘录尚未存档，请联网后打开。");
             return;
         }
         if (cloudNote?.Id != id) ClearCloudSelection(item.Title);
@@ -152,7 +152,7 @@ internal partial class NotesWindow
         if (result?.Selected is { } note)
         {
             RememberCloudNote(note);
-            PresentCloudNote(note);
+            PresentCloudNote(Snapshot()?.Opened.FirstOrDefault(n => n.Id == id) ?? note);
         }
 
     }

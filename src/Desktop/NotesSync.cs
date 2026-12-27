@@ -12,8 +12,9 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
 {
     private readonly Dictionary<string, string> handles = [];
     private readonly Dictionary<string, Task> writing = [];
+    private readonly Dictionary<string, Task<bool>> deleting = [];
     private readonly Dictionary<string, Task<CloudNotesResult>> browsing = [];
-    private readonly HashSet<string> unavailable = [];
+    private readonly Dictionary<string, DateTimeOffset> unavailable = [];
     private CancellationTokenSource lifetime = new();
     internal NotesArchive Archive => archive;
     internal Func<string, CancellationToken, Task<bool>>? Undo { get; init; }
@@ -22,7 +23,6 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
     internal event Action<string, Change, CloudNotesResult?, string?, NotesArchive.Draft?>? Completed;
 
     internal string? Handle(string owner) => handles.GetValueOrDefault(owner);
-    internal bool HasChanges(string owner) => archive.Load(owner).Outbox.Length != 0;
     private bool Live(ReminderAccount account, string owner) => manager.CanReadNotes && account.Live &&
         account.Saved?.Account == owner && account.Batch?.Account == owner && manager.Accounts.Contains(account);
 
@@ -35,6 +35,7 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
         handles.Clear();
         browsing.Clear();
         writing.Clear();
+        deleting.Clear();
         unavailable.Clear();
         archive.ForgetMemory();
     }
@@ -60,7 +61,7 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
         }
         catch (ReminderException ex)
         {
-            if (ex.Code == "notesUnavailable") unavailable.Add(owner);
+            if (ex.Code == "notesUnavailable") unavailable[owner] = DateTimeOffset.UtcNow.AddHours(1);
             else if (!token.IsCancellationRequested) warnings.Failed("notes:read:" + owner, "备忘录");
             throw;
         }
@@ -70,7 +71,7 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
     internal async Task RefreshAsync(ReminderAccount account, bool manual = false)
     {
         if (account.Saved?.Account is not { } owner || !Live(account, owner) ||
-            !manual && unavailable.Contains(owner)) return;
+            !manual && unavailable.GetValueOrDefault(owner) > DateTimeOffset.UtcNow) return;
         try
         {
             await BrowseAsync(account, owner);
@@ -81,9 +82,45 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
         catch (Exception ex) when (App.IsStorageError(ex)) { warnings.Failed("notes:storage:" + owner, "备忘录存档"); }
     }
 
+    // Offer the undo as soon as the row disappears, even offline or when an
+    // earlier edit still owns the transport. Never start a new undo on retry.
+    private async Task<bool> DecideAsync(string owner, Change change, CancellationToken token)
+    {
+        try
+        {
+            if (await Undo!("备忘录", token)) return true;
+            token.ThrowIfCancellationRequested();
+            if (archive.Load(owner).Outbox.FirstOrDefault(c => c.Key == change.Key && !c.Sent) is { } current)
+            {
+                archive.Withdraw(owner, current, false, undo: true);
+                deleting.Remove(current.Key);
+                Completed?.Invoke(owner, current, null, null, null);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (App.IsStorageError(ex)) { warnings.Failed("notes:storage:" + owner, "备忘录存档"); }
+        return false;
+    }
+
     // One drain per owner also covers edits arriving after the window closes.
     internal Task DrainAsync(ReminderAccount account, string owner)
     {
+        if (!manager.Active || account.Saved?.Account != owner) return Task.CompletedTask;
+        try
+        {
+            if (Undo != null)
+                foreach (var change in archive.Load(owner).Outbox.Where(c => !c.Sent && c.Action == "trash" &&
+                    !deleting.ContainsKey(c.Key) && c.Modified > DateTimeOffset.UtcNow.AddSeconds(-10)))
+                {
+                    var decision = DecideAsync(owner, change, lifetime.Token);
+                    if (archive.Load(owner).Outbox.Any(c => c.Key == change.Key)) deleting[change.Key] = decision;
+                }
+        }
+        catch (Exception ex) when (App.IsStorageError(ex))
+        {
+            warnings.Failed("notes:storage:" + owner, "备忘录存档");
+            return Task.CompletedTask;
+        }
         if (!Live(account, owner)) return Task.CompletedTask;
         if (writing.TryGetValue(owner, out var running)) return running;
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -107,15 +144,14 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
                     Refreshed?.Invoke(owner);
                     continue;
                 }
-                if (next.Action == "trash" && !next.Sent && Undo != null &&
-                    !await Undo("备忘录", token))
+                if (deleting.TryGetValue(next.Key, out var decision) && !await decision)
                 {
-                    token.ThrowIfCancellationRequested();
-                    archive.Withdraw(owner, next, false, undo: true);
-                    Completed?.Invoke(owner, next, null, null, null);
+                    if (!token.IsCancellationRequested && archive.Load(owner).Outbox.Any(c => c.Key == next.Key))
+                        skipped.Add(next.Id);
                     continue;
                 }
                 if (!await DeliverAsync(account, owner, next, token)) skipped.Add(next.Id);
+                else deleting.Remove(next.Key);
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ReminderException) { }

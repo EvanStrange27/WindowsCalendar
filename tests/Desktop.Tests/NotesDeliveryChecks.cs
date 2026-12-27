@@ -77,6 +77,8 @@ internal static partial class ReminderChecks
         wait(agent.RefreshAsync(other));
         check(reads == 2 && opens == 0 && disk.Load(owner).Rows.Single().Id == note.Id &&
             disk.Load(other.Saved!.Account).Folders.Single().Id == second.Id, "A closed window still refreshes every account without reading bodies");
+        disk.Store(owner, [home, folder, trash], [NotesArchive.Row(note)],
+            note with { Editable = false, Movable = true });
         var window = new NotesWindow(new NotesStore(disk), disk);
         MacFrame.Theme(window, false);
         window.SetCloud(manager);
@@ -86,6 +88,11 @@ internal static partial class ReminderChecks
         check(Folder(home.Name) != null && Folder(second.Name) != null, "Two accounts stay expanded independently");
         Folder(home.Name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         wait(window.SelectCloudNoteAsync(note.Id));
+        check(opens == 1 && !window.CloudTitle.IsReadOnly && !window.CloudBody.IsReadOnly &&
+            window.CloudTrash.IsEnabled && disk.Load(owner).Opened.Single().Editable,
+            "A cached phone document once marked movable but read-only rechecks eligibility on first open");
+        wait(window.SelectCloudNoteAsync(note.Id));
+        check(opens == 1, "Subsequent opens of the verified revision use the local document");
         check(Folder(second.Name) != null && window.CloudBody.Text.ReplaceLineEndings("\n") == note.Body,
             "Selecting a folder in the other account keeps both trees");
         if (path != null)
@@ -95,15 +102,34 @@ internal static partial class ReminderChecks
             Picture(path, "notes-reader", (FrameworkElement)window.Content, 1180, 728);
             window.CloudFocus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
+        window.CloudTitle.SelectAll();
+        window.SplitHeading("旅行安排\r\n第一段\r\n第二段 📷");
+        check(window.CloudTitle.Text == "旅行安排" && window.CloudBody.Text.ReplaceLineEndings("\n") ==
+            "第一段\n第二段 📷\n" + note.Body, "Pasting a whole note into its title retains every body paragraph");
+        window.CloudTitle.Text = note.Title;
+        window.CloudTitle.Select(2, 0);
+        window.SplitHeading("\n");
+        check(window.CloudTitle.Text == "湖畔" && window.CloudBody.Text.StartsWith("骑行") && window.CloudBody.CaretIndex == 0,
+            "Return within the heading moves its suffix into the body without losing any text");
+        window.CloudTitle.Text = note.Title;
+        window.CloudBody.Text = "☐ 看日出";
+        window.CloudBody.Select(0, 0);
+        window.CloudCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(window.CloudBody.Text == "☑ 看日出", "Checklist toggling works even with the caret before the marker");
+        window.CloudBody.Text = note.Body!;
         window.CloudBody.CaretIndex = window.CloudBody.Text.Length;
         window.CloudCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         check(window.CloudBody.Text.Contains("☐ "), "Checklist tool inserts a marker into the current paragraph");
-        window.CloudBody.Text = note.Body;
+        window.CloudBody.Text = note.Body!;
         blocked = new();
+        window.CloudTitle.Text = note.Title + " ";
+        window.CloudTitle.CaretIndex = window.CloudTitle.Text.Length;
         window.CloudBody.AppendText("甲");
         wait(Task.Delay(900));
         check(attempts == 1 && sent?.Body?.StartsWith(note.Body!) == true,
             "A pause in typing submits the edit without a button or keyboard shortcut");
+        check(window.CloudTitle.Text.EndsWith(' ') && window.CloudTitle.CaretIndex == window.CloudTitle.Text.Length &&
+            sent!.Title == window.CloudTitle.Text, "Debounce must not trim text or move the caret while typing a title");
         var running = agent.DrainAsync(first, owner);
         check(!running.IsCompleted && window.CloudList.IsEnabled && window.CloudDraft.IsEnabled && !window.CloudBody.IsReadOnly &&
             window.CloudStatus.Text == "" && disk.Preview(owner).Opened.Single().Body!.EndsWith("甲") &&
@@ -150,6 +176,17 @@ internal static partial class ReminderChecks
         check(disk.Preview(owner).Rows.Single().Trash, "Delete immediately leaves the regular list");
         wait(agent.DrainAsync(first, owner));
         check(!disk.Preview(owner).Rows.Single().Trash && attempts == before + 1, "Undo restores the original without a write");
+        first.Error = "network";
+        disk.Enqueue(owner, "trash", note, trash.Id, note.Title, note.Body!, null);
+        wait(agent.DrainAsync(first, owner));
+        check(!disk.Preview(owner).Rows.Single().Trash && disk.Load(owner).Outbox.Length == 0 &&
+            attempts == before + 1, "Offline deletion can be undone immediately without waiting for a reconnect");
+        first.Error = null;
+        var removal = disk.Enqueue(owner, "trash", note, trash.Id, note.Title, note.Body!, null);
+        disk.Enqueue(owner, "restore", disk.Preview(owner).Opened.Single(), home.Id, note.Title, note.Body!, null);
+        disk.Withdraw(owner, removal, false, undo: true);
+        check(disk.Load(owner).Outbox.Length == 0 && !disk.Preview(owner).Rows.Single().Trash,
+            "Undo cannot leave a restore targeting a note that never went to trash");
         var otherWindow = new NotesWindow(new NotesStore(disk), disk);
         otherWindow.SetCloud(manager);
         var unread = note with { Id = Key(), Version = Key(), Revision = Key() };
@@ -166,5 +203,6 @@ internal static partial class ReminderChecks
         otherWindow.Close();
         agent.Suspend();
         manager.Notes = null;
+        NoteNavigationChecks(check, manager, fake, directory, path, wait);
     }
 }

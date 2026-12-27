@@ -1,0 +1,131 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using WindowsCalendar.Desktop;
+using WindowsCalendar.ICloud.Reminders;
+
+internal static partial class ReminderChecks
+{
+    private static void NoteNavigationChecks(Action<bool, string> check, ReminderManager manager, Fake fake,
+        string directory, string? path, Action<Task> wait)
+    {
+        static string Key() => Guid.NewGuid().ToString("N");
+        var original = manager.DefaultNotesAccount!;
+        var owner = original.Saved!.Account;
+        var home = new CloudFolder(Key(), "备忘录", null, false, true, true);
+        var travel = new CloudFolder(Key(), "旅行计划", null, false, IsPrivate: true);
+        var trash = new CloudFolder(Key(), "最近删除", null, true, IsPrivate: true);
+        var personal = new CloudFolder(Key(), "日记", null, false, IsPrivate: true);
+        CloudNote Sample(string title, string body, int days, CloudFolder? folder = null)
+        {
+            string v = Key();
+            return new(Key(), (folder ?? home).Id, title, body.Split('\n')[0],
+                DateTimeOffset.Now.AddDays(-days).AddMinutes(-8), false, false, body, v, true, v, true, true);
+        }
+        var favorite = Sample("周末骑行路线", "从滨河公园出发，沿南岸骑行。\n\n09:30  咖啡店集合\n10:00  到达观景台\n12:00  湖边野餐\n\n随身物品\n☑ 头盔和水壶\n☐ 防晒衣\n☐ 相机与备用电池", 0);
+        CloudNote[] examples = [favorite, Sample("露台花园", "薄荷和迷迭香可以一起种吗", 1),
+            Sample("给春天的歌单", "选几首适合在路上听的歌", 2), Sample("书架上的新书", "建筑、城市与设计", 4),
+            Sample("早餐清单", "酸奶、蓝莓、全麦面包", 8), Sample("照片整理", "按年份和地点归档", 14),
+            Sample("南方的小城", "在老街找一家小茶馆", 20, travel), Sample("夏夜", "风吹过了窗台", 42, personal)];
+        var disk = new NotesArchive(Path.Combine(directory, "notes-navigation"));
+        var create = new TaskCompletionSource<CloudNotesResult>();
+        var undo = new TaskCompletionSource<bool>();
+        int creates = 0, updates = 0, offered = 0;
+        NotesQuery? pending = null;
+        NotesQuery? update = null;
+        var sync = manager.Notes = new NotesSync(manager, disk, new())
+        {
+            Delay = (_, _) => Task.CompletedTask,
+            Undo = (_, _) => { offered++; return undo.Task; }
+        };
+        var remote = Sample("湖边写生", "明天", 0);
+        fake.Query = (account, request) =>
+        {
+            if (account != owner) throw new Exception("Unexpected note account");
+            if (request.Action == "browse")
+                return Task.FromResult(new CloudNotesResult { Account = owner, Handle = "navigation",
+                    Folders = [home, travel, personal, trash], Rows = examples.Select(NotesArchive.Row).ToArray() });
+            if (request.Action == "create")
+            {
+                creates++;
+                pending = request;
+                return create.Task;
+            }
+            if (request.Action == "update")
+            {
+                updates++;
+                update = request;
+                string next = Key();
+                return Task.FromResult(new CloudNotesResult { Account = owner, Handle = "updated",
+                    Selected = remote with { Revision = next, Version = next, Body = request.Body } });
+            }
+            throw new Exception("Unexpected read or deletion");
+        };
+        wait(sync.RefreshAsync(original));
+        var initial = disk.Load(owner);
+        disk.Store(owner, initial.Folders, [.. initial.Rows], favorite);
+        var view = new NotesWindow(new NotesStore(disk), disk);
+        MacFrame.Theme(view, false);
+        view.SetCloud(manager);
+        view.Sources.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == home.Name)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        wait(view.SelectCloudNoteAsync(favorite.Id));
+        void Fit(double width, double height)
+        {
+            var page = (FrameworkElement)view.Content;
+            var size = new Size(width, height);
+            page.Measure(size);
+            page.Arrange(new Rect(size));
+            page.UpdateLayout();
+        }
+        Fit(1180, 728);
+        Fit(760, 400);
+        var viewport = WidgetChecks.Children(view.CloudList).OfType<ScrollContentPresenter>().First();
+        var row = WidgetChecks.Children(view.CloudList).OfType<ListBoxItem>().Single(b => b.IsSelected);
+        var edge = row.TranslatePoint(new Point(row.ActualWidth, 0), viewport).X;
+        check(viewport.ActualWidth > 0 && row.ActualWidth > 150 && edge <= viewport.ActualWidth + 1,
+            $"The selected note fits beside the scrollbar at minimum width ({row.ActualWidth}, {edge}, {viewport.ActualWidth})");
+        if (path != null)
+        {
+            Picture(path, "notes-workspace", (FrameworkElement)view.Content, 1180, 728);
+            view.CloudFocus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Picture(path, "notes-writing", (FrameworkElement)view.Content, 1180, 728);
+            view.CloudFocus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Picture(path, "notes-narrow", (FrameworkElement)view.Content, 760, 400);
+            MacFrame.Theme(view, true);
+            Picture(path, "notes-evening", (FrameworkElement)view.Content, 1080, 670);
+        }
+
+        view.CloudNew.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        view.CloudTitle.Text = remote.Title;
+        view.CloudBody.Text = remote.Body!;
+        var first = view.WriteCloudAsync("create");
+        check(creates == 1 && !first.IsCompleted && pending?.Folder == home.Id && view.CloudTrash.IsEnabled &&
+            view.CloudDraft.IsEnabled && view.CloudNew.IsEnabled && view.CloudStatus.Text.Length == 0 &&
+            disk.Preview(owner).Rows.Length == examples.Length + 1, "Creation gives an editable local row before the server assigns its ID");
+        view.CloudBody.AppendText("带上水彩笔。");
+        var second = view.WriteCloudAsync("update");
+        check(!second.IsCompleted && updates == 0 && disk.Preview(owner).Opened.Single(n => n.Title == remote.Title)
+            .Body == "明天带上水彩笔。", "A second edit overlays the pending create instead of creating a second note");
+        wait(view.SelectCloudNoteAsync(favorite.Id));
+        check(view.CloudTitle.Text == favorite.Title && view.CloudTrash.IsEnabled,
+            "A cached note stays selectable while a new one has no receipt");
+        var deleting = view.WriteCloudAsync("trash");
+        check(offered == 1 && !deleting.IsCompleted && disk.Preview(owner).Rows.Single(n => n.Id == favorite.Id).Trash,
+            "The undo period begins immediately, even behind another note's in-flight create");
+        undo.SetResult(false);
+        wait(view.SelectCloudNoteAsync(favorite.Id));
+        create.SetResult(new() { Account = owner, Handle = "created", Selected = remote });
+        wait(Task.WhenAll(first, second, deleting));
+        check(creates == 1 && updates == 1 && update?.Id == remote.Id && update.Version == remote.Version &&
+            disk.Load(owner).Outbox.Length == 0 && disk.Load(owner).Opened.Single(n => n.Id == remote.Id).Body == "明天带上水彩笔。",
+            "Only the acknowledged physical ID and version are used for the subsequent update");
+        check(view.CloudTitle.Text == favorite.Title && view.CloudBody.Text.ReplaceLineEndings("\n") == favorite.Body &&
+            !disk.Load(owner).Rows.Single(n => n.Id == favorite.Id).Trash && offered == 1,
+            "Neither the late create nor the update replaces the user's current selection");
+        view.Close();
+        sync.Suspend();
+        manager.Notes = null;
+    }
+}

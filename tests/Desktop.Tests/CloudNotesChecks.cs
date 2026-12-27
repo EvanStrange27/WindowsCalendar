@@ -203,8 +203,8 @@ internal static partial class ReminderChecks
         note = note with { Body = "明天再出发", Version = revision, Revision = revision };
         fake.Query = (account, query) => query.Action == "open" ? delayedOpen.Task : normal(account, query);
         var refresh = window.RefreshCloudAsync();
-        check(!refresh.IsCompleted && !window.CloudReload.IsEnabled && window.CloudDraft.IsEnabled,
-            "An in-flight refresh never takes the editor away");
+        check(!refresh.IsCompleted && window.CloudReload.IsEnabled && window.CloudDraft.IsEnabled,
+            "An in-flight refresh never locks the editor or the list menu");
         window.CloudBody.AppendText("带上咖啡。");
         delayedOpen.SetResult(new() { Account = cn.Saved!.Account, Handle = "handle", Selected = note });
         wait(refresh);

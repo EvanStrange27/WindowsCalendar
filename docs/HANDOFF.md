@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.28 · 连续编辑和旧存档。** 接续 `e6630a7`。修复手机段落拆分后的样式串用和窄窗列表裁切，选择旧只读缓存时重查权限，连续编辑按原件回执衔接。补齐标题分段、跨行粘贴、输入法组词、列表标记和离线撤销。订正来源窗口与说明中残留的确认文案。执行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`，38 项通过。另用隔离脚本验证 700 组虚构文档，使用本机加密备份离线核对一次编辑往返。执行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 及 Desktop.Tests.dll，1359 项通过。另用 `--render-reminders` 核对纯样例三栏、专注、窄窗和深色。运行 `node scripts/Build-Docs.cjs`。未在实体键盘验证输入法。下一步按本机流程打包、替换与复核，真实笔记仅做只读检查。
+
 **P6.28 · 只读订阅。** 接续 `1835356`。添加时先校验链接格式、加密保存和显示本机行。移除即时生效，可从托盘撤销。慢读取不锁设置页，重复刷新合并，取消的响应不恢复已移除订阅。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和 Desktop.Tests.dll，1337 项通过。运行 `node scripts/Build-Docs.cjs`。仅使用模拟 ICS 服务。下一步复查备忘录旧缓存与连续输入，再原位更新预览。
 
 **P6.28 · 日程和 Outlook 待办。** 接续 `a6c2e6a`。桌面表单和快捷操作先持久化并更新预览，移除同步确认与等待。应用重取原来源并回读，断网时保留画面，暂停写入。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和 Desktop.Tests.dll，1335 项通过。用同一方式构建并运行 Core.Tests.dll，128 项通过。运行 `pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1`，24 个工具 94 例通过。运行 `node scripts/Build-Docs.cjs`。仅用虚构账户验证。下一步补齐只读订阅、复查备忘录边界并升级本机预览。

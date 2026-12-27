@@ -71,16 +71,16 @@ internal partial class NotesWindow
         };
         CloudBody.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || CloudBody.IsReadOnly ||
+            if (composing || e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || CloudBody.IsReadOnly ||
                 CloudBody.SelectionLength != 0) return;
             int at = CloudBody.CaretIndex;
             string previous = CloudBody.Text[..at];
             string line = previous[(previous.LastIndexOf('\n') + 1)..];
-            string? marker = new[] { "☐ ", "☑ ", "• ", "– " }.FirstOrDefault(s => line.StartsWith(s, StringComparison.Ordinal));
-            if (marker == null) return;
+            var marker = Marker(line, out int number);
+            if (marker.Length == 0) return;
             e.Handled = true;
             if (line == marker) { CloudBody.Select(at - marker.Length, marker.Length); InsertBody(""); }
-            else InsertBody("\r\n" + (marker == "☑ " ? "☐ " : marker));
+            else InsertBody("\r\n" + (number > 0 ? $"{number + 1}. " : marker == "☑ " ? "☐ " : marker));
         };
     }
 
@@ -148,24 +148,50 @@ internal partial class NotesWindow
         menu.Add("移除列表标记", "\uE8E6", () => ListParagraph(""));
     }
 
+    private static string Marker(string line, out int number)
+    {
+        number = 0;
+        foreach (var prefix in new[] { "☐ ", "☑ ", "• ", "– " })
+            if (line.StartsWith(prefix, StringComparison.Ordinal)) return prefix;
+        int dot = line.IndexOf(". ", StringComparison.Ordinal);
+        if (dot is > 0 and < 8 && line[..dot].All(char.IsAsciiDigit) &&
+            int.TryParse(line[..dot], out int value) && value > 0)
+        {
+            number = value;
+            return line[..(dot + 2)];
+        }
+        return "";
+    }
+
     private void ListParagraph(string marker)
     {
         if (!CloudHasNote || CloudBody.IsReadOnly) return;
         var text = CloudBody.Text;
         int start = CloudBody.SelectionStart, stop = start + CloudBody.SelectionLength;
         int lineStart = text[..start].LastIndexOf('\n') + 1;
-        var range = text[lineStart..stop].ReplaceLineEndings("\n").Split('\n');
-        for (int i = 0; i < range.Length; i++)
+        if (stop > start && text[stop - 1] == '\n') stop--;
+        int end = text.IndexOf('\n', stop);
+        if (end < 0) end = text.Length;
+        if (end > lineStart && text[end - 1] == '\r') end--;
+        var lines = text[lineStart..end].ReplaceLineEndings("\n").Split('\n');
+        int offset = 0;
+        for (int i = 0; i < lines.Length; i++)
         {
-            string value = range[i], prefix = marker;
-            if (marker == "☐ " && value.StartsWith("☐ ", StringComparison.Ordinal)) prefix = "☑ ";
-            if (marker == "1. ") prefix = $"{i + 1}. ";
-            foreach (var p in new[] { "☐ ", "☑ ", "• ", "– ", $"{i + 1}. " })
-                if (value.StartsWith(p, StringComparison.Ordinal)) { value = value[p.Length..]; break; }
-            range[i] = prefix + value;
+            string old = Marker(lines[i], out _);
+            string next = marker switch
+            {
+                "☐ " when old == "☐ " => "☑ ",
+                "1. " => $"{i + 1}. ",
+                _ => marker
+            };
+            if (i == 0) offset = next.Length - old.Length;
+            lines[i] = next + lines[i][old.Length..];
         }
-        CloudBody.Select(lineStart, stop - lineStart);
-        InsertBody(string.Join("\r\n", range));
+        bool single = CloudBody.SelectionLength == 0;
+        CloudBody.Select(lineStart, end - lineStart);
+        InsertBody(string.Join("\r\n", lines));
+        if (single)
+            CloudBody.Select(Math.Clamp(start + offset, lineStart, CloudBody.Text.Length), 0);
     }
 
     private void InsertTable(int columns)
@@ -181,9 +207,15 @@ internal partial class NotesWindow
     {
         if (!CloudHasNote || CloudBody.IsReadOnly) return;
         int start = CloudBody.SelectionStart;
+        int kept = CloudBody.Text.Length - CloudBody.SelectionLength;
+        if (text.ReplaceLineEndings("\r\n").Length + kept > CloudBody.MaxLength)
+        {
+            CloudStatus.Text = "文字过长，未插入。请分段粘贴。";
+            return;
+        }
         CloudBody.Focus();
         CloudBody.SelectedText = text;
-        CloudBody.CaretIndex = Math.Min(CloudBody.Text.Length, start + text.ReplaceLineEndings("\r\n").Length);
+        CloudBody.CaretIndex = start + CloudBody.Text.Length - kept;
     }
 
     private void PasteLink()

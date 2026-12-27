@@ -129,9 +129,22 @@ internal sealed partial class NotesArchive
                 return new Draft(first.Key, first.Original, first.Action == "create" ? first.Folder : null,
                     last.Title, last.Body, uncertain, last.Modified);
             }).ToArray();
+        var keep = old.Outbox.Where(c => !Affected(c)).ToList();
+        if (undo && change.Action == "trash" && change.Original is { } original)
+        {
+            // The user may already have chosen Restore in the optimistic trash.
+            // Once trash is withdrawn, either no transfer or a normal move remains.
+            int next = keep.FindIndex(c => c.Id == change.Id && c.Action == "restore" && !c.Sent &&
+                c.Modified >= change.Modified);
+            if (next >= 0)
+            {
+                if (keep[next].Folder == original.Folder) keep.RemoveAt(next);
+                else keep[next] = keep[next] with { Action = "move", Original = original };
+            }
+        }
         Save(old with
         {
-            Outbox = old.Outbox.Where(c => !Affected(c)).ToArray(),
+            Outbox = [.. keep],
             Drafts = [.. copies, .. old.Drafts]
         });
         return copies.FirstOrDefault();

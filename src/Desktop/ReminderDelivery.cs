@@ -166,13 +166,15 @@ internal sealed class ReminderDelivery(ReminderManager manager, SavedConnections
             {
                 if (first.Removing && !first.Sent)
                 {
-                    bool proceed = !decisions.TryGetValue(first.Key, out var decision) || await decision;
+                    if (!decisions.TryGetValue(first.Key, out var decision) && first.Created > DateTimeOffset.UtcNow.AddSeconds(-10))
+                        decisions[first.Key] = decision = DecideAsync(first, token);
+                    bool proceed = decision == null || await decision;
                     token.ThrowIfCancellationRequested();
-                    decisions.Remove(first.Key);
-                    if (!Read(owner).Contains(first)) continue;
+                    if (!Read(owner).Contains(first)) { decisions.Remove(first.Key); continue; }
                     if (!proceed) break;
                 }
                 if (!await DeliverAsync(account, first, token)) break;
+                decisions.Remove(first.Key);
             }
         }
         catch (OperationCanceledException) { }

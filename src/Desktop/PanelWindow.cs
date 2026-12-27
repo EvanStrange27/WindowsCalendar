@@ -278,7 +278,7 @@ internal sealed partial class PanelWindow : Window
     private NotesCard CreateNotesCard()
     {
         WindowsCalendar.ICloud.Reminders.CloudNote[]? archived = null;
-        var owner = accounts?.Reminders?.DisplayOrder().FirstOrDefault(a => a.Number == 1).Account?.Saved?.Account;
+        var owner = accounts?.Reminders?.DefaultNotesAccount?.Saved?.Account;
         if (!state.Privacy && !state.Paused && owner != null && notes.Archive != null)
         {
             try { archived = notes.Archive.Preview(owner).Rows; }
@@ -287,7 +287,7 @@ internal sealed partial class PanelWindow : Window
         var result = new NotesCard(notes, dark, state.Privacy, state.Opacity, (id, create) =>
         {
             if (state.Privacy || !book.Demo && (state.Paused ||
-                accounts?.Reminders?.DisplayOrder().FirstOrDefault(a => a.Number == 1).Account?.Saved?.Account != owner)) return;
+                accounts?.Reminders?.DefaultNotesAccount?.Saved?.Account != owner)) return;
             NoteRequested?.Invoke(id, create);
         }, archived);
         BindFullWindow(result, FullApp.Notes);

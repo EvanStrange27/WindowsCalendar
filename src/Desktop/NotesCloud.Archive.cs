@@ -8,6 +8,9 @@ internal partial class NotesWindow
 {
     private readonly NotesArchive? archive;
     private string? draftKey;
+    // Old archives may have stored a phone note as movable but read-only.
+    // Recheck that capability once per version without reopening it on every click.
+    private readonly HashSet<(string Owner, string Id, string? Revision)> inspected = [];
     private bool hasCatalog, archiveFailed;
     private bool Bound => cloudId != null && cloudAccount?.Saved?.Account == cloudId &&
         cloudManager is { Active: true } && cloudManager.Accounts.Contains(cloudAccount);
@@ -42,6 +45,7 @@ internal partial class NotesWindow
         if (cloudId == null || cloudSync == null) return;
         try
         {
+            inspected.Add((cloudId, note.Id, note.Revision));
             var data = cloudSync.Archive.Load(cloudId);
             cloudSync.Archive.Store(cloudId, data.Folders,
                 data.Rows.Where(r => r.Id != note.Id).Prepend(NotesArchive.Row(note)).ToList(), note);
@@ -111,10 +115,10 @@ internal partial class NotesWindow
     internal async Task DefaultAccountAsync(string? id = null, bool create = false)
     {
         if (archive == null || closed || CloudBusy || cloudManager is not { Active: true } manager) return;
-        var account = manager.DisplayOrder().FirstOrDefault(a => a.Account.Saved != null).Account;
+        var account = manager.DefaultNotesAccount;
         if (account?.Saved == null)
         {
-            if (!Bound) ClearCloudSelection("请连接 iCloud 账户 1，或在侧栏选择账户");
+            if (!Bound) ClearCloudSelection("请先连接 iCloud，或在侧栏选择账户");
             return;
         }
         if (account != cloudAccount || !Bound) await BrowseCloudAsync(account, preferArchive: true);

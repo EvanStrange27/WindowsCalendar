@@ -142,6 +142,72 @@ def _slice(runs, start, stop):
         pos = end
 
 
+def _paragraph_runs(before, after, original, spans):
+    # A paragraph UUID belongs to the whole paragraph. Splitting a run at a
+    # newline must not clone that identity or leak a title style into the body.
+    old, new = before.split("\n"), after.split("\n")
+    templates = []
+    runs = iter(original)
+    current, pos, end = None, 0, 0
+    for line in old:
+        while end <= pos:
+            current = next(runs, None)
+            if current is None:
+                break
+            end += current.length
+        templates.append(current)
+        pos += _units(line) + 1
+
+    # Keep unaffected trailing paragraphs even when inserting at column zero.
+    # The heading always stays in position zero, regardless of its new text.
+    prefix, suffix = 1, 0
+    common = min(len(old), len(new))
+    while prefix < common and old[prefix] == new[prefix]:
+        prefix += 1
+    while suffix < common - prefix and old[-1-suffix] == new[-1-suffix]:
+        suffix += 1
+    used = set()
+    parts = iter(spans)
+    part, remaining = None, 0
+    for index, line in enumerate(new):
+        length = _units(line) + (index < len(new) - 1)
+        if not length:
+            continue
+        if index >= len(new) - suffix:
+            template = templates[index - len(new)]
+        else:
+            template = templates[index] if index < len(old) - suffix else None
+        style = pb.AttributeRun().paragraph_style
+        if template is not None:
+            style.CopyFrom(template.paragraph_style)
+        elif index == 0:
+            style.style_type = pb.STYLE_TYPE_TITLE
+        if index and style.HasField("style_type") and style.style_type == pb.STYLE_TYPE_TITLE:
+            style.ClearField("style_type")
+        if template is None or style.paragraph_uuid in used:
+            style.paragraph_uuid = uuid4().bytes
+        if style.paragraph_uuid:
+            used.add(style.paragraph_uuid)
+        while length:
+            if not remaining:
+                part = next(parts, None)
+                if part is None:
+                    raise ValueError
+                remaining = part.length
+            run = pb.AttributeRun()
+            run.CopyFrom(part)
+            run.length = min(length, remaining)
+            if style.ListFields():
+                run.paragraph_style.CopyFrom(style)
+            else:
+                run.ClearField("paragraph_style")
+            yield run
+            length -= run.length
+            remaining -= run.length
+    if remaining or next(parts, None) is not None:
+        raise ValueError
+
+
 def _edit(snapshot, title, body):
     doc = snapshot.document
     note = doc.document.note
@@ -160,37 +226,11 @@ def _edit(snapshot, title, body):
     stop = _units(before[:len(before)-right])
     middle = after[left:len(after)-right]
     _splice(note, start, stop, _units(middle))
-    runs = list(_slice(note.attribute_run, 0, start))
-    lines = before.split("\n")
-    templates = []
-    pos = 0
-    by_offset = iter(note.attribute_run)
-    run, end = None, 0
-    for line in lines:
-        while end <= pos:
-            run = next(by_offset, None)
-            if run is None:
-                break
-            end += run.length
-        templates.append(run)
-        pos += _units(line) + 1
-    line_index = before[:left].count("\n")
-    inserted_lines = middle.split("\n")
-    for index, line in enumerate(inserted_lines):
-        length = _units(line) + (index < len(inserted_lines) - 1)
-        if not length:
-            continue
-        part = pb.AttributeRun(length=length, timestamp=int(time.time()))
-        template = templates[line_index] if line_index < len(templates) and index == 0 else None
-        if template is not None:
-            part.paragraph_style.CopyFrom(template.paragraph_style)
-        else:
-            part.paragraph_style.paragraph_uuid = uuid4().bytes
-            if line_index == 0:
-                part.paragraph_style.style_type = pb.STYLE_TYPE_TITLE
-        runs.append(part)
-        line_index += 1
-    runs.extend(_slice(note.attribute_run, stop, _units(before)))
+    spans = list(_slice(note.attribute_run, 0, start))
+    if middle:
+        spans.append(pb.AttributeRun(length=_units(middle), timestamp=int(time.time())))
+    spans.extend(_slice(note.attribute_run, stop, _units(before)))
+    runs = list(_paragraph_runs(before, after, note.attribute_run, spans))
     del note.attribute_run[:]
     note.attribute_run.extend(runs)
     note.note_text = after

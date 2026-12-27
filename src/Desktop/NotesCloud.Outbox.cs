@@ -22,11 +22,12 @@ internal partial class NotesWindow
         if (cloudConflict || cloudUncertain)
             return !leaving && start || (archive != null ? SaveDraft() : ImportCurrent() != null);
         if (cloudSync == null || cloudAccount == null || cloudId == null) return false;
-        var title = CloudTitle.Text.Trim();
+        var title = CloudTitle.Text;
         var body = CloudBody.Text.ReplaceLineEndings("\n");
-        if (title.Length == 0)
+        if (string.IsNullOrWhiteSpace(title))
         {
             if (cloudCreating != null && string.IsNullOrWhiteSpace(body)) return true;
+            if (!leaving && start && CloudTitle.IsKeyboardFocused) return true;
             title = "新建备忘录";
         }
         if (NotesCloudText.Problem(title, body) is { } problem)

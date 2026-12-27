@@ -54,10 +54,7 @@ internal partial class NotesWindow
         };
         CloudTitle.TextChanged += (_, _) => CloudEdited();
         CloudBody.TextChanged += (_, _) => CloudEdited();
-        CloudTitle.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter) { CloudBody.Focus(); e.Handled = true; }
-        };
+        ConfigureTextInput();
         ConfigureCloudTools();
         CloudReconcile.Click += async (_, _) => await ReconcileCloudAsync();
         CloudNew.Click += (_, _) => PickCloudFolder(true);
@@ -356,6 +353,7 @@ internal partial class NotesWindow
     private void ClearCloudSelection(string empty = "选择一条备忘录")
     {
         editTimer.Stop();
+        composing = false;
         previewId = draftKey = null;
         openingDraft = cloudUncertain = cloudConflict = false;
         cloudCreating = null;
@@ -378,7 +376,7 @@ internal partial class NotesWindow
         if (cloudLoading || !CloudVisible || !CloudHasNote) return;
         openingDraft = false;
         editTimer.Stop();
-        if (CloudDirty) editTimer.Start();
+        if (CloudDirty && !composing) editTimer.Start();
         if (!cloudUncertain && !cloudConflict) CloudStatus.Text = "";
         DrawCloudRows();
         CloudControls();
@@ -408,7 +406,7 @@ internal partial class NotesWindow
         CloudInsert.IsEnabled = CloudHasNote && !CloudBody.IsReadOnly;
         CloudShare.IsEnabled = CloudHasNote;
         CloudList.IsEnabled = CanBrowse;
-        CloudReload.IsEnabled = !CloudBusy && CanBrowse && cloudRefresh == null;
+        CloudReload.IsEnabled = CanBrowse;
         CloudReconcile.Visibility = (cloudConflict || cloudUncertain) && CloudDirty && CloudConnected &&
             (store.Available || archive != null) ? Visibility.Visible : Visibility.Collapsed;
         CloudReconcile.IsEnabled = !CloudBusy && cloudRefresh == null;
@@ -423,6 +421,7 @@ internal partial class NotesWindow
         draftKey = null;
         openingDraft = cloudUncertain = false;
         cloudLoading = true;
+        composing = false;
         cloudConflict = false;
         cloudNote = note;
         cloudCreating = createIn;

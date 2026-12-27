@@ -485,6 +485,35 @@ class TestNotes(unittest.TestCase):
                 data = _document(gzip.compress(native.document.SerializeToString()))
                 self.assertEqual(data.document.note.note_text, "旅行\n" + after + "！")
 
+    def test_native_paragraph_boundaries(self):
+        from wc_native_note import _document, _edit, inspect
+        from pyicloud.services.notes.protobuf import notes_pb2 as pb
+        rec = self.device_record(title="标题", body="湖畔骑行\n终点")
+        with patch.object(self.service, "_lookup_note_record", return_value=rec), \
+                patch.object(self.service, "_folder_name", return_value=None), patch.object(self.service, "_verify_note_source_folder"):
+            snapshot = inspect(self.service, rec, self.service.get(rec.recordName))
+        final_id = snapshot.document.document.note.attribute_run[-1].paragraph_style.paragraph_uuid
+        for heading, body in [("标题", "湖畔\n骑行\n终点"), ("标题", "湖畔骑行\n终点"),
+                              ("标", "题\n湖畔骑行\n终点"), ("标题", "湖畔📚\n\n骑行\n终点")]:
+            with self.subTest(title=heading, paragraphs=body.count("\n")):
+                _edit(snapshot, heading, body)
+                visible = _document(gzip.compress(snapshot.document.SerializeToString())).document.note
+                self.assertEqual(visible.note_text, heading + "\n" + body)
+                ids, offset = [], 0
+                encoded = visible.note_text.encode("utf-16-le")
+                for run in visible.attribute_run:
+                    end = offset + run.length * 2
+                    fragment = encoded[offset:end].decode("utf-16-le")
+                    self.assertNotIn("\n", fragment[:-1])
+                    if offset == 0 or encoded[offset - 2:offset] == b"\n\x00":
+                        ids.append(run.paragraph_style.paragraph_uuid)
+                    self.assertEqual(run.paragraph_style.paragraph_uuid, ids[-1])
+                    if len(ids) > 1 and run.paragraph_style.HasField("style_type"):
+                        self.assertNotEqual(run.paragraph_style.style_type, pb.STYLE_TYPE_TITLE)
+                    offset = end
+                self.assertEqual(len(set(ids)), len(ids))
+                self.assertEqual(ids[-1], final_id)
+
     def test_native_read_write_move(self):
         initial = self.device_record()
         for action in ("open", "update", "trash", "restore"):

@@ -30,7 +30,7 @@ internal partial class NotesWindow
 
     private void ConfigureCloudSync()
     {
-        editTimer.Tick += (_, _) => StageInput();
+        editTimer.Tick += (_, _) => { if (!composing) StageInput(); };
     }
 
     private void CatalogArrived(string owner)
@@ -152,7 +152,7 @@ internal partial class NotesWindow
             cloudRows = catalog.Rows.ToList();
             hasCatalog = true;
             if (cloudFolder != null && cloudFolders.All(f => f.Id != cloudFolder)) cloudFolder = null;
-            if (redraw || archive != null) { DrawCloudRows(); DrawCloudSources(); }
+            if (redraw) { DrawCloudRows(); DrawCloudSources(); }
             if (CloudHasNote) UpdateCloudStamp();
 
             CloudNote? newer = null;

@@ -189,6 +189,12 @@
       </DataTemplate>
       <ItemsPanelTemplate x:Key="NoteListPanel"><VirtualizingStackPanel/></ItemsPanelTemplate>
       <ItemsPanelTemplate x:Key="NoteGalleryPanel"><WrapPanel/></ItemsPanelTemplate>
+      <!-- A virtualized group can retain its previous extent after shrinking the window.
+           Measure rows against the visible area, including when the scroll bar appears. -->
+      <Style x:Key="NoteGroupContainer" TargetType="GroupItem">
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="Width" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ScrollContentPresenter}}"/>
+      </Style>
       <DataTemplate x:Key="NoteGroup">
         <Border BorderBrush="{DynamicResource MacBorder}" BorderThickness="0,0,0,1"
                 Margin="22,14,22,0" Padding="0,0,0,8">
@@ -261,7 +267,7 @@
                ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                VirtualizingPanel.ScrollUnit="Pixel" SelectedValuePath="Id" AutomationProperties.Name="备忘录列表">
         <ListBox.GroupStyle>
-          <GroupStyle HeaderTemplate="{StaticResource NoteGroup}"/>
+          <GroupStyle ContainerStyle="{StaticResource NoteGroupContainer}" HeaderTemplate="{StaticResource NoteGroup}"/>
         </ListBox.GroupStyle>
       </ListBox>
       <TextBlock x:Name="NoResults" Text="没有备忘录" VerticalAlignment="Center" HorizontalAlignment="Center"
@@ -389,7 +395,7 @@
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel"
                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="iCloud 备忘录列表">
           <ListBox.GroupStyle>
-            <GroupStyle HeaderTemplate="{StaticResource NoteGroup}"/>
+            <GroupStyle ContainerStyle="{StaticResource NoteGroupContainer}" HeaderTemplate="{StaticResource NoteGroup}"/>
           </ListBox.GroupStyle>
         </ListBox>
         <TextBlock x:Name="CloudNoRows" Grid.Row="1" Text="没有备忘录" Foreground="{DynamicResource MacMuted}"
