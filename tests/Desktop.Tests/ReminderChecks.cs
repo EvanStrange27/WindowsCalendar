@@ -71,7 +71,7 @@ internal static partial class ReminderChecks
             Fails("conflict", () => manager.SaveAsync(ReminderChange.Delete(item) with { Version = "old" }, default));
             check(fake.Calls == before, "Stale and cross-account commands stop before the worker");
 
-            manager.SetSection(item, "本机分区");
+            manager.SetLocalSection(item, "本机分区");
             check(store.LoadReminders("CN")?.Sections[item.Id] == "本机分区" && !File.ReadAllText(
                 Path.Combine(folder.FullName, "reminders-CN.secrets.dpapi"), Encoding.UTF8).Contains("synthetic-secret"),
                 "Persist user-scoped encrypted sessions and local sections");
@@ -132,7 +132,7 @@ internal static partial class ReminderChecks
         private static ReminderBatch Batch(bool cloud)
         {
             static string Key() => Guid.NewGuid().ToString("N");
-            var source = new ReminderList(Key(), "提醒", "#FF9500", cloud);
+            var source = new ReminderList(Key(), "提醒", "#FF9500", cloud) { SectionsLoaded = cloud };
             var today = DateTime.Today;
             return new()
             {
@@ -143,7 +143,7 @@ internal static partial class ReminderChecks
                     Id = Key(), SourceId = source.Id, Title = cloud ? "准备周末的野餐" : "取图书馆的预订书",
                     Notes = cloud ? "记得带毯子和水" : "", Url = "", Version = Key(),
                     DueDate = cloud ? DateOnly.FromDateTime(today) : null, Time = cloud ? today.AddHours(17) : null,
-                    Editable = cloud, CanTags = cloud, CanUrl = cloud, CanSchedule = cloud,
+                    Editable = cloud, CanSection = cloud, CanTags = cloud, CanUrl = cloud, CanSchedule = cloud,
                     CanUrgent = cloud, CanLocation = cloud, Priority = cloud ? 5 : 0,
                     Urgent = cloud ? true : null, Flagged = cloud ? true : null, Tags = cloud ? ["周末", "出行"] : []
                 }]

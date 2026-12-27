@@ -135,7 +135,7 @@ try {
     }
 
     New-Item -ItemType Directory -Path "$stage/Reminders" | Out-Null
-    foreach ($file in 'bridge.py','wc_session.py','wc_read.py','wc_write.py','Install.ps1','requirements.txt') {
+    foreach ($file in 'bridge.py','wc_session.py','wc_read.py','wc_sections.py','wc_write.py','Install.ps1','requirements.txt') {
         [void]$allowed.Add("Reminders/$file")
         Copy-Item -LiteralPath "src/ICloud/Reminders/$file" -Destination "$stage/Reminders"
     }

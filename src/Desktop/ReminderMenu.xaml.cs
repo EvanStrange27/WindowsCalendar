@@ -135,9 +135,10 @@ internal sealed partial class ReminderActions
                 .IsChecked = same;
         }
         var section = manager.Section(item);
-        var local = Add(menu, section == null ? "用所选项目新建分区\n（1 个项目）" : "更改分区…",
-            "\uE8FD", () => ChooseSection(item), target.Account.Batch?.Backend == "cloudkit");
-        local.ToolTip = "分区由 WindowsCalendar 在本机加密保存";
+        var organize = Add(menu, section == null ? "用所选项目新建分区\n（1 个项目）" : "更改分区…",
+            "\uE8FD", () => ChooseSection(item), editable && item.CanSection && target.List.SectionsLoaded);
+        organize.ToolTip = organize.IsEnabled ? "在 iCloud 清单中选择或创建分区" :
+            item.ParentId != null ? "子任务跟随上级提醒事项" : "此清单或分区暂时只读";
         var tags = Add(menu, "标签", "#", enabled: editable && item.CanTags);
         Add(tags, "编辑标签…", "", () => Open(item, "tags"));
         var names = target.Account.Batch!.Tasks.Where(t => target.Account.Visible(t.SourceId)).SelectMany(t => t.Tags)
@@ -190,16 +191,21 @@ internal sealed partial class ReminderActions
 
     private void ChooseSection(ReminderItem item)
     {
-        if (sectionWindow != null || !manager.Active || manager.Target(item.SourceId) is not { } target) return;
+        if (sectionWindow != null || !CanEdit(item) || !item.CanSection ||
+            manager.Target(item.SourceId) is not { List.SectionsLoaded: true } target) return;
+        if (editor != null) { editor.Activate(); return; }
         var body = new StackPanel { Margin = new Thickness(18) };
-        var name = new ComboBox { IsEditable = true, Text = manager.Section(item) ?? "",
-            ItemsSource = target.Account.Batch!.Tasks.Where(t => t.SourceId == item.SourceId)
-                .Select(manager.Section).OfType<string>().Distinct().Order().ToArray(), Padding = new(6) };
-        AutomationProperties.SetName(name, "本机分区名称");
+        var sections = target.List.Sections.OrderBy(s => s.Name).ToArray();
+        body.Children.Add(new TextBlock { Text = target.Label, TextTrimming = TextTrimming.CharacterEllipsis,
+            FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new(0, 0, 0, 10) });
+        var name = new ComboBox { IsEditable = true, IsTextSearchEnabled = false, ItemsSource = sections,
+            SelectedItem = sections.FirstOrDefault(s => s.Id == item.SectionId),
+            Text = manager.Section(item) ?? "", Padding = new(6) };
+        AutomationProperties.SetName(name, "分区名称");
         body.Children.Add(name);
         body.Children.Add(new TextBlock
         {
-            Text = "分区仅保存在这台电脑上。选择已有分区或输入新名称，留空可移出分区。",
+            Text = "选择已有分区或输入新名称，保存后同步到 iCloud。留空可将此项移出分区。",
             Foreground = Palette.Color("#63636A"), FontSize = 13, TextWrapping = TextWrapping.Wrap,
             Margin = new(0, 9, 0, 12)
         });
@@ -208,7 +214,7 @@ internal sealed partial class ReminderActions
         body.Children.Add(button);
         var dialog = new Window
         {
-            Title = "提醒事项 · 本机分区", Width = 355, Content = body, SizeToContent = SizeToContent.Height,
+            Title = "提醒事项 · 分区", Width = 355, Content = body, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterScreen, ResizeMode = ResizeMode.NoResize,
             FontFamily = WidgetFonts.Text, FontSize = 14, Background = Palette.Color("#F2F2F7")
         };
@@ -221,8 +227,28 @@ internal sealed partial class ReminderActions
                 MessageBox.Show(dialog, "请输入不超过 64 个字符的分区名称。");
                 return;
             }
-            try { manager.SetSection(item, name.Text); dialog.Close(); }
-            catch (ReminderException ex) { MessageBox.Show(dialog, ReminderInfo.Message(ex.Code)); }
+            var value = name.Text.Trim();
+            var matches = sections.Where(s => string.Equals(s.Name, value, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var choice = name.SelectedItem as ReminderSection;
+            if (choice == null || !matches.Contains(choice))
+            {
+                if (matches.Length > 1)
+                {
+                    MessageBox.Show(dialog, "清单中有同名分区，请从下拉列表选取。");
+                    return;
+                }
+                choice = matches.SingleOrDefault();
+            }
+            if (value.Length == 0 && item.SectionId == null)
+            {
+                try { if (manager.Section(item) != null) manager.SetLocalSection(item, null); }
+                catch (ReminderException ex) { MessageBox.Show(dialog, ReminderInfo.Message(ex.Code)); return; }
+                dialog.Close();
+                return;
+            }
+            dialog.Close();
+            if (choice != null && choice.Id == item.SectionId) return;
+            Quick(item, ReminderChange.SetSection(item, choice, value));
         };
         dialog.ShowDialog();
     }

@@ -80,7 +80,12 @@ internal sealed class ReminderManager : IDisposable
         Target(parent.SourceId)?.Account.Batch?.Tasks.Where(t => t.ParentId == parent.Id &&
             t.SourceId == parent.SourceId).ToArray() ?? [];
 
-    internal string? Section(ReminderItem item) => Target(item.SourceId)?.Account.Saved?.Sections.GetValueOrDefault(item.Id);
+    internal string? Section(ReminderItem item)
+    {
+        if (Target(item.SourceId) is not { } target) return null;
+        return item.SectionId != null ? target.List.Sections.FirstOrDefault(s => s.Id == item.SectionId)?.Name :
+            target.Account.Saved?.Sections.GetValueOrDefault(item.Id);
+    }
 
     internal async Task SetActiveAsync(bool active)
     {
@@ -189,7 +194,9 @@ internal sealed class ReminderManager : IDisposable
                 ct.ThrowIfCancellationRequested();
                 if (a.Saved != null && a.Saved.Account != result.Account) throw new ReminderException("identity");
                 var ids = result.Lists.Select(l => l.Id).ToHashSet();
-                var tasks = result.Tasks.Select(t => t.Id).ToHashSet();
+                var tasks = result.Tasks.Where(t => t.SectionId == null).Select(t => t.Id).ToHashSet();
+                if (change?.Id is { } id && (change.Patch?.ContainsKey("section") == true ||
+                    change.Patch?.ContainsKey("destination") == true)) tasks.Remove(id);
                 var settings = new SavedReminders(a.Region, result.Account, result.Session,
                     a.Saved?.Visible.Where(ids.Contains).ToArray() ?? ids.ToArray(), a.Saved?.Refresh ?? true,
                     a.Saved?.Sections.Where(p => tasks.Contains(p.Key)).ToDictionary() ?? []);
@@ -239,8 +246,8 @@ internal sealed class ReminderManager : IDisposable
         Update(account, account.Saved with { Visible = visible, Refresh = autoRefresh });
     }
 
-    // Sections are an encrypted, local organization aid. They never overwrite Apple tags.
-    internal void SetSection(ReminderItem item, string? name)
+    // Compatibility for existing local sections. Never silently upload those names.
+    internal void SetLocalSection(ReminderItem item, string? name)
     {
         var a = Target(item.SourceId)?.Account;
         if (a?.Saved == null || a.Busy || Item(item.Id)?.SourceId != item.SourceId) throw new ReminderException("target");

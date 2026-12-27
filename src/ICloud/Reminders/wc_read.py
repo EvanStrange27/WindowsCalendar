@@ -10,8 +10,9 @@ from tzlocal import get_localzone, get_localzone_name
 from pyicloud.common.cloudkit import CKErrorItem, CKRecord, CKTombstoneRecord
 from pyicloud.services.reminders._protocol import _as_record_name, _ref_name
 from wc_session import Failure, asset_url
+from wc_sections import read_document
 
-TYPES = ["List", "Reminder", "Alarm", "AlarmTrigger", "Hashtag", "Attachment", "RecurrenceRule"]
+TYPES = ["List", "ListSection", "Reminder", "Alarm", "AlarmTrigger", "Hashtag", "Attachment", "RecurrenceRule"]
 MAX_RECORDS = 50000
 
 
@@ -128,6 +129,21 @@ class CloudSnapshot:
         self.lists = {self.key(k): r for k, r in self.records.items()
                       if r.recordType == "List" and list_visible(r)}
         allowed = {r.recordName for r in self.lists.values()}
+        self.sections = {k: {} for k in allowed}
+        for rec in self.records.values():
+            if rec.recordType != "ListSection":
+                continue
+            source = value_of_ref(rec, "List")
+            if source in allowed and (not rec.parent or rec.parent.recordName == source):
+                self.sections[source][self.key(rec.recordName)] = rec
+        self.documents = {l.recordName: read_document(l) for l in self.lists.values()}
+        self.memberships = {}
+        for source, document in self.documents.items():
+            if document is not None:
+                for member in document["memberships"]:
+                    if member.get("groupID"):
+                        self.memberships[source, "Reminder/" + member["memberID"].upper()] = (
+                            self.key("ListSection/" + member["groupID"].upper()))
         candidates = {k: r for k, r in self.records.items()
                       if r.recordType == "Reminder" and value_of_ref(r, "List") in allowed}
         self.flags, self.person, self.cache = urgent_states(candidates, cache)
@@ -178,7 +194,10 @@ class CloudSnapshot:
             location = {"name": loc.title or loc.address, "lat": loc.latitude, "lon": loc.longitude,
                         "radius": loc.radius, "leaving": int(loc.proximity) == 2}
         linked = tags + attachments + [record for pair in alarms for record in pair]
-        version = opaque(item.record_change_tag, sorted((r.recordName, r.recordChangeTag) for r in linked),
+        section_id = self.memberships.get((item.list_id, item.id))
+        section = self.sections[item.list_id].get(section_id)
+        version = opaque(item.record_change_tag, section_id, section.recordChangeTag if section else None,
+                         self.documents[item.list_id] is not None, sorted((r.recordName, r.recordChangeTag) for r in linked),
                          sorted(self.children.get(item.id, [])))
         # Complex records stay readable. Opaque alarm/attachment payloads are never rewritten.
         simple = (item.record_change_tag and not item.undecodable_text_fields and
@@ -186,6 +205,9 @@ class CloudSnapshot:
         schedule_safe = (len(alarms) == len(item.alarm_ids) and kinds.count("Date") <= 1 and
                          not item.early_reminders and (not item.start_date or item.start_date == item.due_date))
         return dict(id=key, sourceId=self.key(item.list_id), title=item.title or "无标题",
+                    sectionId=section_id if section else None,
+                    canSection=self.documents[item.list_id] is not None and not item.parent_reminder_id and
+                    (not section_id or section is not None),
                     notes=item.desc, version=version, createdAt=instant(item.created), completed=item.completed,
                     dueDate=due, time=at, priority=item.priority, flagged=item.flagged, urgent=flags[0],
                     tags=tag_names, parentId=self.key(item.parent_reminder_id) if item.parent_reminder_id else None,
@@ -198,7 +220,11 @@ class CloudSnapshot:
 
     def data(self):
         lists = [dict(id=k, name=str(r.fields.get_value("Name") or "未命名"),
-                      color=r.fields.get_value("Color"), writable=bool(r.recordChangeTag))
+                      color=r.fields.get_value("Color"), writable=bool(r.recordChangeTag),
+                      sections=[dict(id=s, name=v.fields.get_value("DisplayName") or "未命名分区",
+                                     version=opaque(v.recordChangeTag))
+                                for s, v in self.sections[r.recordName].items()],
+                      sectionsLoaded=self.documents[r.recordName] is not None)
                  for k, r in self.lists.items()]
         return dict(backend="cloudkit", lists=lists, tasks=list(self.rows.values()),
                     canUrgent=bool(self.person))

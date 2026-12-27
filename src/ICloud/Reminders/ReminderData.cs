@@ -2,8 +2,15 @@ namespace WindowsCalendar.ICloud.Reminders;
 
 // Only the local session and opaque IDs cross the boundary. The desktop never needs
 // a CloudKit URL, record name, DSID, cookie, asset token or PyiCloud client object.
+public sealed record ReminderSection(string Id, string Name, string Version)
+{
+    public override string ToString() => Name;
+}
+
 public sealed record ReminderList(string Id, string Name, string? Color, bool Writable)
 {
+    public ReminderSection[] Sections { get; init; } = [];
+    public bool SectionsLoaded { get; init; }
     public override string ToString() => Name;
 }
 
@@ -29,6 +36,8 @@ public sealed class ReminderItem
     public int Priority { get; init; }
     public string[] Tags { get; init; } = [];
     public ReminderLocation? Location { get; init; }
+    public string? SectionId { get; init; }
+    public bool CanSection { get; init; }
     public int ImageCount { get; init; }
     public bool Messaging { get; init; }
     public bool HasChildren { get; init; }
@@ -59,13 +68,17 @@ public sealed class ReminderBatch
             Session is not { Length: > 0 and < 800000 } || Backend is not ("cloudkit" or "legacy") ||
             Lists == null || Tasks == null || Tasks.Length > 50000 ||
             Lists.Any(l => l == null || !Id(l.Id) || string.IsNullOrWhiteSpace(l.Name) ||
+                l.Sections == null || l.Sections.Any(s => s == null || !Id(s.Id) || !Id(s.Version) ||
+                    string.IsNullOrWhiteSpace(s.Name)) || l.Sections.DistinctBy(s => s.Id).Count() != l.Sections.Length ||
                 l.Writable && Backend == "legacy"))
             throw new ReminderException("incomplete");
         var sources = Lists.Select(l => l.Id).ToHashSet();
+        var sections = Lists.SelectMany(l => l.Sections.Select(s => (l.Id, s.Id))).ToHashSet();
         if (Lists.Length != sources.Count ||
             Tasks.Any(t => t == null || !Id(t.Id) || !sources.Contains(t.SourceId) || !Id(t.Version) ||
                 t.Title == null || t.Notes == null || t.Url == null || t.Tags == null ||
                 t.Tags.Any(tag => tag == null) || t.Editable && Backend == "legacy" ||
+                t.SectionId != null && !sections.Contains((t.SourceId, t.SectionId)) ||
                 t.ParentId != null && !Id(t.ParentId)) ||
             Tasks.DistinctBy(t => t.Id).Count() != Tasks.Length)
             throw new ReminderException("incomplete");
@@ -86,6 +99,13 @@ public sealed record ReminderChange(string Action, string SourceId, string? Id =
 
     public static ReminderChange Edit(ReminderItem item, IReadOnlyDictionary<string, object?> patch) =>
         new("edit", item.SourceId, item.Id, item.Version, patch);
+
+    public static ReminderChange SetSection(ReminderItem item, ReminderSection? section, string? newName = null) =>
+        Edit(item, new Dictionary<string, object?>
+        {
+            ["section"] = section != null ? new { id = section.Id, version = section.Version } :
+                string.IsNullOrWhiteSpace(newName) ? null : new { name = newName.Trim() }
+        });
 
     public static ReminderChange Delete(ReminderItem item) => new("delete", item.SourceId, item.Id, item.Version);
 

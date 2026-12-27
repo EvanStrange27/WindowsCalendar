@@ -116,6 +116,16 @@ internal static partial class ReminderChecks
         check(Enumerable.SequenceEqual(menu.Items.OfType<MenuItem>().Skip(1).Select(m => m.Header as string),
             ["标记为完成", "截止日期", "取消紧急", "移至列表", "用所选项目新建分区\n（1 个项目）", "标签", "优先级", "剪切", "拷贝"]),
             "Native menu groups and order");
+        check(menu.Items.OfType<MenuItem>().Single(m => (m.Header as string)?.Contains("新建分区") == true).IsEnabled,
+            "CloudKit section action is available for ordinary records");
+        var assign = ReminderChange.SetSection(item, null, "  采购  ");
+        var sectionJson = System.Text.Json.JsonSerializer.SerializeToElement(assign.Patch);
+        check(sectionJson.GetProperty("section").GetProperty("name").GetString() == "采购" &&
+            assign.Version == item.Version && assign.SourceId == item.SourceId, "Native section creation uses the source revision");
+        var pick = ReminderChange.SetSection(item, new("section", "Same title", "version"));
+        var existing = System.Text.Json.JsonSerializer.SerializeToElement(pick.Patch).GetProperty("section");
+        check(existing.GetProperty("id").GetString() == "section" && existing.GetProperty("version").GetString() == "version" &&
+            ReminderChange.SetSection(item, null).Patch!["section"] == null, "Move by section identity or clear membership");
         check(menu.FlagAction.Text == "取消旗标" && menu.Flag.IsEnabled && menu.Delete.IsEnabled,
             "Three top shortcuts respect the item's state");
         void Invoke(Action act, string field)

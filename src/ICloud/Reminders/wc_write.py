@@ -16,7 +16,8 @@ from pyicloud.services.reminders._protocol import (
 )
 from pyicloud.services.reminders._writes import RemindersWriteAPI
 from tzlocal import get_localzone, get_localzone_name
-from wc_read import CloudSnapshot
+from wc_read import CloudSnapshot, opaque
+from wc_sections import ASSET, CHECKSUM, encode_change
 from wc_session import Failure
 
 EDITABLE = {"title", "notes", "completed", "priority", "flagged", "dueDate", "time",
@@ -141,6 +142,8 @@ class Change:
         self.source = snapshot.lists.get(request["sourceId"])
         require(self.source and self.source.recordChangeTag, "target")
         self.ops, self.fields = [], {}
+        self.list_changes = {}
+        self.section_only = self.section_data = self.section_id = None
         self.parent = self.date_alarm = None
         self.row = {}
         self.item = self.record = None
@@ -177,15 +180,55 @@ class Change:
             self.record = snapshot.records[self.name]
         if self.mode == "delete":
             require(not self.patch and not self.row["hasChildren"], "children")
+            self.clear_membership()
             self.fields["Deleted"] = field("INT64", 1)
             if not self.item.parent_reminder_id:
                 self.manual_order(self.source, add=False)
+        elif isinstance(self.patch, dict) and set(self.patch) == {"section"}:
+            require(self.mode == "edit" and self.row["canSection"], "sections")
+            self.section_only = True
+            self.change_section(self.patch["section"])
         else:
             validate_patch(self.patch)
             self.base()
 
+    def clear_membership(self):
+        source = self.source.recordName
+        require(self.snapshot.documents[source] is not None, "sections")
+        if (source, self.name) in self.snapshot.memberships:
+            require(self.row["canSection"], "sections")
+            self.change_section(None)
+
+    def change_section(self, choice):
+        source = self.source.recordName
+        sections = self.snapshot.sections[source]
+        raw = None
+        if choice is not None:
+            require(isinstance(choice, dict), "sections")
+            if set(choice) == {"id", "version"}:
+                existing = sections.get(choice["id"])
+                require(existing and existing.recordChangeTag and opaque(existing.recordChangeTag) == choice["version"],
+                        "conflict")
+                raw = _as_raw_id(existing.recordName, "ListSection")
+            else:
+                require(set(choice) == {"name"} and isinstance(choice["name"], str), "input")
+                title = choice["name"].strip()
+                require(0 < len(title) <= 64 and all(ord(c) >= 32 for c in title), "input")
+                require(not any((s.fields.get_value("DisplayName") or "").casefold() == title.casefold()
+                                for s in sections.values()), "conflict")
+                raw = new_id()
+                values = dict(CreationDate=field("TIMESTAMP", self.now), Imported=field("INT64", 0),
+                              Deleted=field("INT64", 0), DisplayName=field("STRING", title, True),
+                              List=reference(source))
+                resolution(None, values, ["minimumSupportedVersion"])
+                self.ops.append(operation("ListSection/" + raw, values, parent=source))
+            self.section_id = self.snapshot.key("ListSection/" + raw)
+        require(self.section_id != self.row.get("sectionId"), "conflict")
+        self.section_data = encode_change(self.snapshot.documents[source], _as_raw_id(self.name, "Reminder"), raw)
+
     def manual_order(self, target, add):
-        if target.fields.get_value("SortingStyle") != "manual":
+        # A default list can omit SortingStyle while still having an inline order.
+        if target.fields.get_value("SortingStyle") != "manual" and target.fields.get_value("ReminderIDs") is None:
             return
         require(not target.fields.get_value("ReminderIDsAsset"), "complex")
         values = self.snapshot.service._mapper.reminder_ids_for_list_record(target)
@@ -197,9 +240,8 @@ class Change:
             values.remove(key)
         else:
             return
-        fields = {"ReminderIDs": field("STRING", json.dumps(values, separators=(",", ":")))}
-        resolution(target, fields)
-        self.ops.append(operation(target.recordName, fields, target))
+        self.list_changes.setdefault(target.recordName, {})["ReminderIDs"] = field(
+            "STRING", json.dumps(values, separators=(",", ":")))
 
     def base(self):
         p = self.patch
@@ -207,6 +249,8 @@ class Change:
             target = self.snapshot.lists.get(p["destination"])
             require(self.item and target and target.recordChangeTag and target != self.source and
                     not self.item.parent_reminder_id and not self.row["hasChildren"], "target")
+            self.clear_membership()
+            require(self.snapshot.documents[target.recordName] is not None, "sections")
             self.destination = p["destination"]
             self.parent = target.recordName
             self.fields["List"] = reference(self.parent)
@@ -331,6 +375,13 @@ class Change:
         return field("ASSETID", result.model_dump(mode="json", exclude_none=True))
 
     def prepare_assets(self):
+        if self.section_data:
+            source = self.source.recordName
+            # Update the asset pointer and its revision in the same list operation
+            # as any manual-order changes. Apple devices merge using the checksum token.
+            fields = self.list_changes.setdefault(source, {})
+            fields[ASSET] = self.upload(source, ASSET, self.section_data)
+            fields[CHECKSUM] = field("STRING", hashlib.sha512(self.section_data).hexdigest(), True)
         if "image" in self.patch:
             image = self.patch["image"]
             data = base64.b64decode(image["data"], validate=True)
@@ -350,6 +401,16 @@ class Change:
             self.fields["UrgentPresentationAlarmsChecksum"] = field("STRING", hashlib.sha512(raw).hexdigest(), True)
 
     def operations(self):
+        # Save the parent before records that reference it. CloudKit otherwise
+        # treats a later explicit parent update as a duplicate in this batch.
+        parents = []
+        for name, values in self.list_changes.items():
+            current = self.snapshot.records[name]
+            resolution(current, values, ["reminderIDsMergeableOrdering"] if "ReminderIDs" in values else [])
+            parents.append(operation(name, values, current))
+        if self.section_only:
+            require(self.section_data and self.source.recordName in self.list_changes, "sections")
+            return [*parents, *self.ops]
         require(bool(self.fields or self.ops), "input")
         self.fields["LastModifiedDate"] = field("TIMESTAMP", self.now)
         resolution(self.record, self.fields, ["alarmStorage"] if "AlarmIDs" in self.fields else [])
@@ -361,14 +422,23 @@ class Change:
             nonce = token["counter"] * 100_000_000_000 + token["modificationTime"]
             values["DueDateResolutionTokenAsNonce"] = field("DOUBLE", nonce)
             self.ops.insert(0, operation(name, values, current, self.name if not current else None))
-        return [operation(self.name, self.fields, self.record, self.parent), *self.ops]
+        return [*parents, operation(self.name, self.fields, self.record, self.parent), *self.ops]
 
     def matches(self, snapshot):
         row = snapshot.rows.get(self.key)
+        source = self.source.recordName
+        if self.section_data:
+            if snapshot.documents.get(source) is None or snapshot.memberships.get((source, self.name)) != self.section_id:
+                return False
         if self.mode == "delete":
             return row is None
         if not row or row["sourceId"] != self.destination:
             return False
+        if self.section_only:
+            if row["sectionId"] != self.section_id:
+                return False
+            name = (self.patch["section"] or {}).get("name")
+            return not name or snapshot.sections[source][self.section_id].fields.get_value("DisplayName") == name.strip()
         if "time" in self.patch:
             dates = [(a, t) for a, t in snapshot.alarms(snapshot.items[self.key]) if t.fields.get_value("Type") == "Date"]
             if self.patch["time"]:

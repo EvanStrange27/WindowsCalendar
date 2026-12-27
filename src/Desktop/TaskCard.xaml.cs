@@ -160,12 +160,17 @@ public partial class TaskCard : UserControl
             var groups = state.TaskSort == TaskOrder.Manual ? visible.GroupBy(t => t.Completed)
                 .ToDictionary(g => g.Key, g => g.ToArray()) : null;
             var reminders = accounts?.Reminders;
-            string? Section(Todo t) => t.IsReminder && reminders?.Item(t.Id) is { } reminder ? reminders.Section(reminder) : null;
-            foreach (var section in visible.GroupBy(t => (t.Completed, Name: Section(t), List: Section(t) != null ? t.SourceId : null))
+            (bool Completed, string? Name, string? List, string? SectionId) Section(Todo t)
+            {
+                if (t.IsReminder && reminders?.Item(t.Id) is { } item && reminders.Section(item) is { } name)
+                    return (t.Completed, name, t.SourceId, item.SectionId);
+                return (t.Completed, null, null, null);
+            }
+            foreach (var section in visible.GroupBy(Section)
                 .OrderBy(g => g.Key.Completed).ThenBy(g => g.Key.Name != null))
             {
                 if (section.Key.Name is { } name)
-                    Rows.Children.Add(new TextBlock { Text = name, ToolTip = name + "（本机分区）",
+                    Rows.Children.Add(new TextBlock { Text = name, ToolTip = name + (section.Key.SectionId == null ? "（本机分区）" : "（iCloud 分区）"),
                         Margin = new(2, 5, 0, 1), FontSize = 13, FontWeight = FontWeights.SemiBold,
                         TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)Resources["DayAccent"] });
                 foreach (var task in section) AddRow(task);

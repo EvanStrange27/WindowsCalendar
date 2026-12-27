@@ -169,6 +169,79 @@ class TestBridge(unittest.TestCase):
         with self.assertRaisesRegex(session.Failure, "replay"):
             http.send(request)
 
+    def test_section_membership_roundtrip(self):
+        import wc_sections as sections
+        member, group = str(uuid4()).upper(), str(uuid4()).upper()
+        source = dict(memberships=[dict(memberID=member, groupID=group, modifiedOn=1.0, extra=7)],
+                      minimumSupportedVersion=sections.VERSION, future=123)
+        new_member = str(uuid4()).upper()
+        changed = json.loads(sections.encode_change(source, new_member, group))
+        self.assertEqual(source["memberships"][0], changed["memberships"][0])
+        self.assertEqual(123, changed["future"])
+        self.assertEqual(1, len(source["memberships"]))
+        cleared = json.loads(sections.encode_change(changed, new_member, None))
+        self.assertNotIn("groupID", cleared["memberships"][1])
+        self.assertGreater(cleared["memberships"][1]["modifiedOn"], changed["memberships"][1]["modifiedOn"])
+
+    def test_phone_sections_and_offline_asset(self):
+        import wc_sections as sections
+        group = str(uuid4()).upper()
+        document = dict(minimumSupportedVersion=sections.VERSION, memberships=[
+            dict(memberID=self.name.split("/")[1], groupID=group, modifiedOn=1.0)])
+        key = "ListSection/" + group
+        self.records[key] = record(key, List=write.reference(self.list), DisplayName=value("Sample"))
+        self.records[self.list] = record(self.list, Name=value("A"), MembershipsOfRemindersInSectionsChecksum=value("v1"))
+        s = self.snapshot()
+        self.assertFalse(s.rows[s.key(self.name)]["canSection"])
+        with self.assertRaisesRegex(session.Failure, "sections"):
+            self.change(dict(section=dict(name="New")))
+        with self.assertRaisesRegex(session.Failure, "sections"):
+            self.change(dict(destination=s.key(self.other)))
+        with patch.object(sections, "asset_bytes", return_value=json.dumps(document).encode()):
+            s = self.snapshot()
+            self.assertEqual(s.key(key), s.rows[s.key(self.name)]["sectionId"])
+            self.assertNotIn(group, json.dumps(s.data()))
+            self.assertTrue(s.rows[s.key(self.name)]["canSection"])
+            self.assertEqual("Sample", s.data()["lists"][0]["sections"][0]["name"])
+            remove = self.change(dict(section=None))
+            self.assertNotIn("groupID", json.loads(remove.section_data)["memberships"][0])
+            with self.assertRaisesRegex(session.Failure, "conflict"):
+                self.change(dict(section=dict(name="sample")))
+        with patch.object(sections, "asset_bytes", return_value=b'{"minimumSupportedVersion":99999999,"memberships":[]}'):
+            self.assertIsNone(sections.read_document(self.records[self.list]))
+
+    def test_create_section_atomic_and_versioned(self):
+        import wc_sections as sections
+        change = self.change(dict(section=dict(name="Work")))
+        with patch.object(change, "upload", return_value=write.field("ASSETID", {"size": len(change.section_data)})):
+            change.prepare_assets()
+        ops = change.operations()
+        self.assertEqual(["List", "ListSection"], [op.record.recordType for op in ops])
+        self.assertEqual("1", ops[0].record.recordChangeTag)
+        self.assertEqual(self.list, ops[1].record.parent.recordName)
+        self.assertEqual(self.list, ops[1].record.fields.get_value("List").recordName)
+        self.assertEqual("Work", ops[1].record.fields.get_value("DisplayName"))
+        self.assertTrue(ops[1].record.model_dump(mode="json")["fields"]["DisplayName"]["isEncrypted"])
+        self.assertIn(sections.CHECKSUM, ops[0].record.fields)
+        group = json.loads(change.section_data)["memberships"][0]["groupID"]
+        self.assertEqual("ListSection/" + group, ops[1].record.recordName)
+        with self.assertRaisesRegex(session.Failure, "conflict"):
+            self.change(dict(section=dict(id="missing", version="old")))
+        for title in ("", "a"*65, "Name\nX"):
+            with self.assertRaisesRegex(session.Failure, "input"):
+                self.change(dict(section=dict(name=title)))
+
+    def test_ordered_move_changes_parents_before_child(self):
+        raw = self.name.split("/")[1]
+        self.records[self.list] = record(self.list, Name=value("A"), ReminderIDs=value(json.dumps([raw])))
+        self.records[self.other] = record(self.other, Name=value("B"), ReminderIDs=value("[]"))
+        move = self.change(dict(destination=self.snapshot().key(self.other)))
+        ops = move.operations()
+        self.assertEqual([self.list, self.other, self.name], [op.record.recordName for op in ops])
+        self.assertEqual([], json.loads(ops[0].record.fields.get_value("ReminderIDs")))
+        self.assertEqual([raw], json.loads(ops[1].record.fields.get_value("ReminderIDs")))
+        self.assertEqual(self.other, ops[2].record.parent.recordName)
+
     def test_legacy(self):
         data = dict(Collections=[dict(guid="a", title="One"), dict(guid="b", title="Two", deleted=True)],
                     Reminders=[dict(guid="1", pGuid="a", title="Example",
