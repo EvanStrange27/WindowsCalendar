@@ -33,35 +33,26 @@ internal static class WriteChecks
                 tests.Item.DueDate == new DateTime(2031, 1, 4), "Separate due, alarm and importance");
             tests.Item!.MyDay = new DateTime(2031, 1, 2);
             var entry = (await isolated.ReadForSyncAsync(tests.Selection)).ForSync(source).Single();
-            timed = timed with { MyDay = new(2031, 1, 2) };
-            check(entry.CreatedAt == new DateTime(2030, 12, 31) && entry.Data.MyDay == new DateOnly(2031, 1, 2) && entry.Data == timed && tests.Item.BodyReads == 0,
-                "My Day is not a due date, priority or reminder");
+            check(entry.CreatedAt == new DateTime(2030, 12, 31) && entry.Data == timed && tests.Item.BodyReads == 0,
+                "An unrelated Outlook property does not affect the projected task");
             check(await isolated.ReadTaskNotesAsync(tests.Selection, entry, default) == "Fixture task notes" &&
                 tests.Item.BodyReads == 1, "Read notes only for one matching task");
             var done = await Save(timed with { Completed = true, Title = "finished" }, entry);
-            check(done.Item?.Data.MyDay == entry.Data.MyDay && done.Item?.Data.RemindAt == alarm &&
-                tests.Item.BodyReads == 1 && tests.Item.Importance == 2, "Completion preserves schedule, notes and My Day");
+            check(tests.Item.MyDay == new DateTime(2031, 1, 2) && done.Item?.Data.RemindAt == alarm &&
+                tests.Item.BodyReads == 1 && tests.Item.Importance == 2, "Completion preserves schedule, notes and untouched provider properties");
             var restored = await Save(timed with { DueDate = null, Priority = TaskPriority.Low }, done.Item);
             check(restored.Item?.Data.DueDate == null && tests.Item.DueDate.Year == 4501 &&
                 tests.Item.ReminderSet && !tests.Item.Complete && tests.Item.Importance == 0,
                 "Clear only due date, reopen and set low priority");
-            var joined = await Save(restored.Item!.Data with { MyDay = DateOnly.FromDateTime(DateTime.Today) }, restored.Item);
-            check(joined.Result == Delivery.Verified && tests.Item.MyDay == DateTime.Today &&
-                tests.Item.ReminderSet, "Set the nominal day and preserve reminder");
-            var left = await Save(joined.Item!.Data with { MyDay = null }, joined.Item);
-            check(left.Result == Delivery.Verified && tests.Item.MyDay == null && tests.Item.ReminderSet,
-                "Remove only CommittedDay");
-            var back = await Save(joined.Item.Data, left.Item);
-            var withDay = data with { MyDay = joined.Item.Data.MyDay };
-            var reset = await Save(withDay, back.Item);
-            check(reset.Result == Delivery.Verified && !tests.Item.ReminderSet && tests.Item.MyDay != null,
-                "Disabling an alarm ignores stale ReminderTime and keeps My Day");
+            var reset = await Save(data, restored.Item);
+            check(reset.Result == Delivery.Verified && !tests.Item.ReminderSet && tests.Item.MyDay == new DateTime(2031, 1, 2),
+                "Disabling an alarm preserves opaque properties and ignores stale ReminderTime");
             check((await Save(data with { RemindAt = alarm.AddTicks(1) }, reset.Item)).Result == Delivery.Conflict,
                 "No silent sub-second truncation");
             var second = new TaskServer("second", "Other");
             tests.Siblings = [second];
             var dest = new SourceBinding("second", SourceKind.Outlook, second.Selection.Identity, second.Folder.Name);
-            var move = Attempt(withDay, reset.Item);
+            var move = Attempt(data, reset.Item);
             move = move with { Destination = dest, Operation = move.Operation with
                 { Change = move.Operation.Change with { MoveTo = dest.Id, StrictVersion = true } } };
             check((await isolated.SaveAsync(tests.Selection, move)).Result == Delivery.Conflict && tests.Item != null,

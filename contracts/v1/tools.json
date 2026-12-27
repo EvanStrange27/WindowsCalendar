@@ -82,7 +82,7 @@
     },
     {
       "name": "task_list",
-      "description": "按清单、文本、完成状态和截止日筛选待办。dueDate 和提醒时刻 remindAt 独立。省略 remindAt 表示无法确认提醒。priority 为只读优先级，myDay 为读取到的「我的一天」归属日。",
+      "description": "按清单、文本、完成状态和截止日筛选待办。dueDate 和提醒时刻 remindAt 独立。省略 remindAt 表示无法确认提醒。smartList 可选今天（含逾期）、计划、旗标或紧急。已授权的 iCloud 提醒事项仅供查询。priority、flagged、urgent 相互独立。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -91,6 +91,7 @@
           "limit": {"type":"integer","minimum":1,"maximum":100,"default":30},
           "cursor": {"type":"string","minLength":1,"maxLength":512},
           "state": {"enum":["open","completed","all"],"default":"open"},
+          "smartList": {"enum":["today","scheduled","flagged","urgent"]},
           "dueFrom": {
             "type": "string",
             "minLength": 1,
@@ -277,7 +278,7 @@
     },
     {
       "name": "task_get",
-      "description": "按不透明 ID 获取一条待办及版本。默认省略备注。priority 为只读优先级，myDay 未返回时不推断归属。remindAt 为空表示未启用提醒，省略表示需要在原清单核对。",
+      "description": "按不透明 ID 获取一条待办及版本。默认省略备注。priority 为只读优先级，flagged、urgent 未返回时不推断。remindAt 为空表示未启用提醒，省略表示需要在原清单核对。",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -20,7 +20,8 @@ internal static class ScopeFixture
             new AccessSource("work", "Work", SourceKind.ICloud, true, now),
             new AccessSource("private", "Private", SourceKind.ICloud, false, now),
             new AccessSource("tasks", "Tasks", SourceKind.Outlook, true, now),
-            new AccessSource("other", "Another list", SourceKind.Outlook, false, now)
+            new AccessSource("other", "Another list", SourceKind.Outlook, false, now),
+            new AccessSource("apple", "Reminders", SourceKind.Reminders, false, now)
         };
         var scope = new AccountScope(() => sources);
         var pull = new TaskCompletionSource();
@@ -42,11 +43,15 @@ internal static class ScopeFixture
         book.DisplaySubscriptions([new("feed", "Private subscription", start, start.AddHours(1),
             "ics:fixture", "Feed")], day, day.AddDays(2), now, false);
         book.DisplayOutlookSnapshot("Tasks", [
-            new("todo", "Fixture task", day, RemindAt: start.AddDays(-1), SourceId: "tasks", Priority: TaskPriority.High,
-                MyDay: day.AddDays(-2)),
+            new("todo", "Fixture task", day, RemindAt: start.AddDays(-1), SourceId: "tasks", Priority: TaskPriority.High),
             new("uncertain", "Unknown time", null, SourceId: "tasks", UnresolvedReminder: true),
             new("disabled", "Disabled reminder", null, SourceId: "tasks"),
             new("sibling", "Other task", day, SourceId: "other")]);
+        book.DisplayReminders([
+            new("apple-item", "Train", DateOnly.FromDateTime(DateTime.Today), SourceId: "apple",
+                Notes: "Not shared", Flagged: true, Urgent: false, IsReminder: true),
+            new("urgent", "Flight", day, SourceId: "apple", Flagged: false, Urgent: true, IsReminder: true)],
+            new Dictionary<string, string> { ["apple"] = "Reminders" }, now);
         var service = new ReadService(book, scope: scope);
         var temporary = Directory.CreateTempSubdirectory("WindowsCalendar-Scoped-");
         WritableSource? authorized = null;
@@ -81,12 +86,13 @@ internal static class ScopeFixture
                         scope.PendingRefresh.GetAwaiter().GetResult();
                     }
                     else if (step == "off") Click(window.Revoke);
-                    else if (step is not ("work" or "details" or "lists")) throw new InvalidOperationException();
+                    else if (step is not ("work" or "details" or "lists" or "reminders")) throw new InvalidOperationException();
                     else
                     {
                         ((CheckBox)window.Choices.Children[0]).IsChecked = true;
                         ((CheckBox)window.Choices.Children[2]).IsChecked = step != "work";
                         ((CheckBox)window.Choices.Children[3]).IsChecked = step == "lists";
+                        ((CheckBox)window.Choices.Children[4]).IsChecked = step == "reminders";
                         window.Notes.IsChecked = window.Location.IsChecked = step == "details";
                         Click(window.Apply);
                     }

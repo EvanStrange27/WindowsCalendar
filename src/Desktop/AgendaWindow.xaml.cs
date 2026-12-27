@@ -13,9 +13,9 @@ namespace WindowsCalendar.Desktop;
 internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bool NewTask = false,
     bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false,
     ItemCommand Command = ItemCommand.Details, DateOnly? Due = null, bool PickDate = false,
-    TaskPriority? Priority = null, string? Destination = null, bool? JoinDay = null)
+    TaskPriority? Priority = null, string? Destination = null)
 {
-    internal bool Direct => Id != null && (Command != ItemCommand.Details || Completed != null || JoinDay != null);
+    internal bool Direct => Id != null && (Command != ItemCommand.Details || Completed != null);
 }
 
 internal partial class AgendaWindow : Window
@@ -32,7 +32,6 @@ internal partial class AgendaWindow : Window
     private ItemChange? current;
     private string[] sourceIds = [];
     private DateTime? filter;
-    private DateOnly displayedDay;
     private Guid? undoId;
     private CancellationTokenSource? deleteDelay;
     private bool loading, dirty;
@@ -74,7 +73,7 @@ internal partial class AgendaWindow : Window
             text.TextChanged += (_, _) => Edited();
         Notes.TextChanged += (_, _) => { if (!Notes.IsReadOnly) Edited(); };
         Priority.SelectionChanged += (_, _) => Edited();
-        foreach (var box in new[] { AllDay, Point, HasDue, HasAlarm, Done, MyDay })
+        foreach (var box in new[] { AllDay, Point, HasDue, HasAlarm, Done })
         {
             box.Checked += (_, _) => Edited();
             box.Unchecked += (_, _) => Edited();
@@ -196,7 +195,6 @@ internal partial class AgendaWindow : Window
                 return;
             }
             if (current.Data.When != null) return;
-            if (request.JoinDay is { } join) MyDay.IsChecked = join;
             if (request.Completed is { } done) Done.IsChecked = done;
             if (request.Command == ItemCommand.Priority && request.Priority is { } level) Priority.SelectedIndex = (int)level;
             if (request.Command == ItemCommand.Due)
@@ -296,7 +294,6 @@ internal partial class AgendaWindow : Window
             w.IsPoint ? $"{w.Start.LocalDateTime:M/d  HH:mm}" : $"{w.Start.LocalDateTime:M/d  HH:mm} – {w.End.LocalDateTime:HH:mm}"
             : data.Completed ? "已完成" : data.DueDate?.ToString("M/d 截止") ?? "无日期";
         if (data.Priority != null) details += "  ·  " + ReminderText.Priority(data.Priority);
-        if (data.MyDay == DateOnly.FromDateTime(DateTime.Today)) details += "  ·  ☀ 我的一天";
         var content = new StackPanel();
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
@@ -317,7 +314,7 @@ internal partial class AgendaWindow : Window
             ItemMenus.Attach(button, change.ItemId.ToString("N"), change.ExpectedRevision, title, data.SourceId,
                 data.When != null, writable, writable && (workspace.Local || workspace.Deletable.Contains(data.SourceId)),
                 writable && workspace.Destinations(change).Length > 1, MenuAction, data.Completed, data.DueDate,
-                data.Priority, () => !Busy && !closed, data.MyDay == DateOnly.FromDateTime(DateTime.Today));
+                data.Priority, () => !Busy && !closed);
         }
         Items.Children.Add(button);
     }
@@ -447,8 +444,6 @@ internal partial class AgendaWindow : Window
         AlarmDate.SelectedDate = alarm?.Date ?? data.DueDate?.ToDateTime(TimeOnly.MinValue) ?? filter ?? DateTime.Today;
         AlarmClock.Text = alarm?.ToString(alarm.Value.Second == 0 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture) ?? "09:00";
         Priority.SelectedIndex = data.Priority is { } priority ? (int)priority : -1;
-        displayedDay = DateOnly.FromDateTime(DateTime.Today);
-        MyDay.IsChecked = data.MyDay == displayedDay;
         Due.SelectedDate = data.DueDate?.ToDateTime(TimeOnly.MinValue) ?? filter ?? DateTime.Today;
         if (data.When is { } w)
         {
@@ -553,8 +548,6 @@ internal partial class AgendaWindow : Window
             if (HasDue.IsChecked == true && Due.SelectedDate == null) throw new FormatException("请选择截止日期。");
             if (Source.SelectedIndex < 0) throw new ChangeRejected("TARGET_REQUIRED");
             data = data with { SourceId = sourceIds[Source.SelectedIndex], Completed = Done.IsChecked == true,
-                MyDay = (MyDay.IsChecked == true) == (old.MyDay == displayedDay) ? old.MyDay :
-                    MyDay.IsChecked == true ? DateOnly.FromDateTime(DateTime.Today) : null,
                 DueDate = HasDue.IsChecked == true ? DateOnly.FromDateTime(Due.SelectedDate!.Value) : null,
                 RemindAt = HasAlarm.IsChecked == true ? Instant(AlarmDate.SelectedDate, AlarmClock.Text) : null,
                 Priority = Priority.SelectedIndex is >= 0 and <= 2 ? (TaskPriority)Priority.SelectedIndex : old.Priority };

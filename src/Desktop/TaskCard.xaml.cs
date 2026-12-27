@@ -1,6 +1,7 @@
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Controls.Primitives;
 using WindowsCalendar.Desktop.Widgets;
 
 namespace WindowsCalendar.Desktop;
@@ -10,6 +11,7 @@ public partial class TaskCard : UserControl
     private readonly CalendarBook book;
     private readonly PanelState state;
     private readonly AccountWorkspace? accounts;
+    private TaskFilter smartList;
     private bool expanded;
     private string? listFilter;
     internal event Action? SortChanged;
@@ -29,19 +31,38 @@ public partial class TaskCard : UserControl
         More.Click += (_, _) => menu();
         Add.Click += (_, _) => Edit?.Invoke(new(NewTask: true));
         Completed.Click += (_, _) => { expanded = !expanded; Render(); };
-        TodayFilter.Checked += (_, _) => Render();
-        TodayFilter.Unchecked += (_, _) => Render();
+        void Bind(ToggleButton button, TaskFilter filter)
+        {
+            button.Checked += (_, _) =>
+            {
+                smartList = filter;
+                foreach (var other in SmartLists.Children.OfType<ToggleButton>())
+                    if (button != other) other.IsChecked = false;
+                Render();
+            };
+            button.Unchecked += (_, _) =>
+            {
+                if (smartList != filter) return;
+                smartList = TaskFilter.All;
+                Render();
+            };
+        }
+        Bind(TodayFilter, TaskFilter.Today);
+        Bind(ScheduledFilter, TaskFilter.Scheduled);
+        Bind(FlaggedFilter, TaskFilter.Flagged);
+        Bind(UrgentFilter, TaskFilter.Urgent);
         Filter.Click += (_, _) =>
         {
             if (state.Privacy) return;
             var menu = new ContextMenu { PlacementTarget = Filter };
             void Choice(string? id, string label)
             {
-                var choice = new MenuItem { Header = label, IsChecked = TodayFilter.IsChecked != true && id == listFilter };
+                var choice = new MenuItem { Header = label, IsChecked = smartList == TaskFilter.All && id == listFilter };
                 choice.Click += (_, _) =>
                 {
                     listFilter = id;
-                    if (TodayFilter.IsChecked == true) TodayFilter.IsChecked = false;
+                    if (SmartLists.Children.OfType<ToggleButton>().FirstOrDefault(b => b.IsChecked == true) is { } active)
+                        active.IsChecked = false;
                     else Render();
                 };
                 menu.Items.Add(choice);
@@ -71,11 +92,11 @@ public partial class TaskCard : UserControl
         if (listFilter != null && !book.TaskLists.ContainsKey(listFilter)) listFilter = null;
         bool multiple = book.TaskLists.Count > 1 && !state.Privacy;
         Filter.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
-        bool todayOnly = TodayFilter.IsChecked == true;
-        Filter.Content = multiple ? new TextBlock { Text = (todayOnly || listFilter == null ? "全部" : book.TaskLists[listFilter]) + " ▾",
+        bool acrossLists = smartList != TaskFilter.All;
+        Filter.Content = multiple ? new TextBlock { Text = (acrossLists || listFilter == null ? "全部" : book.TaskLists[listFilter]) + " ▾",
             TextTrimming = TextTrimming.CharacterEllipsis } : null;
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var tasks = book.Tasks.Where(t => todayOnly ? t.IsForDay(today) : listFilter == null || t.SourceId == listFilter)
+        var tasks = book.Tasks.Where(t => acrossLists ? t.Matches(smartList, today) : listFilter == null || t.SourceId == listFilter)
             .DistinctBy(t => (t.SourceId, t.Id)).ToArray();
         var done = tasks.Count(t => t.Completed);
         bool unconnected = !book.Demo && book.TaskList == null;
@@ -85,7 +106,7 @@ public partial class TaskCard : UserControl
         var toggleTargets = tracked ? accounts!.TaskToggleTargets() : null;
         Add.Visibility = (book.Demo || tracked) && !state.Privacy ? Visibility.Visible : Visibility.Collapsed;
         Add.Foreground = red;
-        TodayFilter.Visibility = state.Privacy || unconnected ? Visibility.Collapsed : Visibility.Visible;
+        SmartLists.Visibility = state.Privacy || unconnected ? Visibility.Collapsed : Visibility.Visible;
         string origin = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" :
             book.TaskList == null ? "尚未连接" :
             $"{(tracked ? "Outlook" : "只读")}{SnapshotText.Changes(book.TaskStatus)} · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
@@ -94,7 +115,10 @@ public partial class TaskCard : UserControl
         Caption.ToolTip = origin;
         if (ContextMenu != null) ContextMenu.IsOpen = false;
         ContextMenu = !state.Privacy && !unconnected ? SortMenu() : null;
-        Completed.Content = expanded ? "隐藏已完成" : "显示已完成";
+        var showCompleted = expanded ? "隐藏已完成" : "显示已完成";
+        Completed.ToolTip = showCompleted;
+        Completed.Foreground = expanded ? (Brush)Resources["DayAccent"] : muted;
+        AutomationProperties.SetName(Completed, showCompleted);
         Completed.Visibility = done == 0 || state.Privacy ? Visibility.Collapsed : Visibility.Visible;
         Rows.Children.Clear();
         if (unconnected && !state.Privacy && !state.Paused)
@@ -129,14 +153,16 @@ public partial class TaskCard : UserControl
                 if (tracked) check.ToolTip = check.IsEnabled ?
                     (task.Completed ? "恢复待办" : "完成待办") : "点标题查看详情";
                 row.Children.Add(check);
-                if (task.MyDay == today)
+                void Mark(string glyph, string name, string color)
                 {
-                    var sun = new TextBlock { Text = "☀", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 15,
-                        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0),
-                        Foreground = dark ? Palette.Color("#FFD060") : Palette.Color("#A46400"), ToolTip = "我的一天" };
-                    AutomationProperties.SetName(sun, "我的一天");
-                    row.Children.Add(sun);
+                    var icon = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                        FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0),
+                        Foreground = task.Completed ? muted : Palette.Color(color), ToolTip = name };
+                    AutomationProperties.SetName(icon, name);
+                    row.Children.Add(icon);
                 }
+                if (task.Flagged == true) Mark("\uE7C1", "旗标", dark ? "#FFAD49" : "#DC7100");
+                if (task.Urgent == true) Mark("\uE91F", "紧急", dark ? "#FF655D" : "#D4291D");
                 if (task.Priority is TaskPriority.High or TaskPriority.Low)
                 {
                     var priority = new TextBlock
@@ -167,7 +193,7 @@ public partial class TaskCard : UserControl
                 }
                 DockPanel.SetDock(date, Dock.Right);
                 row.Children.Add(date);
-                if (multiple && (todayOnly || listFilter == null))
+                if (multiple && (acrossLists || listFilter == null))
                 {
                     var source = new TextBlock { Text = task.List, ToolTip = task.List, Foreground = muted,
                         MaxWidth = 82, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
@@ -194,7 +220,7 @@ public partial class TaskCard : UserControl
                     ItemMenus.Attach(row, task.Id, task.Revision, task.Title, task.SourceId ?? DemoWorkspace.TaskSource,
                         false, check.IsEnabled, check.IsEnabled, check.IsEnabled && accounts?.CanMoveList(task.SourceId) == true,
                         request => Edit?.Invoke(request), task.Completed, task.DueDate, task.Priority,
-                        () => !state.Privacy && (book.Demo || !state.Paused && accounts?.CanOpenTasks == true), task.MyDay == today);
+                        () => !state.Privacy && (book.Demo || !state.Paused && accounts?.CanOpenTasks == true));
                 else
                     ItemMenus.Attach(row, task.Id, task.Revision, task.Title, task.SourceId ?? "",
                         false, false, false, false,
@@ -206,6 +232,11 @@ public partial class TaskCard : UserControl
         if (Rows.Children.Count == 0)
             Rows.Children.Add(new TextBlock { Foreground = muted, FontSize = 16, Margin = new Thickness(0,25,0,0),
                 Text = state.Privacy ? "已隐藏内容" : !book.Demo && book.TaskList == null ?
-                    "已暂停读取" : todayOnly ? "今天没有未完成的待办" : "没有未完成的待办" });
+                    "已暂停读取" : smartList switch
+                    {
+                        TaskFilter.Today => "今天没有未完成的待办", TaskFilter.Scheduled => "还没有计划的待办",
+                        TaskFilter.Flagged => "没有标有旗标的待办", TaskFilter.Urgent => "没有紧急待办",
+                        _ => "没有未完成的待办"
+                    } });
     }
 }

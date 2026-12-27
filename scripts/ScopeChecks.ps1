@@ -59,7 +59,7 @@ function Test-ScopedOperations {
     $unknownTask = Test-ReadCall 'task_get' @{id='uncertain'}
     $disabledTask = Test-ReadCall 'task_get' @{id='disabled'}
     $all = Test-ReadCall 'task_list' @{}
-    if ($task.priority -ne 'high' -or $task.myDay -ne '2030-12-31' -or $task.dueDate -ne '2031-01-02' -or ([DateTimeOffset]$task.remindAt).UtcDateTime.Day -ne 1 -or
+    if ($task.priority -ne 'high' -or $task.PSObject.Properties['myDay'] -or $task.dueDate -ne '2031-01-02' -or ([DateTimeOffset]$task.remindAt).UtcDateTime.Day -ne 1 -or
         $unknownTask.PSObject.Properties['remindAt'] -or !$disabledTask.PSObject.Properties['remindAt'] -or
         $null -ne $disabledTask.remindAt -or $all.items.Count -ne 3 -or
         ($all.items | Where-Object id -eq 'uncertain').PSObject.Properties['remindAt']) {
@@ -68,7 +68,21 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'task_create' @{title='Fixture'} 3 'FORBIDDEN'
     $null = Test-ReadCall 'event_get' @{id='feed'} 4 'NOT_FOUND'
     $null = Test-ReadCall 'task_get' @{id='sibling'} 4 'NOT_FOUND'
+    $null = Test-ReadCall 'task_get' @{id='apple-item'} 4 'NOT_FOUND'
+    Set-FixtureScope reminders 8
+    $flagged = (Test-ReadCall 'task_list' @{smartList='flagged'}).items
+    $urgent = (Test-ReadCall 'task_list' @{smartList='urgent';sourceId='apple'}).items
+    $dueToday = (Test-ReadCall 'task_list' @{smartList='today';sourceId='apple'}).items
+    $planned = (Test-ReadCall 'task_list' @{smartList='scheduled';sourceId='apple'}).items
+    if ($flagged.Count -ne 1 -or !$flagged[0].flagged -or $flagged[0].urgent -or $flagged[0].writable -or
+        $flagged[0].PSObject.Properties['notes'] -or $urgent.Count -ne 1 -or !$urgent[0].urgent -or
+        $urgent[0].flagged -or $dueToday.id -notcontains 'apple-item' -or $planned.Count -ne 2 -or
+        (Test-ReadCall 'system_status' @{}).sources.provider -notcontains 'reminders') {
+        throw 'Reminder smart lists, capabilities or scope mismatch'
+    }
+    $null = Test-ReadCall 'task_get' @{id='apple-item';includeNotes=$true} 3 'FORBIDDEN'
     Set-FixtureScope lists 8
+    $null = Test-ReadCall 'task_get' @{id='apple-item'} 4 'NOT_FOUND'
     $lists = @((Test-ReadCall 'source_list' @{}).items | Where-Object sourceType -eq 'taskList')
     $subset = Test-ReadCall 'task_list' @{sourceId='other'}
     if ($lists.Count -ne 2 -or ($lists | Where-Object isDefault).id -ne 'tasks' -or

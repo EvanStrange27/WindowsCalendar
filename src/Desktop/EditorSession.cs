@@ -124,7 +124,6 @@ internal sealed class EditorSession
             data = request switch
             {
                 { Completed: { } completed } => data with { Completed = completed },
-                { JoinDay: { } join } => data with { MyDay = join ? DateOnly.FromDateTime(DateTime.Today) : null },
                 { Command: ItemCommand.Due, PickDate: false } => data with { DueDate = request.Due },
                 { Command: ItemCommand.Priority, Priority: { } priority } => data with { Priority = priority },
                 _ => throw new ChangeRejected("INVALID_INPUT")

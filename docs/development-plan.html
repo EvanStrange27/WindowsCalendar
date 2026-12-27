@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.23 · 四个待办筛选。</strong> 从 <code>3e68ed8</code> 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、<code>dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false</code>、核心、Outlook、桌面检查和 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 均通过。新源接入、预览打包和本机重启待后续一起完成。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.3">v0.1.3 已正式发布</a></strong>　标签与发布时的 main 指向 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/c7b6b775003c5b799031c28eafa596a9da3fe2c9">c7b6b77</a>。累计 P6.19 至 P6.22，新增订阅的代理选项在链接输入区下方。工作区核对后将 main 快进，执行 <code>git tag -a v0.1.3</code>、<code>pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName</code> 及单标签推送。GitHub API 上传草稿后核对五件回执及 SHA-256，原样公开。匿名 Latest 已指向该版本。按要求免测，未下载或运行候选验收。已切回工作分支继续开发，下一步接入提醒事项和四种筛选，仅更新本机预览。</p>
 <p><strong>P6.22 · 已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/745a46e49d436f65908ee8903ec84dc7a3c6e73d">745a46e</a> 预览版。</strong> 新增订阅选择系统代理后预选「由代理解析域名」，旧订阅维持原有选择。指定链接在隔离窗口添加和恢复时均成功。仅对可信代理启用，详见<a href="#sync">同步约定</a>和<a href="#tests">验收清单</a>。</p>
 <p><strong>P6.21 · 桌面快捷操作。</strong> 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见<a href="#start">使用说明</a>和<a href="#tests">验收清单</a>。</p>
@@ -878,8 +879,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 <tr>
 <td>待办区</td>
-<td>逾期、今天、随后、无日期。「我的一天」合并今天的归属日、截止日和提醒。已完成默认折叠</td>
-<td>圆圈直接勾选与恢复，右键条目修改归属日，右键空白选择五种排序，删除可短时撤销</td>
+<td>今天、计划、旗标、紧急四个并列筛选。已完成默认折叠</td>
+<td>圆圈直接勾选与恢复，右键条目调整截止日，右键空白选择五种排序，删除可短时撤销</td>
 </tr>
 <tr>
 <td>底栏</td>
@@ -1404,8 +1405,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P2.4 和 P6.20 · 截止日、提醒和本机视图</h4>
 <p>先读 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.reminderset">ReminderSet</a>，仅在开启时读取 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.remindertime">ReminderTime</a>。<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.duedate">DueDate</a> 只用于截止日。二者保留独立值，不互相推算。无截止日也可以有提醒。后台不读取任务正文。只有点「查看 Outlook 备注」才对同一清单、同一版本的普通任务按需读取纯文本，不进入数据库、草稿和自动化。不会读取邮件正文。</p>
 <p>此版本按本机时区解释 Outlook 返回的无时区时刻，使用提醒日期当天的偏移。明确标记为 UTC 的值保留原瞬间。读取失败、时刻缺失、夏令时跳过或重复的本地时间显示「请在 Outlook 核对」。无法确认提醒状态时保持只读。截止日清空使用无日期值，关闭提醒只改开关。未修改的提醒不重写。提交前核对原字段，只改有差异的值。保存后从同一任务读回，手机通知需另验。</p>
-<p><a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.olimportance">Outlook 重要性</a> 按低、普通、高显示。实测重要标记和高优先级共用高重要性表现，不另推断星标。<a href="https://superuser.com/questions/1428502/how-to-view-ms-to-dos-my-day-tasks-in-ms-outlook-for-windows">CommittedDay 线索</a> 经本机只读对照验证，按日历日读取，不将其视为有时区的时刻。属性缺失或不支持时不推断。「我的一天」按钮在当前已选清单中合并归属日为今天、今天截止和本地今天提醒三种条件。同一来源与条目标识去重，完成项另按开关筛选。午夜随面板刷新。按钮只影响本机视图。</p>
-<p><strong>P6.21 · 待办操作</strong>　「我的一天」编辑使用经典 Outlook 的 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.propertyaccessor.setproperty">SetProperty</a> 和 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.propertyaccessor.deleteproperty">DeleteProperty</a>。归属日独立参与版本核对与合并，写入当日零点或移除该属性，保存后按原标识读回。属性不可确认时不得报告成功。今日截止和今日提醒继续参与本机筛选。创建时间只用于桌面排序，手动顺序按本机记录标识加密保存。桌面圆圈、条目菜单中的具体选择直接进入同一写入队列，核对修订号及当前来源，遇到草稿或冲突停止。删除保留确认与撤销期。完整表单仍可保存草稿，CLI 与 MCP 的授权与提交过程不变。</p>
+<p><a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.olimportance">Outlook 重要性</a> 按低、普通、高显示。实测重要标记和高优先级共用高重要性表现，不另推断星标。开发预览暂停「我的一天」的读取、编辑和展示，旧版本存储中的可选属性在反序列化时忽略。任何普通编辑都不主动清除 Outlook 中的该属性。</p>
+<p><strong>P6.23 · 待办筛选</strong>　参照 <a href="https://support.apple.com/zh-cn/guide/iphone/iphe882772ed/ios">Apple 智能列表</a>。「今天」取今天截止、本机今天提醒或逾期未完成。无截止日时才用已经过去的提醒日判断逾期。「计划」取有截止日或可确认提醒时刻的待办。「旗标」和「紧急」各自只匹配实际为真的标记，不从优先级、名称或已存在的闹钟数据推断。同一来源与条目标识去重，完成项按开关显示。四项互斥，再点一次恢复原清单。午夜随面板刷新。桌面和自动化共用同一判断。</p>
+<p><strong>桌面操作</strong>　创建时间只用于桌面排序，手动顺序按本机记录标识加密保存。桌面圆圈、条目菜单中的具体选择直接进入同一写入队列，核对修订号及当前来源，遇到草稿或冲突停止。删除保留确认与撤销期。完整表单仍可保存草稿，CLI 与 MCP 的授权与提交过程不变。</p>
 <h3>🔀 冲突和恢复</h3>
 <p><strong>P1.4 已接入演示编辑器。</strong> 编辑时保存受保护的基线。保存前若版本变化，先比较基线、草稿和最新记录。标题、备注、地点、完成状态可以独立合并。日程起止、时区、全天和相对提醒作为一组。待办截止日与提醒也一起核对。同一字段有不同修改时并排显示冲突值，选择只影响冲突字段，返回编辑会保留草稿。确认时再次检查版本。只有明确的删除标记允许将草稿另存为新标识，不能把读取失败解释为删除。此流程仅适用于交互编辑，自动化旧预览必须失效。</p>
 <div class="table-box" tabindex="0"><table>
@@ -1471,7 +1473,7 @@ codex mcp get windowscalendar-demo
 <h4>如何理解待办提醒</h4>
 <p><code>dueDate</code> 是截止日，<code>remindAt</code> 是有时区偏移的提醒时刻。没有截止日也可以有提醒。值为 <code>null</code> 表示未启用提醒，省略字段时需在 Outlook 核对。待办的日期筛选仍按截止日计算，不能把某一天的到期列表当成当天的提醒列表。普通 Outlook 任务支持独立更新这两个字段，传 <code>null</code> 清除，省略保持原值。提醒需带偏移，精确至秒。无法判定提醒时刻的任务只读。桌面可按需读取单条任务备注，助手不能据空值判断 Outlook 原件没有备注。</p>
 <p>定时日程的 <code>when</code> 提供带偏移的 <code>start</code> 和 <code>timeZone</code>，可省略 <code>end</code> 表示时间点。更新时若提供 <code>when</code>，需要完整替换该对象。仅修改标题等其他字段应省略整个 <code>when</code>。查询包括起点，排除右边界。全天日程仍用日期范围。</p>
-<p>可读时返回 <code>priority</code>（<code>high</code>、<code>normal</code>、<code>low</code>）和 <code>myDay</code>（归属日）。只有 <code>myDay</code> 等于本机今天才标为「我的一天」。字段缺失时不要从标题、截止日或提醒推断。这两个字段只供助手读取。移动入口仅在桌面，CLI 和 MCP 不能跨来源修改。</p>
+<p><code>task_list</code> 可传 <code>smartList</code>，取 <code>today</code>（含未完成的逾期项）、<code>scheduled</code>、<code>flagged</code> 或 <code>urgent</code>。与清单、日期和状态条件取交集。可读时分别返回 <code>priority</code>、<code>flagged</code>、<code>urgent</code>，三者独立。缺失表示未知或不支持。原归属日已暂停返回。iCloud 提醒事项来源标记为 <code>reminders</code>，需单独授权，自动化仅读取。移动入口仅在桌面。</p>
 <h4>本地演示</h4>
 <p>按 <a href="#start">首页</a> 构建并启动 <code>WindowsCalendar.exe --demo</code>。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。</p>
 <pre><code class="language-powershell">$wcal = &#39;.\src\Automation\bin\Debug\net10.0-windows\wcal.exe&#39;
@@ -2207,6 +2209,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.23 · 四个待办筛选</h4>
+<ul>
+<li>80 项契约、128 项核心、101 项经典 Outlook、620 项桌面检查通过。虚构来源覆盖今天含逾期、计划、旗标和紧急、已完成开关、双来源分别断开。普通 Outlook 写入保留外部归属属性。CLI 与 MCP 在同一隔离账户宿主中通过新增四种筛选与单独授权、撤销的检查。</li>
+<li>两区原加密会话只读恢复成功，地区与身份一致。中国大陆个人区可见与截图相符的目标清单。紧急状态的独立数据里同时存在已开启与已关闭两种值，必须解析内容。美国入口沿用旧版服务。未读取邮件或提交真实修改。</li>
+</ul>
 <h4>v0.1.3 · 正式发布</h4>
 <ul>
 <li><p>Windows x64 本机构建，零警告、零错误。运行包共 76,720,942 字节，SHA-256 为 <code>E61CD011440BC55B1BE1B95CD21A87C3AB8922CB2F6737ECCE330FD34B06D6F7</code>。源码包排除独立验证工具。已签署清单，GitHub 报告五件资产均已上传，逐件大小、摘要一致。匿名 Latest 指向 v0.1.3。标签与当时的 main 均为 <code>c7b6b77</code>。未执行候选版本下载、验收或升级演练。</p>

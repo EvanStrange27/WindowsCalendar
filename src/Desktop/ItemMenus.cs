@@ -15,7 +15,7 @@ internal static class ItemMenus
 
     internal static void Attach(FrameworkElement host, string id, long revision, string title,
         string source, bool calendar, bool editable, bool deletable, bool canMove, Action<EditorRequest> open,
-        bool completed = false, DateOnly? due = null, TaskPriority? priority = null, Func<bool>? active = null, bool inDay = false)
+        bool completed = false, DateOnly? due = null, TaskPriority? priority = null, Func<bool>? active = null)
     {
         var menu = new ContextMenu { FontFamily = WidgetFonts.Text, FontSize = 14, MinWidth = 178 };
         host.ContextMenu = menu;
@@ -43,9 +43,6 @@ internal static class ItemMenus
             menu.Items.Add(new Separator());
             Add(menu, completed ? "标记为未完成" : "标记为完成", completed ? "\uE7A7" : "\uE930",
                 () => open(request with { Completed = !completed }));
-            var day = Add(menu, inDay ? "从我的一天中移除" : "添加到我的一天", "\uE706",
-                () => open(request with { JoinDay = !inDay }));
-            day.ToolTip = "保留截止日期和提醒。今天截止或今天提醒的待办仍会显示在我的一天。";
             var dates = Add(menu, "截止日期", "\uE787");
             void Day(string label, int? days)
             {

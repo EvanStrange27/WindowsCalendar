@@ -144,13 +144,6 @@ internal static class OutlookWrite
     private static void SetTaskFields(object raw, ItemData? before, ItemData desired)
     {
         dynamic task = raw;
-        if (before?.MyDay != desired.MyDay)
-        {
-            using var accessor = new Lease(task.PropertyAccessor);
-            if (desired.MyDay is { } day)
-                accessor.Value.SetProperty(OutlookScan.MyDayProperty, day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-            else accessor.Value.DeleteProperty(OutlookScan.MyDayProperty);
-        }
         if (before?.Title != desired.Title) task.Subject = desired.Title;
         if (desired.Priority is { } level && before?.Priority != level) task.Importance = (int)level;
         if (before != null && before.Completed != desired.Completed) task.Complete = desired.Completed;
@@ -185,8 +178,6 @@ internal static class OutlookWrite
             var key = folder.Key;
             var change = attempt.Operation.Change;
             var desired = change.Data;
-            bool dayChanged = change.Baseline?.MyDay != desired.MyDay;
-            if (dayChanged) Require(desired.MyDay == null || desired.MyDay == DateOnly.FromDateTime(DateTime.Today));
             using var app = new Lease(connect());
             using var session = new Lease(app.Value.Session);
             VerifyAccount(session.Value, key);
@@ -252,7 +243,6 @@ internal static class OutlookWrite
                     Require(remaining!.SetEquals(ReadFolderIds(reopened.Value, token)));
                     return new(Delivery.Verified);
                 }
-                if (dayChanged) Require(OutlookScan.ReadMyDay((object)task.Value, requireKnown: true) == change.Baseline?.MyDay);
                 var comparison = ItemMerge.Compare(change.Baseline ?? prior.Data, desired, latest.Data);
                 if (comparison.HasConflict) return new(Delivery.Conflict, latest);
                 desired = comparison.Resolve()!;
@@ -287,7 +277,6 @@ internal static class OutlookWrite
             }
             using var saved = new Lease(session.Value.GetItemFromID(id, key.StoreId));
             RemoteItem actual = Read(saved.Value, key, id, desired.SourceId);
-            if (dayChanged) Require(OutlookScan.ReadMyDay((object)saved.Value, requireKnown: true) == desired.MyDay);
             return actual.Data == desired ? new(Delivery.Verified, actual) : new(Delivery.Uncertain);
         }
         catch (Exception error)

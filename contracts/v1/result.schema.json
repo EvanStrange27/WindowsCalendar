@@ -128,7 +128,8 @@
         "writable": {"type":"boolean"},
         "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
         "completed": {"type":"boolean"},
-        "myDay": {"type":"string","format":"date","description":"仅返回读取到的归属日。与本地今天一致才属于今天的「我的一天」。"},
+        "flagged": {"type":"boolean","description":"原清单的旗标。状态未知或不支持时省略。"},
+        "urgent": {"type":"boolean","description":"原清单的紧急闹钟标记。状态未知或不支持时省略。"},
         "priority": {"type":"string","enum":["low","normal","high"],"description":"待办优先级，仅在可读时返回。"},
         "dueDate": {
           "anyOf": [
@@ -196,7 +197,7 @@
           "items": {
             "type": "object",
             "properties": {
-              "provider": {"enum":["icloud","outlook"]},
+              "provider": {"enum":["icloud","outlook","reminders"]},
               "state": {"enum":["ready","disconnected","offline","notConfigured","error","syncing"]},
               "pending": {"type":"integer","minimum":0},
               "uncertain": {"type":"integer","minimum":0},

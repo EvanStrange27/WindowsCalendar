@@ -23,7 +23,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     private IEnumerable<Appointment> Events => book.Demo ? book.Events :
         book.CloudEvents.Where(e => scope!.Allows(SourceKind.ICloud, e.SourceId));
     private IEnumerable<Todo> Todos => book.Demo ? book.Tasks :
-        book.Tasks.Where(t => scope!.Allows(SourceKind.Outlook, t.SourceId));
+        book.Tasks.Where(t => scope!.Allows(t.IsReminder ? SourceKind.Reminders : SourceKind.Outlook, t.SourceId));
 
     public void ClearCursors() => cursors.Clear();
 
@@ -96,13 +96,13 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 IEnumerable<object> Providers()
                 {
                     if (!enabled) yield break;
-                    foreach (var kind in new[] { SourceKind.ICloud, SourceKind.Outlook })
+                    foreach (var kind in new[] { SourceKind.ICloud, SourceKind.Outlook, SourceKind.Reminders })
                     {
                         var sources = grants.Where(s => s.Kind == kind).ToArray();
-                        if (!book.Demo && sources.Length == 0) continue;
+                        if (book.Demo ? kind == SourceKind.Reminders : sources.Length == 0) continue;
                         yield return new
                         {
-                            provider = kind == SourceKind.ICloud ? "icloud" : "outlook",
+                            provider = kind switch { SourceKind.ICloud => "icloud", SourceKind.Reminders => "reminders", _ => "outlook" },
                             state = sources.Any(s => s.Refreshing) ? "syncing" :
                                 sources.Any(s => s.RefreshFailed) ? "error" : "ready",
                             pending = sources.Sum(s => s.Pending), uncertain = sources.Sum(s => s.Uncertain),
@@ -167,7 +167,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     DateOnly? from = args.TryGetProperty("dueFrom", out var lower) ? lower.Deserialize<DateOnly>() : null;
                     DateOnly? until = args.TryGetProperty("dueBefore", out var upper) ? upper.Deserialize<DateOnly>() : null;
                     if (from >= until) return Invalid();
-                    if (source != null && !(book.Demo ? source == TaskSource : scope!.Allows(SourceKind.Outlook, source)))
+                    if (source != null && !(book.Demo ? source == TaskSource : scope!.Allows(SourceKind.Outlook, source) ||
+                        scope.Allows(SourceKind.Reminders, source)))
                         return Missing();
                     rows = Tasks(args, from, until);
                     break;
@@ -230,7 +231,13 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         var query = Text(args, "query") ?? "";
         var undated = args.TryGetProperty("includeUndated", out var include)
             ? include.GetBoolean() : first == null && after == null;
-        return Todos.Where(t => !args.TryGetProperty("sourceId", out var source) || source.ValueEquals(t.SourceId ?? TaskSource))
+        var filter = Text(args, "smartList") switch
+        {
+            "today" => TaskFilter.Today, "scheduled" => TaskFilter.Scheduled,
+            "flagged" => TaskFilter.Flagged, "urgent" => TaskFilter.Urgent, _ => TaskFilter.All
+        };
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return Todos.Where(t => t.Matches(filter, today)).Where(t => !args.TryGetProperty("sourceId", out var source) || source.ValueEquals(t.SourceId ?? TaskSource))
             .Where(t => state == "all" || t.Completed == (state == "completed"))
             .Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Where(t => t.DueDate is { } d ? (first == null || d >= first) && (after == null || d < after) : undated)
@@ -258,9 +265,10 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         {
             ["kind"] = "task", ["id"] = task.Id, ["version"] = $"v{task.Revision}", ["sourceId"] = task.SourceId ?? TaskSource,
             ["title"] = Title(task.Title), ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
-            ["writable"] = CanModify(task.Id)
+            ["writable"] = !task.IsReminder && CanModify(task.Id)
         };
-        if (task.MyDay is { } day) data["myDay"] = day;
+        if (task.Flagged is { } flagged) data["flagged"] = flagged;
+        if (task.Urgent is { } urgent) data["urgent"] = urgent;
         if (task.Priority is { } priority) data["priority"] = priority.ToString().ToLowerInvariant();
         if (!task.UnresolvedReminder) data["remindAt"] = task.RemindAt;
         if (includeNotes) data["notes"] = Detail(task.Notes, 4096);

@@ -50,7 +50,7 @@ internal partial class ReviewWindow : Window
     private static string Label(ChangeField field) => field switch
     {
         ChangeField.Title => "标题", ChangeField.Notes => "备注", ChangeField.Location => "地点",
-        ChangeField.MyDay => "我的一天", ChangeField.Priority => "优先级", ChangeField.Schedule => "时间和提醒", ChangeField.Completion => "完成状态", _ => "记录"
+        ChangeField.Priority => "优先级", ChangeField.Schedule => "时间和提醒", ChangeField.Completion => "完成状态", _ => "记录"
     };
 
     private static string Value(ItemData? data, ChangeField field)
@@ -65,7 +65,6 @@ internal partial class ReviewWindow : Window
         if (data.ReminderMinutes != null) schedule += $"  提前 {data.ReminderMinutes} 分钟提醒";
         return field switch
         {
-            ChangeField.MyDay => data.MyDay?.ToString("yyyy/M/d") ?? "未加入",
             ChangeField.Priority => ReminderText.Priority(data.Priority),
             ChangeField.Title => data.Title, ChangeField.Location => data.Location ?? "无地点",
             ChangeField.Notes => data.Notes ?? "无备注", ChangeField.Schedule => schedule,

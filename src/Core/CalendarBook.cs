@@ -16,13 +16,27 @@ public sealed record Appointment(string Id, string Title, DateTimeOffset Start, 
 
 public enum TaskPriority { Low, Normal, High }
 
+public enum TaskFilter { All, Today, Scheduled, Flagged, Urgent }
+
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
     int Revision = 1, string List = "个人任务", string? Notes = null, DateTimeOffset? RemindAt = null,
-    string? SourceId = null, bool UnresolvedReminder = false, TaskPriority? Priority = null, DateOnly? MyDay = null,
-    DateTime? CreatedAt = null)
+    string? SourceId = null, bool UnresolvedReminder = false, TaskPriority? Priority = null,
+    DateTime? CreatedAt = null, bool? Flagged = null, bool? Urgent = null, bool IsReminder = false)
 {
-    public bool IsForDay(DateOnly day) => MyDay == day || DueDate == day ||
-        !UnresolvedReminder && RemindAt is { } at && DateOnly.FromDateTime(at.LocalDateTime) == day;
+    public bool Matches(TaskFilter filter, DateOnly today)
+    {
+        DateOnly? alarm = !UnresolvedReminder && RemindAt is { } at ? DateOnly.FromDateTime(at.LocalDateTime) : null;
+        return filter switch
+        {
+            TaskFilter.All => true,
+            TaskFilter.Today => DueDate == today || alarm == today ||
+                !Completed && (DueDate < today || DueDate == null && alarm < today),
+            TaskFilter.Scheduled => DueDate != null || alarm != null,
+            TaskFilter.Flagged => Flagged == true,
+            TaskFilter.Urgent => Urgent == true,
+            _ => false
+        };
+    }
 }
 
 public sealed record TaskPreview(string Id, int ExpectedRevision, bool Completed);
@@ -43,6 +57,11 @@ public sealed class CalendarBook
     public bool SubscriptionsPartial { get; private set; }
     private DateOnly subscriptionsFrom, subscriptionsUntil;
     public IReadOnlyList<Todo> Tasks { get; private set; } = [];
+    private IReadOnlyList<Todo> outlookTasks = [], reminderTasks = [];
+    private IReadOnlyDictionary<string, string> outlookLists = new Dictionary<string, string>();
+    private string? outlookSummary;
+    public IReadOnlyDictionary<string, string> ReminderLists { get; private set; } = new Dictionary<string, string>();
+    public DateTimeOffset? RemindersReadAt { get; private set; }
     public string? TaskList { get; private set; }
     public IReadOnlyDictionary<string, string> TaskLists { get; private set; } = new Dictionary<string, string>();
     public SnapshotStatus? TaskStatus { get; private set; }
@@ -116,19 +135,43 @@ public sealed class CalendarBook
         Dictionary<string, string>? lists = null)
     {
         if (Demo) throw new InvalidOperationException("Demo cannot display account data.");
-        Tasks = tasks.ToArray();
-        TaskList = list;
-        TaskLists = lists ?? [];
+        outlookTasks = tasks.ToArray();
+        outlookSummary = list;
+        outlookLists = lists ?? [];
+        CombineTasks();
         TaskStatus = status ?? new(DateTimeOffset.UtcNow);
     }
 
     public void ClearOutlookSnapshot()
     {
         if (Demo) throw new InvalidOperationException("Demo cannot clear account data.");
-        Tasks = [];
-        TaskList = null;
-        TaskLists = new Dictionary<string, string>();
+        outlookTasks = [];
+        outlookSummary = null;
+        outlookLists = new Dictionary<string, string>();
         TaskStatus = null;
+        CombineTasks();
+    }
+
+    // Refreshing either task provider must never replace the other provider's rows.
+    public void DisplayReminders(IEnumerable<Todo> tasks, IReadOnlyDictionary<string, string> lists,
+        DateTimeOffset? readAt)
+    {
+        var rows = tasks.ToArray();
+        if (Demo || rows.Any(t => !t.IsReminder || t.SourceId == null || !lists.ContainsKey(t.SourceId)) ||
+            rows.DistinctBy(t => t.Id).Count() != rows.Length || lists.Keys.Any(outlookLists.ContainsKey))
+            throw new InvalidOperationException("Invalid reminder snapshot.");
+        reminderTasks = rows;
+        ReminderLists = new Dictionary<string, string>(lists);
+        RemindersReadAt = readAt?.ToLocalTime();
+        CombineTasks();
+    }
+
+    private void CombineTasks()
+    {
+        Tasks = reminderTasks.Count == 0 ? outlookTasks : [.. outlookTasks, .. reminderTasks];
+        TaskLists = outlookLists.Concat(ReminderLists).ToDictionary();
+        TaskList = ReminderLists.Count == 0 ? outlookSummary :
+            TaskLists.Count == 1 ? TaskLists.Values.Single() : $"{TaskLists.Count} 个清单";
     }
 
     public CalendarBook(bool demo, DateOnly today)

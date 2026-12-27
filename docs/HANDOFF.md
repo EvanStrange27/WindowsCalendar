@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.23 · 四个待办筛选。** 从 `3e68ed8` 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、`dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false`、核心、Outlook、桌面检查和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 均通过。新源接入、预览打包和本机重启待后续一起完成。
+
 **[v0.1.3 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.3)**　标签与发布时的 main 指向 [c7b6b77](https://github.com/EvanStrange27/WindowsCalendar/commit/c7b6b775003c5b799031c28eafa596a9da3fe2c9)。累计 P6.19 至 P6.22，新增订阅的代理选项在链接输入区下方。工作区核对后将 main 快进，执行 `git tag -a v0.1.3`、`pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName` 及单标签推送。GitHub API 上传草稿后核对五件回执及 SHA-256，原样公开。匿名 Latest 已指向该版本。按要求免测，未下载或运行候选验收。已切回工作分支继续开发，下一步接入提醒事项和四种筛选，仅更新本机预览。
 
 **P6.22 · 已原位更新并重启到 [745a46e](https://github.com/EvanStrange27/WindowsCalendar/commit/745a46e49d436f65908ee8903ec84dc7a3c6e73d) 预览版。** 新增订阅选择系统代理后预选「由代理解析域名」，旧订阅维持原有选择。指定链接在隔离窗口添加和恢复时均成功。仅对可信代理启用，详见[同步约定](sync-contracts.md)和[验收清单](acceptance.md)。

@@ -168,8 +168,6 @@
                       <ComboBoxItem Content="普通"/>
                       <ComboBoxItem Content="高（重要）"/>
                     </ComboBox>
-                    <CheckBox x:Name="MyDay" Content="我的一天" Margin="12,0,0,0" VerticalAlignment="Center"
-                              ToolTip="只改变今天的归属标记，保留截止日期和提醒。"/>
                   </StackPanel>
                   <TextBlock x:Name="TaskHelp" Foreground="#66666E" Margin="0,10,0,0" TextWrapping="Wrap"
                     Visibility="Collapsed" Text="提醒使用本地时间，可单独设置。取消勾选可清除对应的日期或提醒。"/>

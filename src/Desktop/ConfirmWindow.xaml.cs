@@ -34,7 +34,6 @@ internal partial class ConfirmWindow : Window
             PlaceLabel.Visibility = Place.Visibility = Visibility.Collapsed;
             if (data.Notes == null) Details.Visibility = Visibility.Collapsed;
             Schedule.Text = data.Completed ? "已完成" : "未完成";
-            if (data.MyDay is { } day) Schedule.Text += $"  ·  我的一天 {day:M/d}";
             if (data.Priority != null) Schedule.Text += $"  ·  优先级{ReminderText.Priority(data.Priority)}";
             if (data.DueDate is { } date) Schedule.Text += $"  ·  {date:yyyy/M/d} 截止";
             if (data.RemindAt is { } remind) Schedule.Text += $"\n{remind.LocalDateTime:yyyy/M/d HH:mm:ss} 提醒";
@@ -44,7 +43,6 @@ internal partial class ConfirmWindow : Window
         {
             var fields = new List<string>();
             if (before.Title != data.Title) fields.Add("标题");
-            if (before.MyDay != data.MyDay) fields.Add(data.MyDay == null ? "移出我的一天" : "加入我的一天");
             if (before.Priority != data.Priority) fields.Add("优先级");
             if (before.Completed != data.Completed) fields.Add("完成状态");
             if (before.When != data.When) fields.Add("时间");

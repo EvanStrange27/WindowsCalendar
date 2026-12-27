@@ -45,6 +45,29 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <Style TargetType="ToggleButton">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="surface" Padding="4,3" Background="Transparent" CornerRadius="6">
+              <TextBlock x:Name="label" Text="{TemplateBinding Content}" HorizontalAlignment="Center"
+                         Foreground="{DynamicResource DayAccent}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="surface" Property="Background" Value="{DynamicResource Hover}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="surface" Property="Background" Value="#0564C8"/>
+                <Setter TargetName="label" Property="Foreground" Value="White"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
   </UserControl.Resources>
   <Grid>
     <Path Name="Paper" StrokeThickness="1"/>
@@ -53,30 +76,21 @@
         <Button DockPanel.Dock="Right" x:Name="More" FontSize="15" Content="⋯" ToolTip="设置与布局" AutomationProperties.Name="设置与布局"/>
         <Button DockPanel.Dock="Right" x:Name="Add" FontSize="19" Content="+" Padding="5,0"
           ToolTip="新建待办或日程" AutomationProperties.Name="新建待办或日程"/>
-        <Button DockPanel.Dock="Right" x:Name="Completed" FontSize="12" Margin="0,0,6,0"/>
-        <Button DockPanel.Dock="Right" x:Name="Filter" FontSize="12" Margin="0,0,4,0" MaxWidth="76"
+        <Button DockPanel.Dock="Right" x:Name="Completed" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Content="&#xE930;"/>
+        <Button DockPanel.Dock="Right" x:Name="Filter" FontSize="12" Margin="0,0,2,0" MaxWidth="54"
                 AutomationProperties.Name="按清单筛选" Visibility="Collapsed"/>
-        <TextBlock x:Name="Caption" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
-        <ToggleButton x:Name="TodayFilter" HorizontalAlignment="Left" VerticalAlignment="Center" Cursor="Hand"
-                      AutomationProperties.Name="我的一天" FontSize="13"
-                      ToolTip="汇总全部清单中已加入今天、今天截止或今天提醒的待办。再点一次返回。">
-          <ToggleButton.Template>
-            <ControlTemplate TargetType="ToggleButton">
-              <Border Name="surface" CornerRadius="6" Padding="6,3" Background="Transparent">
-                <TextBlock x:Name="label" Text="我的一天" Foreground="{DynamicResource DayAccent}"/>
-              </Border>
-              <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                  <Setter TargetName="surface" Property="Background" Value="{DynamicResource Hover}"/>
-                </Trigger>
-                <Trigger Property="IsChecked" Value="True">
-                  <Setter TargetName="surface" Property="Background" Value="#0564C8"/>
-                  <Setter TargetName="label" Property="Foreground" Value="White"/>
-                </Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </ToggleButton.Template>
-        </ToggleButton>
+        <TextBlock x:Name="Caption" MaxWidth="72" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
+          <StackPanel x:Name="SmartLists" Orientation="Horizontal">
+            <ToggleButton x:Name="TodayFilter" Content="今天" ToolTip="所有清单中今天截止、今天提醒或已经逾期的待办"/>
+            <Border Width="1" Background="{DynamicResource Line}" Margin="1,6"/>
+            <ToggleButton x:Name="ScheduledFilter" Content="计划" ToolTip="设置了截止日期或提醒时间的待办"/>
+            <Border Width="1" Background="{DynamicResource Line}" Margin="1,6"/>
+            <ToggleButton x:Name="FlaggedFilter" Content="旗标" ToolTip="标有旗标的提醒事项"/>
+            <Border Width="1" Background="{DynamicResource Line}" Margin="1,6"/>
+            <ToggleButton x:Name="UrgentFilter" Content="紧急" ToolTip="设有紧急闹钟的提醒事项"/>
+          </StackPanel>
+        </Viewbox>
       </DockPanel>
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Name="Rows"/>

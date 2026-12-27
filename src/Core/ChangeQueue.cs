@@ -18,7 +18,7 @@ public sealed record EventSpan(DateTimeOffset Start, DateTimeOffset End, string 
 public sealed record ItemData(string SourceId, string Title, string? Notes = null,
     DateOnly? DueDate = null, bool Completed = false, DateTimeOffset? RemindAt = null,
     EventSpan? When = null, string? Location = null, int? ReminderMinutes = null, bool UnresolvedReminder = false,
-    TaskPriority? Priority = null, DateOnly? MyDay = null)
+    TaskPriority? Priority = null)
 {
     // Outlook stores a date and a separate, zone-less local clock. Validate before preview
     // and again at delivery, including after a local time zone change.
@@ -47,7 +47,7 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
             if (Location != null || ReminderMinutes != null) throw new ChangeRejected("INVALID_INPUT");
             return;
         }
-        if (MyDay.HasValue || Completed || DueDate.HasValue || RemindAt.HasValue || When.End < When.Start ||
+        if (Completed || DueDate.HasValue || RemindAt.HasValue || When.End < When.Start ||
             !TimeZoneInfo.TryFindSystemTimeZoneById(When.Zone, out var zone))
             throw new ChangeRejected("INVALID_INPUT");
         if (When.AllDay)

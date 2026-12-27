@@ -250,9 +250,11 @@ ICS 与 CalDAV 使用独立的读取通道。只接受公网 DNS 名称的标准
 
 此版本按本机时区解释 Outlook 返回的无时区时刻，使用提醒日期当天的偏移。明确标记为 UTC 的值保留原瞬间。读取失败、时刻缺失、夏令时跳过或重复的本地时间显示「请在 Outlook 核对」。无法确认提醒状态时保持只读。截止日清空使用无日期值，关闭提醒只改开关。未修改的提醒不重写。提交前核对原字段，只改有差异的值。保存后从同一任务读回，手机通知需另验。
 
-[Outlook 重要性](https://learn.microsoft.com/en-us/office/vba/api/outlook.olimportance) 按低、普通、高显示。实测重要标记和高优先级共用高重要性表现，不另推断星标。[CommittedDay 线索](https://superuser.com/questions/1428502/how-to-view-ms-to-dos-my-day-tasks-in-ms-outlook-for-windows) 经本机只读对照验证，按日历日读取，不将其视为有时区的时刻。属性缺失或不支持时不推断。「我的一天」按钮在当前已选清单中合并归属日为今天、今天截止和本地今天提醒三种条件。同一来源与条目标识去重，完成项另按开关筛选。午夜随面板刷新。按钮只影响本机视图。
+[Outlook 重要性](https://learn.microsoft.com/en-us/office/vba/api/outlook.olimportance) 按低、普通、高显示。实测重要标记和高优先级共用高重要性表现，不另推断星标。开发预览暂停「我的一天」的读取、编辑和展示，旧版本存储中的可选属性在反序列化时忽略。任何普通编辑都不主动清除 Outlook 中的该属性。
 
-**P6.21 · 待办操作**　「我的一天」编辑使用经典 Outlook 的 [SetProperty](https://learn.microsoft.com/en-us/office/vba/api/outlook.propertyaccessor.setproperty) 和 [DeleteProperty](https://learn.microsoft.com/en-us/office/vba/api/outlook.propertyaccessor.deleteproperty)。归属日独立参与版本核对与合并，写入当日零点或移除该属性，保存后按原标识读回。属性不可确认时不得报告成功。今日截止和今日提醒继续参与本机筛选。创建时间只用于桌面排序，手动顺序按本机记录标识加密保存。桌面圆圈、条目菜单中的具体选择直接进入同一写入队列，核对修订号及当前来源，遇到草稿或冲突停止。删除保留确认与撤销期。完整表单仍可保存草稿，CLI 与 MCP 的授权与提交过程不变。
+**P6.23 · 待办筛选**　参照 [Apple 智能列表](https://support.apple.com/zh-cn/guide/iphone/iphe882772ed/ios)。「今天」取今天截止、本机今天提醒或逾期未完成。无截止日时才用已经过去的提醒日判断逾期。「计划」取有截止日或可确认提醒时刻的待办。「旗标」和「紧急」各自只匹配实际为真的标记，不从优先级、名称或已存在的闹钟数据推断。同一来源与条目标识去重，完成项按开关显示。四项互斥，再点一次恢复原清单。午夜随面板刷新。桌面和自动化共用同一判断。
+
+**桌面操作**　创建时间只用于桌面排序，手动顺序按本机记录标识加密保存。桌面圆圈、条目菜单中的具体选择直接进入同一写入队列，核对修订号及当前来源，遇到草稿或冲突停止。删除保留确认与撤销期。完整表单仍可保存草稿，CLI 与 MCP 的授权与提交过程不变。
 
 ## 🔀 冲突和恢复
 

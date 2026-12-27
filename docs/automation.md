@@ -34,7 +34,7 @@ codex mcp get windowscalendar-demo
 
 定时日程的 `when` 提供带偏移的 `start` 和 `timeZone`，可省略 `end` 表示时间点。更新时若提供 `when`，需要完整替换该对象。仅修改标题等其他字段应省略整个 `when`。查询包括起点，排除右边界。全天日程仍用日期范围。
 
-可读时返回 `priority`（`high`、`normal`、`low`）和 `myDay`（归属日）。只有 `myDay` 等于本机今天才标为「我的一天」。字段缺失时不要从标题、截止日或提醒推断。这两个字段只供助手读取。移动入口仅在桌面，CLI 和 MCP 不能跨来源修改。
+`task_list` 可传 `smartList`，取 `today`（含未完成的逾期项）、`scheduled`、`flagged` 或 `urgent`。与清单、日期和状态条件取交集。可读时分别返回 `priority`、`flagged`、`urgent`，三者独立。缺失表示未知或不支持。原归属日已暂停返回。iCloud 提醒事项来源标记为 `reminders`，需单独授权，自动化仅读取。移动入口仅在桌面。
 
 ### 本地演示
 

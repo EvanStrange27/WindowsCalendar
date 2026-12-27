@@ -90,7 +90,7 @@ internal partial class AccessWindow : Window
         var granted = scope.Granted.Select(s => s.Id).ToHashSet();
         foreach (var source in choices)
         {
-            var provider = source.Kind == SourceKind.ICloud ? "iCloud" : "Outlook";
+            var provider = source.Kind switch { SourceKind.ICloud => "iCloud", SourceKind.Reminders => "提醒事项", _ => "Outlook" };
             string name = $"{provider}  ›  {source.DisplayName}";
             bool unique = grantable.ContainsKey(source.Id);
             var box = new CheckBox { Content = new TextBlock { Text = unique ? name : name + "（重名，请先区分）",

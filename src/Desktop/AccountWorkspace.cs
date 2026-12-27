@@ -242,7 +242,7 @@ internal sealed partial class AccountWorkspace : IDisposable
                 tasks.AddRange(result.Tasks.Select(item =>
                     new Todo(item.SessionId(key), item.Title, item.DueDate, item.Completed, List: label,
                         SourceId: key, RemindAt: item.RemindAt, UnresolvedReminder: item.UnresolvedReminder,
-                        Priority: item.Priority, MyDay: item.MyDay, CreatedAt: item.CreatedAt)));
+                        Priority: item.Priority, CreatedAt: item.CreatedAt)));
             }
             book.DisplayOutlookSnapshot(Summary(names), tasks, lists: names);
             return;
@@ -273,7 +273,7 @@ internal sealed partial class AccountWorkspace : IDisposable
         {
             var d = row.Value.Data;
             return new Todo(row.Id.ToString("N"), d.Title, d.DueDate, d.Completed, checked((int)row.Revision),
-                taskNames[d.SourceId], d.Notes, d.RemindAt, d.SourceId, d.UnresolvedReminder, d.Priority, d.MyDay, row.Value.Link?.Base.CreatedAt);
+                taskNames[d.SourceId], d.Notes, d.RemindAt, d.SourceId, d.UnresolvedReminder, d.Priority, row.Value.Link?.Base.CreatedAt);
         });
         book.DisplayOutlookSnapshot(Summary(taskNames), tasks, StatusFor(taskSources.Values), new(taskNames));
     }
