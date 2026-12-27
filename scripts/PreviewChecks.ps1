@@ -25,7 +25,7 @@ function Assert-CalendarIcons([string]$Directory) {
 function Test-BuiltPreview {
     param(
         [string]$Zip, [string]$Sha, [hashtable]$Files, [string]$Revision, [string]$AppVersion,
-        [switch]$WithCodex
+        [switch]$WithCodex, [switch]$StartupOnly
     )
     if ($Revision -cnotmatch '^[0-9a-f]{40}$' -or $Sha -cnotmatch '^[0-9A-F]{64}$' -or !$Files.Count) {
         throw 'Missing local build identity'
@@ -68,6 +68,20 @@ function Test-BuiltPreview {
         if ((Get-Item -LiteralPath "$target/$name").VersionInfo.ProductVersion -cne "$AppVersion+$Revision") {
             throw "Build revision mismatch in $name"
         }
+    }
+    if ($StartupOnly) {
+        # Recheck all package hashes and versions above. Run just startup and any
+        # remaining integration checks on this new, isolated local extraction.
+        Assert-CalendarIcons $target
+        $probe = Start-Process -FilePath "$target/WindowsCalendar.exe" -ArgumentList '--check-installation' -WindowStyle Hidden -PassThru
+        if (!$probe.WaitForExit(30000) -or $probe.ExitCode -ne 0) { throw 'Offline installation check failed' }
+        $parameters = @('-NoProfile','-File',"$PSScriptRoot/Test-Automation.ps1",
+            '-Configuration','Release','-PreviewDirectory',$target)
+        pwsh @parameters -ExerciseLifecycle
+        pwsh @parameters -ExerciseScope
+        . "$PSScriptRoot/LauncherChecks.ps1"
+        Test-PreviewLauncher $target
+        return
     }
     Test-PackagedApps -Target $target -Work $base -Revision $Revision -AppVersion $AppVersion -WithCodex:$WithCodex
 }

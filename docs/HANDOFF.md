@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.27 · 补验启动。** 在 `26a0534` 运行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，离线套件及 CLI、MCP、Codex 审批通过，启动检查发现 DPI 回退。用 GetWindowDpiAwarenessContext 对比原版 4 和预览 2。将安装自检的 WPF 加载移出 Main，隔离构建和演示进程复测面板与设置均为 4。原程序未动。下一步用 `-SelfContained -VerifyStartup` 重新核对包、离线自检和余下的启动、范围及托盘检查。该参数只供本机补验，不能用于正式候选。
+
 **P6.27 · 备忘录和统一外观。** 接续 `c57c358`。账户窗口默认选择 iCloud 账户 1，加密存档替代本机入口，旧文件保留。支持离线草稿、版本检查、保留元数据的编辑、局部修改、单独检查移至最近删除和新建文件夹。三窗统一工具栏和文字大小，重绘备忘录工具图标并检查设置浅深色。执行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false`、Desktop.Tests.dll（另用 `--render-reminders` 检查虚构界面），1240 项通过。Python `-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 34 项通过，`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 24 个工具的 94 项通过。未改公共接口。下一步合并构建和验证，备份并原位更新，再用获准的随机测试笔记核对真实写入。
 
 **P6.27 · 桌面和更新。** 接续 `eafb20a`。精简托盘，增加日期直达、整点避让、窗口小图标与日期绘制，设置使用分组导航。手动检查可确认下载、验签、备份变化的文件并重启。用仓库 SDK 运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和隔离的 Desktop.Tests.dll，通过 1220 项。运行 `dotnet run --project tests/Updater.Tests` 与 Core.Tests（同样使用隔离目录、关闭 NuGetAudit），93 和 128 项通过。WindowsCalendar.exe --check-installation 返回 0。旧的 UI 自动化找不到分页控件，已补页签导航，等预览复测。未对真实安装执行正式版升级。下一步接入备忘录离线存档、云端编辑和文件夹，统一三窗样式，执行预览。

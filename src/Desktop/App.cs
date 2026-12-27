@@ -41,20 +41,25 @@ internal sealed partial class App : Application
     private bool exiting;
     private bool restarting;
 
+    // Loading WPF controls in Main's JIT prologue can lock the process into system DPI
+    // before SetHighDpiMode runs. Keep the offline resource probe out of that path.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static int CheckInstallation()
+    {
+        // Exercise the installed runtime and WPF resources without opening user data or any provider.
+        using var check = new UpdateCheck();
+        var test = new SettingsWindow(new(), new CalendarBook(true, DateOnly.FromDateTime(DateTime.Today)), false,
+            () => { }, () => { }, () => { }, () => { }, () => { }, check, default);
+        test.Close();
+        return 0;
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
         System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
         if (args.FirstOrDefault() == "--apply-update") return UpdateHelper.Run(args);
-        if (args is ["--check-installation"])
-        {
-            // Exercise the installed runtime and WPF resources without opening user data or any provider.
-            using var check = new UpdateCheck();
-            var test = new SettingsWindow(new(), new CalendarBook(true, DateOnly.FromDateTime(DateTime.Today)), false,
-                () => { }, () => { }, () => { }, () => { }, () => { }, check, default);
-            test.Close();
-            return 0;
-        }
+        if (args is ["--check-installation"]) return CheckInstallation();
         bool demo = args.Contains("--demo");
         using var gate = new Mutex(false, DesktopPipe.Name(demo),
             new NamedWaitHandleOptions { CurrentSessionOnly = true, CurrentUserOnly = true });

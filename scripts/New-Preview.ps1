@@ -1,11 +1,14 @@
 #requires -Version 7.5
 # Local Windows packages only. No tag, upload, signing key or account access.
 [CmdletBinding()]
-param([switch]$VerifyApps, [switch]$VerifyCodex, [switch]$SelfContained, [switch]$Stable)
+param([switch]$VerifyApps, [switch]$VerifyCodex, [switch]$VerifyStartup, [switch]$SelfContained, [switch]$Stable)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
     throw 'Run this script in Windows x64 PowerShell.'
+}
+if ($VerifyStartup -and ($Stable -or $VerifyApps -or $VerifyCodex)) {
+    throw 'Use -VerifyStartup only for a targeted local preview follow-up'
 }
 if ($Stable) {
     $SelfContained = $true
@@ -48,7 +51,7 @@ try {
     $env:DOTNET_NOLOGO = '1'
     $env:NUGET_CERT_REVOCATION_MODE = 'offline'
     $buildArgs = @('-Configuration', 'Release')
-    if ($Stable -or $VerifyApps -or $VerifyCodex) { $buildArgs += '-BuildOnly' }
+    if ($Stable -or $VerifyApps -or $VerifyCodex -or $VerifyStartup) { $buildArgs += '-BuildOnly' }
     pwsh -NoProfile -File ./scripts/Build-WindowsCalendar.ps1 @buildArgs
     $dotnet = if (Test-Path .tools/dotnet/dotnet.exe) { (Resolve-Path .tools/dotnet/dotnet.exe).Path } else { 'dotnet' }
     $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.VersionPrefix
@@ -271,10 +274,10 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
     $sha = (Get-FileHash -LiteralPath $zip).Hash
     "$sha  $([IO.Path]::GetFileName($zip))" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
-    if ($VerifyApps -or $VerifyCodex) {
+    if ($VerifyApps -or $VerifyCodex -or $VerifyStartup) {
         . "$PSScriptRoot/PreviewChecks.ps1"
         Test-BuiltPreview -Zip $zip -Sha $sha -Files $hashes -Revision (git rev-parse HEAD) -AppVersion $version `
-            -WithCodex:$VerifyCodex
+            -WithCodex:$VerifyCodex -StartupOnly:$VerifyStartup
     } elseif (!$Stable) {
         # Basic previews have no runtime pass. Check the archive here only in that mode.
         if ((& "$stage/wcal.exe" --version) -ne $version) { throw 'CLI version mismatch' }
