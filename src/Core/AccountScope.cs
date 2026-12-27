@@ -3,7 +3,8 @@ namespace WindowsCalendar.Core;
 // Local IDs and display labels only. Never include a provider key, prior target or credential.
 public sealed record AccessSource(string Id, string Name, SourceKind Kind, bool IsDefault, DateTimeOffset LastRead,
     int Pending = 0, int Uncertain = 0, bool CanWrite = false, bool Refreshing = false,
-    bool RefreshFailed = false, bool HasDuplicateName = false, string? Label = null, bool SupportsDelete = false)
+    bool RefreshFailed = false, bool HasDuplicateName = false, string? Label = null, bool SupportsDelete = false,
+    string? AccountId = null, string? AccountLabel = null)
 {
     // Only Name and the local binding are persisted. Labels can change as accounts reconnect.
     public string DisplayName => Label ?? Name;
@@ -29,7 +30,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     public IReadOnlyList<AccessSource> Granted => grants.Values.Select(WithRefreshState).ToArray();
 
     private static bool SameTarget(AccessSource a, AccessSource b) =>
-        a.Id == b.Id && a.Kind == b.Kind && a.Name == b.Name;
+        a.Id == b.Id && a.Kind == b.Kind && a.Name == b.Name && a.AccountId == b.AccountId;
 
     public IReadOnlyDictionary<string, AccessSource> Grantable
     {
@@ -51,7 +52,8 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         var live = Grantable;
         if (chosen.Count == 0 || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
             chosen.Any(s => !live.TryGetValue(s.Id, out var item) || !SameTarget(s, item) || s.DisplayName != item.DisplayName) ||
-            write?.Any(id => !chosen.Any(s => s.Id == id && s.Kind != SourceKind.Reminders && s.CanWrite && live[id].CanWrite &&
+            write?.Any(id => !chosen.Any(s => s.Id == id && s.CanWrite && live[id].CanWrite &&
+                (s.Kind is not (SourceKind.Reminders or SourceKind.Notes) || s.AccountId != null) &&
                 s.IsDefault == live[id].IsDefault)) == true ||
             delete?.Any(id => write?.Contains(id) != true || !live[id].SupportsDelete ||
                 !chosen.Any(s => s.Id == id && s.SupportsDelete)) == true)
@@ -133,15 +135,19 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         if (grants.Count == 0) return false;
         return tool switch
         {
-            "agenda_list" or "source_list" => true,
-            "sync_refresh" => pull != null,
+            "source_list" => true,
+            "agenda_list" => grants.Values.Any(s => s.Kind != SourceKind.Notes),
+            "sync_refresh" => pull != null && grants.Values.Any(s => s.Kind != SourceKind.Notes),
+            "note_list" or "note_get" or "note_folders" => grants.Values.Any(s => s.Kind == SourceKind.Notes),
+            "note_create" or "note_update" => grants.Values.Any(s => s.Kind == SourceKind.Notes && CanWrite(s.Id)),
+            "note_delete" => grants.Values.Any(s => s.Kind == SourceKind.Notes && CanDelete(s.Id)),
             "task_list" or "task_get" => grants.Values.Any(s => s.Kind is SourceKind.Outlook or SourceKind.Reminders),
             "event_list" or "event_get" => grants.Values.Any(s => s.Kind == SourceKind.ICloud),
             "task_create" or "task_update" or "task_complete" or "task_reopen" =>
-                grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanWrite(s.Id)),
+                grants.Values.Any(s => s.Kind is SourceKind.Outlook or SourceKind.Reminders && CanWrite(s.Id)),
             "event_create" or "event_update" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
             "event_delete" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanDelete(s.Id)),
-            "task_delete" => grants.Values.Any(s => s.Kind == SourceKind.Outlook && CanDelete(s.Id)),
+            "task_delete" => grants.Values.Any(s => s.Kind is SourceKind.Outlook or SourceKind.Reminders && CanDelete(s.Id)),
             "change_apply" or "change_status" => HasWrite,
             _ => false
         };
@@ -150,12 +156,12 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     internal IEnumerable<string> Capabilities(AccessSource source)
     {
         yield return "read";
-        if (Notes) yield return "readNotes";
+        if (Notes && source.Kind != SourceKind.Notes) yield return "readNotes";
         if (Locations && source.Kind == SourceKind.ICloud) yield return "readLocation";
         if (!CanWrite(source.Id)) yield break;
         yield return "create";
         yield return "update";
         if (CanDelete(source.Id)) yield return "delete";
-        if (source.Kind == SourceKind.Outlook) { yield return "complete"; yield return "reopen"; }
+        if (source.Kind is SourceKind.Outlook or SourceKind.Reminders) { yield return "complete"; yield return "reopen"; }
     }
 }

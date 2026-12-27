@@ -182,7 +182,7 @@ public sealed partial class CalendarCard
         for (int i = 0; i < days; i++)
         {
             var day = next[i];
-            var label = Text(wide ? day.ToString("dddd", Dates.Chinese) : "明天", 12, muted, FontWeights.Normal);
+            var label = DayLabel(day, wide ? day.ToString("dddd", Dates.Chinese) : "明天", 12, FontWeights.Normal);
             string dayTip = showLunar
                 ? day.ToString("M月d日") + " " + Dates.LunarDate(day) + "的全部日程"
                 : day.ToString("M月d日") + "的全部日程";

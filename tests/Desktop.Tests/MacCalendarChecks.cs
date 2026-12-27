@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -42,6 +43,8 @@ internal static class MacCalendarChecks
     }
 
     private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    private static void Toggle(CheckBox box) =>
+        ((System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.CheckBoxAutomationPeer(box)).Toggle();
     private static void Choose(MenuItem item) => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 
     internal static void Run(Action<bool, string> check, string? path)
@@ -236,7 +239,11 @@ internal static class MacCalendarChecks
         check(window.SelectedDay == new DateTime(2032, 3, 29), "Partial touchpad delta waits for the rest of the gesture");
         Wheel(-60);
         check(window.SelectedDay == new DateTime(2032, 4, 29), "A full wheel notch advances one month");
-        window.GoTo(DateTime.Today);
+        window.ChangePeriod(CalendarWindow.Period.Year, new DateTime(2032, 4, 29));
+        Render(window, width: 1180, height: 860);
+        Wheel(-120);
+        check(window.SelectedDay == new DateTime(2033, 4, 29), "A full-year viewport pages into the next year");
+        window.ChangePeriod(CalendarWindow.Period.Month, DateTime.Today);
         state.Theme = ThemePreference.Dark;
         window.RefreshData();
         Render(window, path, "dark", 780, 520);
@@ -253,6 +260,7 @@ internal static class MacCalendarChecks
             "Privacy clears content and invalidates detached commands");
         window.Close();
         SourceChecks(check, path);
+        DisplayChecks(check, path);
     }
 
     private static void SourceChecks(Action<bool, string> check, string? path)
@@ -331,10 +339,44 @@ internal static class MacCalendarChecks
             var readOnly = book.Events.Single(e => e.Title == "只读日程");
             calendar.PreviewRange(date.AddHours(10), date.AddHours(12), readOnly, false);
             check(opened.Count == 4, "A read-only calendar does not offer a rescheduling preview");
+            Click(calendar.ClearSearch);
+            Render(calendar, path, "inspector", 1180, 800);
+            var workButton = Descendants<Button>(calendar.Page).First(b => b.Tag is Appointment e && e.Id == writable.Id);
+            Click(workButton);
+            Render(calendar, path, "inspector-selected", 1180, 800);
+            check(opened.Count == 4 && Descendants<TextBlock>(calendar.Page).Any(b => b.Text == writable.Location),
+                "A wide day view opens an inline inspector before editing");
+            var edit = Descendants<Button>(calendar.Page).Single(b => AutomationProperties.GetName(b) == "编辑日程");
+            Click(edit);
+            check(opened.Count == 5 && opened.Last().Id == writable.Id && opened.Last().StartEditing,
+                "Inline edit targets the inspected writable event");
+            CheckBox Group(int index) => calendar.CalendarSources.Children.OfType<DockPanel>().ElementAt(index)
+                .Children.OfType<CheckBox>().Single();
+            var work = calendar.CalendarSources.Children.OfType<CheckBox>().Single(c =>
+                c.Tag is CalendarSourceRow row && row.Id == writable.SourceId);
+            work.IsChecked = false;
+            Click(work);
+            Render(calendar, width: 1180, height: 800);
+            Click(edit);
+            Click(workButton);
+            check(Group(0).IsChecked == null && Group(1).IsChecked == true && opened.Count == 5 &&
+                !Descendants<TextBlock>(calendar.Page).Any(b => b.Text.Contains(writable.Title)) &&
+                owner.CalendarActions(writable.Id).Edit && book.Events.Count == 10,
+                "Hiding a source clears inspector and stale actions without revoking permissions or losing data");
+            Toggle(Group(0));
+            check(Group(0).IsChecked == true && state.CalendarDisplay.Visible(writable.SourceId),
+                "Clicking a mixed account restores its full group");
+            Toggle(Group(0));
+            check(Group(0).IsChecked == false && state.CalendarDisplay.Events(book, date).Single().Id == readOnly.Id,
+                "Account display choices isolate same-named calendars and read-only calendars");
+            var fold = calendar.CalendarSources.Children.OfType<DockPanel>().First().Children.OfType<Button>().Single();
+            Click(fold);
+            check(calendar.CalendarSources.Children.OfType<CheckBox>().Single().IsChecked == true && Group(0).IsChecked == false,
+                "Folding an account leaves its check state intact");
             state.Paused = true;
             calendar.RefreshData();
             calendar.PreviewRange(date.AddHours(10), date.AddHours(12), null, false);
-            check(opened.Count == 4 && calendar.Page.Children.Count == 0, "Pause cancels a pending time selection");
+            check(opened.Count == 5 && calendar.Page.Children.Count == 0, "Pause cancels a pending time selection");
             calendar.Close();
         }
         finally
@@ -342,5 +384,186 @@ internal static class MacCalendarChecks
             foreach (var file in root.EnumerateFiles()) file.Delete();
             root.Delete();
         }
+    }
+
+    private static void DisplayChecks(Action<bool, string> check, string? path)
+    {
+        var root = Directory.CreateTempSubdirectory("WindowsCalendar-Display-");
+        try
+        {
+            var store = new SavedConnections(root.FullName);
+            var date = new DateTime(2032, 12, 30);
+            var first = DateOnly.FromDateTime(date);
+            var state = new PanelState { Theme = ThemePreference.Light, CalendarDisplay = new CalendarVisibility(store) };
+            var book = new CalendarBook(false, first);
+            const string feed = "ics:holiday-fixture", project = "fixture-office-calendar";
+            var start = new DateTimeOffset(date, TimeSpan.Zero);
+            var rest = new Appointment("rest", "新年假期", start, start.AddDays(2), feed, "地区节假日", true, "#77BE52")
+                { Holiday = HolidayKind.DayOff, DayMarkColor = "#417842" };
+            var work = rest with { Id = "work", Title = "示例补班", Start = rest.End, End = rest.End.AddDays(1),
+                Holiday = HolidayKind.Workday, DayMarkColor = "#4B75C4" };
+            var projectEvent = new Appointment("project", "整理项目清单", date.AddHours(9), date.AddHours(10), project, "项目");
+            book.DisplayCalendarSnapshot([projectEvent], 0, first.AddDays(-30), first.AddDays(181));
+            book.DisplaySubscriptions([rest, work], first.AddDays(-30), first.AddDays(181), DateTimeOffset.UtcNow, false);
+            var pending = new Todo("pending", "取样品", first, List: "样例", SourceId: "sample", IsReminder: true);
+            book.DisplayReminders([pending, pending with { Id = "ready", Title = "留样", Completed = true },
+                pending with { Id = "undated", DueDate = null }, pending with { Id = "alarm", Title = "确认时间", RemindAt = date.AddHours(13) }],
+                new Dictionary<string, string> { ["sample"] = "样例" }, DateTimeOffset.UtcNow);
+            var window = new CalendarWindow(book, state, null, _ => { }, () => { }, date);
+            CheckBox Source(string id) => window.CalendarSources.Children.OfType<CheckBox>().Single(c =>
+                c.Tag is CalendarSourceRow row && row.Id == id);
+            var display = state.CalendarDisplay;
+            check(display.Reminders(book).Count() == 2 && display.Reminders(book).Single(r => !r.AllDay).Start.LocalDateTime.Hour == 13 &&
+                book.Events.Count == 3, "Scheduled reminders project dates and times without copying undated tasks into the calendar");
+            Toggle(window.CalendarSources.Children.OfType<CheckBox>().Single(c => c.Tag as string == "completed"));
+            check(display.Reminders(book).Count() == 3 && book.Tasks.Count == 4, "Completed reminders have a separate display switch");
+            display.BeginWeekOnMonday(true);
+            Render(window);
+            check(Descendants<TextBlock>(window.Page).First().Text == "周一" &&
+                Descendants<TextBlock>(window.MiniGrid).First().Text == "一" && new CalendarVisibility(store).MondayFirst,
+                "Calendar and sidebar follow the saved first weekday");
+            display.BeginWeekOnMonday(false);
+            foreach (var period in new[] { CalendarWindow.Period.Month, CalendarWindow.Period.Week, CalendarWindow.Period.Day })
+            {
+                window.ChangePeriod(period, date);
+                Render(window, path, "holiday-" + period, 1180, 800);
+                var markers = Descendants<TextBlock>(window.Page).Where(t => t.Text is "休" or "班").ToArray();
+                check(markers.Count(t => t.Text == "休") == 2 && markers.Count(t => t.Text == "班") == 1 &&
+                    markers.All(t => t.Foreground == Palette.Color(t.Text == "休" ? "#417842" : "#4B75C4")),
+                    "Visible day markers honor the exclusive end, year boundary and user colors in " + period);
+            }
+            window.ChangePeriod(CalendarWindow.Period.Day, date);
+            Render(window, path, "holiday-compact", 780, 520);
+            check(Descendants<Button>(window.Page).Where(b => b.Tag is DateTime).Select(b => ((DateTime)b.Tag).DayOfWeek)
+                .SequenceEqual(Enum.GetValues<DayOfWeek>()), "A narrow day strip preserves a Sunday-first week");
+            Click(window.Jump);
+            window.DateText.Text = "12月29日";
+            Click(window.JumpGo);
+            check(window.SelectedDay == date.AddDays(-1), "Jump accepts a date in the focused year");
+            window.ChangePeriod(CalendarWindow.Period.Year, date);
+            Render(window, path, "holiday-year", 1180, 800);
+            check(Descendants<TextBlock>(window.Page).Count(t => t.Text == "休") == 2 &&
+                !Descendants<TextBlock>(window.Page).Any(t => t.Text == "班"), "The year shows only markers in this year");
+            window.ChangePeriod(CalendarWindow.Period.Month, date);
+            window.Search.Text = "新年";
+            Toggle(Source(feed));
+            Render(window);
+            check(!Descendants<TextBlock>(window.Page).Concat(Descendants<TextBlock>(window.MiniGrid)).Any(t => t.Text is "休" or "班") &&
+                !window.Results.Children.OfType<Button>().Any() && book.SubscriptionsReadAt != null,
+                "Sidebar hiding removes search, month and mini-month markers while keeping the feed connected");
+            Click(window.ClearSearch);
+            Click(window.ShowList);
+            check(window.Results.Children.OfType<Button>().Count() == 4, "List includes all visible upcoming calendar and reminder entries");
+            Toggle(Source(CalendarVisibility.Scheduled));
+            check(window.Results.Children.OfType<Button>().Single().Tag is Appointment { Id: "project" } &&
+                book.Tasks.Count == 4 && book.ReminderLists.Count == 1, "Hiding reminders does not disconnect a task list");
+            Toggle(Source(project));
+            check(!window.Results.Children.OfType<Button>().Any() && !display.Events(book, date).Any() &&
+                !display.Reminders(book).Any() && book.Events.Count == 3, "It is valid to hide every visible calendar");
+            var savedInstant = book.SubscriptionsReadAt;
+            book.ClearCalendarSnapshot();
+            window.RefreshData();
+            window.Close();
+            var reloaded = new CalendarVisibility(store);
+            check(!reloaded.Visible(project) && !reloaded.Visible(feed) && reloaded.CompletedReminders &&
+                reloaded.Visible("brand-new") && !reloaded.Visible(CalendarVisibility.Scheduled) &&
+                book.SubscriptionsReadAt == savedInstant, "Encrypted display preferences survive temporary missing sources and a restart");
+            check(!System.Text.Json.JsonSerializer.Serialize(state).Contains(project) &&
+                !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(root.FullName, "calendar-display.dpapi"))).Contains(project),
+                "Calendar identities stay out of panel preferences and are encrypted on disk");
+            book.DisplayCalendarSnapshot([projectEvent], 0, first.AddDays(-30), first.AddDays(181));
+            state.CalendarDisplay = reloaded;
+            window = new CalendarWindow(book, state, null, _ => { }, () => { }, date);
+            check(Source(project).IsChecked == false && Source(feed).IsChecked == false, "Reopened window restores source checks");
+            Choose(Source(project).ContextMenu.Items.OfType<MenuItem>().Single(m => m.Header as string == "仅显示此日历"));
+            check(reloaded.Events(book, date).Single().Id == projectEvent.Id && !reloaded.Reminders(book).Any(),
+                "Show only keeps the selected source and resets no connections");
+            Choose(Source(project).ContextMenu.Items.OfType<MenuItem>().Single(m => m.Header as string == "显示全部日历"));
+            check(reloaded.Events(book, date).Length == 3 && reloaded.Reminders(book).Count() == 3, "Restore all including reminder overlay");
+            window.Close();
+            var preferenceFile = Path.Combine(root.FullName, "calendar-display.dpapi");
+            byte[] invalid = [0, 1, 2, 3];
+            File.WriteAllBytes(preferenceFile, invalid);
+            var temporary = new CalendarVisibility(store);
+            temporary.Show([project], false);
+            check(temporary.Warning != null && !temporary.Visible(project) &&
+                File.ReadAllBytes(preferenceFile).SequenceEqual(invalid), "A damaged display file stays intact while filters work in memory");
+            VerifyPanels(check, root);
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static void VerifyPanels(Action<bool, string> check, DirectoryInfo root)
+    {
+        var today = DateTime.Today;
+        var book = new CalendarBook(true, DateOnly.FromDateTime(today));
+        using var store = new WorkspaceStore(Path.Combine(root.FullName, "projection.sqlite"));
+        var model = new DemoWorkspace(book, store);
+        var state = new PanelState { Theme = ThemePreference.Light };
+        var panel = new PanelWindow(book, state, () => { }, false, notes: new NotesStore(Path.Combine(root.FullName, "notes")));
+        var agenda = new AgendaWindow(model, () => { }) { CalendarDisplay = state.CalendarDisplay };
+        try
+        {
+            agenda.Open(new());
+            int rows = agenda.Items.Children.OfType<Button>().Count();
+            var previous = agenda.Items.Children.OfType<Button>().First(b => AutomationProperties.GetName(b).Contains("开放日"));
+            Click(previous);
+            check(agenda.Form.Visibility == Visibility.Visible, "Open a visible agenda row before changing the calendar filter");
+            int hidden = book.Events.Count(e => e.SourceId == DemoWorkspace.Work);
+            var oldPanel = panel.Content;
+            state.CalendarDisplay.Show([DemoWorkspace.Work], false);
+            Click(previous);
+            check(agenda.Form.Visibility != Visibility.Visible, "Hiding a source clears its saved agenda form and ignores a stale row");
+            check(oldPanel != panel.Content && agenda.Items.Children.OfType<Button>().Count() == rows - hidden &&
+                book.Events.Count == 6 && book.Tasks.Count == 4, "Sidebar immediately refreshes open panels and agenda without changing the book");
+            agenda.Search.Text = "展览";
+            check(!agenda.Items.Children.OfType<Button>().Any(b => AutomationProperties.GetName(b).Contains("开放日")),
+                "Agenda search cannot reintroduce hidden appointments");
+            for (int layout = 0; layout <= 5; layout++)
+            {
+                state.Layout = layout;
+                panel.RenderAt(today.AddHours(8));
+                var view = (Viewbox)panel.Content!;
+                panel.Content = null;
+                view.Measure(panel.LogicalSize);
+                view.Arrange(new Rect(panel.LogicalSize));
+                view.UpdateLayout();
+                check(!Descendants<TextBlock>(view).Any(t => t.Text.Contains("开放日") || t.Text.Contains("设计评审")),
+                    "Widget projection keeps hidden all-day and timed entries out of layout " + layout);
+            }
+            state.CalendarDisplay.ShowAll();
+            check(agenda.Items.Children.OfType<Button>().Any(b => AutomationProperties.GetName(b).Contains("开放日")),
+                "Showing all restores matches while the agenda search is active");
+            Click(agenda.Items.Children.OfType<Button>().First(b => AutomationProperties.GetName(b).Contains("开放日")));
+            agenda.Subject.Text = "未保存的修改";
+            state.CalendarDisplay.Show([DemoWorkspace.Work], false);
+            check(agenda.Form.Visibility == Visibility.Visible && agenda.Subject.Text == "未保存的修改",
+                "Changing calendar visibility does not discard a pending agenda edit");
+        }
+        finally { agenda.Close(); panel.Close(); }
+    }
+
+    internal static void VerifyReminders(Action<bool, string> check, AccountWorkspace owner, CalendarBook book)
+    {
+        var state = new PanelState { Theme = ThemePreference.Light, CalendarPeriod = CalendarWindow.Period.Day };
+        var calendar = new CalendarWindow(book, state, owner, _ => throw new Exception("No calendar edits"), () => { }, DateTime.Today);
+        try
+        {
+            var previous = book.Tasks.ToArray();
+            Render(calendar);
+            var chips = Descendants<Button>(calendar.Page)
+                .Where(b => b.Tag is Appointment { SourceId: CalendarVisibility.Scheduled }).ToArray();
+            var marks = Descendants<Button>(calendar.Page)
+                .Where(b => AutomationProperties.GetName(b).StartsWith("标记为完成 · ", StringComparison.Ordinal)).ToArray();
+            check(chips.Any(b => b.Tag is Appointment { AllDay: true }) && chips.Any(b => b.Tag is Appointment { AllDay: false }) &&
+                chips.All(b => b.ContextMenu != null) && marks.Length == chips.Length,
+                "Timed and all-day reminders use reminder actions without turning into editable calendar events");
+            state.CalendarDisplay.Show([CalendarVisibility.Scheduled], false);
+            Render(calendar);
+            foreach (var mark in marks) Click(mark);
+            check(owner.ReminderUI!.Pending == null && !Descendants<Button>(calendar.Page).Any(b => b.Tag is Appointment) &&
+                book.Tasks.SequenceEqual(previous), "Hidden reminder controls cannot queue writes");
+        }
+        finally { calendar.Close(); }
     }
 }

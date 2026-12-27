@@ -54,7 +54,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
             <DockPanel Background="Transparent" Height="35">
-              <Border x:Name="ring" Width="18" Height="18" Margin="0,0,10,0" BorderBrush="{DynamicResource Secondary}" BorderThickness="1.4" CornerRadius="9">
+              <Border x:Name="ring" Width="18" Height="18" Margin="0,0,10,0" BorderBrush="{DynamicResource Ring}" BorderThickness="1.4" CornerRadius="9">
                 <Path x:Name="tick" Visibility="Hidden" Stroke="White" StrokeThickness="1.6"
                       HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0 4 L 3 7 L 9 0"/>
               </Border>
@@ -67,7 +67,7 @@
                 <Setter TargetName="ring" Property="BorderBrush" Value="{DynamicResource CheckAccent}"/>
                 <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
               </Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/><Setter Property="Opacity" Value=".65"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -130,6 +130,13 @@
           </StackPanel>
         </Viewbox>
       </DockPanel>
+      <WrapPanel x:Name="FilterBar" DockPanel.Dock="Top" Margin="0,0,8,5" Visibility="Collapsed">
+        <TextBlock x:Name="CompletedCount" Foreground="{DynamicResource Secondary}" VerticalAlignment="Center"
+                   FontSize="13" Margin="0,0,5,0"/>
+        <Button x:Name="ShowCompleted" Foreground="{DynamicResource DayAccent}" FontSize="13" Margin="0,0,8,0"/>
+        <Button x:Name="MatchTags" Foreground="{DynamicResource DayAccent}" FontSize="13" Margin="0,0,5,0"/>
+        <Button x:Name="ClearTags" Foreground="{DynamicResource DayAccent}" FontSize="13" Content="清除标签"/>
+      </WrapPanel>
       <DockPanel x:Name="SelectionBar" DockPanel.Dock="Bottom" Margin="0,4,0,0" Visibility="Collapsed">
         <Button x:Name="FinishSelection" DockPanel.Dock="Right" Content="完成" FontWeight="SemiBold" Foreground="{DynamicResource DayAccent}"/>
         <Button x:Name="SelectAll" DockPanel.Dock="Left" Content="全选" Foreground="{DynamicResource DayAccent}"/>

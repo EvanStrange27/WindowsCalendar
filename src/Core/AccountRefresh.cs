@@ -34,7 +34,7 @@ public sealed partial class AccountScope
     internal string RequestRefresh(string? id, bool paused)
     {
         if (pull == null || grants.Count == 0) throw new ChangeRejected("FORBIDDEN");
-        var targets = grants.Values.Where(s => id == null || s.Id == id).ToArray();
+        var targets = grants.Values.Where(s => s.Kind != SourceKind.Notes && (id == null || s.Id == id)).ToArray();
         if (targets.Length == 0) throw new ChangeRejected("NOT_FOUND");
         if (paused) return "paused";
         if (targets.All(s => WithRefreshState(s).Refreshing)) return "inProgress";

@@ -11,6 +11,12 @@ internal static partial class ReminderChecks
 {
     private static void EventSheets(Action<bool, string> check, string root, string? path)
     {
+        var external = new Rect(-1800, 100, 1800, 1024);
+        var size = new Size(550, 950);
+        var right = App.DetailPosition(size, external, new(-1300, 110, 160, 24), 1.25);
+        var left = App.DetailPosition(size, external, new(-170, 1080, 160, 22), 1.25);
+        check(right.Left == -1125 && right.Top == external.Top &&
+            left.Right == -185 && left.Bottom == external.Bottom, "Calendar details flip at monitor edges and remain visible");
         var day = new DateTime(2031, 1, 31);
         var book = new CalendarBook(true, DateOnly.FromDateTime(day));
         using var db = new WorkspaceStore(Path.Combine(root, "calendar.db"));
@@ -138,7 +144,13 @@ internal static partial class ReminderChecks
         detail.BeginEdit();
         check(detail.Build().Data == data && !detail.Dirty, "Open and edit without rewriting original seconds or alarm data");
         detail.Close();
-        var readOnly = new EventSheet(null, new(Id: overlap.Id), overlap, [movie, overlap]);
+        var editFromDay = new EventSheet(session, new(Id: id, Revision: movie.Revision, StartEditing: true),
+            movie, [movie, overlap], dark: true);
+        check(editFromDay.Form.Visibility == Visibility.Visible && !editFromDay.Dirty &&
+            editFromDay.Build().Data == data, "Day inspector opens the editable revision directly without changing it");
+        if (path != null) Picture(path, "event-edit-dark", editFromDay.Shell, 440, 778);
+        editFromDay.Close();
+        var readOnly = new EventSheet(null, new(Id: overlap.Id, Revision: overlap.Revision, StartEditing: true), overlap, [movie, overlap]);
         check(readOnly.Edit.Visibility != Visibility.Visible && !readOnly.First.IsEnabled &&
             readOnly.Delete.Content.ToString() == "取消订阅此日历" && readOnly.DetailLocation.Children.Count == 2,
             "Subscription has an openable URL and three read-only alarms, never a delete-event command");

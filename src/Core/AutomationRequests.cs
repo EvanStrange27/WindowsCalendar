@@ -4,7 +4,7 @@ using static WindowsCalendar.Core.ToolInput;
 namespace WindowsCalendar.Core;
 
 public sealed record LocalApproval(string PreviewId, DateTimeOffset ExpiresAt, string Action, string SourceName,
-    ItemChange Change, string[] Fields, bool Preauthorized = false);
+    ItemChange Change, string[] Fields, bool Preauthorized = false, CloudMutation? Cloud = null);
 public sealed record LocalActivity(string ShortId, DateTimeOffset? RequestedAt, string Provider, string Action, string State,
     Guid? UndoId = null);
 
@@ -12,7 +12,8 @@ public sealed record LocalActivity(string ShortId, DateTimeOffset? RequestedAt, 
 public sealed class AutomationRequests
 {
     private sealed record Receipt(Guid RequestId, string PreviewId, string SourceId, string State,
-        DateTimeOffset? RequestedAt = null, string? Action = null);
+        DateTimeOffset? RequestedAt = null, string? Action = null, SourceKind? Provider = null,
+        string? Target = null, string? Version = null);
     private readonly DemoWorkspace? demo;
     private readonly AccountScope? scope;
     private readonly Func<AccessSource, ItemChange, Action, DateTimeOffset, Task>? deliver;
@@ -55,8 +56,9 @@ public sealed class AutomationRequests
             return receipts.Values.Select(r => r.Value).OrderByDescending(r => undoable.Contains(r.RequestId))
                 .ThenByDescending(r => r.RequestedAt).Take(20)
                 .Select(r => new LocalActivity(r.RequestId.ToString("N")[..8], r.RequestedAt,
-                    demo != null ? "demo" : Queue.Source(r.SourceId)?.Kind switch
+                    demo != null ? "demo" : (r.Provider ?? Queue.Source(r.SourceId)?.Kind) switch
                     {
+                        SourceKind.Reminders => "reminders", SourceKind.Notes => "notes",
                         SourceKind.Outlook => "outlook", SourceKind.ICloud => "icloud", _ => "account"
                     }, r.Action ?? "unknown", State(r, Queue.Find(r.RequestId)),
                     undoable.Contains(r.RequestId) ? r.RequestId : null)).ToArray();
@@ -107,17 +109,28 @@ public sealed class AutomationRequests
     {
         var now = clock();
         foreach (var item in previews.Values.Where(p => p.ExpiresAt <= now).ToArray()) previews.Remove(item.PreviewId);
-        foreach (var value in waiting.Values.Where(p => p.ExpiresAt <= now).ToArray())
+        foreach (var value in waiting.Values.Where(p => p.ExpiresAt <= now && !checking.Contains(p.Change.RequestId)).ToArray())
             End(value.Change.RequestId, "expired");
     }
 
-    private void End(Guid requestId, string state)
+    private void End(Guid requestId, string state, CloudConfirmation? confirmed = null, bool final = true)
     {
         var receipt = receipts[requestId];
-        var updated = receipt.Value with { State = state };
+        var updated = receipt.Value with { State = state, Target = confirmed?.Id, Version = confirmed?.Version };
         Queue.Store.Commit(new StoreEdit(Section.Request, receipt.Id, receipt.Revision, updated));
         receipts[requestId] = new(receipt.Id, receipt.Revision + 1, updated);
-        waiting.Remove(requestId);
+        if (final) waiting.Remove(requestId);
+    }
+
+    private SourceKind? CheckApproval(LocalApproval approval)
+    {
+        var change = approval.Change;
+        if (approval.Cloud == null) { CheckVersion(change); return null; }
+        var kind = approval.Action.StartsWith("note_", StringComparison.Ordinal) ? SourceKind.Notes : SourceKind.Reminders;
+        var id = change.Data.SourceId;
+        if (scope == null || !scope.Allows(kind, id) || !scope.CanWrite(id) ||
+            change.Delete && !scope.CanDelete(id)) throw new ChangeRejected("FORBIDDEN");
+        return kind;
     }
 
     private void CheckVersion(ItemChange change)
@@ -138,7 +151,7 @@ public sealed class AutomationRequests
     {
         var data = change.Data;
         var target = scope!.Granted.SingleOrDefault(row => row.Id == data.SourceId);
-        if (target == null || !scope.CanWrite(target.Id) || (target.Kind == SourceKind.ICloud) != (data.When != null)
+        if (target == null || !scope.CanWrite(target.Id) || target.Kind != (data.When != null ? SourceKind.ICloud : SourceKind.Outlook)
             || change.Delete && (!scope.CanDelete(target.Id) || change.ExpectedRevision <= 0 ||
                 Queue.Drafts.Any(d => d.ItemId == change.ItemId)))
             throw new ChangeRejected("FORBIDDEN");
@@ -215,13 +228,30 @@ public sealed class AutomationRequests
                 scope!.Reconcile();
                 if (!waiting.ContainsKey(requestId)) throw new ChangeRejected("FORBIDDEN");
                 if (clock() >= approval.ExpiresAt) throw new ChangeRejected("PREVIEW_EXPIRED");
-                CheckVersion(approval.Change);
+                CheckApproval(approval);
             }
             Check();
             if (approval.Change.Delete)
             {
                 await WaitForUndoAsync(requestId);
                 Check();
+            }
+            if (approval.Cloud is { } cloud)
+            {
+                // Record uncertain delivery before crossing the network. An interrupted request
+                // can be inspected after restart but must never be submitted a second time.
+                var remaining = approval.ExpiresAt - clock();
+                if (remaining <= TimeSpan.Zero) throw new ChangeRejected("PREVIEW_EXPIRED");
+                using var stop = new CancellationTokenSource(remaining);
+                scope!.PermissionsChanged += stop.Cancel;
+                try
+                {
+                    End(requestId, "needsReview", final: false);
+                    var result = await cloud.Submit(stop.Token);
+                    End(requestId, approval.Change.Delete ? "icloudDeleted" : "icloudConfirmed", result);
+                }
+                finally { scope.PermissionsChanged -= stop.Cancel; }
+                return;
             }
             await deliver!(VerifyScope(approval.Change), approval.Change, Check, approval.ExpiresAt);
             if (Queue.Find(requestId) != null) waiting.Remove(requestId);
@@ -235,6 +265,8 @@ public sealed class AutomationRequests
                 {
                     ChangeRejected { Code: "PREVIEW_EXPIRED" } => "expired",
                     ChangeRejected { Code: "CONFLICT" or "TARGET_REQUIRED" } => "conflict",
+                    ChangeRejected { Code: "NEEDS_REVIEW" } => "needsReview",
+                    _ when approval.Cloud != null && error is not ChangeRejected => "needsReview",
                     OperationCanceledException or ChangeRejected { Code: "FORBIDDEN" } => "cancelled",
                     _ => "failed"
                 });
@@ -346,8 +378,26 @@ public sealed class AutomationRequests
             }
         }
         change.Data.Validate();
+        return Preview(name, target, change, fields);
+    }
+
+    internal object PreviewCloud(string name, AccessSource source, CloudMutation mutation)
+    {
+        Expire();
+        if (previews.Count >= 64) throw new ChangeRejected("BUSY");
+        if (scope == null || !scope.Allows(source.Kind, source.Id) || source.Id != mutation.Change.Data.SourceId ||
+            !scope.CanWrite(source.Id) || mutation.Change.Delete && !scope.CanDelete(source.Id) ||
+            source.Kind != (name.StartsWith("note_", StringComparison.Ordinal) ? SourceKind.Notes : SourceKind.Reminders) ||
+            mutation.Change.Delete != name.EndsWith("_delete", StringComparison.Ordinal) ||
+            (mutation.Version == null) != name.EndsWith("_create", StringComparison.Ordinal))
+            throw new ChangeRejected("FORBIDDEN");
+        return Preview(name, mutation.TargetLabel ?? source.DisplayName, mutation.Change, mutation.Fields, mutation);
+    }
+
+    private object Preview(string name, string target, ItemChange change, string[] fields, CloudMutation? cloud = null)
+    {
         var approval = new LocalApproval("pv_" + Guid.NewGuid().ToString("N"), clock().AddMinutes(5), name,
-            target, change, fields, Preauthorized: change.Delete ? AutoApproveDeletes : AutoApprove);
+            target, change, fields, Preauthorized: change.Delete ? AutoApproveDeletes : AutoApprove, Cloud: cloud);
         previews.Add(approval.PreviewId, approval);
         var output = new Dictionary<string, object>
         {
@@ -359,7 +409,7 @@ public sealed class AutomationRequests
         if (change.ExpectedRevision > 0)
         {
             output["targetId"] = change.ItemId.ToString("N");
-            output["ifVersion"] = $"v{change.ExpectedRevision}";
+            output["ifVersion"] = cloud?.Version ?? $"v{change.ExpectedRevision}";
             output["requiresCurrentVersion"] = true;
         }
         return output;
@@ -383,7 +433,7 @@ public sealed class AutomationRequests
             return id;
         }
         // Resolve once for the preview. An explicit ID never falls back to a different source.
-        var matches = scope.Granted.Where(s => (s.Kind == SourceKind.ICloud) == calendar &&
+        var matches = scope.Granted.Where(s => s.Kind == (calendar ? SourceKind.ICloud : SourceKind.Outlook) &&
             scope.CanWrite(s.Id) && (explicitId == null ? s.IsDefault : s.Id == explicitId)).ToArray();
         return matches is [var target] ? target.Id : throw new ChangeRejected("TARGET_REQUIRED");
     }
@@ -393,7 +443,8 @@ public sealed class AutomationRequests
         var change = approval.Change;
         string action = approval.Action switch
         {
-            "event_create" or "task_create" => "新增", "task_complete" => "完成", "task_reopen" => "恢复",
+            "note_create" or "event_create" or "task_create" => "新增", "task_complete" => "完成", "task_reopen" => "恢复",
+            "note_delete" => "移入最近删除",
             "task_delete" or "event_delete" => "删除", _ => "更新"
         };
         string schedule = change.Data.When is { } span
@@ -419,9 +470,9 @@ public sealed class AutomationRequests
         if (receipts.Values.Any(r => r.Value.PreviewId == previewId)) throw new ChangeRejected("CONFLICT");
         if (!previews.TryGetValue(previewId, out var preview)) throw new ChangeRejected("PREVIEW_EXPIRED");
         if (waiting.Count >= 12) throw new ChangeRejected("BUSY");
-        CheckVersion(preview.Change);
+        var provider = CheckApproval(preview);
         var receipt = new Receipt(requestId, previewId, preview.Change.Data.SourceId, "awaitingApproval",
-            clock(), preview.Action);
+            clock(), preview.Action, provider);
         var key = Guid.NewGuid();
         Queue.Store.Commit(new StoreEdit(Section.Request, key, 0, receipt));
         receipts.Add(requestId, new(key, 1, receipt));
@@ -458,6 +509,11 @@ public sealed class AutomationRequests
         if (scope != null && !scope.CanWrite(receipt.Value.SourceId)) throw new ChangeRejected("NOT_FOUND");
         var operation = Queue.Find(requestId);
         var result = State(receipt.Value, operation);
+        if (receipt.Value is { Target: { } id, Provider: SourceKind.Notes or SourceKind.Reminders } saved)
+        {
+            if (saved.Version == null) return new { kind = "change", requestId, state = result, id };
+            return new { kind = "change", requestId, state = result, id, version = saved.Version };
+        }
         if (operation != null)
         {
             var change = operation.Change;

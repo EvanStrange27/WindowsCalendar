@@ -182,7 +182,8 @@ internal sealed partial class App
                 if (openSettings) { if (book.Demo) OpenSettings(); else OpenAccess(); }
                 return;
             }
-            string provider = book.Demo ? "离线演示" : approval.Change.Data.When == null ? "Outlook" : "iCloud";
+            string provider = book.Demo ? "离线演示" : approval.Cloud != null ? "iCloud" :
+                approval.Change.Data.When == null ? "Outlook" : "iCloud";
             var dialog = new ConfirmWindow(provider, approval.SourceName, approval.Change, approval);
             confirmation = dialog;
             showing = approval.Change.RequestId;

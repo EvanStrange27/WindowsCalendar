@@ -33,9 +33,9 @@ public static class Dates
     }
     public static string LunarDate(DateTime date) { var (m, d) = Parts(date); return m + d; }
     public static string Weekday(DateTime date) => "周" + "日一二三四五六"[(int)date.DayOfWeek];
-    public static DateTime GridStart(DateTime month)
-    {
-        var first = new DateTime(month.Year, month.Month, 1);
-        return first.AddDays(-((int)first.DayOfWeek + 6) % 7);
-    }
+    public static DateTime WeekStart(DateTime date, bool mondayFirst) =>
+        date.Date.AddDays(-((int)date.DayOfWeek + (mondayFirst ? 6 : 0)) % 7);
+
+    public static DateTime GridStart(DateTime month, bool mondayFirst = false) =>
+        WeekStart(new DateTime(month.Year, month.Month, 1), mondayFirst);
 }

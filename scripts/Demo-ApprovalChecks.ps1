@@ -71,7 +71,8 @@ function Test-DemoApprovals {
         throw 'Expected manual approval after enabling writes'
     }
     $all = (Invoke-WcalRpc 'tools/list' @{}).result.tools
-    Assert-EquivalentJson 'MCP approved discovery' (ConvertTo-WcalJson $definitions) (ConvertTo-WcalJson $all)
+    $demoTools = @($definitions | Where-Object name -NotLike 'note_*')
+    Assert-EquivalentJson 'MCP approved discovery' (ConvertTo-WcalJson $demoTools) (ConvertTo-WcalJson $all)
     $null = Test-ReadCall 'sync_refresh' @{}
     $null = Test-ReadCall 'event_create' @{title='Invalid';when=@{startDate='2031-01-01';endDateExclusive='2030-01-01'}} 2 'INVALID_INPUT'
     $title = '演示核对 ' + [guid]::NewGuid().ToString('N')

@@ -31,6 +31,7 @@ internal partial class RemindersWindow : Window
         Card = new TaskCard(book, state, settings, accounts, preferences, full: true);
         ContentPane.Child = Card;
         Card.NavigationChanged += RenderNavigation;
+        Card.ClearTags.Click += (_, _) => Search([]);
         ToggleSidebar.Click += (_, _) => ShowSidebar(SideWidth.Width.Value == 0);
         Create.Click += (_, _) => Card.AddFrom(Create);
         Section.Click += (_, _) => Card.ManageList("createSection", Card.CurrentList);
@@ -41,7 +42,7 @@ internal partial class RemindersWindow : Window
             if (accounts?.ReminderUI?.CanCreateList == true) Card.ManageList("createList", Card.CurrentList);
             else settings();
         };
-        Query.TextChanged += (_, _) => Search();
+        Query.TextChanged += (_, _) => Search(Card.FilterTags);
         ClearQuery.Click += (_, _) => { Query.Clear(); Query.Focus(); };
         PreviewKeyDown += KeyPressed;
         Closing += (_, args) => { if (!CanExit()) args.Cancel = true; };
@@ -59,18 +60,20 @@ internal partial class RemindersWindow : Window
         bool control = Keyboard.Modifiers == ModifierKeys.Control;
         if (control && e.Key == Key.F)
         {
-            ShowSidebar(true);
             Query.Focus();
             Query.SelectAll();
         }
         else if (control && e.Key == Key.N && Create.IsEnabled) Card.AddFrom(Create);
+        else if (control && e.Key == Key.H && !Card.CompletedOnly) Card.ToggleCompleted();
+        else if (control && e.Key == Key.S && Card.NoteChanged) Card.SaveDraft();
         else if (control && e.Key is >= Key.D1 and <= Key.D6) OpenSmart(e.Key - Key.D1);
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.N && AddList.IsEnabled)
             AddList.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         else if (e.Key == Key.Escape && Query.IsKeyboardFocusWithin && Query.Text.Length > 0) Query.Clear();
+        else if (e.Key == Key.Escape && Query.IsKeyboardFocusWithin && Card.FilterTags.Length > 0) Search([]);
         else if (e.Key == Key.Escape && Card.SelectionBar.Visibility == Visibility.Visible)
             Card.FinishSelection.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        else if (e.Key == Key.F2 && Card.CurrentList is { } id &&
+        else if (e.Key == Key.F2 && !Card.IsKeyboardFocusWithin && Card.CurrentList is { } id &&
             accounts?.Reminders?.Target(id) is { Writable: true, Account.CanManage: true, List.Version: not null })
             Card.ManageList("renameList", id);
         else return;
@@ -108,7 +111,7 @@ internal partial class RemindersWindow : Window
     internal void GoTo(string? id, TaskFilter filter)
     {
         if (Inactive) return;
-        if (Card.CurrentList == id && Card.SmartList == filter && !Card.CompletedOnly && Card.Search.Length == 0)
+        if (Card.CurrentList == id && Card.SmartList == filter && !Card.CompletedOnly && !Card.HasSearch)
             RefreshData();
         else Card.Navigate(id, filter);
     }
@@ -122,15 +125,15 @@ internal partial class RemindersWindow : Window
         RenderNavigation();
     }
 
-    private void Search()
+    private void Search(string[] tags)
     {
         if (writingQuery || Inactive) return;
         string query = Query.Text.Trim();
-        if (query == Card.Search) return;
-        if (Card.Search.Length == 0) previousView = (Card.CurrentList, Card.SmartList, Card.CompletedOnly);
-        bool changed = query.Length == 0
+        if (query == Card.Search && tags.SequenceEqual(Card.FilterTags)) { SyncQuery(); return; }
+        if (!Card.HasSearch) previousView = (Card.CurrentList, Card.SmartList, Card.CompletedOnly);
+        bool changed = query.Length == 0 && tags.Length == 0
             ? Card.ShowView(previousView.Id, previousView.Filter, previousView.Done)
-            : Card.ShowView(null, TaskFilter.All, previousView.Done, query);
+            : Card.ShowView(null, TaskFilter.All, previousView.Done, query, tags);
         if (!changed) SyncQuery();
     }
 
@@ -149,7 +152,7 @@ internal partial class RemindersWindow : Window
         ListRows.Children.Clear();
         Suspended.Visibility = Inactive ? Visibility.Visible : Visibility.Collapsed;
         StateLabel.Text = state.Privacy ? "已隐藏内容" : "已暂停读取";
-        Sidebar.IsEnabled = ToggleSidebar.IsEnabled = More.IsEnabled = !Inactive;
+        Sidebar.IsEnabled = ToggleSidebar.IsEnabled = More.IsEnabled = Query.IsEnabled = !Inactive;
         if (Inactive)
         {
             Heading.Text = Count.Text = "";
@@ -160,12 +163,16 @@ internal partial class RemindersWindow : Window
         var selected = Card.CurrentList;
         var target = accounts?.Reminders?.Target(selected);
         var view = SmartViews.First(v => Card.SmartList == v.Filter && Card.CompletedOnly == v.Done);
-        Heading.Text = Card.Search.Length > 0 ? $"“{Card.Search}”的搜索结果" : selected == null ? view.Name :
+        Heading.Text = Card.FilterTags.Length > 0 ? string.Join("  ", Card.FilterTags) :
+            Card.Search.Length > 0 ? $"“{Card.Search}”的搜索结果" : selected == null ? view.Name :
             target?.Account.ListName(target.List) ?? book.TaskLists.GetValueOrDefault(selected) ?? DemoWorkspace.SourceName(DemoWorkspace.TaskSource);
         Heading.ToolTip = Heading.Text;
         Count.Text = Card.ResultCount.ToString();
-        Heading.Foreground = Count.Foreground = Card.Search.Length > 0 ? (Brush)FindResource("MacText") :
+        Count.Visibility = Card.HasSearch ? Visibility.Visible : Visibility.Collapsed;
+        Heading.Foreground = Count.Foreground = Card.HasSearch ? (Brush)FindResource("MacText") :
             selected == null ? Accent(view) : Card.ListBrush(selected);
+        Create.Background = selected != null ? Card.ListBrush(selected) :
+            Card.HasSearch || Card.SmartList == TaskFilter.All ? (Brush)FindResource("MacBlue") : Accent(view);
         Create.IsEnabled = Card.Add.Visibility == Visibility.Visible && !Card.CompletedOnly;
         Create.ToolTip = Card.CompletedOnly ? "请在其他列表中新建提醒事项" :
             Create.IsEnabled ? "新建提醒事项  Ctrl+N" : "请先接入可写清单";

@@ -28,16 +28,34 @@ internal sealed partial class App
         window.Activate();
     }
 
+    private void Launch(FullApp app)
+    {
+        if (exiting) return;
+        if (state.Privacy || !book.Demo && state.Paused && app != FullApp.Notes)
+        {
+            OpenSettings();
+            return;
+        }
+        // Reopening a shortcut must not switch away from a search, list or draft.
+        if (app == FullApp.Reminders && remindersWindow != null) Present(remindersWindow);
+        else OpenFullApp(app, null);
+    }
+
     private void OpenFullApp(FullApp app, DateTime? day)
     {
         if (state.Privacy || exiting || !book.Demo && state.Paused && app != FullApp.Notes) return;
         switch (app)
         {
             case FullApp.Calendar:
+                RefreshCalendarDay();
                 if (calendarWindow == null)
                 {
                     var calendar = new CalendarWindow(book, state, accounts, FromDesktop, OpenSettings, day)
-                        { Subscriptions = subscriptions };
+                    {
+                        ManageCloud = OpenICloud, ManageFeeds = OpenSubscriptions,
+                        ManageReminders = OpenReminderAccounts, Subscriptions = subscriptions
+                    };
+                    AppLauncher.For(app).Attach(calendar, book.Demo);
                     calendar.Closed += (_, _) => { hiddenWindows.Remove(calendar); calendarWindow = null; };
                     calendarWindow = calendar;
                 }
@@ -50,6 +68,7 @@ internal sealed partial class App
                 {
                     var reminders = new RemindersWindow(book, state, accounts,
                         new SavedConnections(PanelState.DirectoryFor(book.Demo)), OpenSettings);
+                    AppLauncher.For(app).Attach(reminders, book.Demo);
                     BindTaskEditing(reminders.Card);
                     reminders.Card.Edit += FromDesktop;
                     reminders.Card.ToggleTask += ToggleDemoTask;
@@ -74,6 +93,7 @@ internal sealed partial class App
         if (notesWindow == null)
         {
             var window = new NotesWindow(notes) { CloudUndo = WaitForUndo };
+            AppLauncher.For(FullApp.Notes).Attach(window, book.Demo);
             window.SetCloud(!state.Paused ? accounts?.Reminders : null, OpenReminderAccounts);
             MacFrame.Theme(window, Palette.ResolveDark(state.Theme));
             window.Closed += (_, _) => { hiddenWindows.Remove(window); notesWindow = null; };

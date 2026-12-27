@@ -49,21 +49,27 @@ internal sealed record ReminderFields(string Title, string Notes, string Url, Da
         return fields;
     }
 
+    internal static Dictionary<string, object?> TextChanges(ReminderItem? prior, string title, string notes)
+    {
+        var values = new Dictionary<string, object?>();
+        if (title != prior?.Title)
+        {
+            if (string.IsNullOrWhiteSpace(title) || title.Length > 256 || title.Any(char.IsControl))
+                throw new ReminderException("input");
+            values["title"] = title.Trim();
+        }
+        if (notes.ReplaceLineEndings("\n") != (prior?.Notes ?? "").ReplaceLineEndings("\n"))
+        {
+            if (notes.Length > 4096) throw new ReminderException("input");
+            values["notes"] = notes;
+        }
+        return values;
+    }
+
     // Send only edits. In particular an unknown alert status is never sent back as "off".
     internal Dictionary<string, object?> Changes(ReminderItem? prior)
     {
-        var values = new Dictionary<string, object?>();
-        if (Title != prior?.Title)
-        {
-            if (string.IsNullOrWhiteSpace(Title) || Title.Length > 256 || Title.Any(char.IsControl))
-                throw new ReminderException("input");
-            values["title"] = Title.Trim();
-        }
-        if (Notes != (prior?.Notes ?? ""))
-        {
-            if (Notes.Length > 4096) throw new ReminderException("input");
-            values["notes"] = Notes;
-        }
+        var values = TextChanges(prior, Title, Notes);
         if (Url != (prior?.Url ?? ""))
         {
             if (Url.Length != 0 && (!Uri.TryCreate(Url, UriKind.Absolute, out var uri) ||

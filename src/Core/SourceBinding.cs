@@ -1,6 +1,6 @@
 namespace WindowsCalendar.Core;
 
-public enum SourceKind { Outlook, ICloud, Reminders }
+public enum SourceKind { Outlook, ICloud, Reminders, Notes }
 
 // All source data, including physical identifiers, version tokens and originals, stays protected.
 public sealed record SourceBinding(string Id, SourceKind Kind, string Identity, string Name,

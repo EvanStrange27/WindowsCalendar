@@ -14,6 +14,7 @@ internal sealed partial class AccountWorkspace : IDisposable
     private WorkspaceStore? database;
     private ChangeQueue? queue;
     private readonly Dictionary<string, SourceBinding> taskSources = [];
+    private readonly Dictionary<string, (string Id, string Name)> taskAccounts = [];
     private readonly Dictionary<string, string> taskNames = [];
     private readonly HashSet<string> movableLists = [];
     private Dictionary<string, string> memoryListIds = [];
@@ -71,25 +72,40 @@ internal sealed partial class AccountWorkspace : IDisposable
     private IReadOnlyList<AccessSource> AccessSources()
     {
         var choices = Reminders?.AccessSources().ToList() ?? [];
+        if (Reminders?.CanReadNotes == true)
+            foreach (var a in Reminders.Accounts.Where(a => a.Live && a.LastRead != null && a.Batch!.Account == a.Saved!.Account))
+            {
+                var id = NotesAutomation.SourceId(a);
+                choices.Add(new(id, "iCloud 备忘录", SourceKind.Notes, false, a.LastRead!.Value,
+                    CanWrite: true, SupportsDelete: true, Label: "iCloud 备忘录 · " + a.Name,
+                    AccountId: id, AccountLabel: "iCloud · " + a.Name));
+            }
         if (queue == null) return choices;
-        void Add(SourceBinding source, bool standard, bool canWrite, bool supportsDelete, string? label = null)
+        void Add(SourceBinding source, bool standard, bool canWrite, bool supportsDelete, string? label,
+            string? account, string? accountLabel)
         {
             if (!Queue.IsCurrent(source)) return;
             var status = StatusFor([source]);
             choices.Add(new(source.Id, source.Name, source.Kind, standard, status.ReadAt, status.Pending,
-                status.Uncertain, canWrite, Label: label, SupportsDelete: supportsDelete));
+                status.Uncertain, canWrite, Label: label, SupportsDelete: supportsDelete,
+                AccountId: account, AccountLabel: accountLabel));
         }
         if (selection != null)
             foreach (var calendar in selection.Visible)
                 Add(visible[calendar.Id], calendar.Id == selection.ConfirmedDefault?.Id, calendar.CanWrite,
-                    calendar.CanDelete, calendar.DisplayName);
-        foreach (var list in taskSources.Values) Add(list, list == TaskSource, true, true);
+                    calendar.CanDelete, calendar.DisplayName, calendar.AccessAccountId, calendar.AccountLabel ?? "iCloud");
+        foreach (var list in taskSources.Values)
+        {
+            var account = taskAccounts[list.Id];
+            Add(list, list == TaskSource, true, true, null, account.Id, account.Name);
+        }
         return choices;
     }
 
     internal void StopSharing(SourceKind kind)
     {
         Access.Revoke(kind);
+        if (kind == SourceKind.Reminders) Access.Revoke(SourceKind.Notes);
         if (kind == SourceKind.Outlook)
             foreach (var list in taskSources.Values) Queue.Suspend(list);
         if (kind == SourceKind.ICloud)
@@ -200,6 +216,7 @@ internal sealed partial class AccountWorkspace : IDisposable
     {
         foreach (var list in taskSources.Values) Queue.Suspend(list);
         taskSources.Clear();
+        taskAccounts.Clear();
         taskNames.Clear();
         movableLists.Clear();
         TaskSource = null;
@@ -260,6 +277,7 @@ internal sealed partial class AccountWorkspace : IDisposable
             var folder = pair.First;
             var source = Queue.Bind(SourceKind.Outlook, folder.Identity, folder.Name);
             taskSources.Add(folder.Identity, source);
+            taskAccounts.Add(source.Id, (folder.AccessAccountId, folder.AccountLabel));
             taskNames.Add(source.Id, Label(folder));
             if (folders.Any(folder.CanMoveTo)) movableLists.Add(source.Id);
             if (folder.Identity == batch.Selection.DefaultIdentity) TaskSource = source;

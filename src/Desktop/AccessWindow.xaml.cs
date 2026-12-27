@@ -1,6 +1,5 @@
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace WindowsCalendar.Desktop;
@@ -61,7 +60,7 @@ internal partial class AccessWindow : Window
         static object Target(AccessSource s) => (s.Id, s.Kind, s.Name, s.DisplayName, s.IsDefault, s.CanWrite,
             s.HasDuplicateName, s.SupportsDelete);
         var shown = Choices.Children.OfType<CheckBox>().Select(box => Target((AccessSource)box.Tag));
-        if (!shown.SequenceEqual(permissions.Scope.Available.Select(Target))) Reload();
+        if (!shown.SequenceEqual(permissions.Groups().Select(Target))) Reload();
     }
 
     internal void Reload()
@@ -82,47 +81,49 @@ internal partial class AccessWindow : Window
     {
         var scope = permissions.Scope;
         scope.Reconcile();
+        AccountNames.Children.Clear();
         Choices.Children.Clear();
         WriteChoices.Children.Clear();
         DeleteChoices.Children.Clear();
-        var choices = scope.Available;
+        var choices = permissions.Groups();
         var grantable = scope.Grantable;
         var granted = scope.Granted.Select(s => s.Id).ToHashSet();
         foreach (var source in choices)
         {
-            var provider = source.Kind switch { SourceKind.ICloud => "iCloud", SourceKind.Reminders => "提醒事项", _ => "Outlook" };
+            var provider = source.Kind switch { SourceKind.ICloud => "日历", SourceKind.Reminders => "提醒事项",
+                SourceKind.Notes => "备忘录", _ => "Outlook 待办" };
             string name = $"{provider}  ›  {source.DisplayName}";
-            bool unique = grantable.ContainsKey(source.Id);
-            var box = new CheckBox { Content = new TextBlock { Text = unique ? name : name + "（重名，请先区分）",
-                TextWrapping = TextWrapping.Wrap }, Tag = source, Margin = new Thickness(0, 10, 0, 0),
-                IsEnabled = unique, IsChecked = unique && granted.Contains(source.Id) };
-            Choices.Children.Add(box);
-            if (!source.CanWrite) continue;
-            var label = new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap };
-            var write = new CheckBox
+            var members = grantable.Values.Where(s => AccountPermissions.Member(source, s)).ToArray();
+            bool unique = members.Length > 0;
+            bool partial = permissions.Legacy(source);
+            var detail = source.DisplayName + (!unique ? " · 请先区分重名来源" : partial ? " · 旧版局部授权" :
+                source.IsDefault ? " · 默认" : "");
+            var row = new StackPanel { Margin = new Thickness(0, 6, 0, 0), Height = 46, ToolTip = name };
+            row.Children.Add(new TextBlock { Text = provider, FontWeight = FontWeights.SemiBold, FontSize = 14 });
+            row.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.NoWrap,
+                TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12.5,
+                Foreground = new SolidColorBrush(partial ? Color.FromRgb(150, 96, 10) : Color.FromRgb(99, 99, 108)) });
+            AccountNames.Children.Add(row);
+            CheckBox Option(string action, object tag, bool enabled, bool? value)
             {
-                Tag = source.Id, IsEnabled = box.IsChecked == true, IsChecked = unique && scope.CanWrite(source.Id),
-                Margin = new Thickness(0, 10, 0, 0), Content = label
-            };
-            if (source.IsDefault)
-            {
-                const string marker = "  默认";
-                label.Inlines.Add(new Run(marker)
-                {
-                    Foreground = new SolidColorBrush(Color.FromRgb(0, 100, 203)),
-                    FontWeight = FontWeights.SemiBold, FontSize = 12
-                });
-                AutomationProperties.SetName(write, name + marker);
+                var label = $"{action} · {name}" + (source.IsDefault ? "  默认" : "");
+                var option = new CheckBox { Tag = tag, IsEnabled = enabled, IsChecked = value,
+                    HorizontalAlignment = HorizontalAlignment.Center, Height = 52,
+                    ToolTip = label, Margin = new Thickness(7, 0, 0, 0) };
+                AutomationProperties.SetName(option, label);
+                return option;
             }
-            box.Checked += (_, _) => write.IsEnabled = true;
+            var box = Option("查询", source, unique, partial ? null : unique && members.All(s => granted.Contains(s.Id)));
+            Choices.Children.Add(box);
+            var write = Option("修改", source.Id, source.CanWrite && box.IsChecked == true,
+                unique && members.Any(s => scope.CanWrite(s.Id)));
+            var delete = Option("删除", source.Id, source.SupportsDelete && write.IsEnabled && write.IsChecked == true,
+                unique && members.Any(s => scope.CanDelete(s.Id)));
             box.Unchecked += (_, _) => { write.IsChecked = false; write.IsEnabled = false; };
-            var delete = new CheckBox
+            box.Checked += (_, _) =>
             {
-                Tag = source.Id, IsEnabled = source.SupportsDelete && write.IsChecked == true,
-                IsChecked = unique && scope.CanDelete(source.Id),
-                Margin = new Thickness(0, 10, 0, 0),
-                Content = new TextBlock { Text = source.SupportsDelete ? name : name + "（来源未提供删除权限）",
-                    TextWrapping = TextWrapping.Wrap }
+                write.IsEnabled = source.CanWrite;
+                if (partial) write.IsChecked = delete.IsChecked = false;
             };
             write.Checked += (_, _) => delete.IsEnabled = source.SupportsDelete;
             write.Unchecked += (_, _) => { delete.IsChecked = false; delete.IsEnabled = false; };
@@ -135,17 +136,19 @@ internal partial class AccessWindow : Window
         Location.IsChecked = scope.Locations;
         Apply.IsEnabled = grantable.Count > 0;
         Revoke.IsEnabled = permissions.CanRevoke;
-        Guide.Visibility = choices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        int active = granted.Count;
-        int inactive = permissions.SavedCount - active;
+        Guide.Visibility = choices.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LegacyHint.Visibility = choices.Any(permissions.Legacy) ? Visibility.Visible : Visibility.Collapsed;
+        int active = choices.Count(g => scope.Granted.Any(s => AccountPermissions.Member(g, s)));
+        int inactive = permissions.SavedCount - active - choices.Where(permissions.Legacy)
+            .Sum(g => scope.Granted.Count(s => AccountPermissions.Member(g, s)) - 1);
         Status.Text = permissions.Problem ?? active switch
         {
             0 => inactive > 0 ? "当前未共享" : "当前未授权",
-            _ when scope.AutoApproveDeletes => $"已授权 {active} 个来源 · 已开启自动批准" +
+            _ when scope.AutoApproveDeletes => $"已授权 {active} 个账户 · 已开启自动批准" +
                 (scope.AutoApprove ? "修改和删除" : "删除，修改需逐条批准"),
-            _ when scope.AutoApprove => $"已授权 {active} 个来源 · 已开启自动批准修改（不含删除）",
-            _ when scope.HasWrite => $"已授权 {active} 个来源 · 修改需逐条批准",
-            _ => $"已授权只读查询 · {active} 个来源"
+            _ when scope.AutoApprove => $"已授权 {active} 个账户 · 已开启自动批准修改（不含删除）",
+            _ when scope.HasWrite => $"已授权 {active} 个账户 · 修改需逐条批准",
+            _ => $"已授权只读查询 · {active} 个账户"
         };
         if (inactive > 0)
             Status.Text += $"。有 {inactive} 个已保存的来源未连接或已变更。" +
@@ -159,7 +162,7 @@ internal partial class AccessWindow : Window
             int total = 0, selected = 0;
             foreach (CheckBox box in panel.Children)
             {
-                if (!box.IsEnabled) continue;
+                if (!box.IsEnabled && box.IsChecked != true) continue;
                 total++;
                 if (box.IsChecked == true) selected++;
             }
@@ -183,14 +186,16 @@ internal partial class AccessWindow : Window
     private void ApplyClick(object sender, RoutedEventArgs e)
     {
         if (Suspended || !Apply.IsEnabled) return;
-        var chosen = Choices.Children.OfType<CheckBox>().Where(c => c.IsEnabled && c.IsChecked == true)
+        var chosen = Choices.Children.OfType<CheckBox>().Where(c => c.IsEnabled && c.IsChecked != false)
             .Select(c => (AccessSource)c.Tag).ToArray();
+        var preserve = Choices.Children.OfType<CheckBox>().Where(c => c.IsChecked == null)
+            .Select(c => ((AccessSource)c.Tag).Id).ToArray();
         static string[] Selected(StackPanel panel) => panel.Children.OfType<CheckBox>().Where(c => c.IsEnabled && c.IsChecked == true)
             .Select(c => (string)c.Tag).ToArray();
         try
         {
-            permissions.Apply(chosen, Notes.IsChecked == true, Location.IsChecked == true,
-                Selected(WriteChoices), AutoApprove.IsChecked == true, Selected(DeleteChoices), AutoApproveDeletes.IsChecked == true);
+            permissions.ApplyGroups(chosen, Notes.IsChecked == true, Location.IsChecked == true,
+                Selected(WriteChoices), AutoApprove.IsChecked == true, Selected(DeleteChoices), AutoApproveDeletes.IsChecked == true, preserve);
             Reload();
             Changed?.Invoke();
         }

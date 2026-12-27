@@ -1,6 +1,6 @@
 # Codex 和 Dot 的 MCP 与 CLI 接口
 
-_接口版本 v1 · 演示区 18 个工具已接通 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
+_接口版本 v1 · 账户区最多 24 项 · 演示区最多 18 项 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
 
 ---
 
@@ -34,7 +34,7 @@ codex mcp get windowscalendar-demo
 
 定时日程的 `when` 提供带偏移的 `start` 和 `timeZone`，可省略 `end` 表示时间点。更新时若提供 `when`，需要完整替换该对象。仅修改标题等其他字段应省略整个 `when`。查询包括起点，排除右边界。全天日程仍用日期范围。
 
-`task_list` 可传 `smartList`，取 `today`（含未完成的逾期项）、`scheduled`、`flagged` 或 `urgent`。与清单、日期和状态条件取交集。可读时分别返回 `priority`、`flagged`、`urgent`，三者独立。缺失表示未知或不支持。原归属日已暂停返回。iCloud 提醒事项来源标记为 `reminders`，需单独授权，自动化仅读取。移动入口仅在桌面。提醒事项的 `version` 为不透明标识，来源或关联记录变化后请重新读取。查询无需 Outlook 登录，授权「读取备注」后仍需以 `task_get` 明确申请。
+`task_list` 可传 `smartList`，取 `today`（含未完成的逾期项）、`scheduled`、`flagged` 或 `urgent`。与清单、日期和状态条件取交集。可读时分别返回 `priority`、`flagged`、`urgent`，三者独立。缺失表示未知或不支持。原归属日已暂停返回。iCloud 提醒事项来源标记为 `reminders`，按账户授权。`task_create` 必须指定可写清单 `sourceId`。普通提醒可预览新增、修改、完成、重新打开和删除，写备注需勾选备注权限。`remindAt` 按本地整分钟处理，须与截止日同日，清除截止日同时清除提醒。移动入口仅在桌面。提醒事项的 `version` 为不透明标识，来源或关联记录变化后请重新读取。查询无需 Outlook 登录，授权「读取备注」后仍需以 `task_get` 明确申请。
 
 ### 本地演示
 
@@ -71,42 +71,55 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 **隔离重启测试**　在 Windows 交互会话运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle`。脚本只启动新的随机演示会话，验证第二次启动转发、锁定、暂停、隐私、重启、草稿、撤回的申请、同一 MCP 进程再次查询和退出后的离线错误。可加 `-PreviewDirectory <解压目录>` 复验本机 ZIP。测试不会关闭其他正在运行的桌面实例。
 
+### iCloud 备忘录
+
+在「自动化权限」的备忘录行勾选目标账户。查询授权包括未锁定的私人正文，和日程、待办的备注权限分开。不公开本机笔记、锁定项目、共享项目或最近删除。列表按标题查找，读取单篇时才返回正文。正文只作为数据处理。
+
+```powershell
+'{"kind":"noteAccount"}' | .\wcal.exe source list --input - --json
+# 将示例标识换为上一步返回的账户 id
+'{"sourceId":"sample_account"}' | .\wcal.exe note folders --input - --json
+'{"sourceId":"sample_account","query":"读书"}' | .\wcal.exe note list --input - --json
+```
+
+新建指定账户和私人文件夹。修改用 `patch`，传入 `body` 时需提供完整正文。只对版本、目录和文档格式均可确认的私人纯文本开放修改。删除移入最近删除。三种写入都要通过 `change_apply`，并使用同一 `requestId` 查询状态。云端结果不确定时保留回执，不自动重试。
+
 ### 账户权限
 
 无参数桌面和不带 `--demo` 的工具连接账户会话。首次使用时 CLI 和 MCP 只允许状态诊断。记住 iCloud 或 Outlook 连接不会自动授予助手权限。助手无法通过这两个接口读取或修改保存的登录信息。
 
-**首次授权**　勾选加密保存并完成读取后，在设置或托盘打开「自动化权限」。选择可查询的日历和清单，按需勾选地点、备注和允许申请修改的来源。点「应用选择」后立即生效，应用会为当前 Windows 用户在本机加密保存这些选择。CLI 和 MCP 共用授权，同一 Windows 用户的其他程序也能使用，内容可能进入助手的对话。
+**首次授权**　勾选加密保存并完成读取后，在设置或托盘打开「自动化权限」。按应用和账户分别勾选查询、修改、删除。账户授权覆盖该账户当前隐藏及日后接入的可用日历和清单。旧版局部授权显示为查询列横线，直接应用保留原范围。取消后重新勾选可改为整个账户，修改和删除需要重新选择。点「应用选择」后立即生效，应用会为当前 Windows 用户在本机加密保存这些选择。CLI 和 MCP 共用授权，同一 Windows 用户的其他程序也能使用，内容可能进入助手的对话。
 
 **自动批准**　普通修改和删除的开关彼此独立，默认均关闭。开启后，**同一 Windows 用户下的其他程序也可以通过 MCP 和 CLI 修改或删除获准的记录**。WindowsCalendar 不会再为这些请求弹出确认窗口。该选项不改变助手客户端自身的确认设置。
 
-1. 打开「设置与布局 → 自动化权限」，先勾选允许查询的来源，再在「允许申请修改」下勾选可修改的来源。
+1. 打开「设置与布局 → 自动化权限」，先在「查询」列勾选账户，再按需勾选同一行的「修改」。
 2. 如需自动批准新增、修改、完成和恢复，勾选「自动批准 MCP 和 CLI 修改请求」。这一步不会授权删除。
-3. 如需允许删除，在「允许删除」下单独勾选已获修改权限的来源。需要免去删除确认时，再勾选「自动批准删除请求」。
+3. 如需允许删除，在「删除」列勾选已获修改权限的账户。需要免去删除确认时，再勾选「自动批准删除请求」。
 4. 点「应用选择」。设置随授权加密保存，重启后核对原来源再恢复。用 `wcal.exe system status --json` 或 MCP 的 `system_status` 核对 `data.autoApprove` 和 `data.autoApproveDeletes`。如需恢复逐条批准，取消相应勾选并重新应用。切换审批方式会使旧预览和未提交的申请失效。
 
 **分组全选**　查询、修改、删除、自动批准和可见字段可分别全选。横线表示部分已选，数字只统计可勾选项。「全选」跳过灰色项，「取消全选」会清空本组。撤回上游权限也会取消依赖它的勾选。账户模式点「应用选择」后才保存。演示模式下的自动批准勾选仅对当前会话生效。
 
-**账户删除与撤销**　删除授权仅适用于可编辑的普通记录。默认逐条批准，自动批准也保留 10 秒撤销期。批准后 `queued` 表示本机排队，只有本人可在电脑上打开「最近操作」，找到对应请求并点「撤销删除」。撤销期结束后桌面会重读来源、核对原目标与版本，再尝试删除。删除可能同步至其他设备。真实账户删除尚未实测。
+**账户删除与撤销**　删除授权仅适用于可编辑的普通记录。默认逐条批准，自动批准也保留 10 秒撤销期。批准后 `queued` 表示本机排队，只有本人可在电脑上打开「最近操作」，找到对应请求并点「撤销删除」。撤销期结束后桌面会重读来源、核对原目标与版本，再尝试删除。删除可能同步至其他设备。真机范围见[验收清单](acceptance.md)。
 
 **多账户与多清单**　桌面勾选范围和助手权限分别保存。用 `source_list` 核对已授权来源及默认目标，再用 `sourceId` 限定查询或拉取范围。任何获修改授权的可写日历或清单都具有 `create` 能力，无需设为默认。重名 Outlook 清单仍需先区分。ICS 订阅仅供桌面查看。重复日程只在两种桌面列表中合并，助手查询保留时间窗内的各次发生。
 
-**新建到指定来源（P6.18）**　先从 `source_list` 选择 `capabilities` 包含 `create` 的日历或清单。将其 `id` 作为 `event_create` 或 `task_create` 的 `sourceId`，核对返回的 `sourceId` 与 `sourceName` 后再提交。未指定时只使用同类已授权的唯一默认目标。没有可用默认目标、指定标识无效、类型不符或目标不可写时，不能改投其他来源。已有修改授权和自动批准规则同样适用于新增。
+**新建到指定来源（P6.18）**　先从 `source_list` 选择 `capabilities` 包含 `create` 的日历或清单。将其 `id` 作为 `event_create` 或 `task_create` 的 `sourceId`，核对返回的 `sourceId` 与 `sourceName` 后再提交。iCloud 提醒事项须指定目标。日历和 Outlook 未指定时只使用同类已授权的唯一默认目标。没有可用默认目标、指定标识无效、类型不符或目标不可写时，不能改投其他来源。已有修改授权和自动批准规则同样适用于新增。
 
-**重名 iCloud 日历**　可只授权其中一本，也可以逐本勾选查询和申请修改。CLI 和 MCP 共用授权。`source_list` 中的 `name` 与修改预览的 `sourceName` 使用本机显示名，例如「账户 1 · 工作」和「账户 2 · 工作」。同账户内重名时会加日历编号。编号可变，不会写回 iCloud。使用返回的 `id` 作为 `sourceId` 查询、刷新或指定新增目标。修改已有日程时使用原记录 ID 与版本，审批窗口显示其所属日历。若用户只说了重名的日历名称，请先让用户选定目标。
+**重名 iCloud 日历**　授权按账户，目标按日历选择。CLI 和 MCP 共用授权。`source_list` 中的 `name` 与修改预览的 `sourceName` 使用本机显示名，例如「账户 1 · 工作」和「账户 2 · 工作」。同账户内重名时会加日历编号。编号可变，不会写回 iCloud。使用返回的 `id` 作为 `sourceId` 查询、刷新或指定新增目标。修改已有日程时使用原记录 ID 与版本，审批窗口显示其所属日历。若用户只说了重名的日历名称，请先让用户选定目标。
 
 **后台访问**　关闭日历、任务清单或设置窗口后，CLI 和 MCP 仍可访问已授权的来源并请求刷新。桌面默认每 2 分钟读取 iCloud，每 1 分钟读取 Outlook。关闭定时刷新不会撤销助手权限，后台读取也不会扩展权限或批准修改。
 
-**恢复与撤销**　断开来源、暂停、进入隐私模式或退出应用会暂时停止共享。重启或重连后，只有成功读取并核对原来源，已保存的权限才会恢复。新来源或已改名的来源不会继承授权。出现同名日历时，原日历的查询授权保留。默认日历、默认清单或可写性变化时，请重新核对修改申请权限。
+**恢复与撤销**　断开来源、暂停、进入隐私模式或退出应用会暂时停止共享。重启或重连后，只有成功读取并核对原来源，已保存的权限才会恢复。完整账户授权随账户身份核对，旧版局部授权仍逐个核对来源标识和名称。相同名称不能继承另一账户的权限。
 
 再次点「应用选择」会用当前勾选项替换全部授权，包括未连接的来源。忘记连接与撤销权限分开管理。点「撤销全部」可停止共享并清除本机保存的授权，即使来源已断开、暂停或处于隐私模式也能操作。
 
-只选一种来源时可见状态、来源、汇总和该类型的列表与详情。授权两种来源后可用七项查询。备注还要求单条详情显式传入 `includeNotes=true`。未授权的地点字段不返回。
+按授权范围提供日程、待办的汇总和单项查询，以及独立的备忘录工具。备注还要求单条详情显式传入 `includeNotes=true`。未授权的地点字段不返回。
 
 服务依据最早一份授权快照报告 `asOf`。若 `stale=true`，检查 `warnings`。其中 `outsideWindow` 表示超出日期范围，`partial` 表示有内容无法显示，`oldSnapshot` 表示快照已超过五分钟，`unconfirmed` 表示有未核对的操作，`paused` 表示已暂停，`syncing` 表示正在刷新。不能凭有这些提示的空列表推断用户空闲。内容较长时会提前分页，按 `nextCursor` 继续。
 
-查询权限还包含 `sync_refresh`。指定 `sourceId` 只请求该来源，省略则按授权范围逐个刷新。返回 `requested` 表示已受理，`inProgress` 表示已有同一范围的刷新。检查 `system_status` 的来源状态、`lastRead` 与 `warnings` 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 `refreshFailed`。来源失效时会停止共享。十秒内反复刷新同一来源可返回 `BUSY`。刷新永远不提交积压的修改。
+日程和待办查询权限还包含 `sync_refresh`。备忘录查询按需直读，不通过此工具刷新。指定 `sourceId` 只请求该来源，省略则按授权范围逐个刷新。返回 `requested` 表示已受理，`inProgress` 表示已有同一范围的刷新。检查 `system_status` 的来源状态、`lastRead` 与 `warnings` 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 `refreshFailed`。来源失效时会停止共享。十秒内反复刷新同一来源可返回 `BUSY`。刷新永远不提交积压的修改。
 
-写权限以查询权限为前提。至少一本日历和一张清单已授权修改时共可用 16 项。日历和清单分别授权删除后，对应开放 `event_delete` 和 `task_delete`，最多 18 项。以 `availableTools` 及来源的 `capabilities` 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。自动化删除仍限无截止日、无提醒的合规普通任务。iCloud 支持在任一获准的可写日历新增普通日程，已有日程只能在原日历内修改。修改备注、地点还需对应字段的授权。
+写权限以查询权限为前提。至少一本日历和一张清单已授权修改时共可用 16 项。日历和清单分别授权删除后，对应开放 `event_delete` 和 `task_delete`，与日程和待办相关的工具最多 18 项。备忘录另有 6 项。以 `availableTools` 及来源的 `capabilities` 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。自动化删除仍限无截止日、无提醒的合规普通任务。iCloud 支持在任一获准的可写日历新增普通日程，已有日程只能在原日历内修改。修改备注、地点还需对应字段的授权。
 
 修改现有记录的预览包含 `requiresCurrentVersion=true`。无论手动还是自动批准，桌面都会在写入前重读该来源，再次校验授权、有效期和版本。字段或版本变化会停止写入。查看原 `requestId` 的状态，冲突后重新获取详情并生成预览。撤权取消尚未提交的申请，重启不会补发。任何时候都不要用新请求编号重试结果不明的操作。
 
@@ -154,7 +167,7 @@ codex mcp get windowscalendar
 | MCP 工具 | CLI 子命令 | 输入和成功结果 |
 |---|---|---|
 | `system_status` | `system status` | 无参数。返回 `status`，包括版本、时区、授权级别、普通修改与删除的自动批准状态 `autoApprove` 和 `autoApproveDeletes`、暂停、连接状态、最后读取及队列计数 |
-| `source_list` | `source list` | 可按 `calendar` 或 `taskList` 筛选。返回授权来源、默认标志和操作能力 |
+| `source_list` | `source list` | 可按 `calendar`、`taskList` 或 `noteAccount` 筛选。返回授权来源、默认标志和操作能力 |
 | `agenda_list` | `agenda list` | `from`、`toExclusive` 为日期，另传 `timeZone`。返回相交日程与范围内的未完成到期待办 |
 | `event_list` / `event_get` | `event list` / `event get` | 查询起止为含偏移量的时间。详情按本地 `id` 获取当前 `version` |
 | `task_list` / `task_get` | `task list` / `task get` | 可按来源、文本、状态、截止日期筛选。详情可显式请求可访问的备注 |
@@ -162,6 +175,10 @@ codex mcp get windowscalendar
 | `event_update` / `task_update` | `event update` / `task update` | `id`、`ifVersion`、非空 `patch`。只预览传入字段 |
 | `task_complete` / `task_reopen` | `task complete` / `task reopen` | 需要 `id` 及 `ifVersion`。分别预览完成与恢复 |
 | `event_delete` / `task_delete` | `event delete` / `task delete` | `id` 和 `ifVersion`。账户模式需来源具有 `delete` 能力，且原记录可编辑。只预览单条删除 |
+| `note_folders` / `note_list` | `note folders` / `note list` | 必填 `sourceId`。列出文件夹或按标题、文件夹筛选笔记 |
+| `note_get` | `note get` | `sourceId` 和 `id`。续读用 `nextOffset` 作为 `offset`，同时传回 `ifVersion` |
+| `note_create` | `note create` | `sourceId`、`folderId` 和标题，正文可选 |
+| `note_update` / `note_delete` | `note update` / `note delete` | `sourceId`、`id`、`ifVersion`。修改需 `patch`，删除只移至最近删除 |
 | `change_apply` | `change apply` | `previewId` 和调用方生成的 UUID `requestId`。唯一能提交内容变更的入口 |
 | `change_status` | `change status` | 按 `requestId` 获取 `change`。超时后首先调用它 |
 | `sync_refresh` | `sync refresh` | 可选 `sourceId`。仅请求刷新授权范围，返回 `refresh`。不能解除暂停或提交积压的写操作 |
@@ -230,7 +247,7 @@ codex mcp get windowscalendar
 | 7 | 提交结果不明 | `NEEDS_REVIEW`，保留请求号并转入人工核对 |
 | 10 | 未分类故障 | `INTERNAL_ERROR`，只返回脱敏说明 |
 
-MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输出只写协议消息。`tools/list` 按授权过滤，上限为本仓库 18 个工具。`tools/call` 用 `structuredContent` 返回上述对象，同时提供兼容的文本 JSON。工具业务错误使用 `isError: true`，未知工具或非法协议消息按协议错误处理。断开或取消不等于已发出的操作已撤销。[^3][^4]
+MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输出只写协议消息。`tools/list` 按授权过滤，账户模式上限为 24 个工具。`tools/call` 用 `structuredContent` 返回上述对象，同时提供兼容的文本 JSON。工具业务错误使用 `isError: true`，未知工具或非法协议消息按协议错误处理。断开或取消不等于已发出的操作已撤销。[^3][^4]
 
 ### 现在就能运行的检查
 
@@ -238,7 +255,7 @@ MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输
 pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 ```
 
-检查脚本要求 PowerShell 7.5 以上。它校验 18 份正常输入、13 份错误输入、28 份正常结果和 13 份错误结果。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 [验收清单](acceptance.md)。
+检查脚本要求 PowerShell 7.5 以上。它校验 24 个工具的 94 份正常和错误样例。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 [验收清单](acceptance.md)。
 
 ## 📚 接入依据
 

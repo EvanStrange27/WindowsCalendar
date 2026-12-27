@@ -89,6 +89,13 @@ internal static class MultiCloudChecks
         check(left.Name == "工作" && right.Name == left.Name && left.Id != right.Id &&
             left.DisplayName == "账户 1 · 工作" && right.DisplayName == "账户 2 · 工作" &&
             left.Address == right.Address, "Account labels distinguish matching books at the same path");
+        var firstGroup = picker.AccountChoices.Children.OfType<SelectAllBox>().Single(box => (string)box.Tag == left.AccessAccountId);
+        var otherChecked = Choice(4).IsChecked;
+        firstGroup.ToggleSelection();
+        check(Choice(0).IsChecked == true && Choice(1).IsChecked == true && Choice(4).IsChecked == otherChecked,
+            "Batch calendar connection selection is limited to its account");
+        firstGroup.ToggleSelection();
+        Choice(1).IsChecked = true;
         Choice(0).IsChecked = Choice(4).IsChecked = true;
         picker.DefaultBook.SelectedItem = right;
         picker.Confirm.IsChecked = picker.Track.IsChecked = true;
@@ -126,19 +133,22 @@ internal static class MultiCloudChecks
             "Scoped refresh contacts one account and leaves the rest visible");
 
         var dialog = new AccessWindow(owner.Permissions);
-        CheckBox Read(string id) => dialog.Choices.Children.OfType<CheckBox>().Single(c => ((AccessSource)c.Tag).Id == id);
-        CheckBox Write(string id) => dialog.WriteChoices.Children.OfType<CheckBox>().Single(c => (string)c.Tag == id);
-        static string Label(CheckBox box)
-        {
-            var label = (TextBlock)box.Content;
-            return new System.Windows.Documents.TextRange(label.ContentStart, label.ContentEnd).Text;
-        }
+        string Account(string id) => owner.Access.Available.Single(s => s.Id == id).AccountId!;
+        CheckBox Read(string id) => dialog.Choices.Children.OfType<CheckBox>().Single(c => ((AccessSource)c.Tag).Id == Account(id));
+        CheckBox Write(string id) => dialog.WriteChoices.Children.OfType<CheckBox>().Single(c => (string)c.Tag == Account(id));
+        static string Label(CheckBox box) => System.Windows.Automation.AutomationProperties.GetName(box);
+        check(dialog.Choices.Children.Count == 2 && Read(a.SourceId) == Read(allowed.Id) &&
+            Read(a.SourceId).IsChecked == null, "Previously granting one calendar leaves the account partially checked");
+        Click(dialog.Apply);
+        check(owner.Access.Granted.Single().Id == allowed.Id && !saved.LoadAccess()!.Sources.Single().WholeAccount,
+            "Saving unrelated choices cannot expand a legacy grant to an entire account");
         foreach (var entry in new[] { a, b })
         {
             var read = Read(entry.SourceId);
-            check(read.IsEnabled && read.IsChecked == false && Label(read).Contains(entry.SourceName) &&
+            check(read.IsEnabled && read.IsChecked != true && Label(read).Contains(entry == a ? "账户 1" : "账户 2") &&
                 !Write(entry.SourceId).IsEnabled &&
-                Label(Write(entry.SourceId)) == Label(read) + (entry == b ? "  默认" : ""),
+                Label(Write(entry.SourceId)) == Label(read).Replace("查询 ·", "修改 ·") &&
+                Label(read).EndsWith("  默认") == (entry == b),
                 "Only the default calendar has a marker after the desktop label");
         }
         Read(allowed.Id).IsChecked = false;
@@ -150,18 +160,18 @@ internal static class MultiCloudChecks
             "Granting one namesake cannot expose events or refresh the other");
         Wait(owner.Access.PendingRefresh);
         check(first.Queried.SetEquals([FakeServer.Home + "work/"]) && second.Sent == before &&
-            owner.Access.Granted.Single() is { RefreshFailed: false, Name: "工作" },
+            owner.Access.Granted.Count == 2 && owner.Access.Granted.Any(s => s is { RefreshFailed: false, Name: "工作" }),
             "A namesake refresh contacts only the authorized account at the shared path");
         Read(b.SourceId).IsChecked = true;
         Write(b.SourceId).IsChecked = true;
         Click(dialog.Apply);
         var listed = Query("source_list", new { }).GetProperty("data").GetProperty("items").EnumerateArray()
             .ToDictionary(s => s.GetProperty("id").GetString()!, s => s.GetProperty("name").GetString());
-        check(listed.Count == 2 && listed[a.SourceId] == a.SourceName && listed[b.SourceId] == b.SourceName &&
+        check(listed.Count == 3 && listed[a.SourceId] == a.SourceName && listed[b.SourceId] == b.SourceName &&
             !owner.Access.CanWrite(a.SourceId) && owner.Access.CanWrite(b.SourceId),
             "Source listing matches both labels and only the second grant permits a write request");
-        check(saved.LoadAccess() is { Sources.Length: 2 } access && access.Sources.All(s => s.Name == "工作") &&
-            access.Sources.Single(s => s.Write).Id == b.SourceId,
+        check(saved.LoadAccess() is { Sources.Length: 2 } access && access.Sources.All(s => s.WholeAccount) &&
+            access.Sources.Single(s => s.Write).Id == Account(b.SourceId),
             "Encrypted grants retain the original names and distinct local IDs, never the transient labels");
         dialog.Close();
 
@@ -192,7 +202,7 @@ internal static class MultiCloudChecks
         picker.Close();
         saved.SaveAccounts([logins[1], logins[0]]);
         picker = Open();
-        check(owner.Access.Granted.Count == 2 && owner.Access.CanWrite(b.SourceId) && !owner.Access.CanWrite(a.SourceId) &&
+        check(owner.Access.Granted.Count == 3 && owner.Access.CanWrite(b.SourceId) && !owner.Access.CanWrite(a.SourceId) &&
             owner.Access.Granted.Single(s => s.Id == b.SourceId).DisplayName == left.DisplayName &&
             owner.Access.Granted.Single(s => s.Id == a.SourceId).DisplayName == right.DisplayName,
             "Reversing account order swaps labels without moving authorization or write access");

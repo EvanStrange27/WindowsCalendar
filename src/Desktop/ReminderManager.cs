@@ -41,7 +41,7 @@ internal sealed record ReminderTarget(ReminderAccount Account, ReminderList List
 
 // All state changes run on the desktop dispatcher. Keep the two sessions independent.
 // A complete snapshot replaces one account; a failed refresh never erases the other one.
-internal sealed class ReminderManager : IDisposable
+internal sealed partial class ReminderManager : IDisposable
 {
     private readonly CalendarBook book;
     private readonly SavedConnections store;
@@ -111,11 +111,6 @@ internal sealed class ReminderManager : IDisposable
 
     internal ReminderTarget? Target(string? sourceId) => Targets.FirstOrDefault(t => t.List.Id == sourceId);
 
-    internal IEnumerable<AccessSource> AccessSources() =>
-        Targets.Where(t => t.Account.Live).Select(t =>
-            new AccessSource(t.List.Id, t.List.Name, SourceKind.Reminders, false, t.Account.LastRead!.Value,
-                Label: t.Label, CanWrite: false));
-
     internal ReminderItem? Item(string id) => displayed.GetValueOrDefault(id);
 
     internal ReminderItem[] Children(ReminderItem parent) =>
@@ -173,10 +168,13 @@ internal sealed class ReminderManager : IDisposable
 
     internal Task RefreshSourceAsync(AccessSource source, CancellationToken token)
     {
-        var account = Target(source.Id)?.Account;
-        if (account?.Live != true) throw new ChangeRejected("FORBIDDEN");
+        var account = VerifyAccess(source, write: false);
         // A single request refreshes every list for this owner.
-        return account.LastRead > source.LastRead ? Task.CompletedTask : RefreshAsync(account, token);
+        return account.LastRead > source.LastRead ? Task.CompletedTask :
+            ExchangeAsync(account, null, null, null, token, authorize: () =>
+            {
+                if (VerifyAccess(source, write: false) != account) throw new ChangeRejected("FORBIDDEN");
+            });
     }
 
     internal Task RefreshAsync(ReminderAccount a, CancellationToken token = default) =>
@@ -277,7 +275,8 @@ internal sealed class ReminderManager : IDisposable
     }
 
     private async Task<ReminderBatch> ExchangeAsync(ReminderAccount a, ReminderRequest? login, ReminderChange? change,
-        Func<bool, string?>? challenge, CancellationToken token, ReminderLogin? enable = null)
+        Func<bool, string?>? challenge, CancellationToken token, ReminderLogin? enable = null,
+        Action? authorize = null, Action<ReminderBatch>? verifyResult = null)
     {
         var owner = lifetime ?? throw new OperationCanceledException();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(owner.Token, token);
@@ -286,7 +285,8 @@ internal sealed class ReminderManager : IDisposable
         try
         {
             ct.ThrowIfCancellationRequested();
-            if (change != null) CheckChange(a, change);
+            if (authorize != null) authorize();
+            else if (change != null) CheckChange(a, change);
             if (a.Saved == null && Saved(a)) throw new ReminderException("storage");
             if (a.Saved == null && login == null) throw new ReminderException("missing");
             bool davWrite = change != null && a.Batch?.Backend == "caldav";
@@ -300,6 +300,7 @@ internal sealed class ReminderManager : IDisposable
             StatusChanged?.Invoke();
             try
             {
+                authorize?.Invoke();
                 var result = await client.RunAsync(request, challenge, ct);
                 ct.ThrowIfCancellationRequested();
                 if (a.Saved != null && a.Saved.Account != result.Account) throw new ReminderException("identity");
@@ -318,6 +319,7 @@ internal sealed class ReminderManager : IDisposable
                     {
                         if (a.DavIssue == "davPassword" && enable == null && login == null && !davWrite)
                             throw new ReminderException("davPassword");
+                        authorize?.Invoke();
                         result = await legacy.RunAsync(result, a.Region, davLogin, change, ct);
                         if (enable != null && !result.Lists.Any(l => l.Writable)) throw new ReminderException("readonly");
                     }
@@ -328,6 +330,7 @@ internal sealed class ReminderManager : IDisposable
                     }
                 }
                 ct.ThrowIfCancellationRequested();
+                verifyResult?.Invoke(result);
                 var ids = result.Lists.Select(l => l.Id).ToHashSet();
                 var tasks = result.Tasks.Where(t => t.SectionId == null).Select(t => t.Id).ToHashSet();
                 if (change?.Id is { } id && (change.Patch?.ContainsKey("section") == true ||
@@ -426,14 +429,15 @@ internal sealed class ReminderManager : IDisposable
         var lists = Targets.ToDictionary(t => t.List.Id, t => t.Label);
         displayed = Accounts.SelectMany(a => a.Batch?.Tasks ?? []).Where(t => lists.ContainsKey(t.SourceId))
             .ToDictionary(t => t.Id);
-        var tasks = displayed.Values.Select(t => new Todo(t.Id, t.Title, t.DueDate, t.Completed,
-                List: lists[t.SourceId], Notes: t.Notes, RemindAt: t.Time, SourceId: t.SourceId,
-                Priority: t.Priority switch { 1 => TaskPriority.High, 5 => TaskPriority.Normal, 9 => TaskPriority.Low, _ => null },
-                CreatedAt: t.CreatedAt?.LocalDateTime, Flagged: t.Flagged, Urgent: t.Urgent, IsReminder: true)
-                { ReminderVersion = t.Version });
+        var tasks = displayed.Values.Select(t => Project(t, lists[t.SourceId]));
+        IndexAutomation();
         book.DisplayReminders(tasks, lists, Accounts.Min(a => a.LastRead));
         if (Active) permissions.Restore();
-        else permissions.Scope.Revoke(SourceKind.Reminders);
+        else
+        {
+            permissions.Scope.Revoke(SourceKind.Reminders);
+            permissions.Scope.Revoke(SourceKind.Notes);
+        }
         Changed?.Invoke();
         StatusChanged?.Invoke();
     }

@@ -91,9 +91,12 @@
           <DockPanel Margin="0,0,0,6">
             <local:SelectAllBox x:Name="SelectAllBooks" DockPanel.Dock="Right"
                                 AutomationProperties.Name="全选已连接账户的日历"/>
-            <TextBlock Text="在桌面显示（可跨账户多选）" FontWeight="SemiBold"
+            <TextBlock Text="接入的日历" FontWeight="SemiBold"
                        VerticalAlignment="Center" TextWrapping="Wrap"/>
           </DockPanel>
+          <TextBlock Text="这里选择要读取的内容。临时隐藏日程，请在日历侧栏取消勾选。" TextWrapping="Wrap"
+                     FontSize="13" Foreground="#65656D" Margin="0,0,0,8"/>
+          <WrapPanel x:Name="AccountChoices" Margin="0,0,0,6"/>
           <Border Background="#F2F2F7" CornerRadius="9" Padding="10,6" Margin="0,0,0,10">
             <StackPanel x:Name="Books"/>
           </Border>

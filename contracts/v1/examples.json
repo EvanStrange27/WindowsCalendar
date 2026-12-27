@@ -1,5 +1,11 @@
 {
   "validInputs": {
+    "note_folders": {"sourceId":"notes_a"},
+    "note_list": {"sourceId":"notes_a","query":"样书"},
+    "note_get": {"sourceId":"notes_a","id":"note_b"},
+    "note_create": {"sourceId":"notes_a","folderId":"folder_f","title":"借阅计划","body":"归还样书"},
+    "note_update": {"sourceId":"notes_a","id":"note_b","ifVersion":"v1","patch":{"body":"已归还"}},
+    "note_delete": {"sourceId":"notes_a","id":"note_b","ifVersion":"v2"},
     "system_status": {},
     "source_list": {"kind":"calendar"},
     "agenda_list": {"from":"2031-06-10","toExclusive":"2031-06-11","timeZone":"Asia/Shanghai"},
@@ -34,6 +40,11 @@
     "sync_refresh": {}
   },
   "invalidInputs": [
+    ["note_list",{}],
+    ["note_create",{"sourceId":"notes_a","title":"样书"}],
+    ["note_update",{"sourceId":"notes_a","id":"note_b","ifVersion":"v1","patch":{}}],
+    ["note_delete",{"sourceId":"notes_a","id":"note_b"}],
+    ["note_get",{"sourceId":"notes_a","id":"note_b","unlock":true}],
     ["task_complete",{"id":"tsk_sample"}],
     ["task_delete",{"id":"tsk_sample","ifVersion":"v1","force":true}],
     ["event_update",{"id":"evt_sample","ifVersion":"v2","patch":{}}],
@@ -70,6 +81,8 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T01:00:00Z","stale":false,"warnings":[],"data":{"kind":"page","items":[{"kind":"note","sourceId":"notes_a","id":"note_b","title":"样书","folderId":"folder_f","modified":null,"version":"v1"},{"kind":"noteFolder","id":"folder_f","sourceId":"notes_a","name":"备忘录","parentId":null,"isDefault":true}],"nextCursor":null}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T01:00:00Z","stale":false,"warnings":[],"data":{"kind":"note","sourceId":"notes_a","id":"note_b","title":"样书","folderId":"folder_f","modified":null,"version":"v1","writable":true,"body":"归还样书","nextOffset":null}},
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"task","id":"tsk_trip","version":"v2","sourceId":"list_private","title":"检查行李",
@@ -380,6 +393,7 @@
     }
   ],
   "invalidResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T01:00:00Z","stale":false,"warnings":[],"data":{"kind":"note","sourceId":"notes_a","id":"note_b","title":"样书","folderId":"folder_f","modified":null,"version":"v1","handle":"not-allowed"}},
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"task","id":"tsk_old","version":"v1","sourceId":"list_demo","title":"旧字段",

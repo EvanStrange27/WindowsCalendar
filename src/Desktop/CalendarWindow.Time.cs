@@ -12,19 +12,28 @@ internal partial class CalendarWindow
     private const double Hour = 56;
     private const double TimelineHeight = 24 * Hour;
     private ScrollViewer? timeline;
+    private double? scrolledTo;
+    private bool compactHeaders;
+    private bool CompactHeaders => Page.ActualWidth < (View == Period.Week ? 600 : 530);
 
     // Round down, including a hit in the last pixel before midnight.
     internal static TimeOnly TimeAt(double y) => TimeOnly.MinValue.AddMinutes(Math.Clamp((int)(y * 4 / Hour), 0, 95) * 15);
 
     private void RenderTime(DateTime start, int days)
     {
+        var body = new DockPanel();
         var board = new DockPanel();
-        var headers = Table(days);
-        headers.Height = days == 1 ? 28 : 36;
-        headers.Margin = new Thickness(Gutter, 0, 0, 0);
-        headers.HorizontalAlignment = HorizontalAlignment.Left;
+        var headers = TimeHeaders(start, days);
         DockPanel.SetDock(headers, Dock.Top);
-        board.Children.Add(headers);
+        body.Children.Add(headers);
+        if (days == 1 && Page.ActualWidth >= InspectorThreshold)
+        {
+            var detail = DayInspector(start);
+            DockPanel.SetDock(detail, Dock.Right);
+            body.Children.Add(detail);
+        }
+        body.Children.Add(board);
+        Page.Children.Add(body);
 
         var strips = Strips(events.Where(e => e.AllDay), start, days);
         int rows = strips.Count == 0 ? 1 : strips.Max(s => s.Row) + 1;
@@ -50,7 +59,11 @@ internal partial class CalendarWindow
         var grid = Table(days);
         // The Windows scrollbar width varies with theme and display scaling.
         // Track the actual time columns so clicks and all-day events stay aligned.
-        grid.SizeChanged += (_, e) => headers.Width = allDay.Width = e.NewSize.Width;
+        grid.SizeChanged += (_, e) =>
+        {
+            allDay.Width = e.NewSize.Width;
+            if (days == 7) headers.Width = e.NewSize.Width;
+        };
         grid.Height = TimelineHeight;
         grid.Margin = new Thickness(Gutter, 10, 0, 10);
         var panel = new Grid { Height = TimelineHeight + 20 };
@@ -74,29 +87,6 @@ internal partial class CalendarWindow
         for (int i = 0; i < days; i++)
         {
             var day = start.AddDays(i);
-            var header = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            if (days > 1)
-            {
-                var weekday = Text(Dates.Weekday(day), 12.5, IsWeekend(day) ? Muted : Ink);
-                weekday.Margin = new Thickness(0, 0, 3, 0);
-                header.Children.Add(weekday);
-                var label = Text(day.Day.ToString(), 15, day == today ? Brushes.White :
-                    IsWeekend(day) ? Muted : Ink, FontWeights.SemiBold);
-                label.HorizontalAlignment = HorizontalAlignment.Center;
-                var ring = new Border
-                {
-                    Child = label, Width = 26, Height = 26, CornerRadius = new CornerRadius(13),
-                    BorderBrush = day == SelectedDay && day != today ? Blue : Brushes.Transparent,
-                    BorderThickness = new Thickness(1), Background = day == today ? Red : Brushes.Transparent
-                };
-                selections[day] = ring;
-                header.Children.Add(ring);
-            }
-            else header.Children.Add(Text(Dates.LunarDate(day), 13, Muted));
-            var button = Clickable(header, ShortDate(day), () => ChangePeriod(Period.Day, day));
-            BindCreation(button, day);
-            Place(headers, button, i);
-
             var top = new Border
             {
                 BorderThickness = new Thickness(1, 0, 0, 0), BorderBrush = Rule,
@@ -118,17 +108,65 @@ internal partial class CalendarWindow
         }
 
         EnableDrag(allDay, start, days, 1, allDayScroll);
-        var previous = timeline?.VerticalOffset;
         timeline = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Visible, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             CanContentScroll = false, Content = panel
         };
+        timeline.ScrollChanged += (sender, e) =>
+        {
+            // Initial layout can rebuild the grid before its first scroll request is applied.
+            if (sender == timeline && e.VerticalChange != 0) scrolledTo = e.VerticalOffset;
+        };
         EnableDrag(grid, start, days, viewport: timeline);
         board.Children.Add(timeline);
-        Page.Children.Add(board);
         int first = displayed.Where(e => Start(e) >= start).Select(e => Start(e).Hour).DefaultIfEmpty(8).Min();
-        timeline.ScrollToVerticalOffset(previous ?? Math.Max(0, first - 1) * Hour);
+        timeline.ScrollToVerticalOffset(scrolledTo ?? Math.Max(0, first - 2) * Hour);
+    }
+
+    private Grid TimeHeaders(DateTime start, int days)
+    {
+        var headers = Table(7);
+        headers.Height = 54;
+        headers.Margin = new Thickness(days == 7 ? Gutter : 4, 0, 0, 0);
+        if (days == 7) headers.HorizontalAlignment = HorizontalAlignment.Left;
+        var first = WeekStart(start);
+        bool narrow = compactHeaders = CompactHeaders;
+        for (int i = 0; i < 7; i++)
+        {
+            var day = first.AddDays(i);
+            var title = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+            var rest = IsWeekend(day);
+            var label = Text(day.Day.ToString(), narrow ? 13 : 15.5, day == today ? Brushes.White : rest ? Muted : Ink,
+                day == today ? FontWeights.SemiBold : FontWeights.Normal);
+            label.HorizontalAlignment = HorizontalAlignment.Center;
+            var ring = new Border
+            {
+                Child = label, Width = narrow ? 23 : 28, Height = narrow ? 23 : 28, CornerRadius = new CornerRadius(14),
+                BorderBrush = day == SelectedDay && day != today ? Blue : Brushes.Transparent,
+                BorderThickness = new Thickness(1), Background = day == today ? Red : Brushes.Transparent
+            };
+            if (DayMark(day) is { } mark)
+            {
+                var badge = DayBadge(mark, narrow ? 9 : 10.5);
+                badge.VerticalAlignment = VerticalAlignment.Top;
+                row.Children.Add(badge);
+            }
+            if (days == 7) selections[day] = ring;
+            row.Children.Add(ring);
+            row.Children.Add(Text(narrow ? DayNames[i].ToString() : Dates.Weekday(day), narrow ? 12 : 14.5, rest ? Muted : Ink));
+            title.Children.Add(row);
+            var parts = Dates.Parts(day);
+            var lunar = Text(parts.Day == "初一" ? parts.Month : parts.Day, 11, rest ? Muted : Ink);
+            lunar.HorizontalAlignment = HorizontalAlignment.Center;
+            title.Children.Add(lunar);
+            var button = Clickable(title, ShortDate(day) + MarkSuffix(day), () => ChangePeriod(Period.Day, day));
+            button.ToolTip = ShortDate(day) + "  " + Dates.LunarDate(day) + MarkSuffix(day);
+            BindCreation(button, day);
+            Place(headers, button, i);
+        }
+        return headers;
     }
 
     private Grid TimeColumn(DateTime day, Appointment[] items)
@@ -164,7 +202,10 @@ internal partial class CalendarWindow
                 {
                     Margin = new Thickness(5, 0, 3, 0), VerticalAlignment = VerticalAlignment.Top, ClipToBounds = true
                 };
-                var subject = Text((item.Recurring ? "↻ " : "") + item.Title, 12, ink, FontWeights.SemiBold);
+                bool reminder = item.SourceId == CalendarVisibility.Scheduled;
+                if (reminder) card.Children.Add(ReminderMark(item, color));
+                var prefix = item.Recurring ? "↻ " : "";
+                var subject = Text(prefix + item.Title, 12, reminder && completedReminders.Contains(item.Id) ? Muted : ink, FontWeights.SemiBold);
                 subject.Height = 16;
                 DockPanel.SetDock(subject, Dock.Top);
                 card.Children.Add(subject);
@@ -191,6 +232,7 @@ internal partial class CalendarWindow
                 button.BorderBrush = Palette.Color(color);
                 button.BorderThickness = new Thickness(3, 0, 0, 0);
                 button.ClipToBounds = true;
+                TrackSelection(button, item, card);
                 bool canResize = false;
                 button.MouseEnter += (_, _) => canResize = button.ActualHeight >= 28 && CanDrag(item);
                 button.MouseMove += (_, e) =>

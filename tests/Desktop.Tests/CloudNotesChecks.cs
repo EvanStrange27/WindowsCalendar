@@ -25,12 +25,13 @@ internal static partial class ReminderChecks
         bool allowTrash = false;
         var window = new NotesWindow(notes) { CloudUndo = (_, _) => Task.FromResult(allowTrash) };
         MacFrame.Theme(window, false);
-        var home = new CloudFolder(Key(), "备忘录", null, false);
+        var home = new CloudFolder(Key(), "备忘录", null, false, IsDefault: true);
         var work = new CloudFolder(Key(), "灵感", null, false);
         var trash = new CloudFolder(Key(), "最近删除", null, true);
         var folders = new[] { home, work, trash };
         var note = new CloudNote(Key(), home.Id, "周末骑行路线", "从滨河公园出发", DateTimeOffset.Now, false, false,
             "从滨河公园出发，沿南岸骑行。\n\n09:30  咖啡店集合\n10:00  到达观景台\n12:00  野餐", Key(), true);
+        note = note with { Revision = note.Version };
         var extra = new CloudNote(Key(), work.Id, "书架上的新书", "建筑与城市", DateTimeOffset.Now.AddDays(-1), false, false);
         var locked = new CloudNote(Key(), work.Id, "", "", DateTimeOffset.Now.AddDays(-4), true, false);
         var calls = new List<string>();
@@ -42,11 +43,13 @@ internal static partial class ReminderChecks
             if (fail != null) throw new ReminderException(fail);
             if (query.Mutation)
             {
+                var body = query.Body?.EndsWith('\n') == true ? query.Body[..^1] : query.Body;
                 if (!cn.Writing || !manager.Writing || query.Action != "create" && query.Version != note.Version)
                     throw new Exception("Write was not serialized or wrong version");
                 note = note with { Id = query.Id ?? Key(), Title = query.Title ?? note.Title,
-                    Body = query.Body ?? note.Body, Version = Key(), Trash = query.Action == "trash",
+                    Body = body ?? note.Body, Version = Key(), Trash = query.Action == "trash",
                     Folder = query.Action == "trash" ? trash.Id : query.Folder ?? note.Folder };
+                note = note with { Revision = note.Version };
             }
             var result = query.Action == "browse"
                 ? new CloudNotesResult { Account = id, Folders = folders, Handle = "handle",
@@ -60,17 +63,61 @@ internal static partial class ReminderChecks
         wait(window.BrowseCloudAsync(cn));
         check(calls.SequenceEqual(["browse"]) && window.CloudActive && window.CloudList.Items.Count == 3 &&
             window.CloudBody.Text.Length == 0, "Read metadata only after selection");
+        var duplicate = work with { Id = Key() };
+        var child = work with { Id = Key(), Parent = work.Id, Name = "街景" };
+        var paths = new[] { work, child, duplicate }.ToDictionary(f => f.Id);
+        check(NotesCloudText.FolderPath(work, paths) != NotesCloudText.FolderPath(duplicate, paths) &&
+            NotesCloudText.FolderPath(child, paths) == $"{NotesCloudText.FolderPath(work, paths)} / 街景",
+            "Confirmations show the hierarchy and distinguish identical sibling titles");
         wait(window.SelectCloudNoteAsync(locked.Id));
         check(calls.Count == 1 && window.CloudEmptyText.Text.Contains("锁定"), "Locked note cannot be opened");
         wait(window.SelectCloudNoteAsync(note.Id));
         check(window.CloudBody.Text.ReplaceLineEndings("\n") == note.Body && !window.CloudTitle.IsReadOnly &&
             !window.CloudSave.IsEnabled && !window.CloudBody.CanUndo, "Load just one supported text note");
-        if (path != null) Picture(path, "notes-cloud", (FrameworkElement)window.Content, 1032, 554);
+        var openedMenu = window.CloudRowMenu(note.Id)!;
+        var oldMove = openedMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "移至文件夹"));
+        check(window.Sources.Children.OfType<Button>().Count(b => b.AllowDrop) == folders.Length &&
+            oldMove.IsEnabled && oldMove.Items.OfType<MenuItem>().Single().Header as string == work.Name &&
+            window.CloudRowMenu(locked.Id)!.Items.OfType<MenuItem>().All(i => !i.IsEnabled) &&
+            window.CloudRowMenu(extra.Id)!.Items.OfType<MenuItem>().Single().Header as string == "打开备忘录" &&
+            calls.Count == 2, "Only this account's folders accept drags and context menus do not fetch hidden bodies");
+        wait(window.TransferCloudNoteAsync(home));
+        wait(window.TransferCloudNoteAsync(work with { Id = Key() }));
+        check(calls.Count == 2, "The current or foreign folder cannot receive a cloud drop");
+        if (path != null)
+        {
+            Picture(path, "notes-cloud-tablet", (FrameworkElement)window.Content, 1180, 780);
+            Picture(path, "notes-cloud", (FrameworkElement)window.Content, 1032, 554);
+            MacFrame.Theme(window, true);
+            Picture(path, "notes-cloud-dark", (FrameworkElement)window.Content, 1032, 554);
+            MacFrame.Theme(window, false);
+            Picture(path, "notes-cloud-compact", (FrameworkElement)window.Content, 760, 400);
+        }
+        window.Sidebar.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.CloudFocus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(window.CloudBrowse.Visibility == Visibility.Collapsed && window.CloudBody.Text.Length != 0,
+            "Cloud focus mode keeps its open document and hides folder and list panes");
+        if (path != null) Picture(path, "notes-cloud-focus", (FrameworkElement)window.Content, 1180, 780);
+        window.PageFind.Text = "骑行";
+        check(window.CloudTitle.SelectedText == "骑行" && window.PageFindNext.Visibility == Visibility.Visible,
+            "Focus mode starts at the title of the opened iCloud note");
+        window.PageFindNext.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(window.CloudBody.SelectedText == "骑行" && calls.Count == 2 && !window.CloudSave.IsEnabled,
+            "Find next searches only the open document and never fetches or changes cloud content");
+        window.CloudFocus.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(window.CloudBrowse.Visibility == Visibility.Visible && window.LeftPane.Width.Value == 0 &&
+            window.PageFind.Text.Length == 0 && !window.PageFind.CanUndo,
+            "Leaving cloud focus restores the previous two-column layout");
+        window.Sidebar.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.CloudSearch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.CloudFind.Text = "公园";
         check(window.CloudList.Items.Count == 1 && calls.Count == 2, "Notes search remains local and scoped");
         window.CloudFind.Clear();
         window.CloudBody.AppendText("。");
         check(window.CloudSave.IsEnabled && !window.CloudMove.IsEnabled, "No silent upload or relocation of edited notes");
+        wait(window.TransferCloudNoteAsync(work));
+        check(!window.CloudRowMenu(note.Id)!.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "移至文件夹")).IsEnabled &&
+            calls.Count == 2, "Both menu and drag refuse to relocate a dirty note");
         window.ConfirmCloud = _ => false;
         wait(window.WriteCloudAsync("update"));
         check(calls.Count == 2 && window.CloudSave.IsEnabled, "Cancelling a cloud edit keeps input");
@@ -78,16 +125,22 @@ internal static partial class ReminderChecks
         wait(window.WriteCloudAsync("update"));
         check(calls[^1] == "update" && note.Body!.EndsWith("。") && !window.CloudSave.IsEnabled &&
             !manager.Writing && !cn.Busy, "Edit after approval and release account gate");
-        wait(window.WriteCloudAsync("move", work.Id));
-        check(note.Folder == work.Id && !note.Trash, "Move checks destination");
-        wait(window.WriteCloudAsync("trash"));
+        oldMove.Items.OfType<MenuItem>().Single().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        check(calls[^1] == "update" && note.Folder == home.Id, "A stale menu cannot move a newer selection");
+        var moveMenu = window.CloudRowMenu(note.Id)!.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "移至文件夹"));
+        moveMenu.Items.OfType<MenuItem>().Single().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        check(note.Folder == work.Id && !note.Trash, "The cloud menu moves the current selection after approval");
+        wait(window.TransferCloudNoteAsync(trash));
         check(!note.Trash && calls[^1] == "move", "Undo before trash makes no request");
         allowTrash = true;
         wait(window.WriteCloudAsync("trash"));
         check(note.Trash && !window.CloudTrash.IsEnabled, "Trash does not expose a permanent cloud delete command");
         wait(window.SelectCloudNoteAsync(note.Id));
         check(window.CloudTitle.IsReadOnly && window.CloudMove.IsEnabled, "Restore available for supported deleted notes");
-        wait(window.WriteCloudAsync("restore", home.Id));
+        check(window.CloudRowMenu(note.Id)!.Items.OfType<MenuItem>().Any(i => Equals(i.Header, "恢复到文件夹") && i.IsEnabled) &&
+            !window.CloudRowMenu(note.Id)!.Items.OfType<MenuItem>().Any(i => Equals(i.Header, "移至最近删除")),
+            "The cloud trash menu allows restore and has no permanent deletion action");
+        wait(window.TransferCloudNoteAsync(home));
         check(!note.Trash && note.Folder == home.Id, "Restore checks destination");
         window.NewCloudNote(work.Id);
         window.CloudTitle.Text = "读书会";
@@ -109,6 +162,114 @@ internal static partial class ReminderChecks
             window.CloudBody.Text.Length == 0 && !window.CloudBody.CanUndo, "Copy to protected local note and erase cloud history");
         window.SetCloud(manager);
         fail = null;
+        before = calls.Count;
+        wait(window.CopyLocalToCloudAsync(cn));
+        check(calls.Skip(before).SequenceEqual(["browse"]) && window.CloudSave.IsEnabled && window.CloudMove.IsEnabled &&
+            window.CloudTitle.Text == "读书会" && window.CloudBody.Text == "带一本喜欢的书。" &&
+            window.CloudStamp.Text.Contains(home.Name) && notes.Notes.Count == 1,
+            "Copy a local note into a reviewable default-folder draft without writing to iCloud");
+        wait(window.RefreshCloudAsync());
+        check(calls[^1] == "browse" && window.CloudSave.IsEnabled && window.CloudBody.Text == "带一本喜欢的书。",
+            "A catalog refresh keeps the pending cloud draft");
+        wait(window.WriteCloudAsync("create"));
+        check(note.Folder == home.Id && notes.Notes.Count == 1 && !window.CloudSave.IsEnabled &&
+            calls[^1] == "create", "Confirming the copy leaves its local source untouched");
+        window.CloudFind.Text = "读书";
+        window.CloudTitle.Select(1, 1);
+        window.CloudBody.Select(1, 2);
+        before = calls.Count;
+        wait(window.RefreshCloudAsync());
+        check(calls.Skip(before).SequenceEqual(["browse"]) && window.CloudList.SelectedValue as string == note.Id &&
+            window.CloudFind.Text == "读书" && window.CloudBody.SelectionLength == 2 && window.CloudSyncLabel.Text.Contains("已同步"),
+            "Unchanged revision refresh reads metadata only and retains search, selection and caret");
+        string revision = Key();
+        note = note with { Body = "带两本喜欢的书。", Version = revision, Revision = revision };
+        wait(window.RefreshCloudAsync());
+        check(calls.TakeLast(2).SequenceEqual(["browse", "open"]) && window.CloudBody.Text == note.Body &&
+            window.CloudTitle.SelectionStart == 1 && window.CloudTitle.SelectionLength == 1 &&
+            window.CloudBody.SelectionStart == 1 && window.CloudBody.SelectionLength == 2 &&
+            window.CloudFind.Text == "读书" && window.CloudList.SelectedValue as string == note.Id &&
+            !window.CloudBody.CanUndo, "Read only the changed selection, even at equal modification time and snippet");
+        fail = "network";
+        wait(window.RefreshCloudAsync());
+        check(window.CloudSyncLabel.Text.Contains("失败") && window.CloudBody.Text == note.Body &&
+            window.CloudList.SelectedValue as string == note.Id && window.CloudReload.IsEnabled,
+            "A temporary refresh failure retains the last successful selection");
+        fail = null;
+        wait(window.RefreshCloudAsync());
+        check(window.CloudSyncLabel.Text.Contains("已同步") && window.CloudStatus.Text.Length == 0,
+            "Manual retry clears a transient sync error");
+        var normal = fake.Query;
+        var delayedOpen = new TaskCompletionSource<CloudNotesResult>();
+        revision = Key();
+        note = note with { Body = "明天再出发", Version = revision, Revision = revision };
+        fake.Query = (account, query) => query.Action == "open" ? delayedOpen.Task : normal(account, query);
+        var refresh = window.RefreshCloudAsync();
+        check(!refresh.IsCompleted && !window.CloudReload.IsEnabled && window.CloudDraft.IsEnabled,
+            "An in-flight refresh never takes the editor away");
+        window.CloudBody.AppendText("带上咖啡。");
+        delayedOpen.SetResult(new() { Account = cn.Saved!.Account, Handle = "handle", Selected = note });
+        wait(refresh);
+        fake.Query = normal;
+        before = calls.Count;
+        wait(window.WriteCloudAsync("update"));
+        check(window.CloudBody.Text == "带两本喜欢的书。带上咖啡。" && !window.CloudSave.IsEnabled &&
+            window.CloudReconcile.Visibility == Visibility.Visible && calls.Count == before,
+            "Typing while a changed selection is loading retains the old baseline and blocks an overwrite");
+        if (path != null) Picture(path, "notes-cloud-conflict", (FrameworkElement)window.Content, 760, 400);
+        wait(window.ReconcileCloudAsync());
+        check(calls.Skip(before).SequenceEqual(["browse", "open"]) &&
+            new NotesStore(Path.Combine(directory, "notebook")).Notes.Any(n => n.Text.EndsWith("带上咖啡。")) &&
+            window.CloudBody.Text == note.Body && window.CloudReconcile.Visibility == Visibility.Collapsed,
+            "Explicit reconciliation writes only a protected local copy, then reads the newest version");
+        window.CloudBody.Text = new string('字', 22000);
+        before = calls.Count;
+        wait(window.WriteCloudAsync("update"));
+        check(calls.Count == before && window.CloudStatus.Text.Contains("64 KiB") &&
+            window.CloudBody.Text.Length == 22000, "Reject an oversized UTF-8 document before confirmation and retain the editor");
+        window.CloudBody.Text = "段落\n\n";
+        wait(window.WriteCloudAsync("update"));
+        check(note.Body == "段落\n\n" && !window.CloudSave.IsEnabled, "Keep trailing blank paragraphs through WPF and SDK normalization");
+        var delayedWrite = new TaskCompletionSource<CloudNotesResult>();
+        fake.Query = (_, _) => delayedWrite.Task;
+        window.CloudBody.AppendText("未核对");
+        var pendingWrite = window.WriteCloudAsync("update");
+        window.SetCloud(null);
+        delayedWrite.SetResult(new() { Account = cn.Saved!.Account, Handle = "handle", Selected = note });
+        wait(pendingWrite);
+        fake.Query = normal;
+        window.SetCloud(manager);
+        before = calls.Count;
+        wait(window.RefreshCloudAsync());
+        wait(window.WriteCloudAsync("update"));
+        check(calls.Skip(before).SequenceEqual(["browse"]) && window.CloudBody.Text.EndsWith("未核对") &&
+            !window.CloudSave.IsEnabled && window.CloudReconcile.Visibility == Visibility.Visible,
+            "Reconnecting after interruption of a write cannot silently retry an uncertain submission");
+        wait(window.ReconcileCloudAsync());
+        window.NewCloudNote(work.Id);
+        folders = [home, trash];
+        wait(window.RefreshCloudAsync());
+        check(window.CloudEmptyText.Text.Contains("原文件夹") && window.CloudNew.IsEnabled &&
+            !window.CloudSave.IsEnabled, "A removed folder releases an empty draft without disabling new notes");
+        folders = [home, work, trash];
+        wait(window.RefreshCloudAsync());
+        wait(window.SelectCloudNoteAsync(note.Id));
+        var delayedCatalog = new TaskCompletionSource<CloudNotesResult>();
+        fake.Query = (_, _) => delayedCatalog.Task;
+        var interrupted = window.RefreshCloudAsync();
+        window.SetCloud(null);
+        delayedCatalog.SetResult(new() { Account = cn.Saved!.Account, Handle = "handle", Folders = folders, Rows = [extra] });
+        wait(interrupted);
+        check(!window.CloudActive && window.CloudBody.Text.Length == 0 && !window.CloudBody.CanUndo &&
+            window.CloudList.Items.Count == 0 && window.CloudSyncLabel.Text.Length == 0,
+            "Privacy erases the current selection and ignores a late refresh");
+        fake.Query = normal;
+        window.SetCloud(manager);
+        fail = "notesUnavailable";
+        wait(window.BrowseCloudAsync(cn));
+        check(window.CloudStatus.Text.Contains("升级备忘录") && window.CloudReload.IsEnabled &&
+            window.CloudList.Items.Count == 0, "A legacy Notes account has an actionable status and can retry");
+        fail = null;
         wait(window.BrowseCloudAsync(cn));
         var late = new TaskCompletionSource<CloudNotesResult>();
         fake.Query = (_, _) => late.Task;
@@ -120,5 +281,6 @@ internal static partial class ReminderChecks
         check(!window.CloudActive && !cn.Busy && window.CloudBody.Text.Length == 0, "Discard late reply after disconnect");
         fake.Query = null;
         window.Close();
+        AutomatedNotes(check, manager, cn, fake, wait);
     }
 }

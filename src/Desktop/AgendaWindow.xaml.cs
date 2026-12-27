@@ -14,13 +14,35 @@ internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bo
     bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false,
     ItemCommand Command = ItemCommand.Details, DateOnly? Due = null, bool PickDate = false,
     TaskPriority? Priority = null, string? Destination = null, TimeOnly? Clock = null, bool AllDay = false, string? SeedTitle = null, string? SeedNotes = null,
-    TimeSpan? Duration = null, DateTime? Occurrence = null)
+    TimeSpan? Duration = null, DateTime? Occurrence = null, bool StartEditing = false, Rect? Anchor = null)
 {
     internal bool Direct => Id != null && (Command != ItemCommand.Details || Completed != null);
 }
 
 internal partial class AgendaWindow : Window
 {
+    internal CalendarVisibility? CalendarDisplay
+    {
+        get;
+        init
+        {
+            field = value;
+            if (value == null) return;
+            value.Changed += RefreshCalendars;
+            Closed += (_, _) => value.Changed -= RefreshCalendars;
+        }
+    }
+
+    private bool Listed(ItemData data) => workspace.Visible(data.SourceId) &&
+        (data.When == null || CalendarDisplay?.Visible(data.SourceId) != false);
+
+    private void RefreshCalendars()
+    {
+        // Never discard an unsaved form when the user changes a display preference.
+        if (!dirty && !Busy && current?.Data.When != null && !Listed(current.Data)) ClearForm();
+        RefreshList();
+    }
+
     private readonly EditorSession workspace;
     private readonly Action backup;
     private readonly Func<EditReview, ReviewAction> decide;
@@ -243,7 +265,7 @@ internal partial class AgendaWindow : Window
             return first < filter.Value.AddDays(1) && (span.IsPoint ? first >= filter.Value : after > filter.Value);
         }
         return workspace.Queue.Items.Where(r => !r.Value.Deleted && r.Value.Link?.Missing != true &&
-            workspace.Visible(r.Value.Data.SourceId) && OnDate(r.Value.Data) &&
+            Listed(r.Value.Data) && OnDate(r.Value.Data) &&
             r.Value.Data.Title.Contains(Search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase));
     }
 
@@ -253,7 +275,7 @@ internal partial class AgendaWindow : Window
         Items.Children.Clear();
         SearchHint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         Day.Content = filter?.ToString("M月d日 ddd", Dates.Chinese) ?? "今天";
-        var drafts = workspace.Queue.Drafts.Where(d => workspace.Visible(d.Data.SourceId) &&
+        var drafts = workspace.Queue.Drafts.Where(d => Listed(d.Data) &&
             d.Data.Title.Contains(Search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToArray();
         var items = VisibleItems().ToArray();
         void Group(string name, IEnumerable<ItemChange> rows, bool draft = false)
@@ -308,14 +330,17 @@ internal partial class AgendaWindow : Window
             Padding = new Thickness(10, 8, 8, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Background = selected ? Palette.Color("#DDEBFC") : Brushes.White };
         AutomationProperties.SetName(button, (draft ? "草稿 " : recurring ? "查看重复日程 " : "打开 ") + title);
-        button.Click += (_, _) => SelectItem(change.ItemId.ToString("N"));
+        button.Click += (_, _) =>
+        {
+            if (!closed && !Busy && Items.Children.Contains(button) && Listed(data)) SelectItem(change.ItemId.ToString("N"));
+        };
         if (!draft)
         {
             bool writable = workspace.CanEdit(change);
             ItemMenus.Attach(button, change.ItemId.ToString("N"), change.ExpectedRevision, title, data.SourceId,
                 data.When != null, writable, writable && (workspace.Local || workspace.Deletable.Contains(data.SourceId)),
                 writable && workspace.Destinations(change).Length > 1, MenuAction, data.Completed, data.DueDate,
-                data.Priority, () => !Busy && !closed);
+                data.Priority, () => !Busy && !closed && Listed(data));
         }
         Items.Children.Add(button);
     }

@@ -50,7 +50,10 @@ public partial class TaskCard : UserControl
             Width = Height = double.NaN;
             Background = Brushes.Transparent;
             Paper.Visibility = HeaderBar.Visibility = Visibility.Collapsed;
-            Body.Margin = new(17, 1, 13, 14);
+            Body.Margin = new(21, 0, 10, 13);
+            Rows.Margin = new(0, 0, 8, 6);
+            ShowCompleted.Click += (_, _) => ToggleCompleted();
+            MatchTags.Click += (_, _) => ToggleTagMode();
         }
         Home.Click += (_, _) => Navigate(null);
         BindSelection();
@@ -98,23 +101,24 @@ public partial class TaskCard : UserControl
     }
 
     private string ListLabel(string id, string fallback) => accounts?.Reminders?.DisplayList(id, fallback) ?? fallback;
-    internal void AddFrom(FrameworkElement host)
+    internal void AddFrom(FrameworkElement host, DateOnly? day = null, TimeOnly? clock = null)
     {
         if (state.Privacy || !book.Demo && state.Paused || Add.Visibility != Visibility.Visible || CompletedOnly) return;
         var selected = CurrentList;
+        ReminderSeed? seed = day is { } date ? new("", "", date.ToDateTime(TimeOnly.MinValue), clock) : null;
         void OutlookTask()
         {
             if (book.Demo || accounts?.CanOpenTasks == true)
-                Edit?.Invoke(new(NewTask: true, Destination: selected,
-                    Day: smartList is TaskFilter.Today or TaskFilter.Scheduled ? DateTime.Today : null));
+                Edit?.Invoke(new(NewTask: true, Destination: selected, Clock: clock,
+                    Day: seed?.Day ?? (smartList is TaskFilter.Today or TaskFilter.Scheduled ? DateTime.Today : null)));
         }
         if (selected != null && book.ReminderLists.ContainsKey(selected))
         {
             if (accounts?.Reminders?.Target(selected)?.Writable == true)
-                accounts.ReminderUI?.Create(host, selected, smartList, null);
+                accounts.ReminderUI?.Create(host, selected, smartList, null, seed);
         }
         else if (selected == null && accounts?.ReminderUI is { CanCreate: true } ui)
-            ui.Create(host, selected, smartList, accounts.CanOpenTasks ? OutlookTask : null);
+            ui.Create(host, selected, smartList, accounts.CanOpenTasks ? OutlookTask : null, seed);
         else OutlookTask();
     }
 
@@ -122,7 +126,7 @@ public partial class TaskCard : UserControl
 
     internal void Navigate(string? id, TaskFilter filter) => ShowView(id, filter);
 
-    internal bool ShowView(string? id, TaskFilter filter, bool completed = false, string query = "")
+    internal bool ShowView(string? id, TaskFilter filter, bool completed = false, string query = "", string[]? tags = null)
     {
         if (state.Privacy || !CloseInline()) return false;
         navigating = true;
@@ -137,6 +141,8 @@ public partial class TaskCard : UserControl
         selecting = false;
         selectedItems.Clear();
         Search = query;
+        FilterTags = tags ?? [];
+        if (FilterTags.Length < 2) anyTag = false;
         ResetGroups();
         Viewport.ScrollToTop();
         Render();
@@ -162,15 +168,17 @@ public partial class TaskCard : UserControl
         RememberFocus();
         FontFamily = WidgetFonts.Text;
         bool dark = Palette.ResolveDark(state.Theme);
-        var red = Palette.Color(dark ? "#FF453A" : "#FF383C");
+        var red = Palette.Color(dark ? "#FF6961" : "#CD3026");
+        Resources["Overdue"] = red;
         TodayFilter.Foreground = Palette.Color(dark ? "#53ABFF" : "#0088FF");
-        ScheduledFilter.Foreground = red;
+        ScheduledFilter.Foreground = Palette.Color(dark ? "#FF453A" : "#FF383C");
         FlaggedFilter.Foreground = Palette.Color(dark ? "#FFB340" : "#FF9500");
         UrgentFilter.Foreground = Palette.Color(dark ? "#FF608C" : "#FF2D6F");
-        var muted = Palette.Color(dark ? "#98989D" : "#8A8A8D");
+        var muted = Palette.Color(dark ? "#B0B0B8" : "#686B73");
         Resources["Secondary"] = muted;
+        Resources["Ring"] = Palette.Color(dark ? "#95969D" : "#A1A3AA");
         Resources["DayAccent"] = Palette.Color(dark ? "#6EB5FF" : "#0564C8");
-        Resources["Ink"] = Foreground = Palette.Color(dark ? "#F5F5F7" : "#000000");
+        Resources["Ink"] = Foreground = Palette.Color(dark ? "#F5F5F7" : full ? "#1D1D1F" : "#000000");
         Resources["Hover"] = Palette.Color(dark ? "#323236" : "#F2F2F7");
         Resources["Line"] = Palette.Color(dark ? "#505054" : "#D7D7D7");
         Paper.Fill = Palette.Alpha(dark ? "#242426" : "#FFFFFF", (byte)Math.Round(Math.Clamp(state.Opacity, .55, 1) * 255));
@@ -190,6 +198,18 @@ public partial class TaskCard : UserControl
             .DistinctBy(t => (t.SourceId, t.Id)).ToArray();
         var done = tasks.Count(t => t.Completed);
         bool unconnected = !book.Demo && book.TaskList == null;
+        bool live = full && !state.Privacy && (book.Demo || !state.Paused) && !unconnected;
+        bool completion = live && !CompletedOnly && done != 0;
+        bool tags = live && FilterTags.Length > 0;
+        FilterBar.Visibility = completion || tags ? Visibility.Visible : Visibility.Collapsed;
+        ShowCompleted.Visibility = CompletedCount.Visibility = completion ? Visibility.Visible : Visibility.Collapsed;
+        CompletedCount.Text = completion ? $"已完成 {done} 项" : "";
+        ShowCompleted.Content = expanded ? "隐藏" : "显示";
+        AutomationProperties.SetName(ShowCompleted, expanded ? "隐藏已完成项目" : "显示已完成项目");
+        ClearTags.Visibility = tags ? Visibility.Visible : Visibility.Collapsed;
+        MatchTags.Visibility = tags && FilterTags.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+        MatchTags.Content = anyTag ? "任一标签" : "所有标签";
+        MatchTags.ToolTip = anyTag ? "改为同时包含所有标签" : "改为包含任一标签";
         Caption.Text = "待办";
         Caption.Foreground = red;
         Total.Text = unconnected || state.Privacy ? "" : (tasks.Length - done).ToString();
@@ -201,6 +221,7 @@ public partial class TaskCard : UserControl
         bool newReminder = ui?.CanCreate == true && (all || accounts!.Reminders?.Target(listFilter)?.Writable == true);
         bool newOutlook = tracked && (all || !book.ReminderLists.ContainsKey(listFilter!));
         Add.Visibility = (book.Demo || newOutlook || newReminder) && !state.Privacy ? Visibility.Visible : Visibility.Collapsed;
+        if (full) Body.Margin = new(21, 0, 10, Add.Visibility == Visibility.Visible && !CompletedOnly ? 65 : 13);
         Add.ToolTip = newReminder ? (newOutlook ? "选择清单并新建待办" : "新建提醒事项") : "新建待办或日程";
         AutomationProperties.SetName(Add, (string)Add.ToolTip);
         Add.Foreground = red;
@@ -247,7 +268,7 @@ public partial class TaskCard : UserControl
         if (!state.Privacy)
         {
             var visible = Sorted(tasks.Where(t => CompletedOnly ? t.Completed : !t.Completed || expanded)).ToArray();
-            ResultCount = CompletedOnly || !string.IsNullOrWhiteSpace(Search) ? visible.Length : tasks.Length - done;
+            ResultCount = CompletedOnly || HasSearch ? visible.Length : tasks.Length - done;
             shown = visible;
             var reminders = accounts?.Reminders;
             (bool Completed, string? Name, string? List, string? SectionId) Section(Todo t)
@@ -265,7 +286,7 @@ public partial class TaskCard : UserControl
                         Margin = new(2, 5, 0, 1), FontSize = 13, FontWeight = FontWeights.SemiBold,
                         TextTrimming = TextTrimming.CharacterEllipsis, Foreground = (Brush)Resources["DayAccent"] });
                 var group = section.ToArray();
-                foreach (var task in group) AddRow(task, group);
+                foreach (var task in group) AddRow(task, group, 0);
             }
             SyncSelection();
             if (CurrentList is { } selected && reminders?.Target(selected) is { } target && Search.Length == 0)
@@ -273,15 +294,16 @@ public partial class TaskCard : UserControl
                     Rows.Children.Add(full ? FullSection(section.Name, "空分区") :
                         new TextBlock { Text = section.Name, ToolTip = "空分区", FontWeight = FontWeights.SemiBold,
                             Foreground = (Brush)Resources["DayAccent"], FontSize = 14, Margin = new(2, 7, 0, 7) });
-            void AddRow(Todo task, Todo[] group)
+            void AddRow(Todo task, Todo[] group, int nested)
             {
                 var item = task.IsReminder ? reminders?.Item(task.Id) : null;
                 var row = new DockPanel { Tag = task };
-                if (item?.ParentId != null) row.Margin = new Thickness(18, 0, 0, 0);
+                if (nested < 0 || !full && item?.ParentId != null) row.Margin = new Thickness(full ? 26 : 18, 0, 0, 0);
                 bool open = inline?.Id == task.Id && inline.SourceId == task.SourceId && !selecting && (book.Demo || !state.Paused);
                 bool decorated = open || ListStyle;
                 if (state.TaskSort == TaskOrder.Manual && !selecting) AddGrip(row, task, group);
                 var check = new CheckBox { Width = 28, IsChecked = selecting ? selectedItems.Contains(task.Id) : task.Completed,
+                    Margin = full ? new Thickness(0, 2, 0, 0) : default,
                     VerticalAlignment = VerticalAlignment.Top,
                     IsEnabled = selecting || (task.IsReminder ? item is { Recurring: false } && ui?.CanEdit(item) == true :
                         book.Demo || toggleTargets?.Contains(task.Id) == true) };
@@ -298,7 +320,11 @@ public partial class TaskCard : UserControl
                     }
                     if (NoteChanged && inline?.Id == task.Id)
                     {
-                        if (check.IsChecked != task.Completed) { check.IsChecked = task.Completed; CloseInline(); }
+                        if (check.IsChecked != task.Completed)
+                        {
+                            check.IsChecked = task.Completed;
+                            if (CloseInline()) Render();
+                        }
                         return;
                     }
                     if (book.Demo) { ToggleTask?.Invoke(task); return; }
@@ -355,8 +381,9 @@ public partial class TaskCard : UserControl
                     {
                         if (full) DockPanel.SetDock(marker, Dock.Right);
                         marker.VerticalAlignment = VerticalAlignment.Top;
-                        marker.Margin = new(0, 8, 4, 0);
+                        marker.Margin = full ? new(7, 10, 3, 0) : new(0, 8, 4, 0);
                     }
+                if (nested > 0) AddSubtaskToggle(row, task, nested);
                 var due = task.DueDate;
                 var date = new TextBlock { Text = due == null ? "无日期" : due < today ? "逾期" :
                     due == today ? "今天" : due == today.AddDays(1) ? "明天" : $"{due:M/d}",
@@ -386,7 +413,9 @@ public partial class TaskCard : UserControl
                 if (open)
                 {
                     var info = new Button { Content = AppMenu.Symbol("\uE946", 18), ToolTip = "详细信息",
-                        VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 4, 0, 0), Foreground = Foreground };
+                        VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 5, 0, 0),
+                        Foreground = full ? ListBrush(task.SourceId) : Foreground };
+                    AutomationProperties.SetName(info, "详细信息");
                     DockPanel.SetDock(info, Dock.Right);
                     info.Click += (_, _) => OpenTool(task, item, null);
                     row.Children.Add(info);
@@ -397,7 +426,8 @@ public partial class TaskCard : UserControl
                 if (decorated && task.Priority != null && (task.IsReminder || task.Priority != TaskPriority.Normal))
                     label.Inlines.InsertBefore(label.Inlines.FirstInline, new System.Windows.Documents.Run(
                         task.Priority == TaskPriority.High ? "!!! " : task.Priority == TaskPriority.Normal ? "!! " : "! ")
-                        { Foreground = task.Completed ? muted : red, FontWeight = FontWeights.SemiBold });
+                        { Foreground = task.Completed ? muted : full ? ListBrush(task.SourceId) : red,
+                            FontWeight = FontWeights.SemiBold });
                 if (task.Completed) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = muted; }
                 var edit = new Button { Content = label, Foreground = Foreground, MinHeight = 33, Padding = new Thickness(0),
                     HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -409,32 +439,36 @@ public partial class TaskCard : UserControl
                 };
                 if (decorated)
                 {
-                    var body = new StackPanel { Margin = new(0, 0, 0, 5) };
+                    var body = new StackPanel { Margin = full ? new(0, 0, 0, 1) : new(0, 0, 0, 5) };
                     var source = full ? FullLabel(task) : task.SourceId != null ? ListLabel(task.SourceId, task.List) : task.List;
-                    label.FontSize = full ? 14.5 : 15;
-                    if (full) label.TextWrapping = TextWrapping.Wrap;
+                    label.FontSize = 15;
+                    if (full)
+                    {
+                        label.TextWrapping = TextWrapping.Wrap;
+                        label.LineHeight = 22;
+                    }
                     if (open)
                     {
                         label.TextWrapping = TextWrapping.Wrap;
-                        body.Children.Add(edit);
+                        if (!full || !book.Demo && !task.IsReminder) body.Children.Add(edit);
                         InlineBody(body, task, item, source);
                     }
                     else
                     {
-                        var overview = new StackPanel { Margin = new(0, 5, 0, 2) };
+                        var overview = new StackPanel { Margin = full ? new(0, 6, 0, 6) : new(0, 5, 0, 2) };
                         edit.Content = overview;
                         overview.Children.Add(label);
                         void Description(string text) => overview.Children.Add(new TextBlock { Text = text,
-                            FontSize = 13, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis,
-                            Margin = new(0, 1, 0, 0) });
+                            FontSize = full ? 14 : 13, Foreground = muted,
+                            TextWrapping = full ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                            TextTrimming = full ? TextTrimming.None : TextTrimming.CharacterEllipsis,
+                            Margin = new(0, 1, 0, 0), LineHeight = full ? 20 : 19 });
                         if (!string.IsNullOrWhiteSpace(task.Notes))
-                            Description(task.Notes.Trim().ReplaceLineEndings(" "));
+                            Description(full ? task.Notes : task.Notes.Trim().ReplaceLineEndings(" "));
                         if (full) AddFullMetadata(overview, task, item, source, muted, red);
                         else Description(source);
                         body.Children.Add(edit);
                     }
-                    if (full) body.Children.Add(new Border { Height = 1, Margin = new(4, 3, 0, -3),
-                        Background = (Brush)Resources["Line"], Opacity = .62 });
                     row.Children.Add(body);
                 }
                 else row.Children.Add(edit);
@@ -458,7 +492,7 @@ public partial class TaskCard : UserControl
         if (Rows.Children.Count == 0)
             Rows.Children.Add(new TextBlock { Foreground = muted, FontSize = 16, Margin = new Thickness(0,full ? 135 : 25,0,0),
                 HorizontalAlignment = full ? HorizontalAlignment.Center : HorizontalAlignment.Left,
-                Text = state.Privacy ? "已隐藏内容" : Search.Length > 0 ? "未找到提醒事项" :
+                Text = state.Privacy ? "已隐藏内容" : HasSearch ? "未找到提醒事项" :
                     CompletedOnly ? "没有已完成的提醒事项" : !book.Demo && book.TaskList == null ?
                     "已暂停读取" : smartList switch
                     {

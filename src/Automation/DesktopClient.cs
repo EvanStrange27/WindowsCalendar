@@ -18,7 +18,8 @@ internal sealed class DesktopClient(bool demo)
     {
         string request = Program.ToJson(new { name, arguments });
         if (Encoding.UTF8.GetByteCount(request) > 65536) return InvalidInput();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(
+            name.StartsWith("note_", StringComparison.Ordinal) ? 245 : 5));
         try
         {
             string response = await DesktopPipe.CallAsync(demo, request, timeout.Token);

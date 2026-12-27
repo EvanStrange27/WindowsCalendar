@@ -12,10 +12,67 @@ function Start-ScopeFixture {
 
 function Set-FixtureScope([string]$Value, [int]$Count) {
     $fixture.StandardInput.WriteLine($Value)
-    if ($fixture.StandardOutput.ReadLineAsync().WaitAsync($timeout).GetAwaiter().GetResult() -ne 'ok') {
+    $limit = if ($Value -eq 'cloud-confirm') { [TimeSpan]::FromSeconds(20) } else { $timeout }
+    if ($fixture.StandardOutput.ReadLineAsync().WaitAsync($limit).GetAwaiter().GetResult() -ne 'ok') {
         throw 'Scope update failed'
     }
-    if ((Invoke-WcalRpc 'tools/list' @{}).result.tools.Count -ne $Count) { throw 'Stale permissions on live MCP connection' }
+    $discovered = (Invoke-WcalRpc 'tools/list' @{}).result.tools.Count
+    if ($discovered -ne $Count) { throw "Stale permissions after $Value. Expected $Count tools, got $discovered" }
+}
+
+function Test-CloudScope {
+    Set-FixtureScope cloud 16
+    $catalog = (Test-ReadCall 'source_list' @{}).items
+    $books = (Test-ReadCall 'source_list' @{kind='noteAccount'}).items
+    $tasks = @($catalog | Where-Object sourceType -eq 'taskList')
+    if ($books.Count -ne 1 -or $tasks.Count -ne 2 -or $catalog.Count -ne 3) { throw 'Incorrect account projection' }
+    $source = $books[0].id
+    $list = ($tasks | Where-Object name -like 'Projects*').id
+    $folder = (Test-ReadCall 'note_folders' @{sourceId=$source}).items[0]
+    if (!$folder.isDefault) { throw 'Missing personal folder' }
+    $null = Test-ReadCall 'note_list' @{sourceId=$list} 3 FORBIDDEN
+    $null = Test-ReadCall 'note_get' @{sourceId='other';id='missing'} 3 FORBIDDEN
+    $null = Test-ReadCall 'task_create' @{sourceId=$source;title='No crossover'} 4 TARGET_REQUIRED
+    $null = Test-ReadCall 'note_delete' @{sourceId=$source;id='missing';ifVersion='old'} 3 FORBIDDEN
+    $null = Test-ReadCall 'task_delete' @{id='missing';ifVersion='old'} 3 FORBIDDEN
+    $data = @{sourceId=$source; folderId=$folder.id; title='Test note'; body='First'}
+    $revoked = Test-ReadCall 'note_create' $data
+    Set-FixtureScope cloud-delete 18
+    $null = Test-ReadCall 'change_apply' @{previewId=$revoked.previewId;requestId=[guid]::NewGuid().ToString()} 5 PREVIEW_EXPIRED
+    function Test-CloudApproval([string]$Name, $Arguments) {
+        $preview = Test-ReadCall $Name $Arguments
+        $key = [guid]::NewGuid().ToString()
+        $apply = @{requestId=$key;previewId=$preview.previewId}
+        if ((Test-ReadCall 'change_apply' $apply).state -ne 'awaitingApproval') { throw 'Local approval was skipped' }
+        Set-FixtureScope cloud-confirm 18
+        $result = Test-ReadCall 'change_status' @{requestId=$key}
+        $expected = if ($Name.EndsWith('_delete')) { 'icloudDeleted' } else { 'icloudConfirmed' }
+        if ($result.state -ne $expected -or !$result.id -or (Test-ReadCall 'change_apply' $apply).state -ne $expected) {
+            throw "No confirmed, replay-safe receipt for $Name"
+        }
+        return $result
+    }
+    $note = Test-CloudApproval note_create $data
+    $row = (Test-ReadCall 'note_list' @{sourceId=$source;folderId=$folder.id;query='Test'}).items[0]
+    if ($row.id -ne $note.id -or $row.PSObject.Properties['body']) { throw 'Unexpected note projection' }
+    $read = @{sourceId=$source;id=$note.id}
+    if ((Test-ReadCall 'note_get' $read).body -ne 'First') { throw 'Missing selected note body' }
+    $update = $read + @{ifVersion=$note.version;patch=@{body='Second'}}
+    $edited = Test-CloudApproval note_update $update
+    $null = Test-ReadCall 'note_update' $update 5 CONFLICT
+    if ((Test-ReadCall 'note_get' $read).body -ne 'Second') { throw 'Stale body' }
+    $null = Test-CloudApproval note_delete ($read + @{ifVersion=$edited.version})
+    $null = Test-ReadCall 'note_get' $read 4 NOT_FOUND
+    $item = Test-CloudApproval task_create @{sourceId=$list;title='Test task'}
+    $item = Test-CloudApproval task_update @{id=$item.id;ifVersion=$item.version;patch=@{title='Changed'}}
+    $item = Test-CloudApproval task_complete @{id=$item.id;ifVersion=$item.version}
+    $completed = Test-ReadCall 'task_get' @{id=$item.id}
+    if (!$completed.completed -or !$completed.writable -or $completed.title -ne 'Changed') { throw 'Reminder update' }
+    $item = Test-CloudApproval task_reopen @{id=$item.id;ifVersion=$item.version}
+    $null = Test-CloudApproval task_delete @{id=$item.id;ifVersion=$item.version}
+    $null = Test-ReadCall 'task_get' @{id=$item.id} 4 NOT_FOUND
+    Set-FixtureScope cloud-off 1
+    $null = Test-ReadCall 'note_folders' @{sourceId=$source} 3 FORBIDDEN
 }
 
 function Test-ScopedOperations {
@@ -90,6 +147,7 @@ function Test-ScopedOperations {
         $subset.items[0].id -ne 'sibling') { throw 'Multiple list scope or default mismatch' }
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
+    Test-CloudScope
     Set-FixtureScope write 16
     $granted = (Test-ReadCall 'source_list' @{}).items
     $calendars = @($granted | Where-Object sourceType -eq 'calendar')

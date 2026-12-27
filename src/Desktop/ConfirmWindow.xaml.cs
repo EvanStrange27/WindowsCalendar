@@ -12,8 +12,9 @@ internal partial class ConfirmWindow : Window
         MaxHeight = Math.Min(MaxHeight, SystemParameters.WorkArea.Height);
         MaxWidth = SystemParameters.WorkArea.Width;
         var data = change.Data;
+        bool isNote = approval?.Action.StartsWith("note_", StringComparison.Ordinal) == true;
         Heading.Text = (change.Delete ? "删除一条" : change.ExpectedRevision == 0 ? "新增一条" : "更新一条") +
-            (data.When == null ? "待办" : "日程");
+            (isNote ? "备忘录" : data.When == null ? "待办" : "日程");
         Destination.Text = $"{provider}  ›  {target}";
         Summary.Text = data.Title;
         NotesLabel.Text = data.Notes == null ? "无备注" : "备注";
@@ -47,7 +48,14 @@ internal partial class ConfirmWindow : Window
             if (data.Priority != null) Schedule.Text += $"  ·  优先级{ReminderText.Priority(data.Priority)}";
             if (data.DueDate is { } date) Schedule.Text += $"  ·  {date:yyyy/M/d} 截止";
             if (data.RemindAt is { } remind) Schedule.Text += $"\n{remind.LocalDateTime:yyyy/M/d HH:mm:ss} 提醒";
-            Hint.Text = "保存后会从 Outlook 读回这条待办。手机同步结果请在手机核对。";
+            Hint.Text = $"保存后会从 {provider} 读回这条待办。手机同步结果请在手机核对。";
+            if (isNote)
+            {
+                NotesLabel.Text = "正文";
+                Schedule.Visibility = Visibility.Collapsed;
+                Hint.Text = "将保存到 iCloud 并核对正文。";
+                if (change.Delete) Heading.Text = "将备忘录移入最近删除";
+            }
         }
         if (!change.Delete && change.Baseline is { } before)
         {
@@ -57,7 +65,7 @@ internal partial class ConfirmWindow : Window
             if (before.Completed != data.Completed) fields.Add("完成状态");
             if (before.When != data.When) fields.Add("时间");
             if (before.Location != data.Location) fields.Add("地点");
-            if (before.Notes != data.Notes) fields.Add("备注");
+            if (before.Notes != data.Notes) fields.Add(isNote ? "正文" : "备注");
             if (before.DueDate != data.DueDate) fields.Add("截止日期");
             if (before.RemindAt != data.RemindAt || !before.Alarms().SequenceEqual(data.Alarms())) fields.Add("提醒");
             if (before.Options?.Repeat != data.Options?.Repeat) fields.Add("重复规则");

@@ -25,7 +25,7 @@ public sealed partial class CalendarCard
             {
                 int row = (int)(at.Y * cells.Rows / cells.ActualHeight);
                 int col = (int)(at.X * 7 / cells.ActualWidth);
-                return new(Dates.GridStart(shownMonth).AddDays(row * 7 + col));
+                return new(Dates.GridStart(shownMonth, mondayFirst).AddDays(row * 7 + col));
             }
             return new(now.Month == shownMonth.Month && now.Year == shownMonth.Year ? now.Date : shownMonth);
         }

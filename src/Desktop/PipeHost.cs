@@ -26,7 +26,12 @@ internal sealed class PipeHost(bool demo, Func<string, CancellationToken, Task<s
     }
 
     // One bounded request per connection. No worker thread has access to the live calendar.
-    public async Task ListenAsync(CancellationToken stop)
+    // Keep interactive launch and status available while a selected note is being read.
+    private const int Slots = 4;
+    public Task ListenAsync(CancellationToken stop) =>
+        Task.WhenAll(Enumerable.Range(0, Slots).Select(_ => ListenSlotAsync(stop)));
+
+    private async Task ListenSlotAsync(CancellationToken stop)
     {
         var access = Access();
         using var process = Process.GetCurrentProcess();
@@ -35,13 +40,14 @@ internal sealed class PipeHost(bool demo, Func<string, CancellationToken, Task<s
         {
             try
             {
-                using var pipe = NamedPipeServerStreamAcl.Create(DesktopPipe.Name(demo), PipeDirection.InOut, 1,
+                using var pipe = NamedPipeServerStreamAcl.Create(DesktopPipe.Name(demo), PipeDirection.InOut, Slots,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, access);
                 await pipe.WaitForConnectionAsync(stop);
                 if (!GetNamedPipeClientSessionId(pipe.SafePipeHandle, out uint id) || id != session) continue;
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 timeout.CancelAfter(2500);
                 var request = await DesktopPipe.ReceiveAsync(pipe, timeout.Token);
+                if (request.Contains("note_", StringComparison.Ordinal)) timeout.CancelAfter(TimeSpan.FromMinutes(4));
                 var reply = await dispatch(request, timeout.Token);
                 await DesktopPipe.SendAsync(pipe, reply, timeout.Token);
             }

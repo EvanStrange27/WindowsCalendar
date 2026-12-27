@@ -109,7 +109,13 @@ internal static partial class ReminderChecks
         card.Render();
         int outlookRequests = 0;
         card.Edit += _ => outlookRequests++;
-        var editor = new ReminderEditor(manager, list, item, manager.SaveAsync);
+        var editor = new ReminderEditor(manager, list, item, manager.SaveAsync, dark: false);
+        var dark = new ReminderEditor(manager, list, item, manager.SaveAsync, dark: true);
+        check(dark.TitleInput.Foreground.ToString() != editor.TitleInput.Foreground.ToString() &&
+            dark.Background.ToString() != editor.Background.ToString() && dark.BuildChange() == null,
+            "Dark reminder editor uses separate ink and panel colors without staging a change");
+        if (path != null) Picture(path, "details-dark", (FrameworkElement)dark.Content, 420, 640);
+        dark.Close();
         if (path != null)
         {
             Picture(path, "tasks", card, 395, 183);
@@ -165,6 +171,12 @@ internal static partial class ReminderChecks
         check(editor.BuildChange()?.Patch is { Count: 1 } move && Equals(move["destination"], other.List.Id),
             "Details can move to another visible private list in the same account");
         editor.Lists.SelectedItem = list;
+        var tagMenu = editor.TagMenu();
+        var weekend = tagMenu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "#周末"));
+        weekend.IsChecked = false;
+        weekend.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        check(editor.BuildChange()?.Patch is { Count: 1 } remove && remove["tags"] is string[] left &&
+            left.SequenceEqual(["出行"]), "A tag changed via the picker is compared with the original revision");
         editor.TagsInput.Text = "#周末 #地点 #周末";
         check(editor.BuildChange()?.Patch?["tags"] is string[] tags && tags.SequenceEqual(["周末", "地点"]),
             "Tags are normalized, not appended to the title");
@@ -230,6 +242,19 @@ internal static partial class ReminderChecks
         Invoke(() => ((MenuItem)Choice("移至列表").Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)), "destination");
         var active = card.Rows.Children.OfType<DockPanel>().Single(row => row.Tag is Todo t && t.Id == item.Id);
         Invoke(() => active.Children.OfType<CheckBox>().Single().IsChecked = true, "completed");
+        var full = new TaskCard(book, new(), () => { }, owner, full: true);
+        full.Navigate(item.SourceId);
+        var row = full.Rows.Children.OfType<DockPanel>().Single(p => p.Tag is Todo t && t.Id == item.Id);
+        row.Children.OfType<StackPanel>().Single().Children.OfType<Button>().Single()
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        full.Measure(new Size(520, 380));
+        full.Arrange(new Rect(0, 0, 520, 380));
+        full.UpdateLayout();
+        var title = WidgetChecks.Children(full.Rows).OfType<TextBox>().Single(t => t.MaxLength == 256);
+        title.Text = "检查行内标题";
+        Invoke(() => full.SaveDraft(), "title");
+        check(!full.NoteChanged && fake.Last?.Change?.Patch is { Count: 1 } text && Equals(text["title"], title.Text),
+            "Saving an inline title preserves all untouched fields including notes");
         check(outlookRequests == 0, "Reminders never use the Outlook mutation path");
         card.FlaggedFilter.IsChecked = true;
         check(card.Rows.Children.OfType<DockPanel>().Count() == 1 && card.Total.Text == "1",

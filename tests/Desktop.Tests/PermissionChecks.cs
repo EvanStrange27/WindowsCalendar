@@ -24,7 +24,7 @@ internal static class PermissionChecks
         var dialog = new AccessWindow(initial);
         check(!Directory.Exists(directory) && !dialog.Revoke.IsEnabled, "Opening the permission window never opts in");
         check(dialog.WriteChoices.Children.OfType<CheckBox>().Select(System.Windows.Automation.AutomationProperties.GetName)
-            .SequenceEqual(["iCloud  ›  Fixture work  默认", "Outlook  ›  Fixture tasks  默认"]),
+            .SequenceEqual(["修改 · 日历  ›  Fixture work  默认", "修改 · Outlook 待办  ›  Fixture tasks  默认"]),
             "Screen readers can identify the default calendar and task list");
         check(!dialog.AutoApprove.IsEnabled && dialog.AutoApprove.IsChecked == false,
             "Automatic approval starts disabled without a writable source");
@@ -36,7 +36,7 @@ internal static class PermissionChecks
             !dialog.SelectAllDeletes.IsEnabled && !dialog.SelectAllApprovals.IsEnabled,
             "Select all query sources does not grant modifications or deletion");
         ((CheckBox)dialog.Choices.Children[0]).IsChecked = false;
-        check(dialog.SelectAllSources.IsChecked == null && dialog.SelectAllSources.Content.ToString()!.Contains("1/2"),
+        check(dialog.SelectAllSources.IsChecked == null && dialog.SelectAllSources.ToolTip.ToString()!.Contains("1/2"),
             "Partial query selection is reflected in the group count");
         dialog.SelectAllWrites.ToggleSelection();
         check(dialog.SelectAllWrites.IsChecked == true && ((CheckBox)dialog.WriteChoices.Children[0]).IsChecked == false &&
@@ -171,7 +171,8 @@ internal static class PermissionChecks
             "A stale dialog cannot grant a different account under a reused label");
         live[1] = live[1] with { Label = "账户 3 · Fixture work" };
         dialog.RefreshSources();
-        check(((TextBlock)Choice(work.Id).Content).Text.Contains(live[1].DisplayName) && Choice(work.Id).IsChecked == true,
+        check(System.Windows.Automation.AutomationProperties.GetName(Choice(work.Id)).Contains(live[1].DisplayName) &&
+            Choice(work.Id).IsChecked == true,
             "A label-only change refreshes the dialog but leaves the saved grant on its original ID");
         dialog.Close();
         var duplicateList = list with { Id = Guid.NewGuid().ToString("N") };

@@ -64,6 +64,62 @@ internal static class AgendaChecks
     private static void Startup(DirectoryInfo directory, Action<bool, string> check)
     {
         var folder = directory.CreateSubdirectory("启动 应用").FullName;
+        var executable = Environment.ProcessPath!;
+        var desktop = directory.CreateSubdirectory("快捷方式").FullName;
+        var conflict = Path.Combine(desktop, "日历.lnk");
+        File.WriteAllText(conflict, "existing");
+        check(AppLauncher.Install(desktop, executable, folder) == 2 && File.ReadAllText(conflict) == "existing",
+            "A foreign shortcut is preserved");
+        File.Delete(conflict);
+        var end = new DateOnly(2031, 12, 31);
+        check(AppLauncher.Install(desktop, executable, folder, end) == 3 && Directory.GetFiles(desktop).Length == 3,
+            "Installer creates exactly the missing shortcuts");
+        var dayFolder = Path.Combine(folder, "Icons", "Calendar");
+        var live = Path.Combine(dayFolder, "Today.ico");
+        var before = File.ReadAllBytes(live);
+        var next = end.AddDays(1);
+        AppLauncher.RefreshCalendar(desktop, executable, folder, next);
+        var after = File.ReadAllBytes(live);
+        check(!before.SequenceEqual(after) && after.SequenceEqual(File.ReadAllBytes(
+            Path.Combine(dayFolder, CalendarIcon.FileName(next)))) &&
+            !after.SequenceEqual(CalendarIcon.Encode(next.AddMonths(1))) &&
+            !after.SequenceEqual(CalendarIcon.Encode(next.AddDays(7))),
+            "Year rollover updates weekday and day independently");
+        using (var stream = File.OpenRead(live))
+        {
+            var ico = new System.Windows.Media.Imaging.IconBitmapDecoder(stream,
+                System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            check(ico.Frames.Count == 10 && ico.Frames.Max(f => f.PixelWidth) == 256,
+                "The current calendar includes taskbar and high DPI frames");
+        }
+        var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        try
+        {
+            dynamic calendarLink = ((dynamic)shell).CreateShortcut(conflict);
+            try
+            {
+                check(((string)calendarLink.IconLocation).Contains(CalendarIcon.FileName(next)) &&
+                    (string)calendarLink.Arguments == "--calendar", "Shell link icon advances to the new local date");
+            }
+            finally { System.Runtime.InteropServices.Marshal.ReleaseComObject((object)calendarLink); }
+        }
+        finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(shell); }
+        foreach (var launcher in AppLauncher.All)
+        {
+            var app = new Window();
+            MacFrame.Prepare(app, 58);
+            launcher.Attach(app, true);
+            var handle = new System.Windows.Interop.WindowInteropHelper(app).EnsureHandle();
+            check(WindowIdentity.Read(handle) == launcher.Identity(true) && app.ShowInTaskbar &&
+                System.Windows.Shell.WindowChrome.GetWindowChrome(app).GlassFrameThickness.Left > 0 &&
+                (launcher.App != FullApp.Calendar || app.Icon != null) &&
+                WindowIdentity.Shortcut(Path.Combine(desktop, launcher.Name + ".lnk")) == launcher.Identity(false),
+                "Window and shortcut have stable per-app identities");
+            app.Close();
+        }
+        File.Delete(conflict);
+        AppLauncher.RefreshCalendar(desktop, executable, folder, end);
+        check(!File.Exists(conflict), "Refreshing the calendar does not restore a removed shortcut");
         var link = Path.Combine(folder, "WindowsCalendar.lnk");
         var startup = new StartupShortcut(folder, Path.Combine(folder, "WindowsCalendar.exe"));
         using var updates = new UpdateCheck();

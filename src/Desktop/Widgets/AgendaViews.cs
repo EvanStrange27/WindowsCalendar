@@ -608,7 +608,7 @@ public sealed partial class CalendarCard
                 const double gap = 11;
                 var list = new StackPanel { Margin = new Thickness(0, gap, 0, 0) };
                 double budget = contentHeight - 38 - gap;
-                var label = Text("明天", 12.5, muted, FontWeights.SemiBold);
+                var label = DayLabel(tomorrowDay, "明天", 12.5, FontWeights.SemiBold);
                 label.Height = 15.2;
                 label.Margin = new Thickness(0, 0, 0, 3);
                 dayHeadings.Add((label, tomorrowDay));
@@ -699,7 +699,7 @@ public sealed partial class CalendarCard
                         // plus its overflow indicator, collapse the entire day into "Date Header + 其他 N 个日程".
                         if (budget >= labelHeight + moreHeight)
                         {
-                            var collapseLabel = Text(DayName(day), 13, muted, FontWeights.SemiBold);
+                            var collapseLabel = DayLabel(day, DayName(day), 13, FontWeights.SemiBold);
                             collapseLabel.Margin = new Thickness(0, labelTop, 0, 3);
                             dayHeadings.Add((collapseLabel, day));
                             right.Children.Add(collapseLabel);
@@ -708,7 +708,7 @@ public sealed partial class CalendarCard
                         break;
                     }
 
-                    var label = Text(DayName(day), 13, muted, FontWeights.SemiBold);
+                    var label = DayLabel(day, DayName(day), 13, FontWeights.SemiBold);
                     label.Margin = new Thickness(0, labelTop, 0, 3);
                     dayHeadings.Add((label, day));
                     right.Children.Add(label);
@@ -847,7 +847,7 @@ public sealed partial class CalendarCard
                     // cleanly on the first page, while placing full items in scroll below.
                     if (items.Count > 0 && remainingSpace >= gapH + captionHeight + moreHeight)
                     {
-                        var summaryCap = Caption(DayName(day), Dates.LunarDate(day), AgendaCaptionSize, false, AgendaCaptionHeight);
+                        var summaryCap = Caption(DayName(day), Dates.LunarDate(day), AgendaCaptionSize, false, AgendaCaptionHeight, day);
                         summaryCap.Margin = new Thickness(0, sectionGap, 0, 4.5);
                         dayHeadings.Add((summaryCap, day));
                         firstPage.Children.Add(summaryCap);
@@ -859,7 +859,7 @@ public sealed partial class CalendarCard
 
             if (onFirstPage)
             {
-                var caption = Caption(today ? day.ToString("M月d日 dddd", Dates.Chinese) : DayName(day), Dates.LunarDate(day), AgendaCaptionSize, today, AgendaCaptionHeight);
+                var caption = Caption(today ? day.ToString("M月d日 dddd", Dates.Chinese) : DayName(day), Dates.LunarDate(day), AgendaCaptionSize, today, AgendaCaptionHeight, day);
                 caption.Margin = new Thickness(0, groups > 0 ? sectionGap : 0, 0, 4.5);
                 dayHeadings.Add((caption, day));
                 firstPage.Children.Add(caption);
@@ -903,7 +903,7 @@ public sealed partial class CalendarCard
             else
             {
                 // Subsequent pages inside the ScrollViewer render full groups
-                var caption = Caption(DayName(day), Dates.LunarDate(day), AgendaCaptionSize, false, AgendaCaptionHeight);
+                var caption = Caption(DayName(day), Dates.LunarDate(day), AgendaCaptionSize, false, AgendaCaptionHeight, day);
                 caption.Margin = new Thickness(0, sectionGap, 0, 4.5);
                 dayHeadings.Add((caption, day));
                 scroll.Children.Add(caption);

@@ -8,16 +8,21 @@ namespace WindowsCalendar.Desktop;
 
 internal partial class CalendarWindow
 {
-    private const double StripHeight = 18;
-    private const double WeekdaysHeight = 22;
-    private const double DateHeight = 25;
-    private const string DayNames = "一二三四五六日";
+    private const double StripHeight = 20;
+    private const double WeekdaysHeight = 31;
+    private const double DateHeight = 31;
+    private string DayNames => Display.MondayFirst ? "一二三四五六日" : "日一二三四五六";
     private int monthLines, yearColumns;
-    private bool compactMonth;
+    private enum MonthLayout { Compact, Regular, Wide }
+    private MonthLayout monthWidth;
+    private MonthLayout MonthWidth => Page.ActualWidth switch
+    {
+        < 572 => MonthLayout.Compact, < 780 => MonthLayout.Regular, _ => MonthLayout.Wide
+    };
     private readonly Dictionary<DateTime, Border> selections = [];
 
-    private static int Weeks(DateTime month) =>
-        ((month.AddMonths(1) - Dates.GridStart(month)).Days + 6) / 7;
+    private int Weeks(DateTime month) =>
+        ((month.AddMonths(1) - WeekStart(month)).Days + 6) / 7;
 
     private int MonthLines()
     {
@@ -26,7 +31,7 @@ internal partial class CalendarWindow
             Weeks(MonthStart(SelectedDay)) - DateHeight - 1) / StripHeight));
     }
 
-    private int YearColumns() => Page.ActualWidth is > 0 and < 600 ? 3 : 4;
+    private int YearColumns() => Page.ActualWidth switch { > 0 and < 548 => 2, < 724 => 3, _ => 4 };
 
     private void RenderMini()
     {
@@ -54,18 +59,20 @@ internal partial class CalendarWindow
         if (selections.TryGetValue(SelectedDay, out var previous)) previous.BorderBrush = Brushes.Transparent;
         SelectedDay = Limit(date);
         miniMonth = MonthStart(SelectedDay);
-        selections[date].BorderBrush = date == today && View != Period.Month ? Brushes.Transparent : Blue;
+        selections[date].BorderBrush = date == today ? Brushes.Transparent : Blue;
+        if (View == Period.Week) Heading.Text = $"{SelectedDay:yyyy年M月}";
         RenderMini();
+        if (listPinned) RenderSearch();
     }
 
     private Grid MiniCalendar(DateTime month, bool sidebar, IReadOnlyDictionary<DateTime, int>? activity)
     {
         var mini = Table(7, 7);
         KeyboardNavigation.SetTabNavigation(mini, KeyboardNavigationMode.Once);
-        var gridStart = Dates.GridStart(month);
+        var gridStart = WeekStart(month);
         for (int column = 0; column < 7; column++)
         {
-            var name = Text(DayNames[column].ToString(), 10.5, Muted);
+            var name = Text(DayNames[column].ToString(), 11, DayNames[column] is '六' or '日' ? Muted : Ink);
             name.HorizontalAlignment = HorizontalAlignment.Center;
             Place(mini, name, column);
         }
@@ -76,28 +83,43 @@ internal partial class CalendarWindow
             bool current = date == today, selected = date == SelectedDay, outside = month.Month != date.Month;
             if (outside && !sidebar) continue;
             bool on = sidebar && selected || current;
-            var number = Text(date.Day.ToString(), sidebar ? 11 : 11.5,
+            var number = Text(date.Day.ToString(), sidebar ? 11.5 : 12,
                 on ? Brushes.White : outside || IsWeekend(date) ? Muted : Ink,
                 selected || current || marked.Contains(date) ? FontWeights.SemiBold : FontWeights.Normal);
             number.HorizontalAlignment = HorizontalAlignment.Center;
             if (outside && !on) number.Opacity = .65;
             int busy = activity?.GetValueOrDefault(date) ?? 0;
-            var background = on ? current ? Red : Blue : busy > 0 ?
-                Palette.Alpha(busy >= 4 ? "#FF532D" : "#FFAF16", (byte)(Math.Min(busy, 5) * 27 + 43)) : Brushes.Transparent;
+            var mark = DayMark(date);
             var cell = new Border
             {
-                Child = number, CornerRadius = new CornerRadius(on ? 13 : 4),
-                MaxWidth = sidebar ? 17 : 19, MaxHeight = sidebar ? 17 : 19, Background = background,
+                Child = number, CornerRadius = new CornerRadius(11),
+                MaxWidth = 21, MaxHeight = 21, Background = on ? current ? Red : Blue : Brushes.Transparent,
                 BorderBrush = selected && !current && !sidebar ? Blue : Brushes.Transparent, BorderThickness = new Thickness(sidebar ? 0 : 1)
             };
-            var button = Clickable(cell, date.ToString("D", Dates.Chinese), () =>
+            var content = new Grid();
+            content.Children.Add(cell);
+            if (mark != null)
+            {
+                cell.Margin = new Thickness(0, 0, 6, 0);
+                var badge = DayBadge(mark, 8);
+                badge.HorizontalAlignment = HorizontalAlignment.Right;
+                badge.VerticalAlignment = VerticalAlignment.Top;
+                content.Children.Add(badge);
+            }
+            if (Dates.Parts(date) is { Day: "初一" } lunar && !on)
+                content.Children.Add(new Border
+                {
+                    Height = lunar.Month == "正月" ? 2 : 1, Width = 10, Background = Red,
+                    VerticalAlignment = VerticalAlignment.Bottom, Margin = cell.Margin
+                });
+            var button = Clickable(content, date.ToString("D", Dates.Chinese) + MarkSuffix(date), () =>
             {
                 if (sidebar) GoTo(date);
                 else { SelectDate(date); Page.Focus(); }
             });
             button.VerticalContentAlignment = VerticalAlignment.Stretch;
             button.Padding = new Thickness(0);
-            button.ToolTip = ShortDate(date) + (busy > 0 ? $" · {busy} 项" : "");
+            button.ToolTip = ShortDate(date) + MarkSuffix(date) + (busy > 0 ? $" · {busy} 项" : "");
             if (!sidebar)
             {
                 selections.Add(date, cell);
@@ -117,8 +139,8 @@ internal partial class CalendarWindow
         yearColumns = YearColumns();
         int rows = 12 / yearColumns;
         var year = Table(yearColumns, rows);
-        year.MinHeight = rows * 143;
-        year.Margin = new Thickness(5, 0, 5, 6);
+        year.MinHeight = rows * 194;
+        year.Margin = new Thickness(11, 0, 11, 10);
         var activity = new Dictionary<DateTime, int>();
         var until = start.AddYears(1);
         foreach (var item in events.Where(e => Intersects(e, start, until)))
@@ -132,9 +154,9 @@ internal partial class CalendarWindow
         {
             var month = start.AddMonths(i);
             var block = new DockPanel { Margin = new Thickness(8, 3, 8, 6) };
-            var label = Text($"{month:M月}", 15, Red, FontWeights.SemiBold);
+            var label = Text($"{month:M月}", 17, month == MonthStart(today) ? Red : Ink, FontWeights.SemiBold);
             var head = Clickable(label, $"查看{month:M月}", () => ChangePeriod(Period.Month, month));
-            head.Padding = new Thickness(6, 0, 0, 2);
+            head.Padding = new Thickness(6, 0, 0, 8);
             DockPanel.SetDock(head, Dock.Top);
             block.Children.Add(head);
             block.Children.Add(MiniCalendar(month, false, activity));
@@ -155,29 +177,29 @@ internal partial class CalendarWindow
         DockPanel.SetDock(days, Dock.Top);
         for (int i = 0; i < 7; i++)
         {
-            var weekday = Text("周" + DayNames[i], 12.5, i >= 5 ? Muted : Ink, FontWeights.Medium);
-            weekday.Margin = new Thickness(0, 0, 8, 4);
+            var weekday = Text("周" + DayNames[i], 14.5, DayNames[i] is '六' or '日' ? Muted : Ink, FontWeights.Medium);
+            weekday.Margin = new Thickness(0, 0, 10, 6);
             weekday.HorizontalAlignment = HorizontalAlignment.Right;
             Place(days, weekday, i);
         }
         display.Children.Add(days);
         int weeks = Weeks(month);
         var rows = Table(1, weeks);
-        var first = Dates.GridStart(month);
+        var first = WeekStart(month);
         monthLines = MonthLines();
-        compactMonth = Page.ActualWidth < 572;
+        monthWidth = MonthWidth;
         for (int row = 0; row < weeks; row++)
         {
-            var monday = first.AddDays(row * 7);
+            var weekStart = first.AddDays(row * 7);
             var week = Table(7);
             week.ClipToBounds = true;
-            var strips = Strips(events, monday, 7);
+            var strips = Strips(events, weekStart, 7);
             var extras = new int[7];
             foreach (var strip in strips.Where(s => s.Row >= monthLines))
                 for (int i = strip.Day; i < strip.Day + strip.Days; i++) extras[i]++;
             for (int i = 0; i < 7; i++)
             {
-                var day = monday.AddDays(i);
+                var day = weekStart.AddDays(i);
                 var cell = new Border
                 {
                     Background = IsWeekend(day) ? Weekend : Brushes.Transparent,
@@ -186,7 +208,7 @@ internal partial class CalendarWindow
                 };
                 var outline = new Border
                 {
-                    BorderBrush = day == SelectedDay ? Blue : Brushes.Transparent,
+                    BorderBrush = day == SelectedDay && day != today ? Blue : Brushes.Transparent,
                     BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3),
                     Child = DayCaption(day, month, extras[i])
                 };
@@ -197,7 +219,7 @@ internal partial class CalendarWindow
             }
             foreach (var strip in strips.Where(s => s.Row < monthLines))
             {
-                var entry = StripButton(strip.Item, monday.AddDays(strip.Day));
+                var entry = StripButton(strip.Item, weekStart.AddDays(strip.Day));
                 entry.VerticalAlignment = VerticalAlignment.Top;
                 entry.Margin = new Thickness(3, DateHeight + StripHeight * strip.Row, 2, 0);
                 Place(week, entry, strip.Day, columns: strip.Days);
@@ -211,33 +233,54 @@ internal partial class CalendarWindow
 
     private DockPanel DayCaption(DateTime day, DateTime month, int extra)
     {
-        var content = new DockPanel { VerticalAlignment = VerticalAlignment.Top, Height = DateHeight - 3, Margin = new(5, 0, 3, 0) };
+        bool compactMonth = monthWidth == MonthLayout.Compact;
+        var content = new DockPanel
+        {
+            VerticalAlignment = VerticalAlignment.Top, Height = DateHeight - 3,
+            LastChildFill = false, Margin = new(compactMonth ? 2 : 6, 0, compactMonth ? 1 : 4, 0)
+        };
         bool current = today == day, outside = month.Month != day.Month;
-        var label = Text(day.Day.ToString(), 13, current ? Brushes.White : outside || IsWeekend(day) ? Muted : Ink,
-            current ? FontWeights.SemiBold : FontWeights.Normal);
+        bool full = day.Day == 1 && !current && monthWidth == MonthLayout.Wide && extra == 0;
+        var label = Text(full ? $"{day:M月d日}" : day.Day.ToString(), compactMonth ? 14 : 15,
+            current ? Brushes.White : IsWeekend(day) ? Muted : Ink, current ? FontWeights.SemiBold : FontWeights.Normal);
         label.HorizontalAlignment = HorizontalAlignment.Center;
-        if (outside && !current) label.Opacity = .65;
+        if (outside && !current && !full) label.Opacity = .70;
         var date = Clickable(new Border
         {
-            Width = 21, Height = 21, CornerRadius = new CornerRadius(11),
+            MinWidth = compactMonth ? 22 : 25, Height = compactMonth ? 22 : 25, CornerRadius = new CornerRadius(13),
             Background = current ? Red : Brushes.Transparent, Child = label
-        }, day.ToString("D", Dates.Chinese), () => ChangePeriod(Period.Day, day));
-        date.ToolTip = "显示" + ShortDate(day);
+        }, day.ToString("D", Dates.Chinese) + MarkSuffix(day), () => ChangePeriod(Period.Day, day));
+        date.ToolTip = ShortDate(day) + "  " + Dates.LunarDate(day) + MarkSuffix(day);
         DockPanel.SetDock(date, Dock.Right);
         content.Children.Add(date);
+        var mark = DayMark(day);
+        if (mark != null)
+        {
+            var badge = DayBadge(mark, compactMonth ? 9 : 10.5);
+            badge.VerticalAlignment = VerticalAlignment.Top;
+            badge.Margin = new(0, 1, 1, 0);
+            DockPanel.SetDock(badge, Dock.Right);
+            content.Children.Add(badge);
+        }
         if (extra != 0)
         {
-            var button = Clickable(Text($"+{extra}", 11, Blue, FontWeights.SemiBold),
+            var button = Clickable(Text($"+{extra}", compactMonth ? 10 : 11, Blue, FontWeights.SemiBold),
                 $"另有 {extra} 项，查看{ShortDate(day)}", () => ChangePeriod(Period.Day, day));
             button.ToolTip = $"另有 {extra} 项";
-            button.Margin = new Thickness(0, 0, 2, 0);
+            button.Margin = new Thickness(0, 0, 1, 0);
             DockPanel.SetDock(button, Dock.Right);
             content.Children.Add(button);
         }
         var parts = Dates.Parts(day);
-        var lunar = Text(parts.Day == "初一" ? parts.Month : parts.Day, 10.5, Muted);
-        lunar.Opacity = outside ? .45 : .85;
-        if (!compactMonth || extra == 0) content.Children.Add(lunar);
+        var lunar = Text(parts.Day == "初一" ? parts.Month : parts.Day, 11, IsWeekend(day) ? Muted : Ink);
+        lunar.Opacity = outside ? .6 : .9;
+        if (extra == 0 && mark == null || monthWidth == MonthLayout.Wide ||
+            !compactMonth && (extra == 0 || mark == null))
+            content.Children.Add(new Border
+            {
+                Child = lunar, VerticalAlignment = VerticalAlignment.Center,
+                BorderThickness = new(0, 0, 0, parts.Day == "初一" ? 1 : 0), BorderBrush = Red
+            });
         return content;
     }
 
@@ -245,30 +288,66 @@ internal partial class CalendarWindow
     {
         string color = ColorOf(item);
         var row = new DockPanel();
+        bool reminder = item.SourceId == CalendarVisibility.Scheduled;
+        bool completed = reminder && completedReminders.Contains(item.Id);
+        if (reminder) row.Children.Add(ReminderMark(item, color));
         if (item.AllDay)
         {
-            var name = Text(item.Title, 11.5, TintedInk(color), FontWeights.Medium);
-            row.Children.Add(name);
+            if (item.Holiday != HolidayKind.None)
+            {
+                var star = Text("★", 10, Brushes.White);
+                star.HorizontalAlignment = HorizontalAlignment.Center;
+                row.Children.Add(new Border
+                {
+                    Background = Palette.Color(color), CornerRadius = new(7), Height = 13, Width = 13,
+                    Child = star, Margin = new(0, 0, 4, 0)
+                });
+            }
+            row.Children.Add(Text(item.Title, 12, completed ? Muted : TintedInk(color), FontWeights.Medium));
         }
         else
         {
-            var dot = new Border
-            {
-                Background = Palette.Color(color), Width = 7, Height = 7, Margin = new(0, 0, 4, 0),
-                CornerRadius = new CornerRadius(4)
-            };
-            row.Children.Add(dot);
-            var at = Text(Start(item).Date < day ? "跨日" : $"{Start(item):HH:mm}", 10.5, Muted);
-            if (compactMonth) at.Visibility = Visibility.Collapsed;
-            at.Margin = new Thickness(2, 0, 0, 0);
+            if (!reminder)
+                row.Children.Add(new Border
+                {
+                    Background = Palette.Color(color), Width = 3, Height = 11, Margin = new(0, 0, 4, 0),
+                    CornerRadius = new CornerRadius(2)
+                });
+            var at = Text(Start(item).Date < day ? "跨日" : $"{Start(item):HH:mm}", 11, Muted);
+            if (monthWidth == MonthLayout.Compact && View == Period.Month) at.Visibility = Visibility.Collapsed;
+            at.Margin = new Thickness(3, 0, 0, 0);
             DockPanel.SetDock(at, Dock.Right);
             row.Children.Add(at);
-            row.Children.Add(Text(item.Title, 11.5));
+            row.Children.Add(Text(item.Title, 12, completed ? Muted : Ink));
         }
         var button = EventButton(item, row);
-        button.Height = StripHeight - 1;
-        button.Padding = new Thickness(3, 0, 3, 0);
-        if (item.AllDay) button.Background = Palette.Alpha(color, dark ? (byte)75 : (byte)50);
+        button.Height = StripHeight - 2;
+        button.Padding = new Thickness(4, 0, 4, 0);
+        if (item.AllDay || reminder)
+            button.Background = completed ? (Brush)Resources["MacHover"] : Palette.Alpha(color, dark ? (byte)68 : (byte)43);
+        TrackSelection(button, item, row);
+        return button;
+    }
+
+    private FrameworkElement ReminderMark(Appointment item, string color)
+    {
+        var fill = Palette.Color(color);
+        var circle = new Border
+        {
+            Width = 13, Height = 13, CornerRadius = new(7), BorderBrush = fill, BorderThickness = new(1.5),
+            Margin = new(0, 0, 4, 0), Padding = new(1.5),
+            Child = completedReminders.Contains(item.Id) ? new Border { Background = fill, CornerRadius = new(5) } : null
+        };
+        if (accounts?.Reminders?.Item(item.Id) is not { Recurring: false } original ||
+            accounts.ReminderUI is not { } actions || !actions.CanEdit(original)) return circle;
+        string action = original.Completed ? "标记为未完成" : "标记为完成";
+        var button = Clickable(circle, action + " · " + item.Title, () =>
+        {
+            if (!Display.Visible(CalendarVisibility.Scheduled) || !events.Any(e => ReferenceEquals(e, item)) ||
+                accounts.Reminders.Item(item.Id) != original || !actions.CanEdit(original)) return;
+            actions.Complete(original);
+        });
+        button.ToolTip = action;
         return button;
     }
 

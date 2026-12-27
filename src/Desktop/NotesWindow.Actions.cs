@@ -48,8 +48,8 @@ internal partial class NotesWindow
             current.FolderId != id && e.Data.GetDataPresent(NoteDragFormat, false);
         void Reset()
         {
-            if (!CloudVisible && folder == id && tag == null && Query.Length == 0)
-                target.SetResourceReference(Control.BackgroundProperty, "MacSelected");
+            if (!CloudVisible && folder == id && tag == null && smart == null && Query.Length == 0)
+                target.SetResourceReference(Control.BackgroundProperty, "NotesFolderSelection");
             else target.ClearValue(Control.BackgroundProperty);
         }
         target.DragOver += (_, e) =>
@@ -174,6 +174,7 @@ internal partial class NotesWindow
                 LocalNote? copy = null;
                 if (Protect(() => copy = store.Create(current.Body, current.FolderId))) OpenNote(copy!.Id, false);
             });
+            AddCloudCopyChoices(menu);
         }
         else menu.Add("恢复", "\uE7A7", () => ChangeCurrent(store.TrashOrRestore, reveal: true));
         menu.Add("拷贝为纯文本", "\uE8C8", () =>
@@ -205,11 +206,12 @@ internal partial class NotesWindow
         LocalNote? next = null;
         if (!Protect(() => next = action(previous))) return;
         if (reveal) { OpenNote(next!.Id, false); return; }
-        if (next!.Deleted != null) SelectFirst();
+        if (next!.Deleted != null || smart != null && !SmartMatch(next, smart)) SelectFirst();
         else
         {
             current = next;
             RefreshControls();
+            DrawFolders();
             DrawList(true);
         }
     }
@@ -224,12 +226,13 @@ internal partial class NotesWindow
         if (Protect(() => store.Erase(current))) SelectFirst();
     }
 
-    private void SelectFolder(string? id, string? selectedTag = null)
+    private void SelectFolder(string? id, string? selectedTag = null, string? smartGroup = null)
     {
         if (!LeaveCloud() || !SaveLocal(updateList: false)) return;
         ClearQuery();
         folder = id;
         tag = selectedTag;
+        smart = smartGroup;
         SelectFirst();
     }
 
@@ -256,25 +259,41 @@ internal partial class NotesWindow
     private void DrawFolders()
     {
         FolderRows.Children.Clear();
+        SmartFolders.Children.Clear();
         var counts = store.Notes.Where(n => n.Deleted == null).GroupBy(n => n.FolderId).ToDictionary(g => g.Key, g => g.Count());
-        void Add(string? id, string name, int count, string icon, NotesFolder? f = null)
+        void Add(string? id, string name, int count, string icon, NotesFolder? f = null, string? accent = null)
         {
             var row = new DockPanel();
-            var glyph = AppMenu.Symbol(icon, 15);
-            glyph.SetResourceReference(TextBlock.ForegroundProperty, "NotesGold");
-            glyph.Margin = new(1, 0, 7, 0);
-            row.Children.Add(glyph);
-            var badge = new TextBlock { Text = count.ToString(), FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+            var glyph = AppMenu.Symbol(icon, accent == null ? 20 : 16);
+            if (accent == null)
+            {
+                glyph.SetResourceReference(TextBlock.ForegroundProperty, "NotesIcon");
+                glyph.Margin = new(1, 0, 10, 0);
+                row.Children.Add(glyph);
+            }
+            else
+            {
+                glyph.Foreground = Brushes.White;
+                glyph.HorizontalAlignment = HorizontalAlignment.Center;
+                row.Children.Add(new Border { Width = 26, Height = 26, Margin = new(-2, 0, 9, 0),
+                    CornerRadius = new CornerRadius(7), Background = Palette.Color(accent), Child = glyph });
+            }
+            var badge = new TextBlock { Text = count.ToString(), FontSize = 15, VerticalAlignment = VerticalAlignment.Center,
                 Margin = new(5, 0, 1, 0) };
             badge.SetResourceReference(TextBlock.ForegroundProperty, "MacMuted");
             DockPanel.SetDock(badge, Dock.Right);
             row.Children.Add(badge);
-            row.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(FolderName(name, id == null && accent == null));
             var button = new Button { Content = row, Style = (Style)FindResource("Folder"), Tag = id };
             AutomationProperties.SetName(button, name);
-            if (!CloudVisible && folder == id && tag == null && Query.Length == 0)
-                button.SetResourceReference(Control.BackgroundProperty, "MacSelected");
+            if (!CloudVisible && folder == id && tag == null && Query.Length == 0 && smart == (accent == null ? null : name))
+                button.SetResourceReference(Control.BackgroundProperty, "NotesFolderSelection");
+            if (accent != null)
+            {
+                button.Click += (_, _) => SelectFolder(null, smartGroup: name);
+                SmartFolders.Children.Add(button);
+                return;
+            }
             button.Click += (_, _) => SelectFolder(id);
             if (id != null) FolderDrop(button, id);
             var menu = new AppMenu();
@@ -290,6 +309,12 @@ internal partial class NotesWindow
             button.ContextMenu = menu;
             FolderRows.Children.Add(button);
         }
+        foreach (var (group, icon, color) in new[] { ("置顶", "\uE718", "#DBA931"), ("核对清单", "\uE73A", "#44B871"),
+            ("附件", "\uE723", "#409DDC") })
+        {
+            int total = store.Notes.Count(n => SmartMatch(n, group));
+            if (total > 0 || smart == group) Add(null, group, total, icon, accent: color);
+        }
         Add(null, "所有本机备忘录", counts.Values.Sum(), "\uE8B7");
         foreach (var f in store.Folders) Add(f.Id, f.Name, counts.GetValueOrDefault(f.Id), "\uE8B7", f);
         Add(NotesStore.Trash, "最近删除", store.Notes.Count(n => n.Deleted != null), "\uE74D");
@@ -298,9 +323,9 @@ internal partial class NotesWindow
                      .Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase))
         {
             var button = new Button { Content = "#" + value, Style = (Style)FindResource("MacTool"),
-                Margin = new(1, 0, 4, 5), Padding = new(7, 0, 7, 0), FontSize = 12, Height = 25, MaxWidth = 158 };
+                Margin = new(1, 0, 6, 7), Padding = new(8, 0, 8, 0), FontSize = 14, Height = 30, MaxWidth = 158 };
             button.SetResourceReference(Control.BackgroundProperty,
-                !CloudVisible && tag == value && Query.Length == 0 ? "NotesSelected" : "MacSearchFill");
+                !CloudVisible && tag == value && Query.Length == 0 ? "NotesSelected" : "NotesFolderSelection");
             button.Click += (_, _) => SelectFolder(null, value);
             TagRows.Children.Add(button);
         }

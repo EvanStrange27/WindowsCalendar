@@ -71,7 +71,12 @@ internal sealed partial class PanelWindow : Window
         MouseMove += DragPanel;
         PreviewMouseLeftButtonUp += (_, _) => dragFrom = null;
         BindFullWindow(tasks, FullApp.Reminders);
-        Closed += (_, _) => singleClick.Stop();
+        state.CalendarDisplay.Changed += RefreshCalendars;
+        Closed += (_, _) =>
+        {
+            state.CalendarDisplay.Changed -= RefreshCalendars;
+            singleClick.Stop();
+        };
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             if (new WindowInteropHelper(this).Handle != 0) state.Position(this);
@@ -138,6 +143,13 @@ internal sealed partial class PanelWindow : Window
 
     public void RefreshView() => RenderAt(DateTime.Now);
 
+    private void RefreshCalendars()
+    {
+        singleClick.Stop();
+        pendingDay = null;
+        RefreshView();
+    }
+
     internal void RenderAt(DateTime now)
     {
         if (state.Privacy || state.Paused) ItemMenus.ClearCut();
@@ -151,7 +163,9 @@ internal sealed partial class PanelWindow : Window
             CalendarCoverage.Partial => "本次有日程未显示",
             _ => null
         };
-        var entries = book.DisplayEvents(rendered).Select(e => new Entry(state.Privacy ? "忙碌" :
+        var display = state.CalendarDisplay;
+        var entries = display.Events(book, rendered).Concat(display.Reminders(book)).Select(e => new Entry(state.Privacy ? "忙碌" :
+            e.SourceId == CalendarVisibility.Scheduled ? (accounts?.Reminders?.Item(e.Id)?.Completed == true ? "◉ " : "○ ") + e.Title :
             e.Recurring && e.Holiday == HolidayKind.None ? "↻ " + e.Title : e.Title,
             e.AllDay ? e.Start.Date : e.Start.LocalDateTime, e.AllDay ? e.End.Date : e.End.LocalDateTime,
             e.AllDay, new Source(e.SourceId, state.Privacy ? "日历" : e.SourceName,
@@ -173,7 +187,7 @@ internal sealed partial class PanelWindow : Window
         }
         void Add(Variant variant, double x = 0, double y = 0)
         {
-            var connect = !book.Demo && !state.Privacy && !state.Paused && book.EventsReadAt == null &&
+            var connect = !book.Demo && !state.Privacy && !state.Paused && book.EventsReadAt == null && entries.Length == 0 &&
                 variant is Variant.Summary or Variant.Agenda or Variant.ShortTimeline or Variant.Week;
             var widget = new CalendarCard(variant, month, rendered, entries,
                 day =>
@@ -182,16 +196,37 @@ internal sealed partial class PanelWindow : Window
                     else DayDetails(day, entries);
                 }, item =>
                 {
-                    if (!state.Privacy && (book.Demo || !state.Paused)) Edit?.Invoke(new(Id: item.Id, Occurrence: book.Demo ? item.Start : null));
+                    if (state.Privacy || !book.Demo && state.Paused || !display.Visible(item.Source.Scope)) return;
+                    if (item.Source.Scope == CalendarVisibility.Scheduled)
+                    {
+                        if (accounts?.Reminders?.Item(item.Id) is { } reminder && (!reminder.Completed || display.CompletedReminders))
+                            accounts.ReminderUI?.Open(reminder);
+                        return;
+                    }
+                    Edit?.Invoke(new(Id: item.Id, Occurrence: book.Demo ? item.Start : null));
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
-                showMonthDots: !state.Privacy && !book.Demo && book.Events.Count > 0,
-                opacity: state.Opacity, emptyDay: emptyMessage,
+                showMonthDots: !state.Privacy && !book.Demo && entries.Length > 0,
+                opacity: state.Opacity, emptyDay: emptyMessage, mondayFirst: display.MondayFirst,
                 connection: connect ? new SourcePrompt(SourceKind.ICloud, dark,
                     () => RequestConnection(SourceKind.ICloud), accounts?.CloudHint) : null,
                 entryMenu: (button, item) =>
                 {
                     if (state.Privacy) return;
+                    if (item.Source.Scope == CalendarVisibility.Scheduled)
+                    {
+                        if (accounts?.Reminders?.Item(item.Id) is { } current && accounts.ReminderUI is { } ui)
+                        {
+                            button.ContextMenuOpening += (_, args) =>
+                            {
+                                if (state.Privacy || state.Paused || !display.Visible(CalendarVisibility.Scheduled) ||
+                                    current.Completed && !display.CompletedReminders || accounts.Reminders.Item(item.Id) != current)
+                                    args.Handled = true;
+                            };
+                            ui.Attach(button, current);
+                        }
+                        return;
+                    }
                     bool available = CanBrowseCalendar && !IsSubscription(item);
                     var eventItem = book.Events.First(e => e.Id == item.Id);
                     (bool Edit, bool Delete, bool Move) actions = book.Demo ?
@@ -200,9 +235,9 @@ internal sealed partial class PanelWindow : Window
                     ItemMenus.Attach(button, item.Id, eventItem.Revision, item.Title, item.Source.Scope, true,
                         actions.Edit, actions.Delete, actions.Move, request =>
                         {
-                            if (available || !request.Direct && !state.Privacy && !state.Paused)
+                            if (display.Visible(item.Source.Scope) && (available || !request.Direct && !state.Privacy && !state.Paused))
                                 Edit?.Invoke(book.Demo ? request with { Occurrence = item.Start } : request);
-                        }, active: () => !state.Privacy && (!available || CanBrowseCalendar));
+                        }, active: () => !state.Privacy && display.Visible(item.Source.Scope) && (!available || CanBrowseCalendar));
                 });
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
@@ -273,13 +308,14 @@ internal sealed partial class PanelWindow : Window
     {
         if (state.Privacy) return;
         var coverage = book.CoverageOn(DateOnly.FromDateTime(day));
-        if (CanBrowseCalendar && !entries.Any(item => IsSubscription(item) && item.On(day)) &&
+        bool reminders = entries.Any(item => item.Source.Scope == CalendarVisibility.Scheduled && item.On(day));
+        if (CanBrowseCalendar && !reminders && !entries.Any(item => IsSubscription(item) && item.On(day)) &&
             (book.Demo || coverage is CalendarCoverage.Complete or CalendarCoverage.Partial))
         {
             Edit?.Invoke(new(Day: day, Partial: coverage == CalendarCoverage.Partial));
             return;
         }
-        if (coverage == CalendarCoverage.NotRead) { menu(); return; }
+        if (!reminders && coverage == CalendarCoverage.NotRead) { menu(); return; }
         var lines = entries.Where(e => e.On(day)).OrderBy(e => e.Start)
             .Select(e => $"{e.TimeRange}    {e.Title}  ·  {e.Source.Name}" +
                 (e.Reminder.Length > 0 ? $"  ·  {e.Reminder}" : "")).ToList();

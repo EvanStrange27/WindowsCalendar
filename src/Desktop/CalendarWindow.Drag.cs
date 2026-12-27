@@ -78,13 +78,13 @@ internal partial class CalendarWindow
 
     private bool CanDrag(Appointment item)
     {
-        if (!Active || item.SourceId.StartsWith("ics:", StringComparison.Ordinal)) return false;
+        if (!Active || item.SourceId == CalendarVisibility.Scheduled || item.SourceId.StartsWith("ics:", StringComparison.Ordinal)) return false;
         return book.Demo ? !item.Recurring : accounts?.CanOpenCalendars == true && accounts.CalendarActions(item.Id).Edit;
     }
 
     internal void PreviewRange(DateTime anchor, DateTime cursor, Appointment? item, bool resize, bool byDate = false)
     {
-        if (!Active || item != null && (!book.Events.Contains(item) || hidden.Contains(item.SourceId) || !CanDrag(item))) return;
+        if (!Active || item != null && (!book.Events.Contains(item) || !Display.Visible(item.SourceId) || !CanDrag(item))) return;
         if (RangeRequest(anchor, cursor, item, resize, byDate) is { } request) edit(request);
     }
 

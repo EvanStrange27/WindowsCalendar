@@ -4,43 +4,47 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="WindowsCalendar · 提醒事项详细信息" Width="468" Height="800" MinWidth="420" MaxWidth="680" MinHeight="340"
     WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
-    Background="#F2F2F7" FontFamily="{DynamicResource CalendarTextFont}" FontSize="15"
-    Foreground="#151517" Language="zh-CN" UseLayoutRounding="True">
+    Background="{DynamicResource RemBackdrop}" FontFamily="{DynamicResource CalendarTextFont}" FontSize="15"
+    Foreground="{DynamicResource RemFieldInk}" Language="zh-CN" UseLayoutRounding="True">
   <WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="55" GlassFrameThickness="0" ResizeBorderThickness="5" CornerRadius="12"/>
+    <WindowChrome CaptionHeight="55" GlassFrameThickness="1" ResizeBorderThickness="5" CornerRadius="12"/>
   </WindowChrome.WindowChrome>
   <Window.Resources>
-    <ResourceDictionary Source="ReminderControls.xaml"/>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ReminderControls.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
   </Window.Resources>
-  <DockPanel Background="#F2F2F7">
+  <DockPanel Background="{DynamicResource RemBackdrop}">
     <Grid DockPanel.Dock="Top" Margin="18,14,18,12">
-      <Button x:Name="Dismiss" Style="{StaticResource Round}" Content="&#xE711;" Background="White" Foreground="#111113"
-              HorizontalAlignment="Left" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="取消" AutomationProperties.Name="取消"/>
+      <Button x:Name="Dismiss" Style="{StaticResource Round}" Content="&#xE711;" Background="{DynamicResource RemGroup}" Foreground="{DynamicResource RemFieldInk}"
+              HorizontalAlignment="Left" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="取消  Esc" AutomationProperties.Name="取消"/>
       <TextBlock x:Name="Headline" Text="详细信息" FontSize="18" FontWeight="SemiBold"
                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
       <Button x:Name="Save" Style="{StaticResource Round}" Content="&#xE73E;" Background="#007AFF" Foreground="White"
-              HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="保存" AutomationProperties.Name="保存提醒事项"/>
+              HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="保存  Ctrl+Enter" AutomationProperties.Name="保存提醒事项"/>
     </Grid>
     <ProgressBar x:Name="Saving" Height="3" IsIndeterminate="True" DockPanel.Dock="Top" Visibility="Collapsed"/>
     <Border x:Name="Notice" DockPanel.Dock="Top" Margin="18,0,18,12" Padding="14,10"
-            Background="#FFF1D6" CornerRadius="10" Visibility="Collapsed">
+            Background="{DynamicResource RemWarning}" CornerRadius="10" Visibility="Collapsed">
       <DockPanel>
         <Button x:Name="ReadAgain" Style="{StaticResource TextAction}" Content="重新读取" DockPanel.Dock="Right" Margin="8,0,0,0" Visibility="Collapsed"/>
-        <TextBlock x:Name="Feedback" FontSize="13" Foreground="#704510" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <TextBlock x:Name="Feedback" FontSize="13" Foreground="{DynamicResource RemWarningText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
       </DockPanel>
     </Border>
     <ScrollViewer x:Name="Scroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel x:Name="Form" Margin="18,2,14,24">
         <Border Style="{StaticResource Group}" Padding="16,10">
           <StackPanel>
-            <TextBlock x:Name="ParentTitle" Foreground="#707079" TextTrimming="CharacterEllipsis" FontSize="13" Visibility="Collapsed"/>
+            <TextBlock x:Name="ParentTitle" Foreground="{DynamicResource RemHint}" TextTrimming="CharacterEllipsis" FontSize="13" Visibility="Collapsed"/>
             <TextBox x:Name="TitleInput" Style="{StaticResource Field}" Tag="标题" FontSize="23" FontWeight="SemiBold"
                      MaxLength="256" AutomationProperties.Name="标题"/>
             <TextBox x:Name="NotesInput" Style="{StaticResource Field}" Tag="备注" MaxLength="4096" AcceptsReturn="True" MaxHeight="142"
                      VerticalScrollBarVisibility="Auto" TextWrapping="Wrap" AutomationProperties.Name="备注"/>
             <Border Style="{StaticResource Line}" Margin="0,4"/>
             <TextBox x:Name="UrlInput" Style="{StaticResource Field}" Tag="URL" MaxLength="4096"
-                     Foreground="#006DD7" AutomationProperties.Name="URL"/>
+                     Foreground="{DynamicResource RemAccent}" AutomationProperties.Name="URL"/>
           </StackPanel>
         </Border>
         <TextBlock Text="日期与时间" Style="{StaticResource Heading}"/>
@@ -59,7 +63,7 @@
               <TextBlock Style="{StaticResource Label}" Text="时间"/>
               <CheckBox x:Name="UseTime" Style="{StaticResource Switch}" AutomationProperties.Name="时间"/>
               <Border x:Name="TimeBox" DockPanel.Dock="Right" Margin="0,0,10,0" VerticalAlignment="Center"
-                      Background="#F1F1F5" CornerRadius="8" Visibility="Collapsed" Padding="9,0">
+                      Background="{DynamicResource RemClock}" CornerRadius="8" Visibility="Collapsed" Padding="9,0">
                 <TextBox x:Name="At" Style="{StaticResource Field}" Tag="HH:mm" Width="61" TextAlignment="Center" MaxLength="5"
                          ToolTip="24 小时制，小时和分钟用冒号分隔" AutomationProperties.Name="提醒时间"/>
               </Border>
@@ -72,11 +76,11 @@
             </DockPanel>
             <Border Style="{StaticResource Line}"/>
             <DockPanel Style="{StaticResource Row}">
-              <local:AlarmIcon Foreground="#81818A" Width="28" Margin="0,0,12,0" AutomationProperties.Name="紧急闹钟"/>
+              <local:AlarmIcon Foreground="{DynamicResource RemHint}" Width="28" Margin="0,0,12,0" AutomationProperties.Name="紧急闹钟"/>
               <TextBlock Style="{StaticResource Label}" Text="紧急"/>
               <CheckBox x:Name="Urgent" Style="{StaticResource Switch}" AutomationProperties.Name="紧急"/>
               <TextBlock x:Name="UnknownUrgent" DockPanel.Dock="Right" Style="{StaticResource Label}"
-                         Foreground="#73737D" FontSize="13" Text="状态未知" Visibility="Collapsed"/>
+                         Foreground="{DynamicResource RemHint}" FontSize="13" Text="状态未知" Visibility="Collapsed"/>
             </DockPanel>
           </StackPanel>
         </Border>
@@ -97,19 +101,19 @@
               <TextBlock Style="{StaticResource Symbol}" FontFamily="Segoe UI" Text="#" FontSize="23"/>
               <TextBlock Style="{StaticResource Label}" Text="标签"/>
               <Button x:Name="PickTags" DockPanel.Dock="Right" Style="{StaticResource TextAction}" Content="&#xE76C;"
-                      FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#80808A" FontSize="12"
+                      FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource RemHint}" FontSize="12"
                       Padding="7,6" ToolTip="选取标签" AutomationProperties.Name="选取标签"/>
               <TextBox x:Name="TagsInput" Style="{StaticResource Field}" Tag="用空格分隔" Margin="8,0" TextAlignment="Right"
                        FontSize="14" AutomationProperties.Name="标签"/>
             </DockPanel>
             <Border Style="{StaticResource Line}"/>
-            <Button x:Name="Subtasks" Style="{StaticResource TextAction}" Foreground="#151517"
+            <Button x:Name="Subtasks" Style="{StaticResource TextAction}" Foreground="{DynamicResource RemFieldInk}"
                     HorizontalContentAlignment="Stretch" Padding="0" AutomationProperties.Name="子任务">
               <DockPanel Style="{StaticResource Row}">
                 <TextBlock Style="{StaticResource Symbol}" Text="&#xE9D5;"/>
                 <TextBlock Style="{StaticResource Label}" Text="子任务"/>
                 <TextBlock x:Name="ChildChevron" Style="{StaticResource Symbol}" Text="&#xE76C;" FontSize="12" DockPanel.Dock="Right" Margin="0"/>
-                <TextBlock x:Name="ChildCount" Style="{StaticResource Label}" DockPanel.Dock="Right" Foreground="#81818A"
+                <TextBlock x:Name="ChildCount" Style="{StaticResource Label}" DockPanel.Dock="Right" Foreground="{DynamicResource RemHint}"
                            Text="0" Margin="0,0,4,0"/>
               </DockPanel>
             </Button>
@@ -173,18 +177,18 @@
             <TextBlock Style="{StaticResource Symbol}" Text="&#xE8BD;"/>
             <TextBlock Style="{StaticResource Label}" Text="发信息时"/>
             <CheckBox x:Name="Messaging" IsEnabled="False" Style="{StaticResource Switch}" AutomationProperties.Name="发信息时"/>
-            <TextBlock Text="在 iPhone 上设置" FontSize="13" Style="{StaticResource Label}" Foreground="#73737D" DockPanel.Dock="Right"/>
+            <TextBlock Text="在 iPhone 上设置" FontSize="13" Style="{StaticResource Label}" Foreground="{DynamicResource RemHint}" DockPanel.Dock="Right"/>
           </DockPanel>
         </Border>
         <TextBlock Style="{StaticResource Help}" Text="与联系人聊天时的提醒由 Apple「信息」触发。此处无法选取联系人。"/>
         <Border Style="{StaticResource Group}" Margin="0,14,0,0">
           <StackPanel>
             <Button x:Name="PickImage" Style="{StaticResource TextAction}" HorizontalContentAlignment="Stretch"
-                    Foreground="#151517" Padding="0" AutomationProperties.Name="添加图像">
+                    Foreground="{DynamicResource RemFieldInk}" Padding="0" AutomationProperties.Name="添加图像">
               <DockPanel Style="{StaticResource Row}">
                 <TextBlock Style="{StaticResource Symbol}" Text="&#xE91B;"/>
                 <TextBlock x:Name="ImageLabel" Style="{StaticResource Label}" Text="添加图像…"/>
-                <TextBlock x:Name="ImageCount" Style="{StaticResource Label}" Foreground="#81818A" DockPanel.Dock="Right"/>
+                <TextBlock x:Name="ImageCount" Style="{StaticResource Label}" Foreground="{DynamicResource RemHint}" DockPanel.Dock="Right"/>
               </DockPanel>
             </Button>
             <DockPanel x:Name="Pending" Margin="40,0,8,12" LastChildFill="False" Visibility="Collapsed">

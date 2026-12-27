@@ -214,6 +214,14 @@ internal static class MacNotesChecks
             "A pinned selection opens with its document");
         check(window.FolderRows.Children.OfType<Button>().Count(b => b.AllowDrop) == store.Folders.Count + 1,
             "All local folders and trash accept drags from the note list");
+        Click(window.LocalSection);
+        check(window.FolderRows.Visibility == Visibility.Collapsed && window.Rows.Items.Count == 6,
+            "Collapsing an account hides only its folders");
+        Click(window.LocalSection);
+        Click(window.SmartFolders.Children.OfType<Button>().Single(b =>
+            System.Windows.Automation.AutomationProperties.GetName(b) == "核对清单"));
+        check(window.Rows.Items.Count == 1 && window.ListTitle.Text == "核对清单" && window.Rows.SelectedValue as string == active.Id,
+            "Smart folder filters checklist notes without altering their home folder");
         var ideaButton = window.FolderRows.Children.OfType<Button>().Single(b => b.Tag as string == ideas.Id);
         Click(ideaButton);
         check(window.Rows.Items.Count == 1 && window.Editor.ReadBody().Text.Contains("#阅读"), "Scope the list to one folder");
@@ -226,7 +234,24 @@ internal static class MacNotesChecks
             Render(path, "notes-dark", (FrameworkElement)window.Content, 1032, 554);
             MacFrame.Theme(window, false);
             Render(path, "notes", (FrameworkElement)window.Content, 1032, 554);
+            Render(path, "notes-tablet", (FrameworkElement)window.Content, 1180, 780);
         }
+        Click(window.FocusPage);
+        check(window.ListPane.Width.Value == 0 && window.LeftPane.Width.Value == 0 &&
+            window.BrowsePane.Visibility == Visibility.Collapsed && window.Editor.ReadBody().Text == active.Text,
+            "Focus mode hides both sidebars and keeps the active note");
+        if (path != null) Render(path, "notes-focused", (FrameworkElement)window.Content, 1180, 780);
+        window.PageFind.Text = "落日时间";
+        check(window.Editor.Selection.Text == "落日时间" && window.Rows.Items.Count == 6 &&
+            window.PageFindNext.Visibility == Visibility.Visible,
+            "Find in focus mode searches the selected rich document without filtering the library");
+        window.PageFind.Text = "未写入的段落";
+        check(window.PageNoMatch.Visibility == Visibility.Visible && window.Editor.ReadBody().Text == active.Text,
+            "A missing match is indicated without editing the document");
+        Click(window.FocusPage);
+        check(window.LeftPane.Width.Value == 280 && window.ListPane.Width.Value == 340 &&
+            window.PageFind.Text.Length == 0 && !window.PageFind.CanUndo,
+            "Returning from focus restores tablet sidebar and list widths");
         Click(window.ShowGallery);
         check(window.EditorPane.Visibility == Visibility.Collapsed && Grid.GetColumnSpan(window.BrowsePane) == 3,
             "Gallery uses the list and editor columns together");

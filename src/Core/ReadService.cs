@@ -18,16 +18,22 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     private long generation;
     private long permission;
     public AutomationRequests? Actions { get; set; } = automation;
+    public ICloudAutomation? Cloud { get; init; }
     private bool Writable => Actions?.WriteEnabled == true && (book.Demo || scope?.HasWrite == true);
     private bool CanModify(string id) => Writable && (book.Demo || Actions!.CanModify(id));
     private IEnumerable<Appointment> Events => book.Demo ? book.Events :
         book.CloudEvents.Where(e => scope!.Allows(SourceKind.ICloud, e.SourceId));
     private IEnumerable<Todo> Todos => book.Demo ? book.Tasks :
-        book.Tasks.Where(t => scope!.Allows(t.IsReminder ? SourceKind.Reminders : SourceKind.Outlook, t.SourceId));
+        book.Tasks.Where(t => !t.IsReminder && scope!.Allows(SourceKind.Outlook, t.SourceId))
+            .Concat((Cloud?.AutomationTasks() ?? book.Tasks.Where(t => t.IsReminder))
+                .Where(t => scope!.Allows(SourceKind.Reminders, t.SourceId)));
 
     public void ClearCursors() => cursors.Clear();
 
-    public string Handle(string request, bool privacy, bool paused)
+    public string Handle(string request, bool privacy, bool paused) =>
+        HandleAsync(request, privacy, paused, default).GetAwaiter().GetResult();
+
+    public async Task<string> HandleAsync(string request, bool privacy, bool paused, CancellationToken token)
     {
         if (privacy) scope?.Revoke();
         scope?.Reconcile();
@@ -62,7 +68,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 return Invalid();
 
             bool Allowed(string? toolName) => toolName == "system_status" ||
-                enabled && (book.Demo || toolName != null && scope!.Supports(toolName));
+                enabled && toolName != null && (!toolName.StartsWith("note_", StringComparison.Ordinal) ||
+                    !book.Demo && Cloud != null) && (book.Demo || scope!.Supports(toolName));
             if (!Allowed(name) || !book.Demo && NotesRequested(args) && scope?.Notes != true)
                 throw new ChangeRejected("FORBIDDEN");
             DateTimeOffset asOf = !enabled ? DateTimeOffset.UtcNow : book.Demo ? book.AsOf : grants.Min(s => s.LastRead);
@@ -96,17 +103,18 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 IEnumerable<object> Providers()
                 {
                     if (!enabled) yield break;
-                    foreach (var kind in new[] { SourceKind.ICloud, SourceKind.Outlook, SourceKind.Reminders })
+                    foreach (var kind in new[] { SourceKind.ICloud, SourceKind.Outlook, SourceKind.Reminders, SourceKind.Notes })
                     {
                         var sources = grants.Where(s => s.Kind == kind).ToArray();
-                        if (book.Demo ? kind == SourceKind.Reminders : sources.Length == 0) continue;
+                        if (book.Demo ? kind is SourceKind.Reminders or SourceKind.Notes : sources.Length == 0) continue;
                         yield return new
                         {
-                            provider = kind switch { SourceKind.ICloud => "icloud", SourceKind.Reminders => "reminders", _ => "outlook" },
+                            provider = kind switch { SourceKind.ICloud => "icloud", SourceKind.Reminders => "reminders",
+                                SourceKind.Notes => "notes", _ => "outlook" },
                             state = sources.Any(s => s.Refreshing) ? "syncing" :
                                 sources.Any(s => s.RefreshFailed) ? "error" : "ready",
                             pending = sources.Sum(s => s.Pending), uncertain = sources.Sum(s => s.Uncertain),
-                            lastRead = book.Demo ? book.AsOf : sources.Min(s => s.LastRead)
+                            lastRead = kind == SourceKind.Notes ? (DateTimeOffset?)null : book.Demo ? book.AsOf : sources.Min(s => s.LastRead)
                         };
                     }
                 }
@@ -133,6 +141,31 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             IEnumerable<object> rows;
             switch (name)
             {
+                case "note_folders" or "note_list" or "note_get" or "note_create" or "note_update" or "note_delete":
+                    if (paused) throw new ChangeRejected("BUSY");
+                    var account = grants.SingleOrDefault(s => s.Kind == SourceKind.Notes && s.Id == source)
+                        ?? throw new ChangeRejected("FORBIDDEN");
+                    bool write = Writable && scope!.CanWrite(account.Id);
+                    if (name is "note_create" or "note_update" or "note_delete" &&
+                        (!write || name == "note_delete" && !scope!.CanDelete(account.Id)))
+                        throw new ChangeRejected("FORBIDDEN");
+                    using (var authorized = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        scope!.PermissionsChanged += authorized.Cancel;
+                        try
+                        {
+                            var result = await Cloud!.NotesAsync(account, name, args, write, authorized.Token);
+                            scope.Reconcile();
+                            if (authorized.IsCancellationRequested || !scope.Allows(SourceKind.Notes, account.Id))
+                                throw new ChangeRejected("FORBIDDEN");
+                            asOf = DateTimeOffset.UtcNow;
+                            if (result is CloudMutation edit) return Success(Actions!.PreviewCloud(name, account, edit));
+                            if (result is not object[] array) return Success(result);
+                            rows = array;
+                        }
+                        finally { scope.PermissionsChanged -= authorized.Cancel; }
+                    }
+                    break;
                 case "sync_refresh" when !book.Demo:
                     return Success(new { kind = "refresh", state = scope!.RequestRefresh(source, paused) });
                 case "source_list":
@@ -174,11 +207,24 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     break;
                 default:
                     if (!Writable) throw new ChangeRejected("READ_ONLY");
+                    if (!book.Demo && name.StartsWith("task_", StringComparison.Ordinal))
+                    {
+                        if (paused) throw new ChangeRejected("BUSY");
+                        string? target = name == "task_create" ? source :
+                            Todos.FirstOrDefault(t => t.IsReminder && t.Id == Text(args, "id"))?.SourceId;
+                        if (grants.SingleOrDefault(s => s.Id == target && s.Kind == SourceKind.Reminders) is { } list)
+                        {
+                            if (Cloud == null || !scope!.CanWrite(list.Id) || name == "task_delete" && !scope.CanDelete(list.Id))
+                                throw new ChangeRejected("FORBIDDEN");
+                            return Success(Actions!.PreviewCloud(name, list, Cloud.PrepareReminder(list, name, args)));
+                        }
+                    }
                     return Success(Actions!.Call(name, args, paused));
             }
             var page = Page(name, args, rows);
             return page == null ? ReadTools.Error("INVALID_INPUT", "游标已失效或查询已改变，请从第一页重新查询。") : Success(page);
         }
+        catch (OperationCanceledException) { return ReadTools.Error("FORBIDDEN", "请求已取消或本机授权已改变。"); }
         catch (ChangeRejected ex)
         {
             return ReadTools.Error(ex.Code, ex.Code switch
@@ -189,6 +235,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 "PREVIEW_EXPIRED" => "预览已过期或授权已变更，请重新预览。",
                 "IDEMPOTENCY_MISMATCH" => "同一请求号不能用于其他预览。",
                 "READ_ONLY" => "当前只允许查询，请在桌面检查授权。",
+                "SOURCE_UNAVAILABLE" => "此账户的服务暂不可用，请检查桌面上的连接和同步状态。",
                 "FORBIDDEN" => "当前来源、字段或操作未获得本机授权。",
                 "BUSY" => "桌面正在忙碌、已暂停或请求过于频繁，请稍后再试。",
                 _ => "请检查操作参数或在电脑上重新核对。"
@@ -206,7 +253,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         {
             foreach (var grant in scope!.Granted)
             {
-                var type = grant.Kind == SourceKind.ICloud ? "calendar" : "taskList";
+                var type = grant.Kind switch { SourceKind.ICloud => "calendar", SourceKind.Notes => "noteAccount", _ => "taskList" };
                 if (kind == null || kind == type)
                     yield return new { id = grant.Id, name = grant.DisplayName, sourceType = type, isDefault = grant.IsDefault,
                         capabilities = scope.Capabilities(grant) };
@@ -216,10 +263,10 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         object Source(string id, string name, string sourceType) =>
             new { id, name, sourceType, isDefault = Writable && id != DemoWorkspace.Life,
                 capabilities = Writable ? new[] { "read", "create", "update", "delete" } : ["read"] };
-        if (kind != "taskList")
+        if (kind is null or "calendar")
             foreach (var id in new[] { DemoWorkspace.Work, DemoWorkspace.Life })
                 yield return Source(id, DemoWorkspace.SourceName(id), "calendar");
-        if (kind != "calendar") yield return Source(TaskSource, DemoWorkspace.SourceName(TaskSource), "taskList");
+        if (kind is null or "taskList") yield return Source(TaskSource, DemoWorkspace.SourceName(TaskSource), "taskList");
     }
 
     private IEnumerable<Appointment> Between(DateTimeOffset first, DateTimeOffset after) =>
@@ -266,7 +313,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             ["kind"] = "task", ["id"] = task.Id, ["version"] = task.IsReminder && task.ReminderVersion != null
                 ? task.ReminderVersion : $"v{task.Revision}", ["sourceId"] = task.SourceId ?? TaskSource,
             ["title"] = Title(task.Title), ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
-            ["writable"] = !task.IsReminder && CanModify(task.Id)
+            ["writable"] = task.IsReminder ? Writable && scope?.CanWrite(task.SourceId!) == true &&
+                Cloud?.CanAutomate(task) == true : CanModify(task.Id)
         };
         if (task.Flagged is { } flagged) data["flagged"] = flagged;
         if (task.Urgent is { } urgent) data["urgent"] = urgent;
@@ -308,6 +356,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         int limit = args.TryGetProperty("limit", out var size) ? size.GetInt32() : 30;
         var query = name + JsonSerializer.Serialize(args.EnumerateObject().Where(p => p.Name != "cursor")
             .OrderBy(p => p.Name, StringComparer.Ordinal).ToDictionary(p => p.Name, p => p.Value));
+        if (name is "note_list" or "note_folders")
+            query += Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(rows)));
         long now = Environment.TickCount64;
         cursors.RemoveAll(c => c.Expires <= now);
         int offset = 0;

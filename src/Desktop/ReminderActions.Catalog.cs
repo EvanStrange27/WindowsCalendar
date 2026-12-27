@@ -79,7 +79,7 @@ internal sealed partial class ReminderActions
         }
     }
 
-    internal async Task<bool> SaveNotesAsync(ReminderItem item, string notes)
+    internal async Task<bool> SaveTextAsync(ReminderItem item, string title, string notes)
     {
         if (!CanEdit(item) || suspended) return false;
         if (editor != null) { editor.Activate(); return false; }
@@ -87,13 +87,14 @@ internal sealed partial class ReminderActions
         var token = interaction();
         try
         {
-            await WriteAsync(ReminderChange.Edit(item, new Dictionary<string, object?> { ["notes"] = notes }), token);
+            var changes = ReminderFields.TextChanges(item, title, notes);
+            if (changes.Count != 0) await WriteAsync(ReminderChange.Edit(item, changes), token);
             return true;
         }
         catch (OperationCanceledException) { return false; }
         catch (ReminderException e)
         {
-            if (manager.Active && !token.IsCancellationRequested) MessageBox.Show(ReminderInfo.Message(e.Code), "保存备注");
+            if (manager.Active && !token.IsCancellationRequested) MessageBox.Show(ReminderInfo.Message(e.Code), "保存提醒事项");
             return false;
         }
         finally

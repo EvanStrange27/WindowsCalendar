@@ -1,9 +1,18 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="EditControl" Color="#F1F1F5"/>
+  <SolidColorBrush x:Key="EditPopup" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="EditText" Color="#18181C"/>
+  <SolidColorBrush x:Key="EditHover" Color="#E6EBF5"/>
+  <SolidColorBrush x:Key="EditChoice" Color="#E1EDFF"/>
+  <SolidColorBrush x:Key="EditFocus" Color="#FCE4E7"/>
+  <SolidColorBrush x:Key="EditSecondary" Color="#696970"/>
+  <SolidColorBrush x:Key="EditRule" Color="#D5D5DB"/>
+  <SolidColorBrush x:Key="CalendarAction" Color="#DF333D"/>
   <Style x:Key="DateNavigation" TargetType="Button">
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="FontSize" Value="16"/>
-    <Setter Property="Foreground" Value="#E93440"/>
+    <Setter Property="Foreground" Value="{DynamicResource CalendarAction}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Height" Value="34"/>
     <Setter Property="Template">
@@ -14,7 +23,7 @@
                               Margin="6,0" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#F3F3F7"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource EditHover}"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".3"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -24,7 +33,7 @@
   <Style x:Key="SheetCalendar" TargetType="Calendar">
     <Setter Property="Language" Value="zh-CN"/>
     <Setter Property="FontFamily" Value="{DynamicResource CalendarTextFont}"/>
-    <Setter Property="Foreground" Value="#18181C"/>
+    <Setter Property="Foreground" Value="{DynamicResource EditText}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="0"/>
     <Setter Property="Template">
@@ -41,7 +50,7 @@
         <Style TargetType="CalendarDayButton">
           <Setter Property="Cursor" Value="Hand"/>
           <Setter Property="FontSize" Value="15"/>
-          <Setter Property="Foreground" Value="#18181C"/>
+          <Setter Property="Foreground" Value="{DynamicResource EditText}"/>
           <Setter Property="Template">
             <Setter.Value>
               <ControlTemplate TargetType="CalendarDayButton">
@@ -53,11 +62,11 @@
                 <ControlTemplate.Triggers>
                   <Trigger Property="IsInactive" Value="True"><Setter Property="Foreground" Value="#ADADB4"/></Trigger>
                   <Trigger Property="IsToday" Value="True">
-                    <Setter Property="Foreground" Value="#E93440"/>
+                    <Setter Property="Foreground" Value="{DynamicResource CalendarAction}"/>
                     <Setter Property="FontWeight" Value="Bold"/>
                   </Trigger>
-                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Cell" Property="Background" Value="#F1F1F6"/></Trigger>
-                  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Cell" Property="Background" Value="#FCE4E7"/></Trigger>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Cell" Property="Background" Value="{DynamicResource EditHover}"/></Trigger>
+                  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Cell" Property="Background" Value="{DynamicResource EditFocus}"/></Trigger>
                   <Trigger Property="IsSelected" Value="True">
                     <Setter TargetName="Cell" Property="Background" Value="#F23D47"/>
                     <Setter Property="Foreground" Value="White"/>
@@ -89,9 +98,9 @@
                 </Border>
                 <ControlTemplate.Triggers>
                   <Trigger Property="IsInactive" Value="True"><Setter Property="Foreground" Value="#ADADB4"/></Trigger>
-                  <Trigger Property="HasSelectedDays" Value="True"><Setter Property="Foreground" Value="#E93440"/></Trigger>
-                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Month" Property="Background" Value="#F1F1F6"/></Trigger>
-                  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Month" Property="Background" Value="#FCE4E7"/></Trigger>
+                  <Trigger Property="HasSelectedDays" Value="True"><Setter Property="Foreground" Value="{DynamicResource CalendarAction}"/></Trigger>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Month" Property="Background" Value="{DynamicResource EditHover}"/></Trigger>
+                  <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Month" Property="Background" Value="{DynamicResource EditFocus}"/></Trigger>
                 </ControlTemplate.Triggers>
               </ControlTemplate>
             </Setter.Value>
@@ -107,19 +116,19 @@
               <ControlTemplate TargetType="CalendarItem">
                 <ControlTemplate.Resources>
                   <DataTemplate x:Key="{x:Static CalendarItem.DayTitleTemplateResourceKey}">
-                    <TextBlock Text="{Binding}" FontSize="12" Foreground="#81818B" VerticalAlignment="Center"
+                    <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource EditSecondary}" VerticalAlignment="Center"
                                HorizontalAlignment="Center" FontWeight="SemiBold"/>
                   </DataTemplate>
                 </ControlTemplate.Resources>
                 <Grid x:Name="PART_Root" Margin="12">
-                  <Border Background="White" CornerRadius="22" BorderThickness="1" BorderBrush="#1F222233">
+                  <Border Background="{DynamicResource EditPopup}" CornerRadius="22" BorderThickness="1" BorderBrush="#1F222233">
                     <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity=".18"/></Border.Effect>
                   </Border>
                   <Grid Margin="14,12,14,14">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="34"/><ColumnDefinition Width="34"/></Grid.ColumnDefinitions>
                     <Button x:Name="PART_HeaderButton" Style="{StaticResource DateNavigation}" HorizontalContentAlignment="Left"
-                            Foreground="#141418" ToolTip="切换月份或年份"/>
+                            Foreground="{DynamicResource EditText}" ToolTip="切换月份或年份"/>
                     <Button x:Name="PART_PreviousButton" Grid.Column="1" Style="{StaticResource DateNavigation}"
                             FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="&#xE76B;" AutomationProperties.Name="上一页"/>
                     <Button x:Name="PART_NextButton" Grid.Column="2" Style="{StaticResource DateNavigation}"

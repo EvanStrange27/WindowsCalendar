@@ -15,11 +15,13 @@ public static class DesktopPipe
         "WCAL_DEMO_SESSION"), "N", out var id) ? $"Demo-{id:N}" : "Demo";
     public static string Name(bool demo) => $"WindowsCalendar.v1.{Session}.{(demo ? DemoScope : "User")}";
 
-    public static async Task<string> CallAsync(bool demo, string request, CancellationToken cancellationToken)
+    public static async Task<string> CallAsync(bool demo, string request, CancellationToken cancellationToken,
+        Action<Microsoft.Win32.SafeHandles.SafePipeHandle>? connected = null)
     {
         using var pipe = new NamedPipeClientStream(".", Name(demo), PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, TokenImpersonationLevel.Identification);
         await pipe.ConnectAsync(1800, cancellationToken);
+        connected?.Invoke(pipe.SafePipeHandle);
         await SendAsync(pipe, request, cancellationToken);
         return await ReceiveAsync(pipe, cancellationToken);
     }

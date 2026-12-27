@@ -78,6 +78,14 @@ public partial class TaskCard
         }
         if (!CompletedOnly)
             menu.Add(expanded ? "隐藏完成项目" : "显示完成项目", expanded ? "\uED1A" : "\uE7B3", ToggleCompleted);
+        if (full && smartList == TaskFilter.Today)
+            menu.Add("按时段分组", run: () =>
+            {
+                if (!CloseInline()) return;
+                splitToday = !splitToday;
+                ResetGroups();
+                Render();
+            }).IsChecked = splitToday;
         if (selected != null)
         {
             menu.Divide();
@@ -118,7 +126,10 @@ public partial class TaskCard
                 var ranks = order.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
                 return sorted.ThenBy(t => ranks.GetValueOrDefault(t.Id, int.MaxValue));
             default:
-                return sorted.ThenBy(t => !t.DueDate.HasValue).ThenBy(t => (reverse ? -1 : 1) * t.DueDate?.DayNumber);
+                return sorted.ThenBy(t => ScheduledDay(t) == null)
+                    .ThenBy(t => (reverse ? -1 : 1) * ScheduledDay(t)?.DayNumber)
+                    .ThenBy(t => (reverse ? -1 : 1) *
+                        (t.UnresolvedReminder ? 0L : t.RemindAt?.LocalDateTime.TimeOfDay.Ticks ?? 0L));
         }
     }
 

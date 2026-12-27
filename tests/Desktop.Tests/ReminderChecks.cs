@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -47,7 +48,7 @@ internal static partial class ReminderChecks
                 Wait(manager.ConnectAsync(new("import", region, Session: "fake"), null, default));
             check(book.Tasks.Count == 3 && book.TaskLists.Count == 4 && book.TaskStatus != null &&
                 book.RemindersReadAt != null, "Outlook and two independent iCloud accounts");
-            check(owner.Access.Available.Count == 3 && owner.Access.Granted.Count == 0,
+            check(owner.Access.Available.Count(s => s.Kind == SourceKind.Reminders) == 3 && owner.Access.Granted.Count == 0,
                 "No automatic grant to assistants");
             var cn = manager.Account("CN");
             var us = manager.Account("US");
@@ -81,9 +82,11 @@ internal static partial class ReminderChecks
             check(accountWindow.SelectAllLists.IsChecked == false && cn.Saved!.Visible.Length == 2,
                 "Bulk visibility selection is staged independently of saved connections");
             accountWindow.Close();
-            var source = owner.Access.Available.Single(s => s.Id == list.Id);
-            owner.Permissions.Apply([source], false, false, []);
-            check(owner.Access.Granted.Count == 1 && !owner.Access.HasWrite, "Read-only opt-in per reminder list");
+            var sources = owner.Access.Available.Where(s => s.Kind == SourceKind.Reminders &&
+                s.AccountId == cn.Batch!.Account).ToArray();
+            owner.Permissions.Apply(sources, false, false, []);
+            bool Granted() => owner.Access.Granted.Select(s => s.Id).ToHashSet().SetEquals(sources.Select(s => s.Id));
+            check(sources.Length == 2 && Granted() && !owner.Access.HasWrite, "Read-only opt-in for a reminder account");
             var before = fake.Calls;
             Fails("target", () => manager.SaveAsync(ReminderChange.Edit(item,
                 new Dictionary<string, object?> { ["destination"] = legacy.SourceId }), default));
@@ -96,10 +99,11 @@ internal static partial class ReminderChecks
                 Path.Combine(folder.FullName, "reminders-CN.secrets.dpapi"), Encoding.UTF8).Contains("synthetic-secret"),
                 "Persist user-scoped encrypted sessions and local sections");
             manager.Select(cn, [], false);
-            check(book.Tasks.Count == 2 && owner.Access.Granted.Count == 0 && !store.LoadReminders("CN")!.Refresh,
-                "Hiding the list revokes only its live grant");
+            check(book.Tasks.Count == 2 && Granted() && !store.LoadReminders("CN")!.Refresh &&
+                manager.AutomationTasks().Any(t => t.Id == item.Id),
+                "Hiding all lists changes only the desktop and leaves explicit grants intact");
             manager.Select(cn, [list.Id], true);
-            check(owner.Access.Granted.Count == 1, "Restore grant after exact binding returns");
+            check(Granted(), "Revealing one list leaves account access unchanged");
             fake.Error = "uncertain";
             Fails("uncertain", () => manager.SaveAsync(ReminderChange.Delete(item), default));
             check(!cn.Live && us.Live && owner.Access.Granted.Count == 0 && book.Tasks.Count == 3,
@@ -107,7 +111,7 @@ internal static partial class ReminderChecks
             Fails("readonly", () => manager.SaveAsync(ReminderChange.Delete(item), default));
             fake.Error = null;
             Wait(manager.RefreshAsync(cn));
-            check(cn.Live && owner.Access.Granted.Count == 1, "Recover from uncertainty by reading");
+            check(cn.Live && Granted(), "Recover from uncertainty by reading");
             fake.Pending = new();
             var late = manager.RefreshAsync(cn);
             Wait(manager.SetActiveAsync(false));
@@ -132,7 +136,8 @@ internal static partial class ReminderChecks
             Wait(manager.SetActiveAsync(false));
             Wait(manager.SetActiveAsync(true));
             check(us.Live && us.Batch?.Backend == "caldav" && manager.Target(legacy.SourceId)?.Writable == true &&
-                !manager.CanUseCalendarLogin(us) && !manager.AccessSources().Single(s => s.Id == legacy.SourceId).CanWrite,
+                !manager.CanUseCalendarLogin(us) && manager.AccessSources().Single(s => s.Id == legacy.SourceId).CanWrite &&
+                !owner.Access.CanWrite(legacy.SourceId),
                 "Calendar removal keeps editing after restart without granting automation writes");
             Wait(manager.SaveAsync(ReminderChange.Create(legacy.SourceId, new Dictionary<string, object?>
                 { ["title"] = "Check" }), default));
@@ -151,6 +156,24 @@ internal static partial class ReminderChecks
                 !legacyMenu.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "移至列表")).IsEnabled,
                 "Legacy context menu respects CalDAV capabilities");
             Wait(manager.SaveAsync(ReminderChange.Delete(created), default));
+            var authorized = owner.Access.Available.Single(s => s.Id == legacy.SourceId);
+            owner.Permissions.Apply([.. sources, authorized], false, false, [authorized.Id], deletable: [authorized.Id]);
+            manager.Select(us, [], true);
+            var davCreate = manager.PrepareReminder(authorized, "task_create", JsonSerializer.SerializeToElement(new
+                { sourceId = authorized.Id, title = "核对采购清单", dueDate = "2031-04-20" }));
+            var newTask = davCreate.Submit(default);
+            Wait(newTask);
+            check(us.Batch!.Tasks.Single() is { Title: "核对采购清单" } saved && saved.Version == newTask.Result.Version &&
+                saved.Id == newTask.Result.Id && fake.Last is { Mode: "read", Change: null, Login: null } &&
+                manager.Item(saved.Id) == null && dav.Writes == 3,
+                "Authorized hidden CalDAV list writes via the local client and verifies the new version");
+            var davDelete = manager.PrepareReminder(authorized, "task_delete", JsonSerializer.SerializeToElement(new
+                { id = newTask.Result.Id, ifVersion = newTask.Result.Version }));
+            Wait(davDelete.Submit(default));
+            check(dav.Writes == 4 && dav.Value == null && us.Batch.Tasks.Length == 0,
+                "CalDAV confirms deletion by the same opaque item ID");
+            owner.Permissions.Apply(sources, false, false, []);
+            manager.Select(us, [legacy.SourceId], true);
             dav.RejectLogin = true;
             Wait(manager.RefreshAsync(us));
             int rejectedReads = dav.Reads;
@@ -173,8 +196,8 @@ internal static partial class ReminderChecks
             check(!store.HasReminders("US") && store.HasReminders("CN") && book.Tasks.Count == 2,
                 "Forgetting one region keeps the other and Outlook");
             book.ClearOutlookSnapshot();
-            check(book.Tasks.Single().Id == item.Id && book.TaskStatus == null &&
-                owner.Access.Granted.Single().Id == list.Id, "Reminder-only account needs no Outlook database");
+            check(book.Tasks.Single().Id == item.Id && book.TaskStatus == null && Granted(),
+                "Reminder-only account needs no Outlook database");
             check(!manager.MultipleAccounts && manager.DisplayList(list.Id, "") == list.Name,
                 "A single account needs no regional label");
             var batch = fake.Data["CN"];
@@ -188,8 +211,9 @@ internal static partial class ReminderChecks
             fake.Data["CN"] = Add(fresh);
             Wait(manager.SaveAsync(ReminderChange.CreateList(cn.Saved!.Account, fresh.Name), default));
             check(manager.Target(fresh.Id)?.Writable == true && manager.Target(batch.Lists[1].Id) == null &&
-                owner.Access.Granted.Single().Id == list.Id && fake.Last?.Change?.Action == "createList",
-                "New lists follow the account and keep hidden lists and automation scope separate");
+                sources.All(s => owner.Access.Granted.Any(g => g.Id == s.Id)) && !owner.Access.HasWrite &&
+                fake.Last?.Change?.Action == "createList",
+                "New lists follow the account and preserve the read-only grant and presentation preferences");
             Fails("conflict", () => manager.SaveAsync(ReminderChange.DeleteList(fresh with { Version = "stale" }), default));
             Wait(manager.SaveAsync(ReminderChange.CreateSection(list, "旅行"), default));
             check(fake.Last?.Change is { Action: "createSection", RequestId: not null } section &&

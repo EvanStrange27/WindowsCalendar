@@ -10,10 +10,12 @@ internal sealed record ActivityRow(string Action, string Status, string Detail, 
             "task_create" => "新增待办", "task_update" => "修改待办", "task_complete" => "完成待办",
             "task_reopen" => "恢复待办", "task_delete" => "删除待办",
             "event_create" => "新增日程", "event_update" => "修改日程", "event_delete" => "删除日程",
+            "note_create" => "新增备忘录", "note_update" => "修改备忘录", "note_delete" => "移入最近删除",
             _ => "早期版本的申请"
         };
         var provider = entry.Provider switch
         {
+            "reminders" => "iCloud 提醒事项", "notes" => "iCloud 备忘录",
             "icloud" => "iCloud", "outlook" => "Outlook", "demo" => "离线演示", _ => "账户"
         };
         var status = entry.State switch

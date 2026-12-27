@@ -23,13 +23,18 @@ internal sealed class AccountPermissions
     }
 
     internal void Apply(AccessSource[] chosen, bool notes, bool locations, string[] writable, bool autoApprove = false,
-        string[]? deletable = null, bool autoApproveDeletes = false)
+        string[]? deletable = null, bool autoApproveDeletes = false, SavedGrant[]? accountRules = null)
     {
         if (chosen.Length == 0) { Revoke(); return; }
         // Validate the dialog against current bindings on the desktop dispatcher.
         Scope.Grant(chosen, notes, locations, writable, autoApprove, deletable, autoApproveDeletes);
-        if (store == null) return;
-        var selection = new SavedAccess(Scope.Granted.Select(s =>
+        if (store == null)
+        {
+            transientAccounts.Clear();
+            if (accountRules != null) transientAccounts.UnionWith(accountRules.Where(s => s.WholeAccount).Select(s => s.Id));
+            return;
+        }
+        var selection = new SavedAccess(accountRules ?? Scope.Granted.Select(s =>
             new SavedGrant(s.Id, s.Kind, s.Name, s.IsDefault, Scope.CanWrite(s.Id), Scope.CanDelete(s.Id))).ToArray(),
             notes, locations, Scope.AutoApprove, Scope.AutoApproveDeletes);
         try
@@ -45,9 +50,77 @@ internal sealed class AccountPermissions
         }
     }
 
+    // The picker uses one row per app/account. The live scope still authorizes
+    // concrete targets, so every operation must resolve the selected list or folder.
+    internal AccessSource[] Groups()
+    {
+        var available = Scope.Available;
+        var eligible = Scope.Grantable;
+        return available.GroupBy(s => (s.Kind, Key: s.AccountId ?? s.Id))
+            .Select(g =>
+            {
+                var first = g.First();
+                if (first.AccountId == null) return first;
+                var members = g.Where(s => eligible.ContainsKey(s.Id)).ToArray();
+                var account = first.AccountLabel ?? first.DisplayName;
+                string label = g.Key.Kind switch
+                {
+                    SourceKind.ICloud => $"{account} · {members.Length} 个日历",
+                    SourceKind.Notes => account,
+                    _ => $"{account} · {members.Length} 个清单"
+                };
+                return first with { Id = g.Key.Key, Name = account, Label = label,
+                    IsDefault = members.Any(s => s.IsDefault), CanWrite = members.Any(s => s.CanWrite),
+                    SupportsDelete = members.Any(s => s.SupportsDelete && s.CanWrite), HasDuplicateName = members.Length == 0 };
+            }).ToArray();
+    }
+
+    internal static bool Member(AccessSource group, AccessSource source) =>
+        group.Kind == source.Kind && group.Id == (source.AccountId ?? source.Id);
+
+    private readonly HashSet<string> transientAccounts = [];
+    internal bool Legacy(AccessSource group) => group.AccountId != null && !transientAccounts.Contains(group.Id) &&
+        Scope.Granted.Any(s => Member(group, s)) &&
+        saved?.Sources.Any(s => s.WholeAccount && s.Id == group.Id && s.Kind == group.Kind) != true;
+
+    internal void ApplyGroups(AccessSource[] groups, bool notes, bool locations, string[] writes, bool automatic,
+        string[] deletes, bool automaticDeletes, string[] preserve)
+    {
+        var current = Groups();
+        var chosen = new List<AccessSource>();
+        var write = new List<string>();
+        var delete = new List<string>();
+        var rules = new List<SavedGrant>();
+        var live = Scope.Grantable.Values;
+        foreach (var group in groups)
+        {
+            if (!current.Any(s => s.Kind == group.Kind && s.Id == group.Id && s.AccountId == group.AccountId &&
+                s.DisplayName == group.DisplayName && s.IsDefault == group.IsDefault && s.CanWrite == group.CanWrite &&
+                s.SupportsDelete == group.SupportsDelete)) throw new ChangeRejected("TARGET_REQUIRED");
+            bool partial = preserve.Contains(group.Id);
+            var members = (partial ? Scope.Granted : live).Where(s => Member(group, s)).ToArray();
+            if (members.Length == 0) throw new ChangeRejected("TARGET_REQUIRED");
+            foreach (var s in members)
+            {
+                chosen.Add(s);
+                bool modify = partial ? Scope.CanWrite(s.Id) : writes.Contains(group.Id) && s.CanWrite;
+                bool remove = partial ? Scope.CanDelete(s.Id) : deletes.Contains(group.Id) && modify && s.SupportsDelete;
+                if (modify) write.Add(s.Id);
+                if (remove) delete.Add(s.Id);
+                if (partial || group.AccountId == null)
+                    rules.Add(new(s.Id, s.Kind, s.Name, s.IsDefault, modify, remove));
+            }
+            if (!partial && group.AccountId != null)
+                rules.Add(new(group.Id, group.Kind, group.Kind.ToString(), false, writes.Contains(group.Id),
+                    deletes.Contains(group.Id), WholeAccount: true));
+        }
+        Apply(chosen.ToArray(), notes, locations, write.ToArray(), automatic, delete.ToArray(), automaticDeletes, rules.ToArray());
+    }
+
     internal void Revoke()
     {
         Scope.Revoke();
+        transientAccounts.Clear();
         saved = null;
         try
         {
@@ -71,6 +144,17 @@ internal sealed class AccountPermissions
         var deletable = new HashSet<string>();
         foreach (var prior in saved.Sources)
         {
+            if (prior.WholeAccount)
+            {
+                foreach (var member in live.Values.Where(s => s.AccountId == prior.Id && s.Kind == prior.Kind))
+                {
+                    chosen.Add(member);
+                    if (!prior.Write || !member.CanWrite) continue;
+                    writable.Add(member.Id);
+                    if (prior.Delete && member.SupportsDelete) deletable.Add(member.Id);
+                }
+                continue;
+            }
             if (!live.TryGetValue(prior.Id, out var source) || source.Kind != prior.Kind ||
                 source.Name != prior.Name) continue;
             chosen.Add(source);

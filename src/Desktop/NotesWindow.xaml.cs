@@ -11,10 +11,12 @@ internal partial class NotesWindow : Window
     private readonly NotesStore store;
     private readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(580) };
     private static readonly CultureInfo Chinese = CultureInfo.GetCultureInfo("zh-CN");
-    private string? folder, tag;
+    private string? folder, tag, smart;
     private LocalNote? current;
     private bool pending, dirty, applying, opening, grouping, switching, gallery, closed;
-    private double sidebarWidth = 218;
+    private double sidebarWidth = 280, listWidth = 340;
+    private bool editorOnly, foldersShown = true, searchingNotes;
+    private TextBox? lastCloudMatch;
     private bool CloudVisible => CloudContent.Visibility == Visibility.Visible;
     private bool HasPage => current != null || pending;
     private bool Writable => store.Available && !CloudVisible && HasPage && current?.Deleted == null;
@@ -28,7 +30,7 @@ internal partial class NotesWindow : Window
     {
         this.store = store;
         InitializeComponent();
-        MacFrame.Prepare(this, 52);
+        MacFrame.Prepare(this, 64);
         saveTimer.Tick += (_, _) => SaveLocal();
         Editor.TextChanged += (_, _) =>
         {
@@ -65,7 +67,13 @@ internal partial class NotesWindow : Window
         };
         Compose.Click += (_, _) => OpenNote(null, true);
         CreateHere.Click += (_, _) => { if (!store.Available) Recover(); else OpenNote(null, true); };
-        Sidebar.Click += (_, _) => SetSidebar(LeftPane.Width.Value == 0);
+        Sidebar.Click += (_, _) => SetSidebar(!foldersShown);
+        FocusPage.Click += (_, _) => FocusEditor(!editorOnly);
+        CloudFocus.Click += (_, _) => FocusEditor(!editorOnly);
+        LocalSection.Click += (_, _) => ToggleGroup(FolderRows, LocalArrow);
+        TagsSection.Click += (_, _) => ToggleGroup(TagRows, TagsArrow);
+        FolderDivider.DragCompleted += (_, _) => RememberWidths();
+        Divider.DragCompleted += (_, _) => RememberWidths();
         ShowList.Click += (_, _) => SetGallery(false);
         ShowGallery.Click += (_, _) => SetGallery(true);
         Trash.Click += (_, _) => DeleteCurrent();
@@ -94,13 +102,17 @@ internal partial class NotesWindow : Window
             ShowPage(store.Find(id) ?? Selection().FirstOrDefault());
             DrawList(true);
         };
-        Find.Click += (_, _) => ShowSearch(Search.Visibility != Visibility.Visible);
+        Find.Click += (_, _) => ShowSearch(!searchingNotes);
+        PageFind.TextChanged += (_, _) => FindOnPage(false);
+        PageFindNext.Click += (_, _) => FindOnPage(true);
         Search.TextChanged += (_, _) =>
         {
             if (switching || CloudVisible || !SaveLocal(updateList: false)) return;
+            if (Search.Text.Length > 0) searchingNotes = true;
             SelectFirst();
         };
         Tools.SizeChanged += (_, _) => FitTools();
+        Paper.SizeChanged += (_, _) => FitPanes();
         PreviewKeyDown += Shortcut;
         SetupMenus();
         ConfigureCloud(Sources);
@@ -120,10 +132,10 @@ internal partial class NotesWindow : Window
     {
         if (CloudVisible) return true;
         if (!SaveLocal()) return false;
-        SetSidebar(true);
-        Sidebar.Visibility = ListTools.Visibility = BrowsePane.Visibility =
-            Divider.Visibility = Tools.Visibility = EditorPane.Visibility = Visibility.Collapsed;
+        ClearPageFind();
+        ListTools.Visibility = BrowsePane.Visibility = Tools.Visibility = EditorPane.Visibility = Visibility.Collapsed;
         CloudContent.Visibility = Visibility.Visible;
+        FitPanes();
         DrawFolders();
         return true;
     }
@@ -135,8 +147,9 @@ internal partial class NotesWindow : Window
         BeforeLeaveCloud(ref cancel);
         if (cancel) return false;
         CloudContent.Visibility = Visibility.Collapsed;
-        Sidebar.Visibility = ListTools.Visibility = BrowsePane.Visibility = Tools.Visibility = Visibility.Visible;
-        SetGallery(gallery);
+        Tools.Visibility = Visibility.Visible;
+        SetGallery(gallery && !editorOnly);
+        FitPanes();
         DrawFolders();
         return true;
     }
@@ -201,14 +214,14 @@ internal partial class NotesWindow : Window
         {
             if (folder == NotesStore.Trash) folder = NotesStore.Inbox;
             ClearQuery();
-            tag = null;
+            tag = smart = null;
             ShowPage(null, create: true);
         }
         else if (id != null && store.Find(id) is { } selected)
         {
             folder = selected.Deleted != null ? NotesStore.Trash : selected.FolderId;
             ClearQuery();
-            tag = null;
+            tag = smart = null;
             ShowPage(selected);
         }
         else if (current == null && !pending) SelectFirst();
@@ -228,6 +241,7 @@ internal partial class NotesWindow : Window
         opening = true;
         try
         {
+            ClearPageFind();
             saveTimer.Stop();
             current = note;
             pending = create;
@@ -285,26 +299,105 @@ internal partial class NotesWindow : Window
 
     private void SetSidebar(bool show)
     {
-        if (CloudVisible) return;
-        if (!show && LeftPane.ActualWidth >= 150) sidebarWidth = LeftPane.ActualWidth;
-        LeftPane.MinWidth = show ? 150 : 0;
-        LeftPane.Width = new GridLength(show ? sidebarWidth : 0);
-        LeftDivider.Width = new GridLength(show ? 1 : 0);
-        FolderPane.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        ListTools.Margin = new(show ? 8 : 130, 0, 8, 0);
-        ListPane.MinWidth = show ? 163 : 263;
-        if (!show && ListPane.Width.Value < 263) ListPane.Width = new(270);
-        if (show && ListPane.Width.Value == 270) ListPane.Width = new(200);
+        if (editorOnly) FocusEditor(false);
+        foldersShown = show;
+        FitPanes();
+    }
+
+    private static void ToggleGroup(FrameworkElement content, TextBlock arrow)
+    {
+        bool opened = content.Visibility != Visibility.Visible;
+        content.Visibility = opened ? Visibility.Visible : Visibility.Collapsed;
+        arrow.Text = opened ? "\uE70D" : "\uE76C";
+    }
+
+    private static string AllNotesLabel(string name, double width) => width switch
+    {
+        > 0 and < 81 => "全部",
+        >= 81 and < 134 => "全部备忘录",
+        _ => name
+    };
+
+    private static TextBlock FolderName(string name, bool all)
+    {
+        var label = new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center, ToolTip = name };
+        if (all) label.SizeChanged += (_, _) => label.Text = AllNotesLabel(name, label.ActualWidth);
+        return label;
+    }
+
+    private void FocusEditor(bool on)
+    {
+        if (on && gallery && !CloudVisible) SetGallery(false);
+        editorOnly = on;
+        if (!on) ClearPageFind();
+        FocusPage.ToolTip = CloudFocus.ToolTip = on ? "退出专注模式  F11" : "专注模式  F11";
+        FocusShape.Data = CloudFocusShape.Data = System.Windows.Media.Geometry.Parse(on
+            ? "M1,1 L8,8 M1,8 H8 V1 M14,21 V14 H21 M14,14 L21,21"
+            : "M1,8 V1 H8 M1,1 L8,8 M14,14 L21,21 M14,21 H21 V14");
+        FitPanes();
+        FitTools();
+        if (!on) return;
+        if (CloudVisible) CloudBody.Focus();
+        else Editor.Focus();
+    }
+
+    private double PaneScale => Math.Clamp((Paper.ActualWidth > 0 ? Paper.ActualWidth : Width) / 1180, .64, 1);
+
+    private void RememberWidths()
+    {
+        if (foldersShown)
+        {
+            sidebarWidth = LeftPane.ActualWidth / PaneScale;
+            listWidth = ListPane.ActualWidth / PaneScale;
+        }
+        else listWidth = ListPane.ActualWidth;
+        AddFolder.Visibility = LeftPane.ActualWidth >= 196 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void FitPanes()
+    {
+        // Keep the tablet proportions until a narrower desktop would clip
+        // the editor. Both the cloud and local views use these same tracks.
+        bool show = foldersShown && !editorOnly;
+        double available = Math.Max(MinWidth, Paper.ActualWidth > 0 ? Paper.ActualWidth : Width) - 324;
+        LeftPane.MinWidth = show ? 178 : 0;
+        ListPane.MinWidth = editorOnly ? 0 : show ? 210 : 325;
+        double left = !show ? 0 : Math.Clamp(Math.Round(sidebarWidth * PaneScale), LeftPane.MinWidth,
+            Math.Min(LeftPane.MaxWidth, available - ListPane.MinWidth));
+        double list = editorOnly ? 0 : Math.Clamp(Math.Round(listWidth * (show ? PaneScale : 1)), ListPane.MinWidth,
+            Math.Min(ListPane.MaxWidth, available - left));
+        LeftPane.Width = new(left);
+        ListPane.Width = new(list);
+        LeftDivider.Width = new(show ? 1 : 0);
+        EditorRule.Width = new(editorOnly ? 0 : 1);
+        FolderPane.Visibility = FolderDivider.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumn(SideTools, show ? 0 : 2);
+        SideTools.HorizontalAlignment = show ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        SideTools.Margin = show ? new(0, 0, 12, 0) : new(86, 0, 0, 0);
+        SideTools.Visibility = editorOnly ? Visibility.Collapsed : Visibility.Visible;
+        AddFolder.Visibility = left >= 196 ? Visibility.Visible : Visibility.Collapsed;
+        CloudListTools.Margin = ListTools.Margin = new(show ? 18 : 136, 0, 12, 0);
+        Tools.Margin = CloudTools.Margin = editorOnly ? new(88, 0, 226, 0) : new(10, 0, 10, 0);
+        PageFindTools.Visibility = editorOnly ? Visibility.Visible : Visibility.Collapsed;
+        Divider.Visibility = editorOnly || !CloudVisible && gallery ? Visibility.Collapsed : Visibility.Visible;
+        ListTools.Visibility = BrowsePane.Visibility = editorOnly || CloudVisible ? Visibility.Collapsed : Visibility.Visible;
+        CloudListTools.Visibility = CloudBrowse.Visibility = editorOnly ? Visibility.Collapsed : Visibility.Visible;
+        double inset = Math.Clamp((available + 324 - left - list) * .065, 21, 88);
+        Editor.Padding = new(inset, 6, inset - 4, 24);
+        CloudDraft.Margin = new(inset, 0, inset - 4, 4);
     }
 
     private void SetGallery(bool value)
     {
         if (value && !SaveLocal()) return;
+        if (value && editorOnly) FocusEditor(false);
         gallery = value;
-        ShowList.SetResourceReference(Control.BackgroundProperty, value ? "MacSearchFill" : "MacMain");
-        ShowGallery.SetResourceReference(Control.BackgroundProperty, value ? "MacMain" : "MacSearchFill");
+        ShowList.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        ShowGallery.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
         Grid.SetColumnSpan(BrowsePane, gallery ? 3 : 1);
-        Divider.Visibility = EditorPane.Visibility = gallery ? Visibility.Collapsed : Visibility.Visible;
+        EditorPane.Visibility = gallery ? Visibility.Collapsed : Visibility.Visible;
+        Divider.Visibility = gallery || editorOnly ? Visibility.Collapsed : Visibility.Visible;
         Rows.ItemTemplate = (DataTemplate)FindResource(gallery ? "NoteTile" : "NoteRow");
         Rows.ItemsPanel = (ItemsPanelTemplate)FindResource(gallery ? "NoteGalleryPanel" : "NoteListPanel");
         FitTools();
@@ -313,20 +406,26 @@ internal partial class NotesWindow : Window
     private void FitTools()
     {
         var room = Tools.ActualWidth;
-        bool searching = Search.Visibility == Visibility.Visible;
-        FormatTools.Visibility = gallery || searching || room is > 0 and < 315 ? Visibility.Collapsed : Visibility.Visible;
-        Highlight.Visibility = room is > 0 and < 385 ? Visibility.Collapsed : Visibility.Visible;
-        Attach.Visibility = room is > 0 and < 430 ? Visibility.Collapsed : Visibility.Visible;
-        MoveTo.Visibility = room is > 0 and < 360 ? Visibility.Collapsed : Visibility.Visible;
-        Pin.Visibility = searching && room < 350 ? Visibility.Collapsed : Visibility.Visible;
-        Search.Width = Math.Clamp(room - 172, 100, 180);
+        bool wide = room >= 800;
+        bool searching = !editorOnly && searchingNotes && !wide;
+        Search.Visibility = !editorOnly && (wide || searching) ? Visibility.Visible : Visibility.Collapsed;
+        Find.Visibility = editorOnly || wide ? Visibility.Collapsed : Visibility.Visible;
+        if (wide) room -= 170;
+        FormatTools.Visibility = gallery || searching || room < 308 ? Visibility.Collapsed : Visibility.Visible;
+        Highlight.Visibility = room >= 526 ? Visibility.Visible : Visibility.Collapsed;
+        Attach.Visibility = room >= 417 ? Visibility.Visible : Visibility.Collapsed;
+        Tables.Visibility = room >= 360 ? Visibility.Visible : Visibility.Collapsed;
+        MoveTo.Visibility = !searching && room >= 582 ? Visibility.Visible : Visibility.Collapsed;
+        Pin.Visibility = !searching && room >= 380 ? Visibility.Visible : Visibility.Collapsed;
+        Trash.Visibility = !searching && room >= 477 ? Visibility.Visible : Visibility.Collapsed;
+        Search.Width = wide ? 210 : Math.Clamp(room - 210, 82, 260);
     }
 
     private void ClearQuery()
     {
         switching = true;
         Search.Text = "";
-        Search.Visibility = Visibility.Collapsed;
+        searchingNotes = false;
         switching = false;
         FitTools();
     }
@@ -334,22 +433,84 @@ internal partial class NotesWindow : Window
     private void ShowSearch(bool show)
     {
         if (!SaveLocal()) return;
+        if (show && editorOnly) FocusEditor(false);
         if (!show)
         {
             ClearQuery();
             RefreshData();
             return;
         }
-        Search.Visibility = Visibility.Visible;
+        searchingNotes = true;
         FitTools();
         Search.Focus();
         Search.SelectAll();
     }
 
+    private void ClearPageFind()
+    {
+        lastCloudMatch = null;
+        PageFind.Clear();
+        PageFind.IsUndoEnabled = false;
+        PageFind.IsUndoEnabled = true;
+    }
+
+    private void FindOnPage(bool next)
+    {
+        var query = PageFind.Text;
+        bool found = query.Length > 0 && (CloudVisible
+            ? CloudHasNote && FindInCloudText(query, next)
+            : HasPage && Editor.SelectMatch(query, next));
+        PageFindNext.Visibility = found ? Visibility.Visible : Visibility.Collapsed;
+        PageNoMatch.Visibility = !found && query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private bool FindInCloudText(string query, bool next)
+    {
+        bool Match(TextBox box, int start)
+        {
+            int index = box.Text.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
+            if (index < 0) return false;
+            if (lastCloudMatch != box) lastCloudMatch?.Select(0, 0);
+            lastCloudMatch = box;
+            box.Select(index, query.Length);
+            int line = box.GetLineIndexFromCharacterIndex(index);
+            if (line >= 0) box.ScrollToLine(line);
+            return true;
+        }
+        var first = next && lastCloudMatch != null ? lastCloudMatch : CloudTitle;
+        return Match(first, next ? first.SelectionStart + first.SelectionLength : 0) ||
+            Match(first == CloudTitle ? CloudBody : CloudTitle, 0) || next && Match(first, 0);
+    }
+
     private void Shortcut(object sender, KeyEventArgs e)
     {
-        if (CloudVisible) return;
         var modifiers = Keyboard.Modifiers;
+        if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.F ||
+            editorOnly && modifiers == ModifierKeys.Control && e.Key == Key.F)
+        {
+            if (!editorOnly) FocusEditor(true);
+            PageFind.Focus();
+            PageFind.SelectAll();
+            e.Handled = true;
+            return;
+        }
+        if (editorOnly && PageFind.Text.Length > 0 &&
+            (modifiers == ModifierKeys.Control && e.Key == Key.G ||
+                modifiers == ModifierKeys.None && (e.Key == Key.Escape || e.Key == Key.Enter && PageFind.IsKeyboardFocused)))
+        {
+            if (e.Key == Key.Escape) ClearPageFind();
+            else FindOnPage(true);
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.None && (e.Key == Key.F11 ||
+            e.Key == Key.Escape && editorOnly))
+        {
+            FocusEditor(!editorOnly);
+            e.Handled = true;
+            return;
+        }
+        if (CloudVisible) return;
         if (modifiers == ModifierKeys.Control)
         {
             switch (e.Key)
@@ -378,9 +539,18 @@ internal partial class NotesWindow : Window
     private IReadOnlyList<LocalNote> Selection()
     {
         var rows = store.Visible(Query.Length > 0 && folder != NotesStore.Trash ? null : folder, Query);
+        if (smart != null && Query.Length == 0) return rows.Where(n => SmartMatch(n, smart)).ToArray();
         return tag == null || Query.Length > 0 ? rows : rows.Where(n =>
             n.Tags.Contains(tag, StringComparer.CurrentCultureIgnoreCase)).ToArray();
     }
+
+    private static bool SmartMatch(LocalNote note, string group) => note.Deleted == null && group switch
+    {
+        "置顶" => note.Pinned,
+        "核对清单" => note.Body.Blocks.Any(b => b.Line is { } line && (line.Text.StartsWith("○ ") || line.Text.StartsWith("◉ "))),
+        "附件" => note.Body.Blocks.Any(b => b.Table != null || b.Line?.Runs.Any(r => r.Photo != null) == true),
+        _ => false
+    };
 
     private void SelectFirst()
     {
@@ -395,14 +565,25 @@ internal partial class NotesWindow : Window
 
     private static string GroupFor(LocalNote item)
     {
-        if (item.Pinned && item.Deleted == null) return "已置顶";
-        var day = (item.Deleted ?? item.Modified).LocalDateTime;
+        if (item.Pinned && item.Deleted == null) return "置顶";
+        return GroupFor(item.Deleted ?? item.Modified);
+    }
+
+    private static string GroupFor(DateTimeOffset? modified)
+    {
+        if (!modified.HasValue) return "较早";
+        var day = modified.Value.LocalDateTime;
         return (DateTime.Today - day.Date).Days switch
         {
             <= 0 => "今天", 1 => "昨天", < 7 => "过去 7 天", < 30 => "过去 30 天",
-            _ => day.ToString(day.Year == DateTime.Today.Year ? "M月" : "yyyy年M月", Chinese)
+            _ => day.ToString(day.Year == DateTime.Today.Year ? "MMMM" : "yyyy年M月", Chinese)
         };
     }
+
+    private static string ListDate(DateTime time) => time.ToString((DateTime.Today - time.Date).Days switch
+    {
+        0 => "tt h:mm", > 0 and < 7 => "dddd", _ => "M/d/yy"
+    }, Chinese);
 
     private void SelectRow()
     {
@@ -417,10 +598,9 @@ internal partial class NotesWindow : Window
         var rows = Selection().Select(n =>
         {
             var time = (n.Deleted ?? n.Modified).LocalDateTime;
-            var date = time.Date == DateTime.Today ? "HH:mm" : time.Year == DateTime.Today.Year ? "M月d日" : "yyyy/M/d";
             string preview = n.Preview;
             return new NoteRow(n.Id, n.Title, preview.Length == 0 ? "无附加文本" : preview,
-                n.Sample, time.ToString(date, Chinese), GroupFor(n),
+                n.Sample, ListDate(time), GroupFor(n),
                 names.GetValueOrDefault(n.FolderId, ""), folder == null || Query.Length > 0 ?
                     Visibility.Visible : Visibility.Collapsed);
         }).ToList();
@@ -432,5 +612,9 @@ internal partial class NotesWindow : Window
         if (reveal && Rows.SelectedItem != null) Rows.ScrollIntoView(Rows.SelectedItem);
         NoResults.Text = Query.Length == 0 ? "没有备忘录" : "找不到结果";
         NoResults.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ListTitle.Text = Query.Length > 0 ? "搜索结果" : tag != null ? "#" + tag :
+            folder == NotesStore.Trash ? "最近删除" : folder == null ? smart ?? "所有本机备忘录" :
+            names.GetValueOrDefault(folder, "备忘录");
+        ListCount.Text = $"{rows.Count} 个备忘录";
     }
 }

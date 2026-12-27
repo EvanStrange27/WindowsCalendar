@@ -11,7 +11,7 @@ internal partial class EventSheet
     private void Notice(string text, bool error = true)
     {
         Message.Text = text;
-        Message.Foreground = Palette.Color(error ? "#C02A31" : "#65656C");
+        Message.Foreground = (System.Windows.Media.Brush)FindResource(error ? "CalendarAction" : "MacMuted");
         Banner.Visibility = Visible(text.Length > 0);
     }
 

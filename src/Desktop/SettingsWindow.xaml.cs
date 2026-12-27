@@ -42,6 +42,15 @@ internal partial class SettingsWindow : Window
         if (!demo && startup != null)
         {
             StartOnLogin.Visibility = Visibility.Visible;
+            AppShortcuts.Visibility = Visibility.Visible;
+            AppShortcuts.Click += (_, _) =>
+            {
+                var folder = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                var available = AppLauncher.Install(folder, Environment.ProcessPath!, PanelState.DirectoryFor(false));
+                ShortcutResult.Text = available == 3 ? "日历、提醒事项和备忘录的快捷方式已就绪。" :
+                    $"已就绪 {available} 个。请检查桌面写入权限或同名快捷方式。";
+                ShortcutResult.Visibility = Visibility.Visible;
+            };
             void ShowStartup(bool? enabled)
             {
                 StartOnLogin.IsChecked = enabled;

@@ -66,6 +66,7 @@ public sealed partial class CalendarCard
     private readonly TravelDisplayMode travelMode;
     private readonly bool showMonthDots;
     private readonly bool showLunar;
+    private readonly bool mondayFirst;
     private readonly DockPanel body = new();
     private readonly Thickness cardPadding;
     public readonly Border Root;
@@ -115,7 +116,7 @@ public sealed partial class CalendarCard
         double opacity = 1.0,
         bool showMonthDots = false,
         bool showLunar = true, string? emptyDay = null, UIElement? connection = null,
-        Action<Button, Entry>? entryMenu = null)
+        Action<Button, Entry>? entryMenu = null, bool mondayFirst = false)
     {
         this.now = now;
         shownMonth = new DateTime(month.Year, month.Month, 1);
@@ -127,6 +128,7 @@ public sealed partial class CalendarCard
         this.travelMode = travelMode;
         this.showMonthDots = showMonthDots;
         this.showLunar = showLunar;
+        this.mondayFirst = mondayFirst;
         night = dark ?? Palette.Dark;
         bool effectiveDetailedLunar = showLunar && detailedLunar;
 
@@ -334,7 +336,29 @@ public sealed partial class CalendarCard
     private IEnumerable<Entry> Day(DateTime day) => entries.Where(e => e.On(day)).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start);
     private string DayName(DateTime date) => date == now.Date.AddDays(1) ? "明天" : date.ToString("M月d日 dddd", Dates.Chinese);
 
-    private StackPanel Caption(string title, string lunar, double size, bool current, double height = double.NaN)
+    private void AddDayBadge(StackPanel row, DateTime day, double size)
+    {
+        var mark = Day(day.Date).FirstOrDefault(e => e.Kind is HolidayKind.DayOff or HolidayKind.Workday);
+        if (mark == null) return;
+        bool rest = mark.Kind == HolidayKind.DayOff;
+        var label = Text(rest ? "休" : "班", size, DayMarkBrush(mark.DayMarkColor ?? mark.Source.Accent, night), FontWeights.SemiBold);
+        label.TextTrimming = TextTrimming.None;
+        label.Margin = new(5, 0, 0, 0);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetName(label, rest ? "休息日" : "补班日");
+        row.Children.Add(label);
+    }
+
+    private StackPanel DayLabel(DateTime day, string name, double size, FontWeight weight)
+    {
+        var row = Row();
+        row.Children.Add(Text(name, size, muted, weight));
+        AddDayBadge(row, day, size - 1);
+        return row;
+    }
+
+    private StackPanel Caption(string title, string lunar, double size, bool current, double height = double.NaN,
+        DateTime? day = null)
     {
         var row = Row();
         row.Height = height;
@@ -351,6 +375,7 @@ public sealed partial class CalendarCard
             });
             row.Children.Add(Text(lunar, size, muted));
         }
+        if (day.HasValue) AddDayBadge(row, day.Value, size - 1);
         return row;
     }
 
@@ -365,7 +390,7 @@ public sealed partial class CalendarCard
         Dock(body, caption);
 
         var weekdays = new UniformGrid { Columns = 7, Rows = 1, Margin = new Thickness(0, detail ? 3.5 : 7.5, 0, detail ? 2 : 3.5) };
-        foreach (char d in "一二三四五六日")
+        foreach (char d in mondayFirst ? "一二三四五六日" : "日一二三四五六")
         {
             var t = Text(d.ToString(), detail ? 9 : 11, d is '六' or '日' ? muted : ink, FontWeights.SemiBold);
             t.HorizontalAlignment = HorizontalAlignment.Center;
@@ -373,7 +398,7 @@ public sealed partial class CalendarCard
         }
         Dock(body, weekdays);
 
-        var firstCell = Dates.GridStart(month);
+        var firstCell = Dates.GridStart(month, mondayFirst);
         int count = (first - firstCell).Days + DateTime.DaysInMonth(month.Year, month.Month);
         int weeks = detail ? 6 : Math.Max(5, (count + 6) / 7);
         var grid = new UniformGrid
@@ -390,7 +415,7 @@ public sealed partial class CalendarCard
             if (!detail && date.Month != month.Month) { grid.Children.Add(new Border()); continue; }
             var (lm, ld) = Dates.Parts(date);
             bool today = date == now.Date;
-            bool weekend = i % 7 >= 5;
+            bool weekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
             var cell = new Grid();
             var daily = Day(date).ToArray();
             var mark = daily.FirstOrDefault(e => e.Kind is HolidayKind.DayOff or HolidayKind.Workday);
@@ -450,7 +475,7 @@ public sealed partial class CalendarCard
 
             if (mark != null)
             {
-                var label = Text(symbol, 8, DayMarkBrush(mark.DayMarkColor ?? mark.Source.Accent), FontWeights.Bold);
+                var label = Text(symbol, 8, DayMarkBrush(mark.DayMarkColor ?? mark.Source.Accent, night), FontWeights.Bold);
                 label.HorizontalAlignment = HorizontalAlignment.Right;
                 label.VerticalAlignment = VerticalAlignment.Top;
                 label.Margin = new Thickness(0, -1, 0, 0);
@@ -483,7 +508,7 @@ public sealed partial class CalendarCard
     }
 
     // Tiny glyphs need a stronger contrast than the source dots. Retain the selected hue.
-    private Brush DayMarkBrush(string hex)
+    internal static Brush DayMarkBrush(string hex, bool night)
     {
         var brush = (SolidColorBrush)Palette.Color(hex);
         var c = brush.Color;
@@ -531,6 +556,7 @@ public sealed partial class CalendarCard
                 Child = glyphs
             });
         }
+        AddDayBadge(row, now, 13);
         return row;
     }
 
@@ -549,6 +575,7 @@ public sealed partial class CalendarCard
         {
             heading.Children.Add(Text(now.ToString("yyyy年M月"), 19, muted, FontWeights.SemiBold));
         }
+        AddDayBadge(heading, now, 15);
         group.Children.Add(heading);
 
         var line = Row();

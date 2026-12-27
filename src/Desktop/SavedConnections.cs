@@ -24,7 +24,9 @@ internal sealed record SavedOutlook(string Identity, bool Track, string[]? Addit
     public override string ToString() => nameof(SavedOutlook);
 }
 
-internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool IsDefault, bool Write, bool Delete = false);
+internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool IsDefault, bool Write, bool Delete = false,
+    bool WholeAccount = false);
+internal sealed record SavedCalendarDisplay(string[] Hidden, bool CompletedReminders, bool MondayFirst = false);
 internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locations,
     bool AutoApprove = false, bool AutoApproveDeletes = false);
 internal sealed record SavedSubscription(string Name, string Url, bool Enabled, string? Color = null,
@@ -46,6 +48,9 @@ internal sealed class SavedConnections(string directory)
     private readonly string outlook = Path.Combine(directory, "outlook.secrets.dpapi");
     private readonly string access = Path.Combine(directory, "automation.secrets.dpapi");
     private readonly string ordering = Path.Combine(directory, "task-order.dpapi");
+    private readonly string calendarDisplay = Path.Combine(directory, "calendar-display.dpapi");
+    internal SavedCalendarDisplay? LoadCalendarDisplay() => Load<SavedCalendarDisplay>(calendarDisplay);
+    internal void SaveCalendarDisplay(SavedCalendarDisplay display) => Save(calendarDisplay, display);
     internal string[] LoadOrder() => Load<string[]>(ordering) ?? [];
     internal void SaveOrder(string[] ids) => Save(ordering, ids);
     private readonly string subscriptions = Path.Combine(directory, "subscriptions.secrets.dpapi");
@@ -94,6 +99,9 @@ internal sealed class SavedConnections(string directory)
 
     private static void Validate(object? value)
     {
+        if (value is SavedCalendarDisplay { Hidden: { } hidden } &&
+            hidden.All(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 4096 && !id.Any(char.IsControl)) &&
+            hidden.Distinct().Count() == hidden.Length) return;
         if (value is string[] order && order.All(id => Guid.TryParseExact(id, "N", out _)) && order.Distinct().Count() == order.Length) return;
         if (value is SavedAccess { Sources.Length: > 0 } rule &&
             rule.Sources.All(s => s != null && Guid.TryParseExact(s.Id, "N", out _) && Enum.IsDefined(s.Kind) &&
@@ -101,7 +109,7 @@ internal sealed class SavedConnections(string directory)
             (!rule.AutoApprove || rule.Sources.Any(s => s.Write)) &&
             (!rule.AutoApproveDeletes || rule.Sources.Any(s => s.Delete)) &&
             rule.Sources.DistinctBy(s => s.Id).Count() == rule.Sources.Length &&
-            rule.Sources.Where(s => s.Kind == SourceKind.Outlook).GroupBy(s => s.Name).All(g => g.Count() == 1)) return;
+            rule.Sources.Where(s => s.Kind == SourceKind.Outlook && !s.WholeAccount).GroupBy(s => s.Name).All(g => g.Count() == 1)) return;
         if (value is SavedReminders { Region: "CN" or "US", Session.Length: > 0 and < 800000,
                 Visible: not null, Sections: not null } r && Guid.TryParseExact(r.Account, "N", out _) &&
             (r.LoginName == null || !string.IsNullOrWhiteSpace(r.LoginName) && r.LoginName.Length <= 320 &&

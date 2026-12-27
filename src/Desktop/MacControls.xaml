@@ -4,15 +4,15 @@
     <ResourceDictionary Source="EditingControls.xaml"/>
     <ResourceDictionary Source="ScrollControls.xaml"/>
   </ResourceDictionary.MergedDictionaries>
-  <SolidColorBrush x:Key="MacSidebar" Color="#F0F0F2"/>
-  <SolidColorBrush x:Key="MacBar" Color="#FAFAFB"/>
+  <SolidColorBrush x:Key="MacSidebar" Color="#F2F3F6"/>
+  <SolidColorBrush x:Key="MacBar" Color="#FAFAFC"/>
   <SolidColorBrush x:Key="MacMain" Color="White"/>
   <SolidColorBrush x:Key="MacBorder" Color="#DEDEE0"/>
-  <SolidColorBrush x:Key="MacText" Color="#212123"/>
-  <SolidColorBrush x:Key="MacMuted" Color="#79797F"/>
+  <SolidColorBrush x:Key="MacText" Color="#1D1D1F"/>
+  <SolidColorBrush x:Key="MacMuted" Color="#666971"/>
   <SolidColorBrush x:Key="MacSelected" Color="#DCDCE0"/>
   <SolidColorBrush x:Key="MacHover" Color="#E7E7EA"/>
-  <SolidColorBrush x:Key="MacBlue" Color="#0879FA"/>
+  <SolidColorBrush x:Key="MacBlue" Color="#006BE6"/>
   <SolidColorBrush x:Key="MacSearchFill" Color="#E4E4E8"/>
   <Style x:Key="MacTool" TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource MacText}"/>
@@ -64,10 +64,10 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
-          <Border x:Name="Box" CornerRadius="7" BorderThickness="2" BorderBrush="Transparent" Background="{TemplateBinding Background}">
+          <Border x:Name="Box" CornerRadius="18" BorderThickness="2" BorderBrush="Transparent" Background="{TemplateBinding Background}">
             <DockPanel>
               <Path Data="M 10.5,6 A 4.5,4.5 0 1 1 1.5,6 A 4.5,4.5 0 1 1 10.5,6 M 9.25,9.25 L 13.5,13.5"
-                    Stroke="{DynamicResource MacMuted}" StrokeThickness="1.55" StrokeEndLineCap="Round" Margin="6,0,5,0"
+                    Stroke="{DynamicResource MacMuted}" StrokeThickness="1.55" StrokeEndLineCap="Round" Margin="10,0,7,0"
                     Width="15" Height="15" VerticalAlignment="Center" IsHitTestVisible="False"/>
               <Grid Margin="{TemplateBinding Padding}">
                 <TextBlock Text="{TemplateBinding Tag}" VerticalAlignment="Center" Foreground="{DynamicResource MacMuted}"

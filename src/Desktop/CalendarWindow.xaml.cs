@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -19,12 +18,13 @@ internal partial class CalendarWindow : Window
     private readonly AccountWorkspace? accounts;
     private readonly Action<EditorRequest> edit;
     private readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(30) };
-    private readonly HashSet<string> hidden = [];
+    private CalendarVisibility Display => state.CalendarDisplay;
     private Appointment[] events = [];
+    private Appointment[] marks = [];
+    private HashSet<string> completedReminders = [];
     private DateTime miniMonth;
     private DateTime today = DateTime.Today;
     private bool dark, closed;
-    private double sidebarWidth = 180;
     private Action? updateNow;
     private static readonly DateTime MinDay = new(2, 1, 1), MaxDay = new(9998, 12, 31);
     internal Period View { get; private set; } = Period.Month;
@@ -33,9 +33,9 @@ internal partial class CalendarWindow : Window
     private Brush Ink => (Brush)Resources["MacText"];
     private Brush Muted => (Brush)Resources["MacMuted"];
     private Brush Rule => (Brush)Resources["MacBorder"];
-    private Brush Red => Palette.Color(dark ? "#FF6961" : "#FF3B30");
+    private Brush Red => Palette.Color(dark ? "#FF6961" : "#ED4542");
     private Brush Blue => (Brush)Resources["MacBlue"];
-    private Brush Weekend => Palette.Color(dark ? "#242426" : "#F8F8F9");
+    private Brush Weekend => Palette.Color(dark ? "#252527" : "#F4F4F6");
 
     internal CalendarWindow(CalendarBook book, PanelState state, AccountWorkspace? accounts,
         Action<EditorRequest> edit, Action settings, DateTime? day)
@@ -48,9 +48,28 @@ internal partial class CalendarWindow : Window
         miniMonth = MonthStart(SelectedDay);
         InitializeComponent();
         dark = Palette.ResolveDark(state.Theme);
-        MacFrame.Prepare(this, 38, dark);
+        MacFrame.Prepare(this, 58, dark);
+        View = state.CalendarPeriod;
+        SidebarColumn.Width = new GridLength(state.CalendarSidebarWidth);
+        if (state.CalendarSidebarHidden) ToggleSidebar();
+        if (state.CalendarMiniHidden) SetMini(false);
+        Divider.DragCompleted += (_, _) =>
+        {
+            if (SidebarColumn.ActualWidth >= 168) state.CalendarSidebarWidth = SidebarColumn.ActualWidth;
+        };
         OpenSettings.Click += (_, _) => { if (Active) settings(); };
         ShowSidebar.Click += (_, _) => ToggleSidebar();
+        ShowList.Click += (_, _) => ToggleList();
+        Heading.MouseLeftButtonUp += (_, _) => ShowJump(true);
+        ToggleMini.Click += (_, _) => SetMini(MiniPanel.Visibility != Visibility.Visible);
+        WeekOptions.Click += (_, _) =>
+        {
+            var menu = new AppMenu();
+            menu.Add("每周从周日开始", !Display.MondayFirst ? "\uE73E" : null, () => { if (Active) Display.BeginWeekOnMonday(false); });
+            menu.Add("每周从周一开始", Display.MondayFirst ? "\uE73E" : null, () => { if (Active) Display.BeginWeekOnMonday(true); });
+            TrackMenu(menu);
+            ShowOptions(menu, WeekOptions);
+        };
         AddEvent.Click += (_, _) => Create(SelectedDay);
         Jump.Click += (_, _) => ShowJump(DateEntry.Visibility != Visibility.Visible);
         JumpGo.Click += (_, _) => NavigateDate();
@@ -74,8 +93,11 @@ internal partial class CalendarWindow : Window
         Page.PreviewMouseWheel += PageWheel;
         Page.SizeChanged += (_, _) =>
         {
-            if (View == Period.Month && (MonthLines() != monthLines || compactMonth != (Page.ActualWidth < 572)) ||
-                View == Period.Year && YearColumns() != yearColumns) RenderPage();
+            if (View == Period.Month && (MonthLines() != monthLines || monthWidth != MonthWidth) ||
+                View == Period.Year && YearColumns() != yearColumns ||
+                View == Period.Day && (Page.ActualWidth >= InspectorThreshold) != (inspector != null) ||
+                View is Period.Day or Period.Week && compactHeaders != CompactHeaders) RenderPage();
+            else if (inspector != null) inspector.Width = InspectorWidth;
         };
         clock.Tick += (_, _) =>
         {
@@ -91,13 +113,21 @@ internal partial class CalendarWindow : Window
             if (openMenu != null) openMenu.IsOpen = false;
             if (!Active) RefreshData();
         };
-        Closed += (_, _) => { closed = true; StopDrag(); clock.Stop(); updateNow = null; };
+        Display.Changed += RefreshData;
+        Closed += (_, _) =>
+        {
+            Display.Changed -= RefreshData;
+            closed = true;
+            StopDrag();
+            clock.Stop();
+            updateNow = null;
+        };
         RefreshData();
     }
 
     private static DateTime Limit(DateTime date) => date < MinDay ? MinDay : date > MaxDay ? MaxDay : date.Date;
     private static DateTime MonthStart(DateTime day) => new(day.Year, day.Month, 1);
-    private static DateTime WeekStart(DateTime day) => day.Date.AddDays(-((int)day.DayOfWeek + 6) % 7);
+    private DateTime WeekStart(DateTime day) => Dates.WeekStart(day, Display.MondayFirst);
     private static bool IsWeekend(DateTime day) => day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
     private static string ShortDate(DateTime day) => day.ToString("M月d日 dddd", Dates.Chinese);
 
@@ -105,16 +135,16 @@ internal partial class CalendarWindow : Window
     {
         if (Found.Visibility != Visibility.Visible)
         {
-            SidebarColumn.MaxWidth = 304;
+            SidebarColumn.MaxWidth = 360;
             ResultsColumn.Width = new GridLength(0);
             return;
         }
         // Keep seven date targets usable when the search pane and a wide,
         // user-resized sidebar are both present on a small screen.
         double width = CalendarRoot.ActualWidth > 0 ? CalendarRoot.ActualWidth : Width;
-        SidebarColumn.MaxWidth = Math.Clamp(width - 596, 168, 304);
+        SidebarColumn.MaxWidth = Math.Clamp(width - 596, 168, 360);
         double left = Sidebar.Visibility == Visibility.Visible ? SidebarColumn.ActualWidth : 0;
-        ResultsColumn.Width = new GridLength(Math.Clamp(width - left - 426, 170, 215));
+        ResultsColumn.Width = new GridLength(Math.Clamp(width - left - 426, 170, 262));
     }
 
     private void ShowJump(bool show)
@@ -131,9 +161,17 @@ internal partial class CalendarWindow : Window
         else if (DateEntry.IsKeyboardFocusWithin) Jump.Focus();
     }
 
-    private bool ParseDate(out DateTime date) =>
-        DateTime.TryParseExact(DateText.Text.Trim(), ["yyyy-M-d", "yyyy/M/d", "yyyy年M月d日", "yyyyMMdd"],
+    private bool ParseDate(out DateTime date)
+    {
+        var raw = DateText.Text.Trim();
+        int? offset = raw switch { "今天" => 0, "明天" => 1, "后天" => 2, "昨天" => -1, _ => null };
+        if (offset.HasValue) { date = DateTime.Today.AddDays(offset.Value); return true; }
+        if (raw.Length <= 6 && raw.Contains('月') && !raw.Contains('年')) raw = $"{SelectedDay:yyyy}年" + raw;
+        if (raw.Count(c => c == '/') == 1) raw = $"{SelectedDay:yyyy}/" + raw;
+        if (raw.Count(c => c == '-') == 1) raw = $"{SelectedDay:yyyy}-" + raw;
+        return DateTime.TryParseExact(raw, ["yyyy-M-d", "yyyy/M/d", "yyyy年M月d日", "yyyyMMdd"],
             CultureInfo.InvariantCulture, DateTimeStyles.None, out date) && date >= MinDay && date <= MaxDay;
+    }
 
     private void NavigateDate()
     {
@@ -166,16 +204,14 @@ internal partial class CalendarWindow : Window
         if (!Active) return;
         ShowJump(false);
         wheel = 0;
-        if (period != View) timeline = null;
-        View = period;
+        if (period != View) { timeline = null; scrolledTo = null; }
+        state.CalendarPeriod = View = period;
         int previousYear = SelectedDay.Year;
+        if (SelectedDay != day.Date || period != Period.Day) inspected = null;
         SelectedDay = Limit(day);
         miniMonth = MonthStart(SelectedDay);
-        if (book.Demo && previousYear != SelectedDay.Year)
-        {
-            LoadVisibleEvents();
-            RenderSearch();
-        }
+        if (book.Demo && previousYear != SelectedDay.Year) LoadVisibleEvents();
+        if (listPinned || book.Demo && previousYear != SelectedDay.Year) RenderSearch();
         RenderMini();
         RenderPage();
     }
@@ -186,6 +222,9 @@ internal partial class CalendarWindow : Window
         StopDrag();
         dark = Palette.ResolveDark(state.Theme);
         MacFrame.Theme(this, dark);
+        Resources["CalendarSidebar"] = Palette.Color(dark ? "#28282A" : "#F1EFF0");
+        Resources["CalendarRed"] = Red;
+        ToolActive(ShowSidebar, Sidebar.Visibility == Visibility.Visible);
         if (!Active)
         {
             if (openMenu != null) openMenu.IsOpen = false;
@@ -194,6 +233,12 @@ internal partial class CalendarWindow : Window
             Found.Visibility = ClearSearch.Visibility = Visibility.Collapsed;
             FitSidebar();
             events = [];
+            marks = [];
+            folded.Clear();
+            completedReminders.Clear();
+            inspector = null;
+            inspected = null;
+            selectionPaint.Clear();
             selections.Clear();
             timeline = null;
             CalendarSources.Children.Clear();
@@ -221,30 +266,75 @@ internal partial class CalendarWindow : Window
         RenderPage();
     }
 
-    private void LoadVisibleEvents() =>
-        events = book.DisplayEvents(SelectedDay).Where(e => !hidden.Contains(e.SourceId)).ToArray();
+    private void LoadVisibleEvents()
+    {
+        events = [.. Display.Events(book, SelectedDay), .. Display.Reminders(book)];
+        marks = events.Where(e => e.Holiday is HolidayKind.DayOff or HolidayKind.Workday).ToArray();
+        completedReminders = book.Tasks.Where(t => t.IsReminder && t.Completed).Select(t => t.Id).ToHashSet();
+    }
+
+    private Appointment? DayMark(DateTime date) => marks.FirstOrDefault(m => Intersects(m, date, date.AddDays(1)));
+    private string MarkSuffix(DateTime date) => DayMark(date)?.Holiday switch
+    {
+        HolidayKind.DayOff => "  休", HolidayKind.Workday => "  班", _ => ""
+    };
+
+    private TextBlock DayBadge(Appointment mark, double size)
+    {
+        bool rest = mark.Holiday == HolidayKind.DayOff;
+        string hex = mark.DayMarkColor ?? (rest ? "#E43848" : "#70717A");
+        var label = Text(rest ? "休" : "班", size, CalendarCard.DayMarkBrush(hex, dark), FontWeights.SemiBold);
+        label.TextTrimming = TextTrimming.None;
+        label.ToolTip = rest ? "休息日" : "补班日";
+        AutomationProperties.SetName(label, label.ToolTip.ToString()!);
+        return label;
+    }
+
+    private void SetMini(bool show)
+    {
+        state.CalendarMiniHidden = !show;
+        MiniPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        ToggleMini.Content = show ? "隐藏小月历" : "显示小月历";
+    }
+
+    private void ToolActive(Button button, bool active)
+    {
+        button.Background = active ? Ink : Brushes.Transparent;
+        button.Foreground = active ? (Brush)Resources["MacMain"] : Ink;
+    }
 
     private void ToggleSidebar()
     {
         bool hide = Sidebar.Visibility == Visibility.Visible;
-        if (hide && SidebarColumn.ActualWidth > 0) sidebarWidth = SidebarColumn.ActualWidth;
+        state.CalendarSidebarHidden = hide;
         SidebarColumn.MinWidth = hide ? 0 : 168;
-        SidebarColumn.Width = new GridLength(hide ? 0 : sidebarWidth);
+        SidebarColumn.Width = new GridLength(hide ? 0 : state.CalendarSidebarWidth);
         Sidebar.Visibility = Divider.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
-        AddEvent.Margin = new Thickness(hide ? 144 : 0, 0, 0, 0);
+        ToolActive(ShowSidebar, !hide);
         FitSidebar();
     }
 
     private int wheel;
     private void PageWheel(object sender, MouseWheelEventArgs e)
     {
-        if (e.Handled || !Active || gesture != null ||
-            View != Period.Month && Keyboard.Modifiers != ModifierKeys.Shift) return;
+        if (e.Handled || !Active || gesture != null || e.Delta == 0) return;
+        bool annual = View == Period.Year && Keyboard.Modifiers == ModifierKeys.None;
+        if (annual && Page.Children.OfType<ScrollViewer>().FirstOrDefault() is { } view)
+        {
+            // Let the viewer scroll within a year. At either end, continue into the adjacent year.
+            if (e.Delta > 0 ? view.VerticalOffset > 0 : view.VerticalOffset < view.ScrollableHeight)
+            {
+                wheel = 0;
+                return;
+            }
+        }
+        else if (View != Period.Month && Keyboard.Modifiers != ModifierKeys.Shift) return;
         e.Handled = true;
         if (Math.Sign(wheel) != Math.Sign(e.Delta)) wheel = 0;
         wheel += e.Delta;
         if (Math.Abs(wheel) < Mouse.MouseWheelDeltaForOneLine) return;
         Step(-Math.Sign(wheel));
+        if (annual && e.Delta > 0) Page.Children.OfType<ScrollViewer>().FirstOrDefault()?.ScrollToBottom();
         wheel = 0;
     }
 
@@ -277,11 +367,18 @@ internal partial class CalendarWindow : Window
             case (ModifierKeys.None, Key.Escape) when DateEntry.Visibility == Visibility.Visible: ShowJump(false); break;
             case (ModifierKeys.Control, Key.T): GoTo(DateTime.Today); break;
             case (ModifierKeys.Control, Key.N): Create(SelectedDay); break;
-            case (ModifierKeys.None, Key.Home) when !Search.IsKeyboardFocusWithin && !DateText.IsKeyboardFocusWithin: GoTo(DateTime.Today); break;
+            case (ModifierKeys.None, Key.Home) when !Search.IsKeyboardFocusWithin && !DateText.IsKeyboardFocusWithin &&
+                !Results.IsKeyboardFocusWithin: GoTo(DateTime.Today); break;
             case (ModifierKeys.Control, Key.F): Search.Focus(); Search.SelectAll(); break;
             case (ModifierKeys.Control, Key.B): ToggleSidebar(); break;
+            case (ModifierKeys.Control, Key.L): ToggleList(); break;
             case (ModifierKeys.None, Key.Escape) when Search.Text.Length > 0:
                 Search.Clear(); Today.Focus(); break;
+            case (ModifierKeys.None, Key.Escape) when listPinned: ToggleList(); ShowList.Focus(); break;
+            case (ModifierKeys.None, Key.Down) when Search.IsKeyboardFocusWithin || Results.IsKeyboardFocusWithin:
+                FocusResult(1); break;
+            case (ModifierKeys.None, Key.Up) when Results.IsKeyboardFocusWithin:
+                FocusResult(-1); break;
             case (ModifierKeys.None, Key.Enter) when Search.IsKeyboardFocusWithin:
                 if (Results.Children.OfType<Button>().FirstOrDefault() is { } first)
                     first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -299,6 +396,8 @@ internal partial class CalendarWindow : Window
     {
         StopDrag();
         Page.Children.Clear();
+        inspector = null;
+        selectionPaint.Clear();
         selections.Clear();
         updateNow = null;
         if (!Active) return;
@@ -317,20 +416,9 @@ internal partial class CalendarWindow : Window
             Period.Year => start.AddYears(1),
             _ => start.AddDays(1)
         };
-        Heading.Inlines.Clear();
-        Heading.Inlines.Add(new Run($"{start:yyyy}年") { FontWeight = FontWeights.Normal });
-        var caption = View switch
-        {
-            Period.Year => "",
-            Period.Day => $"{start:M月d日}",
-            Period.Week when end.AddDays(-1).Year != start.Year => $" {start:M月} – {end.AddDays(-1):yyyy年M月}",
-            Period.Week when end.AddDays(-1).Month != start.Month => $" {start:M月} – {end.AddDays(-1):M月}",
-            _ => $"{start:M月}"
-        };
-        Heading.Inlines.Add(new Run(caption) { FontWeight = FontWeights.SemiBold });
-        if (View == Period.Day)
-            Heading.Inlines.Add(new Run($"  {start.ToString("dddd", Dates.Chinese)}")
-                { FontSize = 16, Foreground = Muted });
+        Heading.Text = View == Period.Year ? $"{start:yyyy年}" : $"{SelectedDay:yyyy年M月}";
+        Heading.FontWeight = View == Period.Year ? FontWeights.SemiBold : FontWeights.Medium;
+        Heading.Foreground = View == Period.Year && start.Year == today.Year ? Red : Ink;
         var label = "日周月年"[(int)View];
         Back.ToolTip = "上一" + label + " (Ctrl+←)";
         Forward.ToolTip = "下一" + label + " (Ctrl+→)";
@@ -351,7 +439,7 @@ internal partial class CalendarWindow : Window
         Coverage.Text = (first, last) switch
         {
             (CalendarCoverage.Complete, CalendarCoverage.Complete) => "",
-            (CalendarCoverage.NotRead, _) => "尚未读取日历。可在左上角设置中连接账户。",
+            (CalendarCoverage.NotRead, _) => "尚未读取日历。可在侧栏设置中连接账户。",
             (CalendarCoverage.OutsideRange, CalendarCoverage.OutsideRange)
                 when book.CoverageOn(DateOnly.FromDateTime(SelectedDay)) == CalendarCoverage.OutsideRange
                     => "部分日期在已读取范围之外。",
@@ -366,11 +454,11 @@ internal partial class CalendarWindow : Window
         FontWeight = weight ?? FontWeights.Normal, Foreground = color ?? Ink, VerticalAlignment = VerticalAlignment.Center
     };
 
-    private Button Clickable(object content, string name, Action action)
+    private Button Clickable(object content, string name, Action? action = null)
     {
         var button = new Button { Style = (Style)FindResource("CalendarButton"), Content = content };
         AutomationProperties.SetName(button, name);
-        button.Click += (_, args) => { args.Handled = true; if (Active) action(); };
+        if (action != null) button.Click += (_, args) => { args.Handled = true; if (Active) action(); };
         return button;
     }
 
@@ -420,7 +508,8 @@ internal partial class CalendarWindow : Window
         };
         host.PreviewMouseLeftButtonDown += (_, e) =>
         {
-            if (e.Handled || !Active || ButtonAt(e.OriginalSource)?.Tag is Appointment || e.ClickCount != 2) return;
+            if (e.Handled || !Active || e.ClickCount != 2 ||
+                ButtonAt(e.OriginalSource) is { } button && button != host) return;
             e.Handled = true;
             Create(day, time?.Invoke(e.GetPosition(host).Y), allDay);
         };
@@ -440,8 +529,10 @@ internal partial class CalendarWindow : Window
 
     private Button EventButton(Appointment item, UIElement content, bool fromSearch = false)
     {
-        bool IsCurrent() => Active && !hidden.Contains(item.SourceId) &&
-            book.Events.Any(e => e.Id == item.Id && e.SourceId == item.SourceId && e.Revision == item.Revision);
+        bool reminder = item.SourceId == CalendarVisibility.Scheduled;
+        bool IsCurrent() => Active && Display.Visible(item.SourceId) && (reminder
+            ? accounts?.Reminders?.Item(item.Id) is { } current && (!current.Completed || Display.CompletedReminders)
+            : book.Events.Any(e => e.Id == item.Id && e.SourceId == item.SourceId && e.Revision == item.Revision));
         void Open(EditorRequest request)
         {
             if (!IsCurrent()) return;
@@ -450,13 +541,44 @@ internal partial class CalendarWindow : Window
                 GoTo(Start(item));
                 if (!item.AllDay) timeline?.ScrollToVerticalOffset(Math.Max(0, Start(item).TimeOfDay.TotalHours - 1) * Hour);
             }
+            if (reminder)
+            {
+                if (accounts?.Reminders?.Item(item.Id) is { } current) accounts.ReminderUI?.Open(current);
+                return;
+            }
             edit(book.Demo && item.Recurring ? request with { Occurrence = Start(item) } : request);
         }
         string caption = $"{item.Title}\n{item.SourceName} · {TimeLabel(item)}";
-        var button = Clickable(content, caption, () => Open(new(Id: item.Id, Revision: item.Revision)));
+        var button = Clickable(content, caption);
+        button.Click += (_, args) =>
+        {
+            args.Handled = true;
+            if (!Active) return;
+            if (!fromSearch && !reminder && inspector != null && IsCurrent())
+                Inspect(item);
+            else
+            {
+                Rect? anchor = !fromSearch && button.IsVisible && button.IsLoaded
+                    ? new Rect(button.PointToScreen(new Point()),
+                        button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight))) : null;
+                Open(new(Id: item.Id, Revision: item.Revision, Anchor: anchor));
+            }
+        };
         button.Tag = item;
         button.ToolTip = caption;
         ToolTipService.SetInitialShowDelay(button, 480);
+        if (reminder)
+        {
+            if (accounts?.Reminders?.Item(item.Id) is { } current && accounts.ReminderUI is { } ui)
+            {
+                button.ContextMenuOpening += (_, args) =>
+                {
+                    if (!IsCurrent() || accounts.Reminders.Item(item.Id) != current) args.Handled = true;
+                };
+                ui.Attach(button, current);
+            }
+            return button;
+        }
         // Calendar views can contain hundreds of events. Build the full actions
         // only for the item that is actually about to open a context menu.
         void PrepareMenu()

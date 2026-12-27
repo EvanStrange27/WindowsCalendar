@@ -15,6 +15,7 @@ internal sealed partial class ReminderActions
     private readonly Func<CancellationToken> interaction;
     private readonly Func<string, CancellationToken, Task<bool>> waitForUndo;
     private readonly Action redraw;
+    private readonly Func<bool> isDark;
     private ReminderEditor? editor;
     private ContextMenu? popup;
     private Window? sectionWindow;
@@ -22,13 +23,14 @@ internal sealed partial class ReminderActions
     internal string? Pending { get; private set; }
 
     internal ReminderActions(ReminderManager manager, SemaphoreSlim changes, Func<CancellationToken> interaction,
-        Func<string, CancellationToken, Task<bool>> waitForUndo, Action redraw)
+        Func<string, CancellationToken, Task<bool>> waitForUndo, Action redraw, Func<bool>? isDark = null)
     {
         this.manager = manager;
         this.changes = changes;
         this.interaction = interaction;
         this.waitForUndo = waitForUndo;
         this.redraw = redraw;
+        this.isDark = isDark ?? (() => Palette.SystemDark);
         manager.Changed += () =>
         {
             if (manager.Active && !suspended) editor?.CheckSource();
@@ -76,8 +78,18 @@ internal sealed partial class ReminderActions
         Show(list, latest, field);
     }
 
+    internal bool OpenDraft(ReminderItem item, string? field, string title, string notes)
+    {
+        if (editor != null) { editor.Activate(); return false; }
+        if (suspended || manager.Item(item.Id) is not { } latest || latest.Version != item.Version ||
+            latest.SourceId != item.SourceId || !CanEdit(latest) || manager.Target(item.SourceId) is not { } list)
+            return false;
+        Show(list, latest, field, draft: (title, notes));
+        return editor != null;
+    }
+
     private void Show(ReminderTarget target, ReminderItem? item, string? field = null, TaskFilter filter = TaskFilter.All,
-        ReminderItem? copy = null, ReminderSeed? seed = null)
+        ReminderItem? copy = null, ReminderSeed? seed = null, (string Title, string Notes)? draft = null)
     {
         if (!manager.Active || suspended) return;
         if (editor != null)
@@ -87,8 +99,14 @@ internal sealed partial class ReminderActions
             return;
         }
         if (item == null && !target.Writable) return;
-        var window = new ReminderEditor(manager, target, item, WriteAsync, filter, copy);
+        var window = new ReminderEditor(manager, target, item, WriteAsync, filter, copy, isDark());
         if (seed != null) window.Prefill(seed);
+        if (draft is { } text)
+        {
+            // Keep the server version and original fields as the edit baseline.
+            window.TitleInput.Text = text.Title;
+            window.NotesInput.Text = text.Notes;
+        }
         editor = window;
         window.Closed += (_, _) => editor = null;
         window.Show();

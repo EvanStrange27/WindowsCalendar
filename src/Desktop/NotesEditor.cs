@@ -49,8 +49,8 @@ public sealed class NotesEditor : RichTextBox
         p.Tag = role;
         p.FontSize = role switch
         {
-            NotesStyle.Title => 23, NotesStyle.Heading => 18.5, NotesStyle.Subheading => 16,
-            NotesStyle.Code => 14, _ => 14.5
+            NotesStyle.Title => 26, NotesStyle.Heading => 21, NotesStyle.Subheading => 18,
+            NotesStyle.Code => 16, _ => 17
         };
         p.FontWeight = role is NotesStyle.Title or NotesStyle.Heading or NotesStyle.Subheading
             ? FontWeights.Bold : FontWeights.Normal;
@@ -119,7 +119,7 @@ public sealed class NotesEditor : RichTextBox
     {
         var document = new FlowDocument
         {
-            PagePadding = new(2), FontFamily = WidgetFonts.Text, FontSize = 14.5,
+            PagePadding = new(2), FontFamily = WidgetFonts.Text, FontSize = 17,
             TextAlignment = TextAlignment.Left, ColumnWidth = double.PositiveInfinity
         };
         foreach (var block in body.Blocks)
@@ -425,7 +425,7 @@ public sealed class NotesEditor : RichTextBox
                 cursor = AfterCharacters(next, prefix.Length);
             }
             CaretPosition = cursor;
-            Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 14.5);
+            Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 17d);
             Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Normal);
             Selection.ApplyPropertyValue(TextElement.ForegroundProperty, Foreground);
         }

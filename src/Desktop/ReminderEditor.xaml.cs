@@ -34,12 +34,13 @@ internal partial class ReminderEditor : Window
 
     internal ReminderEditor(ReminderManager manager, ReminderTarget target, ReminderItem? item,
         Func<ReminderChange, CancellationToken, Task<ReminderBatch>> write, TaskFilter filter = TaskFilter.All,
-        ReminderItem? copy = null)
+        ReminderItem? copy = null, bool? dark = null)
     {
         this.manager = manager;
         this.target = target;
         this.write = write;
         InitializeComponent();
+        MacFrame.EditorTheme(this, dark ?? Widgets.Palette.SystemDark);
         var wheel = new ClockWheel(time => { At.Text = time.ToString("HH:mm", CultureInfo.InvariantCulture); At.SelectAll(); });
         wheel.Bind(At, this, Scroll);
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 32);
@@ -257,24 +258,32 @@ internal partial class ReminderEditor : Window
     private void SelectTags()
     {
         if (!Editable || target.Account.Batch == null) return;
-        var names = target.Account.Batch.Tasks.Where(t => target.Account.Visible(t.SourceId))
-            .SelectMany(t => t.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
-        if (names.Length == 0) { TagsInput.Focus(); return; }
+        var menu = TagMenu();
+        if (menu.Items.Count == 0) { TagsInput.Focus(); return; }
+        PickTags.ContextMenu = menu;
+        menu.IsOpen = true;
+    }
+
+    internal AppMenu TagMenu()
+    {
         var menu = new AppMenu { PlacementTarget = PickTags, Placement = PlacementMode.Bottom, MaxHeight = 320 };
         var chosen = ReminderFields.SplitTags(TagsInput.Text).ToList();
+        var names = (target.Account.Batch?.Tasks ?? []).Where(t => target.Account.Visible(t.SourceId))
+            .SelectMany(t => t.Tags).Concat(chosen).Distinct(StringComparer.OrdinalIgnoreCase).Order();
         foreach (string name in names)
         {
             var entry = new MenuItem { Header = "#" + name, IsCheckable = true,
-                IsChecked = chosen.Contains(name), StaysOpenOnClick = true };
+                IsChecked = chosen.Contains(name, StringComparer.OrdinalIgnoreCase), StaysOpenOnClick = true };
             entry.Click += (_, _) =>
             {
-                if (entry.IsChecked) chosen.Add(name); else chosen.Remove(name);
-                originalTags = TagsInput.Text = string.Join(" ", chosen.Select(t => "#" + t));
+                if (entry.IsChecked) chosen.Add(name);
+                else chosen.RemoveAll(t => t.Equals(name, StringComparison.OrdinalIgnoreCase));
+                // Keep the original tag string intact as the source revision's baseline.
+                TagsInput.Text = string.Join(" ", chosen.Select(t => "#" + t));
             };
             menu.Items.Add(entry);
         }
-        PickTags.ContextMenu = menu;
-        menu.IsOpen = true;
+        return menu;
     }
 
     internal void FocusOn(string? field)

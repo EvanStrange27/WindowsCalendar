@@ -379,10 +379,13 @@ internal static class SubscriptionChecks
             {
                 state.Theme = theme;
                 var nodes = Render();
-                var marks = nodes.OfType<TextBlock>().Where(t => t.Text is "休" or "班").ToArray();
+                var allMarks = nodes.OfType<TextBlock>().Where(t => t.Text is "休" or "班").ToArray();
+                var marks = allMarks.Where(t => t.Parent is Grid).ToArray();
                 check(marks.Select(t => t.Text).SequenceEqual(["休", "休", "休", "班"]) &&
                     nodes.OfType<Button>().Any(b => AutomationProperties.GetName(b).Contains("补班日") &&
                         AutomationProperties.GetName(b).Contains("示例补班")), "Multi-day marks end before the first workday " + theme);
+                check(allMarks.Count(t => t.Text == "休" && t.Parent is StackPanel) >= 2,
+                    "Large date and summary show the same holiday as the month " + theme);
                 check(marks.All(m => m.ActualWidth > 0 && m.ActualHeight > 0 &&
                     m.TransformToAncestor((Grid)m.Parent).Transform(new Point()).X >= 13),
                     "Marks use the right edge without covering the date " + theme);

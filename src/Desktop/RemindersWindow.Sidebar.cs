@@ -8,15 +8,16 @@ namespace WindowsCalendar.Desktop;
 
 internal partial class RemindersWindow
 {
-    private sealed record Smart(string Name, TaskFilter Filter, string Light, string Dark, bool Done = false);
+    private sealed record Smart(string Name, TaskFilter Filter, string Light, string Dark, string From, string To,
+        bool Done = false);
     private static readonly Smart[] SmartViews =
     [
-        new("今天", TaskFilter.Today, "#007AFF", "#0A84FF"),
-        new("计划", TaskFilter.Scheduled, "#FF3B30", "#FF453A"),
-        new("全部", TaskFilter.All, "#53585F", "#90949D"),
-        new("已标旗", TaskFilter.Flagged, "#FF9500", "#FF9F0A"),
-        new("紧急", TaskFilter.Urgent, "#FF2D55", "#FF375F"),
-        new("已完成", TaskFilter.All, "#8E8E93", "#98989D", true)
+        new("今天", TaskFilter.Today, "#347FF2", "#56A6FF", "#80B6E8", "#5895D9"),
+        new("计划", TaskFilter.Scheduled, "#E44640", "#FF655F", "#E09694", "#CF7070"),
+        new("全部", TaskFilter.All, "#404145", "#D8D9DD", "#696B71", "#3E4046"),
+        new("旗标", TaskFilter.Flagged, "#DC7610", "#FFAE43", "#EBBB81", "#D88F47"),
+        new("紧急", TaskFilter.Urgent, "#ED3867", "#FF668B", "#DE8EAA", "#C7597D"),
+        new("完成", TaskFilter.All, "#757980", "#BDC1C8", "#9CA6AF", "#727C85", true)
     ];
     private readonly HashSet<string> foldedAccounts = [];
 
@@ -26,7 +27,7 @@ internal partial class RemindersWindow
     {
         if (Inactive) return;
         var view = SmartViews[index];
-        if (Card.CurrentList == null && Card.Search.Length == 0 &&
+        if (Card.CurrentList == null && !Card.HasSearch &&
             Card.SmartList == view.Filter && Card.CompletedOnly == view.Done) return;
         Card.ShowView(null, view.Filter, view.Done);
     }
@@ -71,32 +72,36 @@ internal partial class RemindersWindow
         var today = DateOnly.FromDateTime(DateTime.Today);
         foreach (var view in SmartViews)
         {
-            bool active = Card.CurrentList == null && Card.Search.Length == 0 &&
+            bool active = Card.CurrentList == null && !Card.HasSearch &&
                 Card.SmartList == view.Filter && Card.CompletedOnly == view.Done;
-            var color = Accent(view);
             int count = book.Tasks.Count(t => t.Completed == view.Done && t.Matches(view.Filter, today));
             var tile = new Grid();
-            tile.Children.Add(new Border
+            tile.Children.Add(new Viewbox
             {
-                Width = 25, Height = 25, CornerRadius = new(13),
-                Background = active ? Brushes.White : color, VerticalAlignment = VerticalAlignment.Top,
-                HorizontalAlignment = HorizontalAlignment.Left, Child = SmartIcon(view, active ? color : Brushes.White)
+                Width = 26, Height = 26, Margin = new(0, 1, 0, 0), VerticalAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Left, Child = SmartIcon(view, Brushes.White)
             });
             tile.Children.Add(new TextBlock
             {
-                Text = view.Name, FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Bottom,
-                Foreground = active ? Brushes.White : (Brush)FindResource("MacMuted")
+                Text = view.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Bottom,
+                Foreground = Brushes.White
             });
             tile.Children.Add(new Viewbox
             {
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                StretchDirection = StretchDirection.DownOnly, MaxHeight = 30, Margin = new(30, -3, 0, 0),
-                Child = new TextBlock { Text = count.ToString(), FontSize = 23, FontWeight = FontWeights.SemiBold,
-                    Foreground = active ? Brushes.White : (Brush)FindResource("MacText") }
+                StretchDirection = StretchDirection.DownOnly, MaxHeight = 31, Margin = new(30, -3, 0, 0),
+                Child = new TextBlock { Text = count.ToString(), FontSize = 25, FontWeight = FontWeights.SemiBold,
+                    Foreground = Brushes.White }
             });
             int index = SmartTiles.Children.Count;
+            Color Tone(string hex)
+            {
+                var color = (Color)ColorConverter.ConvertFromString(hex);
+                return dark ? Color.Multiply(color, .61f) with { A = 255 } : color;
+            }
             var button = new Button { Content = tile, Style = (Style)FindResource("SmartTile"),
-                Background = active ? color : Palette.Color(dark ? "#3A3A3D" : "#E3E3E7"),
+                Background = new LinearGradientBrush(Tone(view.From), Tone(view.To), 36),
+                BorderBrush = active ? Palette.Color(dark ? "#868991" : "#BFC6D0") : Brushes.Transparent,
                 ToolTip = $"{view.Name}  Ctrl+{index + 1}" };
             AutomationProperties.SetName(button, $"{view.Name} {count}");
             button.Click += (_, _) => OpenSmart(index);
@@ -163,13 +168,16 @@ internal partial class RemindersWindow
             var wrap = new WrapPanel { Margin = new(4, 1, 2, 0) };
             foreach (var tag in tags)
             {
-                bool active = tag.Equals(Card.Search, StringComparison.CurrentCultureIgnoreCase);
-                var button = new Button { Style = (Style)FindResource("MacTool"), FontSize = 12, Height = 23,
+                bool active = Card.FilterTags.Contains(tag, StringComparer.OrdinalIgnoreCase);
+                var button = new Button { Style = (Style)FindResource("MacTool"), FontSize = 13, Height = 25,
                     Content = new TextBlock { Text = tag, TextTrimming = TextTrimming.CharacterEllipsis },
-                    ToolTip = tag, Background = (Brush)FindResource(active ? "MacSelected" : "MacSearchFill"),
-                    Foreground = (Brush)FindResource(active ? "MacBlue" : "MacText"), Margin = new(2), MaxWidth = 175 };
+                    ToolTip = active ? "取消筛选 " + tag : "筛选 " + tag, Tag = tag,
+                    Background = (Brush)FindResource(active ? "MacBlue" : "MacSearchFill"),
+                    Foreground = active ? Brushes.White : (Brush)FindResource("MacText"), Margin = new(2), MaxWidth = 175 };
                 AutomationProperties.SetName(button, tag);
-                button.Click += (_, _) => Query.Text = active ? "" : tag;
+                button.Click += (_, _) => Search(active
+                    ? Card.FilterTags.Where(t => !t.Equals(tag, StringComparison.OrdinalIgnoreCase)).ToArray()
+                    : [.. Card.FilterTags, tag]);
                 wrap.Children.Add(button);
             }
             ListRows.Children.Add(wrap);
@@ -188,17 +196,18 @@ internal partial class RemindersWindow
         var row = new DockPanel();
         row.Children.Add(new Border
         {
-            Background = Card.ListBrush(id), Width = 21, Height = 21, CornerRadius = new(11), Margin = new(0, 0, 8, 0),
+            Background = Card.ListBrush(id), Width = 27, Height = 27, CornerRadius = new(14), Margin = new(0, 0, 10, 0),
             Child = Shape("M2.5,4 H3 M2.5,8 H3 M2.5,12 H3 M6,4 H13.5 M6,8 H13.5 M6,12 H13.5", Brushes.White, 16, 1.4)
         });
-        var total = new TextBlock { Text = count == 0 ? "" : count.ToString(), VerticalAlignment = VerticalAlignment.Center,
+        var total = new TextBlock { Text = count.ToString(), VerticalAlignment = VerticalAlignment.Center,
             Margin = new(8, 0, 0, 0), Foreground = (Brush)FindResource("MacMuted") };
         DockPanel.SetDock(total, Dock.Right);
         row.Children.Add(total);
         row.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center });
         var button = new Button { Tag = id, Content = row, Style = (Style)FindResource("SourceRow"),
-            Background = Card.CurrentList == id ? (Brush)FindResource("MacSelected") : Brushes.Transparent, ToolTip = name };
+            Background = Card.CurrentList == id ? Palette.Color(dark ? "#454950" : "#D7DCE2") : Brushes.Transparent,
+            ToolTip = name };
         AutomationProperties.SetName(button, $"{name} {count}");
         button.Click += (_, _) => GoTo(id, TaskFilter.All);
         if (accounts?.Reminders?.Target(id) is { Writable: true, Account.CanManage: true, List.Version: not null } target)

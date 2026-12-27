@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:WindowsCalendar.Desktop"
         Title="WindowsCalendar · 自动化权限" WindowStartupLocation="CenterOwner"
-        Width="474" SizeToContent="Height" MaxHeight="690" Background="#F4F4F7" FontSize="14"
+        Width="644" SizeToContent="Height" MaxHeight="798" Background="#F4F4F7" FontSize="14"
         FontFamily="{DynamicResource CalendarTextFont}" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
     <ResourceDictionary>
@@ -37,37 +37,33 @@
       <StackPanel>
         <Border Background="White" CornerRadius="14" Padding="16,13">
           <StackPanel>
-            <DockPanel>
-              <local:SelectAllBox x:Name="SelectAllSources" DockPanel.Dock="Right" AutomationProperties.Name="全选可查询的来源"/>
-              <TextBlock Text="允许查询的来源" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            </DockPanel>
-            <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
-                       Text="同名日历可分别勾选，编号只用于区分，不会更改 iCloud 名称。查询授权包含只读刷新。"/>
+            <TextBlock Text="账户权限" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock Margin="0,6,0,8" Foreground="#626268" FontSize="13" LineHeight="20"
+                       Text="按应用和账户授权，包含隐藏及以后接入的日历和清单。备忘录的查询权限包含私人、未锁定的正文。"/>
             <TextBlock x:Name="Guide" Margin="0,7,0,1" Foreground="#626268" FontSize="13"
-                       Text="请先在来源窗口勾选加密保存并完成读取，然后点「重读范围」。"/>
-            <StackPanel x:Name="Choices"/>
-          </StackPanel>
-        </Border>
-        <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">
-          <StackPanel>
-            <DockPanel>
-              <local:SelectAllBox x:Name="SelectAllWrites" DockPanel.Dock="Right" AutomationProperties.Name="全选可修改的来源"/>
-              <TextBlock Text="允许申请修改" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            </DockPanel>
-            <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
-                       Text="勾选后可在该来源新增和修改普通记录。未指定来源时，使用已授权的默认日历或清单。"/>
-            <StackPanel x:Name="WriteChoices"/>
-          </StackPanel>
-        </Border>
-        <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">
-          <StackPanel>
-            <DockPanel>
-              <local:SelectAllBox x:Name="SelectAllDeletes" DockPanel.Dock="Right" AutomationProperties.Name="全选可删除的来源"/>
-              <TextBlock Text="允许删除" FontWeight="SemiBold" VerticalAlignment="Center"/>
-            </DockPanel>
-            <TextBlock Margin="0,5,0,0" Foreground="#626268" FontSize="13"
-                       Text="仅限上方已允许修改的来源。删除会同步到其他设备。默认逐条确认。"/>
-            <StackPanel x:Name="DeleteChoices"/>
+                       Text="请先连接账户并加密保存，再点「重读范围」。"/>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="88"/><ColumnDefinition Width="88"/><ColumnDefinition Width="88"/>
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Border Grid.ColumnSpan="4" BorderBrush="#E4E4E9" BorderThickness="0,0,0,1"/>
+              <TextBlock Text="应用与账户" Foreground="#626268" FontSize="13" VerticalAlignment="Center"/>
+              <local:SelectAllBox x:Name="SelectAllSources" Grid.Column="1" Caption="查询" HorizontalAlignment="Center"
+                                  Margin="0" AutomationProperties.Name="全选可查询的账户"/>
+              <local:SelectAllBox x:Name="SelectAllWrites" Grid.Column="2" Caption="修改" HorizontalAlignment="Center"
+                                  Margin="0" AutomationProperties.Name="全选可修改的账户"/>
+              <local:SelectAllBox x:Name="SelectAllDeletes" Grid.Column="3" Caption="删除" HorizontalAlignment="Center"
+                                  Margin="0" AutomationProperties.Name="全选可删除的账户"/>
+              <StackPanel x:Name="AccountNames" Grid.Row="1" Margin="0,3,0,0"/>
+              <StackPanel x:Name="Choices" Grid.Row="1" Grid.Column="1" Margin="0,3,0,0"/>
+              <StackPanel x:Name="WriteChoices" Grid.Row="1" Grid.Column="2" Margin="0,3,0,0"/>
+              <StackPanel x:Name="DeleteChoices" Grid.Row="1" Grid.Column="3" Margin="0,3,0,0"/>
+            </Grid>
+            <TextBlock x:Name="LegacyHint" Foreground="#96600A" FontSize="13" Margin="0,7,0,1"
+                       Text="横线会保留旧版局部授权。清除勾选后再选中，即可授权整个账户。"/>
+            <TextBlock Margin="0,7,0,0" Foreground="#626268" FontSize="13" LineHeight="20"
+                       Text="修改包含新建、编辑和完成待办。删除需另选，会同步到其他设备。默认逐条确认。"/>
           </StackPanel>
         </Border>
         <Border Background="White" CornerRadius="14" Padding="16,13" Margin="0,12,0,0">
@@ -97,7 +93,7 @@
             <TextBlock Margin="0,5,0,10" Text="默认提供标题、时间、完成状态和所选来源名称。" Foreground="#626268" FontSize="13"/>
             <StackPanel x:Name="FieldChoices">
               <CheckBox x:Name="Location" Content="返回日程地点"/>
-              <CheckBox x:Name="Notes" Content="允许单条查询请求备注" Margin="0,10,0,0"/>
+              <CheckBox x:Name="Notes" Content="允许读取日程与待办的备注，允许修改受支持的备注" Margin="0,10,0,0"/>
             </StackPanel>
           </StackPanel>
         </Border>

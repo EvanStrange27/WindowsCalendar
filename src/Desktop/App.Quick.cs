@@ -42,13 +42,13 @@ internal sealed partial class App
                 var edit = session.Edit(task.Id);
                 if (edit.ExpectedRevision != task.Revision || session.Queue.Drafts.Any(d => d.ItemId == edit.ItemId))
                     throw new ChangeRejected("CONFLICT");
-                session.Apply(edit with { Data = edit.Data with { Notes = text } }, DateTimeOffset.UtcNow);
+                session.Apply(edit with { Data = edit.Data with { Title = task.Title, Notes = text } }, DateTimeOffset.UtcNow);
                 store!.CreateRecoveryPoint();
                 return Task.FromResult(true);
             }
             catch (Exception e) when (IsStorageError(e) || e is ChangeRejected)
             {
-                MessageBox.Show("无法保存备注，请检查原项目和草稿。", "待办");
+                MessageBox.Show("无法保存提醒事项，请检查原项目和草稿。", "待办");
                 return Task.FromResult(false);
             }
         };

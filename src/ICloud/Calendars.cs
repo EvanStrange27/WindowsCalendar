@@ -18,6 +18,7 @@ public sealed class CloudCalendar
 
     internal Uri Address { get; }
     internal string? AccountKey { get; init; }
+    public string? AccessAccountId => AccountKey is { Length: >= 32 } ? AccountKey[..32].ToLowerInvariant() : null;
     public string Id { get; }
     public string Name { get; }
     public string? Color { get; }

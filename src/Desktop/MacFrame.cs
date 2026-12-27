@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
+using System.Windows.Interop;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -11,12 +13,20 @@ internal static class MacFrame
 {
     private static readonly (string Name, string Light, string Dark)[] PalettePairs =
     [
-        ("MacSidebar", "#F0F0F2", "#262628"), ("MacBar", "#FAFAFB", "#29292B"),
+        ("MacSidebar", "#F2F3F6", "#262628"), ("MacBar", "#FAFAFC", "#29292B"),
         ("MacMain", "#FFFFFF", "#1D1D1F"), ("MacBorder", "#DEDEE0", "#414145"),
-        ("MacText", "#212123", "#F2F2F4"), ("MacMuted", "#79797F", "#ABABB0"),
+        ("MacText", "#1D1D1F", "#F2F2F4"), ("MacMuted", "#666971", "#ABABB0"),
         ("MacSelected", "#DCDCE0", "#49494D"), ("MacHover", "#E7E7EA", "#39393D"),
-        ("MacBlue", "#0879FA", "#409CFF"), ("MacSearchFill", "#E4E4E8", "#37373B"),
-        ("NotesGold", "#D69F00", "#F9C637"), ("NotesSelected", "#FFE88D", "#715B23")
+        ("MacBlue", "#006BE6", "#409CFF"), ("MacSearchFill", "#E4E4E8", "#37373B"),
+        ("EditControl", "#F1F1F5", "#39393E"), ("EditPopup", "#FFFFFF", "#303034"),
+        ("EditText", "#18181C", "#F2F2F4"), ("EditHover", "#E6EBF5", "#484852"),
+        ("EditChoice", "#E1EDFF", "#204671"), ("EditFocus", "#FCE4E7", "#603639"),
+        ("EditSecondary", "#696970", "#B7B7BF"), ("EditRule", "#D5D5DB", "#46464F"),
+        ("CalendarAction", "#DF333D", "#FF696F"),
+        ("NotesSidebar", "#EEEBE5", "#262628"), ("NotesFolderSelection", "#D9D6CF", "#49494D"),
+        ("NotesRowSelection", "#D9AB38", "#966C18"), ("NotesIcon", "#DDAE2E", "#F7C445"),
+        ("NotesInk", "#414141", "#F2F2F4"), ("NotesToolFill", "#FAFAFA", "#323235"),
+        ("NotesGold", "#AC7400", "#F9C637"), ("NotesSelected", "#FFE88D", "#715B23")
     ];
 
     internal static void Theme(Window window, bool dark)
@@ -40,8 +50,11 @@ internal static class MacFrame
         {
             CaptionHeight = Math.Max(12, toolbar - 5),
             ResizeBorderThickness = new Thickness(5), CornerRadius = new CornerRadius(11),
-            GlassFrameThickness = new Thickness(0), UseAeroCaptionButtons = false
+            // Keep one DIP of DWM composition so Windows casts the native,
+            // activation-aware shadow outside the borderless client area.
+            GlassFrameThickness = new Thickness(1), UseAeroCaptionButtons = false
         });
+        window.SourceInitialized += ApplyShadow;
         var work = SystemParameters.WorkArea;
         window.Width = Math.Clamp(window.Width, window.MinWidth, Math.Max(window.MinWidth, work.Width - 28));
         window.Height = Math.Clamp(window.Height, window.MinHeight, Math.Max(window.MinHeight, work.Height - 28));
@@ -51,6 +64,38 @@ internal static class MacFrame
             e.Handled = true;
             window.Close();
         };
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, in int value, int size);
+
+    private static void ApplyShadow(object? sender, EventArgs args)
+    {
+        var handle = new WindowInteropHelper((Window)sender!).Handle;
+        int enabled = 2, noBorder = -2;
+        DwmSetWindowAttribute(handle, 2, in enabled, 4); // DWMNCRP_ENABLED
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        {
+            DwmSetWindowAttribute(handle, 33, in enabled, 4); // DWMWCP_ROUND
+            DwmSetWindowAttribute(handle, 34, in noBorder, 4); // DWMWA_COLOR_NONE
+        }
+    }
+
+    internal static void EditorTheme(Window window, bool dark)
+    {
+        window.SourceInitialized += ApplyShadow;
+        Theme(window, dark);
+        var r = window.Resources;
+        r["RemHint"] = r["RemSecondary"] = r["MacMuted"];
+        r["RemFieldInk"] = r["MacText"];
+        r["RemAccent"] = r["MacBlue"];
+        r["RemGroup"] = r[dark ? "MacBar" : "MacMain"];
+        r["RemSeparator"] = Palette.Color(dark ? "#414145" : "#E5E6EB");
+        r["RemTrack"] = Palette.Color(dark ? "#56565D" : "#C9C9CE");
+        r["RemBackdrop"] = r[dark ? "MacMain" : "MacSidebar"];
+        r["RemClock"] = r[dark ? "MacSearchFill" : "MacSidebar"];
+        r["RemWarning"] = Palette.Color(dark ? "#483924" : "#FFF1D6");
+        r["RemWarningText"] = Palette.Color(dark ? "#FFE3AD" : "#704510");
     }
 }
 

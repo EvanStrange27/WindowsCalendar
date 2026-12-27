@@ -12,6 +12,11 @@ internal enum TaskCardSize { Medium = 1, Large = 2, Long = 3 }
 // Provider content, identifiers and credentials never belong in panel.json.
 internal sealed class PanelState
 {
+    internal CalendarVisibility CalendarDisplay { get; set; } = new();
+    public CalendarWindow.Period CalendarPeriod { get; set; } = CalendarWindow.Period.Month;
+    public double CalendarSidebarWidth { get; set; } = 290;
+    public bool CalendarSidebarHidden { get; set; }
+    public bool CalendarMiniHidden { get; set; }
     public double? Left { get; set; }
     public double? Top { get; set; }
     public PanelAnchor? Anchor { get; set; }
@@ -40,8 +45,12 @@ internal sealed class PanelState
     public static PanelState Load(CalendarBook book)
     {
         string path = PathFor(book.Demo);
-        if (!File.Exists(path)) return new();
-        var state = JsonSerializer.Deserialize<PanelState>(File.ReadAllText(path)) ?? throw new JsonException();
+        var state = File.Exists(path)
+            ? JsonSerializer.Deserialize<PanelState>(File.ReadAllText(path)) ?? throw new JsonException()
+            : new PanelState();
+        state.CalendarDisplay = new CalendarVisibility(new SavedConnections(DirectoryFor(book.Demo)));
+        state.CalendarSidebarWidth = Math.Clamp(state.CalendarSidebarWidth, 168, 360);
+        if (!Enum.IsDefined(state.CalendarPeriod)) state.CalendarPeriod = CalendarWindow.Period.Month;
         state.Opacity = Math.Clamp(state.Opacity, .55, 1);
         state.Scale = Math.Clamp(state.Scale, .6, 1.3);
         if (state.Layout is < 0 or > 5) state.Layout = 0;
@@ -73,7 +82,7 @@ internal sealed class PanelState
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(nint window, out NativeRect rect);
 
-    internal static Rect? Bounds(PanelWindow panel)
+    internal static Rect? Bounds(Window panel)
     {
         var handle = new WindowInteropHelper(panel).Handle;
         if (handle == 0 || !GetWindowRect(handle, out var rect) || rect.Right <= rect.Left || rect.Bottom <= rect.Top)

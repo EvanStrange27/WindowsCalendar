@@ -23,6 +23,7 @@
         {"$ref":"#/$defs/page"},
         {"$ref":"#/$defs/event"},
         {"$ref":"#/$defs/task"},
+        {"$ref":"#/$defs/note"},
         {"$ref":"#/$defs/preview"},
         {"$ref":"#/$defs/change"},
         {"$ref":"#/$defs/refresh"},
@@ -43,7 +44,7 @@
       "properties": {
         "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
         "name": {"type":"string","minLength":1,"maxLength":256,"description":"本机显示名，可含账户或同名日历编号。请使用 id 定位来源。"},
-        "sourceType": {"enum":["calendar","taskList"]},
+        "sourceType": {"enum":["calendar","taskList","noteAccount"]},
         "isDefault": {"type":"boolean","description":"省略 sourceId 时的默认目标。新增权限由 capabilities 中的 create 表示。"},
         "capabilities": {"type":"array","items":{"type":"string","minLength":1,"maxLength":48},
           "description":"create 表示可指定此来源新增，无需设为默认。delete 表示该来源允许申请删除，仍须逐条核对可写性和版本。"}
@@ -160,13 +161,15 @@
       "additionalProperties": false,
       "required": ["kind","id","version","sourceId","title","writable","completed"]
     },
+    "note": {"type":"object","properties":{"kind":{"const":"note"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"folderId":{"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},"title":{"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},"modified":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"version":{"type":"string","minLength":1,"maxLength":180},"writable":{"type":"boolean"},"body":{"type":"string","maxLength":8192},"nextOffset":{"anyOf":[{"type":"integer","minimum":1,"maximum":2000000},{"type":"null"}]}},"additionalProperties":false,"required":["kind","id","sourceId","title","folderId","modified","version"]},
+    "noteFolder": {"type":"object","properties":{"kind":{"const":"noteFolder"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":"string","minLength":1,"maxLength":256},"parentId":{"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},"isDefault":{"type":"boolean"}},"additionalProperties":false,"required":["kind","sourceId","id","name","parentId","isDefault"]},
     "page": {
       "type": "object",
       "properties": {
         "kind": {"const":"page"},
         "items": {
           "type": "array",
-          "items": {"oneOf":[{"$ref":"#/$defs/task"},{"$ref":"#/$defs/event"},{"$ref":"#/$defs/source"}]}
+          "items": {"oneOf":[{"$ref":"#/$defs/task"},{"$ref":"#/$defs/event"},{"$ref":"#/$defs/source"},{"$ref":"#/$defs/noteFolder"},{"$ref":"#/$defs/note"}]}
         },
         "nextCursor": {"anyOf":[{"type":"string","minLength":1,"maxLength":512},{"type":"null"}]}
       },
@@ -186,18 +189,19 @@
         "mode": {"enum":["demo","account"]},
         "availableTools": {
           "type": "array",
-          "maxItems": 18,
+          "maxItems": 24,
           "uniqueItems": true,
           "items": {"enum":["system_status","source_list","agenda_list","event_list","event_get","event_create",
             "event_update","event_delete","task_list","task_get","task_create","task_update","task_complete",
-            "task_reopen","task_delete","change_apply","change_status","sync_refresh"]}
+            "task_reopen","task_delete","change_apply","change_status","sync_refresh",
+            "note_folders","note_list","note_get","note_create","note_update","note_delete"]}
         },
         "sources": {
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
-              "provider": {"enum":["icloud","outlook","reminders"]},
+              "provider": {"enum":["icloud","outlook","reminders","notes"]},
               "state": {"enum":["ready","disconnected","offline","notConfigured","error","syncing"]},
               "pending": {"type":"integer","minimum":0},
               "uncertain": {"type":"integer","minimum":0},
@@ -245,7 +249,10 @@
             "task_update",
             "task_complete",
             "task_reopen",
-            "task_delete"
+            "task_delete",
+            "note_create",
+            "note_update",
+            "note_delete"
           ]
         },
         "sourceId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},

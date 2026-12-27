@@ -56,8 +56,9 @@ internal sealed partial class App : Application
             using var timeout = new CancellationTokenSource(4000);
             try
             {
-                var command = args.Contains("--settings") ? "settings" : "show";
-                return DesktopPipe.CallAsync(demo, command, timeout.Token).GetAwaiter().GetResult() == "ok" ? 0 : 1;
+                var command = args.Contains("--settings") ? "settings" : AppLauncher.Parse(args)?.Argument ?? "show";
+                return DesktopPipe.CallAsync(demo, command, timeout.Token, AppLauncher.ForwardActivation)
+                    .GetAwaiter().GetResult() == "ok" ? 0 : 1;
             }
             catch (Exception e) when (e is IOException or OperationCanceledException or TimeoutException or UnauthorizedAccessException)
             {
@@ -102,10 +103,10 @@ internal sealed partial class App : Application
             subscriptions.Changed += RefreshAccount;
             accounts.Reminders!.Changed += RefreshAccount;
             accounts.ReminderUI = new ReminderActions(accounts.Reminders, desktopChanges, () => interaction.Token,
-                WaitForUndo, RefreshAccount);
+                WaitForUndo, RefreshAccount, () => Widgets.Palette.ResolveDark(state.Theme));
         }
         accounts?.EnableRefresh(UseAccount);
-        service = new ReadService(book, scope: accounts?.Access);
+        service = new ReadService(book, scope: accounts?.Access) { Cloud = accounts?.Reminders };
         this.state = state;
         Widgets.WidgetFonts.Apply(state.Fonts);
         AppMenu.IncludeSystemMenus();
@@ -192,18 +193,22 @@ internal sealed partial class App : Application
             if (tray.Ready) HidePanel(); else Dispatcher.BeginInvoke(() => Finish(false));
         };
         panel.Changed += () => Save();
+        var launcher = AppLauncher.Parse(args);
         if (!tray.Ready) Rescue();
-        else if (!args.Contains("--restart") || !state.Hidden) ShowPanel();
+        else if (!state.Hidden || (!args.Contains("--restart") && launcher == null)) ShowPanel();
         if (args.Contains("--settings")) OpenSettings();
+        else if (launcher != null) Startup += (_, _) => Launch(launcher.App);
 
         timer.Tick += (_, _) =>
         {
             CheckExpiration();
+            RefreshCalendarDay();
             if (!panel.IsVisible) return;
             panel.CheckLayer();
             panel.Tick();
         };
         timer.Start();
+        SystemEvents.TimeChanged += OnDisplayChange;
         SystemEvents.DisplaySettingsChanged += OnDisplayChange;
         SystemEvents.PowerModeChanged += OnPowerChange;
         SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -220,23 +225,43 @@ internal sealed partial class App : Application
             Save();
         };
         var server = new PipeHost(book.Demo, (request, token) =>
-            Dispatcher.InvokeAsync(() => Dispatch(request), DispatcherPriority.Normal, token).Task);
+            Dispatcher.InvokeAsync(() => DispatchAsync(request, token), DispatcherPriority.Normal, token).Task.Unwrap());
         _ = Task.Run(() => server.ListenAsync(stopping.Token));
     }
 
-    private string Dispatch(string request)
+    private async Task<string> DispatchAsync(string request, CancellationToken token)
     {
+        if (AppLauncher.Find(request) is { } launcher)
+        {
+            // Opening a WPF window can run a nested event loop. Acknowledge the
+            // request first so a modal editor cannot hold the single pipe open.
+            _ = Dispatcher.BeginInvoke(() => Launch(launcher.App));
+            return "ok";
+        }
         switch (request)
         {
             case "show": ShowPanel(); return "ok";
             case "settings": OpenSettings(); return "ok";
             default:
-                try { return service.Handle(request, state.Privacy, state.Paused); }
+                try { return await service.HandleAsync(request, state.Privacy, state.Paused, token); }
                 catch (Exception e) when (IsStorageError(e))
                 {
                     return ReadTools.Error("INTERNAL_ERROR", "本机存储不可用，请先按请求号核对结果。");
                 }
         }
+    }
+
+    private DateOnly iconDay;
+
+    private void RefreshCalendarDay()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        if (exiting || today == iconDay) return;
+        iconDay = today;
+        if (calendarWindow != null) calendarWindow.Icon = CalendarIcon.Draw(today, 256);
+        if (!book.Demo)
+            AppLauncher.RefreshCalendar(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.ProcessPath!, PanelState.DirectoryFor(false), today);
     }
 
     private void OnPowerChange(object sender, PowerModeChangedEventArgs e)
@@ -253,6 +278,7 @@ internal sealed partial class App : Application
         Dispatcher.BeginInvoke(() =>
         {
             if (exiting) return;
+            RefreshCalendarDay();
             state.Position(panel);
             if (panel.IsVisible) panel.Tick();
         });
@@ -365,7 +391,7 @@ internal sealed partial class App : Application
         }
         if (agenda == null)
         {
-            agenda = new AgendaWindow(workspace, () => store!.CreateRecoveryPoint());
+            agenda = new AgendaWindow(workspace, () => store!.CreateRecoveryPoint()) { CalendarDisplay = state.CalendarDisplay };
             agenda.Closed += (_, _) => agenda = null;
         }
         agenda.Open(request);
@@ -509,7 +535,7 @@ internal sealed partial class App : Application
             finally { RefreshAccount(); }
             return;
         }
-        accountEditor = new AgendaWindow(session, accounts!.Backup);
+        accountEditor = new AgendaWindow(session, accounts!.Backup) { CalendarDisplay = state.CalendarDisplay };
         if (owner.IsVisible) accountEditor.Owner = owner;
         try
         {
@@ -650,6 +676,7 @@ internal sealed partial class App : Application
         accounts?.Dispose();
         timer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplayChange;
+        SystemEvents.TimeChanged -= OnDisplayChange;
         SystemEvents.PowerModeChanged -= OnPowerChange;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         tray.Dispose();

@@ -39,7 +39,7 @@ internal partial class ICloudWindow : Window
         this.openSession = openSession ?? ((account, password, region) => new ICloudClient(account, password, region));
         this.saved = saved;
         InitializeComponent();
-        SelectAllBooks.SelectionRequested += SelectCalendars;
+        SelectAllBooks.SelectionRequested += selected => SelectCalendars(selected);
         SelectAllBooks.UpdateSelection(0, 0);
         if (saved != null) Remember.Visibility = Visibility.Visible;
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -497,6 +497,16 @@ internal partial class ICloudWindow : Window
         Choices.Visibility = Forget.Visibility = Visibility.Visible;
         Intro.Text = RangeTip;
         Proceed.Content = "读取所选日程";
+        AccountChoices.Children.Clear();
+        foreach (var group in calendars.GroupBy(c => c.AccessAccountId).Where(g => g.Key != null))
+        {
+            var name = group.First().AccountLabel ?? "iCloud";
+            var account = new SelectAllBox { Tag = group.Key, Margin = new Thickness(0, 1, 16, 3) };
+            System.Windows.Automation.AutomationProperties.SetName(account, "选择" + name + "的全部日历");
+            account.SelectionRequested += selected => SelectCalendars(selected, group.Key);
+            AccountChoices.Children.Add(account);
+        }
+        AccountChoices.Visibility = AccountChoices.Children.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var book in calendars)
         {
             var choice = ConnectionControls.Row(book, book.DisplayName, book.DisplayColor, book.CanWrite,
@@ -534,12 +544,19 @@ internal partial class ICloudWindow : Window
         if (!Inputs.IsEnabled) return; // Refresh again when the read finishes.
         var available = Books.Children.OfType<CheckBox>().Where(b => b.IsEnabled).ToArray();
         SelectAllBooks.UpdateSelection(available.Count(b => b.IsChecked == true), available.Length);
+        foreach (SelectAllBox account in AccountChoices.Children)
+        {
+            var group = available.Where(b => ((CloudCalendar)b.Tag).AccessAccountId == (string)account.Tag).ToArray();
+            account.UpdateSelection(group.Count(b => b.IsChecked == true), group.Length);
+            account.Content = $"{((CloudCalendar?)group.FirstOrDefault()?.Tag)?.AccountLabel ?? "iCloud"} · {account.Content}";
+        }
     }
 
-    private void SelectCalendars(bool selected)
+    private void SelectCalendars(bool selected, string? account = null)
     {
         if (rebuilding || editing || !Inputs.IsEnabled || lifetime.IsCancellationRequested) return;
-        var changes = Books.Children.OfType<CheckBox>().Where(b => b.IsEnabled && b.IsChecked != selected).ToArray();
+        var changes = Books.Children.OfType<CheckBox>().Where(b => b.IsEnabled && b.IsChecked != selected &&
+            (account == null || ((CloudCalendar)b.Tag).AccessAccountId == account)).ToArray();
         if (changes.Length == 0) return;
         rebuilding = true;
         try { foreach (var box in changes) box.IsChecked = selected; }

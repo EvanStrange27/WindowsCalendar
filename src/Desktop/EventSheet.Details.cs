@@ -64,8 +64,8 @@ internal partial class EventSheet
         icon.Foreground = Palette.Color(valid ? "#007AFF" : "#808088");
         icon.Margin = new(3, 0, 12, 0);
         row.Children.Add(icon);
-        var copy = new Button { Style = (Style)FindResource("Round"), Background = Palette.Color("#EFEFF2"),
-            Foreground = Brushes.Black, ToolTip = "复制", Content = "\uE8C8", Width = 33, Height = 33, FontSize = 15, Margin = new(8, 0, 0, 0) };
+        var copy = new Button { Style = (Style)FindResource("Round"), Background = (Brush)FindResource("RemClock"),
+            Foreground = (Brush)FindResource("MacText"), ToolTip = "复制", Content = "\uE8C8", Width = 33, Height = 33, FontSize = 15, Margin = new(8, 0, 0, 0) };
         AutomationProperties.SetName(copy, "复制");
         DockPanel.SetDock(copy, Dock.Right);
         copy.Click += (_, _) =>
@@ -76,7 +76,7 @@ internal partial class EventSheet
         row.Children.Add(copy);
         if (valid)
         {
-            var launch = new Button { Style = (Style)FindResource("Pill"), Background = Palette.Color("#EFEFF2"),
+            var launch = new Button { Style = (Style)FindResource("Pill"), Background = (Brush)FindResource("RemClock"),
                 Content = "打开", FontSize = 14, Height = 34, VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = uri!.AbsoluteUri, Margin = new(10, 0, 0, 0) };
             DockPanel.SetDock(launch, Dock.Right);
@@ -99,14 +99,14 @@ internal partial class EventSheet
         if (start.Minute < 20 && lower > DateTime.MinValue) lower = lower.AddHours(-1);
         int hours = Math.Clamp((int)Math.Ceiling((end - lower).TotalHours - .04), 2, 6);
         if (lower > DateTime.MaxValue.AddHours(-hours)) { Timeline.Visibility = Visibility.Collapsed; return; }
-        const double step = 43;
+        const double step = 49;
         Chart.Height = hours * step;
         for (int i = 0; i <= hours; i++)
         {
-            Chart.Children.Add(new Border { Background = Palette.Color("#E6E6EB"), VerticalAlignment = VerticalAlignment.Top,
+            Chart.Children.Add(new Border { Background = (Brush)FindResource("RemSeparator"), VerticalAlignment = VerticalAlignment.Top,
                 Margin = new(49, i * step, 0, 0), Height = 1 });
             Chart.Children.Add(new TextBlock { Text = lower.AddHours(i).ToString("HH:mm", CultureInfo.InvariantCulture),
-                FontSize = 11.5, Foreground = Palette.Color("#898990"), VerticalAlignment = VerticalAlignment.Top,
+                FontSize = 11.5, Foreground = (Brush)FindResource("MacMuted"), VerticalAlignment = VerticalAlignment.Top,
                 Margin = new(1, i * step - 8, 0, -10) });
         }
         var visible = events.Where(e => e.Id != appointment!.Id || e.Start != appointment.Start).Append(appointment!);
@@ -118,7 +118,7 @@ internal partial class EventSheet
                 (entry.SourceId == DemoWorkspace.Life ? "#FF375F" : "#279BF5");
             var color = ((SolidColorBrush)Palette.Color(hex)).Color;
             var light = 299 * color.R + 587 * color.G + 114 * color.B > 165000;
-            var ink = selected && !light ? Brushes.White : Palette.Color(
+            var ink = !selected ? (Brush)FindResource("MacText") : !light ? Brushes.White : Palette.Color(
                 $"#{color.R / 2:X2}{color.G / 2:X2}{color.B / 2:X2}");
             var lines = new StackPanel { Margin = new(7, lane.Height > 37 ? 4 : 0, 5, 0), VerticalAlignment = VerticalAlignment.Top };
             lines.Children.Add(new TextBlock { Text = entry.Title, Foreground = ink, FontSize = lane.Height < 17 ? 9 : 11.5,

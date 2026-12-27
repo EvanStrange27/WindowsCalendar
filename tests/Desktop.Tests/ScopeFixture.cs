@@ -55,6 +55,7 @@ internal static class ScopeFixture
         var service = new ReadService(book, scope: scope);
         var temporary = Directory.CreateTempSubdirectory("WindowsCalendar-Scoped-");
         WritableSource? authorized = null;
+        CloudScopeFixture? cloud = null;
         var gate = new object();
         using var stop = new CancellationTokenSource();
         var server = new PipeHost(true, (request, _) =>
@@ -69,7 +70,13 @@ internal static class ScopeFixture
             {
                 lock (gate)
                 {
-                    if (step is "write" or "reopen" or "auto-tests" or "target-tests")
+                    if (step == "cloud")
+                    {
+                        cloud = new CloudScopeFixture(temporary.CreateSubdirectory("cloud").FullName);
+                        service = cloud.Service;
+                    }
+                    else if (step.StartsWith("cloud-", StringComparison.Ordinal)) cloud!.Step(step);
+                    else if (step is "write" or "reopen" or "auto-tests" or "target-tests")
                     {
                         authorized?.Dispose();
                         // The fake providers reuse record IDs, so only a restart shares a store.
@@ -105,6 +112,7 @@ internal static class ScopeFixture
             stop.Cancel();
             running.GetAwaiter().GetResult();
             authorized?.Dispose();
+            cloud?.Dispose();
             temporary.Delete(true);
             window.Close();
         }
@@ -201,6 +209,20 @@ internal static class ScopeFixture
 
         private void SelectSources(string step)
         {
+            if (step == "default")
+            {
+                // Exercise legacy grants after a provider replaces one calendar in the same account.
+                var originals = owner.Access.Available.Where(s => s.IsDefault).ToArray();
+                owner.Permissions.Apply(originals, false, true, originals.Select(s => s.Id).ToArray());
+                return;
+            }
+            if (step == "other-write")
+            {
+                // An older saved grant can target a single non-default Outlook folder.
+                var sources = owner.Access.Available.ToArray();
+                owner.Permissions.Apply(sources, false, true, sources.Where(s => !s.IsDefault).Select(s => s.Id).ToArray());
+                return;
+            }
             var dialog = new AccessWindow(owner.Permissions);
             bool grantDeletion = step is "manual-delete" or "auto-delete";
             foreach (CheckBox choice in dialog.Choices.Children)
@@ -209,8 +231,7 @@ internal static class ScopeFixture
                 bool sibling = !source.IsDefault;
                 choice.IsChecked = step == "peer" ? sibling : !sibling || step != "default";
                 var write = dialog.WriteChoices.Children.OfType<CheckBox>().Single(box => (string)box.Tag == source.Id);
-                write.IsChecked = choice.IsChecked == true && (step == "other-write" ? sibling :
-                    !sibling || step == "pair-write" || grantDeletion);
+                write.IsChecked = choice.IsChecked == true && (!sibling || step == "pair-write" || grantDeletion);
                 var delete = dialog.DeleteChoices.Children.OfType<CheckBox>().Single(box => (string)box.Tag == source.Id);
                 delete.IsChecked = grantDeletion && !sibling;
             }

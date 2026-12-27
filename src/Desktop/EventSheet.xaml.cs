@@ -56,7 +56,8 @@ internal partial class EventSheet : Window
     private bool New => appointment == null;
     private static Visibility Visible(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
 
-    internal EventSheet(EditorSession? session, EditorRequest request, Appointment? appointment, IReadOnlyList<Appointment> events)
+    internal EventSheet(EditorSession? session, EditorRequest request, Appointment? appointment,
+        IReadOnlyList<Appointment> events, bool? dark = null)
     {
         this.session = session;
         this.appointment = appointment;
@@ -97,6 +98,7 @@ internal partial class EventSheet : Window
         }
         baseline = original.Data;
         InitializeComponent();
+        MacFrame.EditorTheme(this, dark ?? Palette.SystemDark);
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 18);
         MaxWidth = Math.Max(MinWidth, SystemParameters.WorkArea.Width - 18);
         alarms = [First, Second, Third];
@@ -145,7 +147,7 @@ internal partial class EventSheet : Window
         Closing += BeforeClose;
         Closed += (_, _) => { draftTimer.Stop(); lifetime.Cancel(); lifetime.Dispose(); };
         PreviewKeyDown += KeyPressed;
-        ShowForm(New);
+        ShowForm(New || request.StartEditing && canEdit && request.Revision == appointment?.Revision);
         if (appointment != null && canEdit && request.Revision == appointment.Revision &&
             request is { Day: { } date, Duration: { } length } && length >= TimeSpan.Zero &&
             request.AllDay == appointment.AllDay &&
@@ -243,8 +245,8 @@ internal partial class EventSheet : Window
         repeat.Zone = EditZone();
         repeat.Set(baseline.Options?.Repeat);
         Repeat.IsEnabled = remote?.Recurring != true || series;
-        ThisOne.Background = series ? Brushes.Transparent : Brushes.White;
-        Entire.Background = series ? Brushes.White : Brushes.Transparent;
+        ThisOne.Background = series ? Brushes.Transparent : (Brush)FindResource("RemGroup");
+        Entire.Background = series ? (Brush)FindResource("RemGroup") : Brushes.Transparent;
         Scope.Visibility = ScopeHint.Visibility = Visible(remote?.SeriesMaster != null);
         ScopeHint.Text = series ? "从首次发生日开始修改。保留已单独改期和取消的日期。" :
             "这里只改选中的一次。要调整重复条件，请选择「整个系列」。";

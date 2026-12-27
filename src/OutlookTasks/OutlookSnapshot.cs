@@ -25,6 +25,9 @@ public sealed class OutlookTaskFolder
     }
 
     internal FolderKey Key { get; }
+    public string AccountLabel => Key.Account;
+    public string AccessAccountId => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+        $"WindowsCalendar.outlook.account.v1\0{Key.Account}\0{Key.StoreId}")).AsSpan(0, 16));
     public bool CanMoveTo(OutlookTaskFolder other) => Key.Account == other.Key.Account &&
         Key.StoreId == other.Key.StoreId && Key.EntryId != other.Key.EntryId;
     public string Identity => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(

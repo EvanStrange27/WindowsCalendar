@@ -99,7 +99,7 @@
           </Expander>
         </StackPanel>
         <TextBlock Style="{StaticResource ConnectionHint}" Margin="0,12,0,0"
-                   Text="登录会话由当前 Windows 用户加密保存。Apple 账户密码仅用于本机 PyiCloud 登录。可在自动化权限中单独授权助手只读访问。"/>
+                   Text="登录会话由当前 Windows 用户加密保存。Apple 账户密码仅用于本机 PyiCloud 登录。在自动化权限中可按账户分别授权提醒事项和备忘录的查询、修改与删除。"/>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>
