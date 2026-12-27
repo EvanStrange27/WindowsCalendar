@@ -18,6 +18,9 @@ import wc_read as read
 import wc_session as session
 import wc_write as write
 import wc_notes as notes
+import wc_note_document as nd
+import wc_note_objects as objects
+import wc_structured_notes as structured
 from pyicloud.services.notes.encoding import encode_new_note, replace_inline_note_text, validate_rich_document
 from pyicloud.services.notes.models.rich import NoteParagraph, NoteTextRun, RichNoteBody
 from pyicloud.services.notes.service import NotesService
@@ -475,6 +478,162 @@ class TestNotes(unittest.TestCase):
                      ReplicaIDToNotesVersionDataEncrypted=encrypted(b"replica"))
         rec.recordName, rec.recordChangeTag = "private-record", "start"
         return rec
+
+    def test_styled_phone_round_trip(self):
+        from copy import deepcopy
+        rec = self.device_record(body="看书📚\n第二段\n\n第三段", rich=True)
+        raw = rec.fields.get_value("TextDataEncrypted")
+        original = nd._document(raw)
+        last = original.document.note.attribute_run[-1]
+        last.link = "https://example.org/notes"
+        last.underlined = 1
+        last.font.font_name = "Arial"
+        last.font.point_size = 19
+        last.color.red, last.color.alpha = 0.3, 1
+        last.highlight_color = 2
+        raw = gzip.compress(original.SerializeToString())
+        page = nd.read(raw, "unit", "fixture", "晨间")
+        updated = deepcopy(page.lines)
+        updated[0]["runs"][0]["text"] = "一起看书📚"
+        updated[1].update(kind=103, done=True, indent=1)
+        encoded = nd.encode(page, "上午", updated, {})
+        result = nd.read(encoded, "unit", "fixture", "上午")
+        self.assertEqual(result.lines, updated)
+        self.assertEqual(result.proto.document.note.attribute_run[-1], last)
+        self.assertEqual(result.proto.document.note.attribute_run[1].font_weight, 1)
+        self.assertEqual(result.proto.document.note.attribute_run[1].paragraph_style.paragraph_uuid,
+                         original.document.note.attribute_run[1].paragraph_style.paragraph_uuid)
+        def checkbox(doc):
+            return next(r.paragraph_style.checklist for r in doc.proto.document.note.attribute_run
+                        if r.paragraph_style.HasField("checklist"))
+        before = checkbox(result)
+        again = deepcopy(updated)
+        again[1]["done"] = False
+        final = nd.read(nd.encode(result, "上午", again, {}), "unit", "fixture", "上午")
+        self.assertTrue(before.done)
+        self.assertFalse(final.lines[1]["done"])
+        self.assertEqual(checkbox(final).uuid, before.uuid)
+        self.assertNotEqual(final.proto.document.note.timestamp, result.proto.document.note.timestamp)
+        self.assertEqual(final.proto.document.note.note_text, result.proto.document.note.note_text)
+
+    def test_rich_line_boundaries(self):
+        from copy import deepcopy
+        for text in ("", "\n", "\n\n", "示例\n", "中文🙂\n\n空白段\n", "表情🙂\t📙"):
+            with self.subTest(text=text):
+                lines = [nd.plain_line(t) for t in text.split("\n")]
+                lines[-1].update(kind=103, done=False)
+                page = nd.empty("清单")
+                saved = nd.read(nd.encode(page, "清单", lines, {}, True), "unit", "fixture", "清单")
+                self.assertEqual(nd.content(saved.lines), text)
+                self.assertEqual(saved.lines, lines)
+                edited = deepcopy(lines)
+                edited[-1]["done"] = True
+                again = nd.read(nd.encode(saved, "清单", edited, {}), "unit", "fixture", "清单")
+                self.assertEqual(again.lines, edited)
+
+    def test_rich_phone_capabilities(self):
+        rec = self.device_record(rich=True)
+        with patch.object(self.service, "_lookup_note_record", return_value=rec), \
+                patch.object(self.service, "_folder_name", return_value=None), \
+                patch.object(self.service, "_verify_note_source_folder"):
+            row = self.request("open", structured=True)["selected"]
+            self.assertTrue(row["editable"] and row["movable"])
+            self.assertEqual(1, row["paper"]["lines"][0]["runs"][0]["marks"])
+            self.assertNotIn("private-record", json.dumps(row))
+            rec.fields["TextDataEncrypted"] = rec.fields["SnippetEncrypted"]
+            row = self.request("open", structured=True)["selected"]
+            self.assertFalse(row["editable"])
+            self.assertTrue(row["movable"])
+            self.assertEqual("history", row["issue"])
+            rec.publicPermission = "READ_ONLY"
+            row = self.request("open", structured=True)["selected"]
+            self.assertFalse(row.get("movable") or row["editable"])
+            with self.assertRaises(session.Failure):
+                self.request("trash", structured=True)
+            self.assertFalse(self.session.sent)
+
+    def test_table_and_media_payloads(self):
+        from pyicloud.services.notes import table_encoding as tables
+        cells = [["物品", "件数"], ["帽子👒", "1"]]
+        tab = dict(kind="table", key=uuid4().hex, cells=cells)
+        file = dict(kind="file", key=uuid4().hex, name="test.txt", data=objects.b64(b"fiction"))
+        lines = [nd.plain_line(nd.OBJECT) for _ in range(2)]
+        for line, item in zip(lines, [tab, file]):
+            line["runs"][0]["piece"] = item["key"]
+        clean, values = nd.normalize(dict(lines=lines, objects=[tab, file]), nd.content(lines))
+        page = nd.empty("记录")
+        links, ops, uploads = objects.prepare(page, [], "fixture", values, 10000)
+        self.assertEqual(list(uploads.values()), [b"fiction"])
+        self.assertEqual([o["record"]["recordType"] for o in ops], ["Attachment", "Media", "Attachment"])
+        raw = base64.b64decode(ops[0]["record"]["fields"]["MergeableDataEncrypted"]["value"])
+        cells[1][1] = "10"
+        cells.append(["雨伞", "1"])
+        changed = base64.b64decode(objects.table_edit(raw, cells))
+        self.assertEqual(tables.table_cells(changed), tuple(map(tuple, cells)))
+        self.assertEqual(tables.table_cells(raw)[1][1], "1")
+        saved = nd.read(nd.encode(page, "记录", clean, links, True), "unit", "fixture", "记录")
+        self.assertEqual(list(saved.links.values()), list(links.values()))
+        with self.assertRaises(session.Failure):
+            nd.normalize(dict(lines=lines, objects=[file, tab]), nd.content(lines))
+        with self.assertRaises(session.Failure):
+            nd.normalize(dict(lines=[nd.plain_line(nd.OBJECT)], objects=[]), nd.OBJECT)
+        with self.assertRaises(session.Failure):
+            objects.prepare(page, [], "fixture", [dict(file, name="../bad.txt")], 10000)
+        with self.assertRaisesRegex(session.Failure, "conflict"):
+            objects.prepare(page, [], "fixture", [dict(file, version=uuid4().hex)], 10000)
+
+    def test_note_asset_requires_receipt_and_one_matching_reservation(self):
+        raw = b"sample"
+        receipt = dict(fileChecksum="test", referenceChecksum="test", wrappingKey="test", size=len(raw))
+        token = dict(tokens=[dict(url="https://fixture.icloud-content.com.cn/object")])
+        client = self.service.raw._client
+        with patch.object(client, "raw_post", return_value=token), patch.object(structured.requests, "post") as send:
+            res = send.return_value.__enter__.return_value
+            res.status_code = 200
+            res.json.return_value = dict(singleFile=receipt)
+            with self.assertRaisesRegex(session.Failure, "incomplete"):
+                structured._upload(client, "new", raw)
+            receipt["receipt"] = "single"
+            self.assertEqual(receipt, structured._upload(client, "new", raw))
+            self.assertFalse(send.call_args.kwargs["allow_redirects"])
+            self.assertEqual({"Content-Type": "application/octet-stream"}, send.call_args.kwargs["headers"])
+            token['tokens'][0]['url'] = "https://example.org/bad"
+            with self.assertRaisesRegex(session.Failure, "blocked"):
+                structured._upload(client, "new", raw)
+            self.assertEqual(2, send.call_count)
+
+        upload = SimpleNamespace(method="POST", url=self.root + session.NOTES_DB + "assets/upload", body=json.dumps(
+            dict(tokens=[dict(recordType="Media", fieldName="Asset", recordName="new")], zoneID=objects.ZONE)))
+        modify = SimpleNamespace(method="POST", url=self.root + session.NOTES_DB + "records/modify")
+        with patch.object(client._http, "_send_mutation_once") as adapter:
+            with notes.one_write(self.service, self.session, {"new"}):
+                with self.assertRaisesRegex(session.Failure, "blocked"):
+                    client._http._send_mutation_once(None, modify, {})
+                client._http._send_mutation_once(None, upload, {})
+                with self.assertRaisesRegex(session.Failure, "blocked"):
+                    client._http._send_mutation_once(None, upload, {})
+                client._http._send_mutation_once(None, modify, {})
+                with self.assertRaisesRegex(session.Failure, "replay"):
+                    client._http._send_mutation_once(None, modify, {})
+            self.assertEqual(2, adapter.call_count)
+
+    def test_atomic_ack(self):
+        ops = [objects.operation("Note", "note", "folder", {}, "previous"),
+               objects.operation("Attachment", "child", "note", {})]
+        receipts = [dict(recordName=r["record"]["recordName"], recordType=r["record"]["recordType"],
+                         recordChangeTag="next") for r in ops]
+        def post(path, payload, **kwargs):
+            self.assertTrue(payload["atomic"] and kwargs["require_no_retry"] and not kwargs["allow_redirects"])
+            self.assertEqual("/records/modify", path)
+            self.session.sent = True
+            return dict(records=receipts)
+        with patch.object(self.service.raw._client, "raw_post", side_effect=post):
+            versions = structured._send(self.service, self.session, notes.one_write, ops, {})
+            self.assertEqual(versions["child"], "next")
+            self.session.sent = False
+            receipts.pop()
+            with self.assertRaisesRegex(session.Failure, "uncertain"):
+                structured._send(self.service, self.session, notes.one_write, ops, {})
 
     def test_native_edit_roundtrip(self):
         from wc_native_note import _document, _edit, inspect

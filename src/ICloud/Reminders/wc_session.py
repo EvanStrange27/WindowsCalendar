@@ -102,7 +102,7 @@ def asset_url(url):
     return url
 
 
-def allowed(method, url, region, *, login=False, root=None, write=False, legacy=None, notes=False):
+def allowed(method, url, region, *, login=False, root=None, write=False, legacy=None, notes=False, note_asset=False):
     target = safe_url(url)
     host, path = target.hostname, target.path
     if login and host == "idmsa.apple.com" and path.startswith("/appleauth/auth"):
@@ -126,7 +126,7 @@ def allowed(method, url, region, *, login=False, root=None, write=False, legacy=
         return False
     if notes:
         return path in (NOTES_DB + "changes/zone", NOTES_DB + "records/query", NOTES_DB + "records/lookup") or (
-            write and path == NOTES_DB + "records/modify")
+            write and (path == NOTES_DB + "records/modify" or note_asset and path == NOTES_DB + "assets/upload"))
     return path in (DB + "changes/zone", DB + "records/query", DB + "records/lookup", DB + "zones/list") or (
         write and path in (DB + "records/modify", DB + "assets/upload"))
 

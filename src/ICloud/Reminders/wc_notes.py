@@ -236,19 +236,31 @@ def text_change(before, after):
 
 
 @contextmanager
-def one_write(service, session):
+def one_write(service, session, media=()):
     # pyicloud 2026.12.4 sends mutations directly via its pinned adapter, bypassing Session.send.
     # Check the prepared URL and mark submission at that boundary. There is never a redirect or retry.
     client = service.raw._client._http
     send = client._send_mutation_once
+    reservations = set(media)
 
     def checked(adapter, request, settings):
         require(not session.sent, "replay")
-        require(urlsplit(request.url).path == NOTES_DB + "records/modify" and
-                allowed(request.method, request.url, session.region, root=session.root, write=True, notes=True),
-                "blocked")
+        path = urlsplit(request.url).path
+        asset = path == NOTES_DB + "assets/upload"
+        require((asset or path == NOTES_DB + "records/modify") and
+                allowed(request.method, request.url, session.region, root=session.root, write=True,
+                        notes=True, note_asset=asset), "blocked")
         settings["verify"] = True
-        session.sent = True
+        if asset:
+            data = json.loads(request.body)
+            item, = data["tokens"]
+            key = item["recordName"]
+            require(key in reservations and item == dict(recordType="Media", fieldName="Asset", recordName=key)
+                    and data.get("zoneID") == dict(zoneName="Notes"), "blocked")
+            reservations.remove(key)
+        else:
+            require(not reservations, "blocked")
+            session.sent = True
         return send(adapter, request, settings)
 
     with patch.object(client, "_send_mutation_once", checked):
@@ -260,7 +272,11 @@ def execute(service, session, handles, query):
     action = query["action"]
     if action == "browse":
         return catalog(service, handles)
-    require(action in WRITES or action == "open")
+    require(action in WRITES or action in ("open", "asset"))
+    if action == "asset" or query.get("structured") and action != "createFolder":
+        from wc_structured_notes import execute as structured
+        return structured(service, session, handles, query, summary, one_write)
+    require(not query.get("paper"), "input")
     if action == "createFolder":
         label = query.get("title")
         require(isinstance(label, str) and 0 < len(label) <= 64 and label.strip() == label and

@@ -19,7 +19,7 @@ try {
     # The standalone login probe is outside the product. Keep the source archive and its verifier in sync.
     $paths = git ls-tree -r --name-only HEAD | Where-Object { !$_.StartsWith('probes/icloud-reminders/', [StringComparison]::Ordinal) }
     foreach ($path in $paths) {
-        if ($path -cnotmatch '^(?:\.gitignore|\.gitattributes|AGENTS\.md|GLOSSARY\.md|README\.md|global\.json|Directory\.Build\.props|WindowsCalendar\.slnx|src/ICloud/Reminders/(?:bridge|wc_read|wc_sections|wc_session|wc_rules|wc_notes|wc_native_note|wc_write)\.py|tests/ICloud.Tests/Reminders/test_worker\.py|(?:contracts|docs|scripts|src|tests|third-party)/[A-Za-z0-9_./-]+(?:\.(?:cs|csproj|xaml|json|ps1|md|html|cjs|mjs|txt|LICENSE)|/LICENSE))$' -or
+        if ($path -cnotmatch '^(?:\.gitignore|\.gitattributes|AGENTS\.md|GLOSSARY\.md|README\.md|global\.json|Directory\.Build\.props|WindowsCalendar\.slnx|src/ICloud/Reminders/(?:bridge|wc_read|wc_sections|wc_session|wc_rules|wc_notes|wc_native_note|wc_structured_notes|wc_note_objects|wc_note_document|wc_write)\.py|tests/ICloud.Tests/Reminders/test_worker\.py|(?:contracts|docs|scripts|src|tests|third-party)/[A-Za-z0-9_./-]+(?:\.(?:cs|csproj|xaml|json|ps1|md|html|cjs|mjs|txt|LICENSE)|/LICENSE))$' -or
             $path -match '(?:^|/)(?:bin|obj|private|secrets|logs)/|\.secrets\.|\.local\.') {
             throw "Unreviewed source path $path"
         }

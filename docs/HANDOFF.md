@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.30 · 结构化备忘录后台。** 接续 `81fe827`。桌面专用结构化请求保留原生段落、文字样式、编辑历史和关联对象，以一个版本受限的原子批次提交。移动和移入最近删除仅更新归属。固定版 Python 环境运行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 45 项。默认账户唯一临时笔记的格式、清单、表格、图片、文件已实测并复读，详见验收。`node scripts/Build-Docs.cjs` 生成离线版。接下来接入桌面控件、草稿和队列，修复快捷方式反馈，再更新应用验证，最后将该临时笔记移入最近删除。未修改旧笔记。
+
 **P6.30 · 置顶分组与最近同步。** 从 `fb3b027` 新开 `codex/p630-rich-notes`。核对 Git 分支和远端默认分支后一致。读取独立的私人置顶索引，打开、预览和写入回执保留置顶。时间来自该版本的成功核对。运行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 39 项，`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录>` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1366 项，`node scripts/Build-Docs.cjs` 生成离线版。默认账户只读核对结果见验收。接下来实现原生样式、清单、表格及媒体的往返，尚未写入真实测试笔记或更新预览。
 
 **v0.1.4 · 正式版准备。** 接续 `4d90708`，汇总 P6.23 至 P6.29。用 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote` 和 GitHub Releases API 核对工作分支领先 main 38 个提交，远端没有同名版本。核对发布公钥、源码范围并更新版本与说明，运行 `node scripts/Build-Docs.cjs`。按本次要求跳过测试。下一步快进 main，创建带注释的标签，在 Windows 本机构建、签署清单并上传五件资产。
