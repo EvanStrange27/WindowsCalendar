@@ -27,6 +27,7 @@ internal partial class ReminderEditor : Window
     private string? back;
     private string originalTags = "";
     private bool loading, saving, issue, allowClose;
+    private readonly RepeatPicker repeat;
     private bool Editable => target.Writable && current?.Editable != false;
     internal bool Dirty => !original.SequenceEqual(State());
     internal bool SavingChanges => saving;
@@ -47,7 +48,7 @@ internal partial class ReminderEditor : Window
         Closed += (_, _) => { closing.Cancel(); closing.Dispose(); };
         PreviewKeyDown += async (_, e) =>
         {
-            if (e.Key == Key.Escape && !Due.IsDropDownOpen && !Lists.IsDropDownOpen && !Priority.IsDropDownOpen)
+            if (e.Key == Key.Escape && !Due.IsDropDownOpen && !Lists.IsDropDownOpen && !Priority.IsDropDownOpen && !Repeat.IsDropDownOpen)
             {
                 e.Handled = true;
                 Cancel();
@@ -68,9 +69,12 @@ internal partial class ReminderEditor : Window
         Subtasks.Click += (_, _) => ExpandChildren(ChildArea.Visibility == Visibility.Collapsed);
         CreateSubtask.Click += async (_, _) => await NavigateAsync(null);
         Lists.SelectionChanged += (_, _) => SetListColor();
-        Repeat.SelectionChanged += (_, _) =>
+        repeat = new RepeatPicker(Repeat, true, () => (Due.SelectedDate ?? DateTime.Today, UseTime.IsChecked != true));
+        repeat.Changed += () =>
         {
-            if (!loading && Repeat.IsEnabled && Repeat.SelectedIndex > 0) UseDate.IsChecked = true;
+            if (loading || !Repeat.IsEnabled || repeat.Value == null) return;
+            UseDate.IsChecked = true;
+            if (repeat.Value.StartsWith("FREQ=HOURLY")) UseTime.IsChecked = true;
         };
         PickImage.Click += (_, _) => AddImage();
         RemoveImage.Click += (_, _) => SetImage(null, null);
@@ -104,9 +108,8 @@ internal partial class ReminderEditor : Window
         UrlInput.IsReadOnly = !editing || item?.CanUrl == false;
         UrlInput.Text = data?.Url ?? "";
         UrlInput.Tag = item?.CanUrl == false ? "请在 Apple 设备查看附件" : "URL";
-        Repeat.ItemsSource = item is { Recurring: true, Repeat: null } ? new[] { "自定" } : new[] { "永不", "每天", "每周", "每月", "每年" };
-        Repeat.SelectedIndex = item?.Repeat ?? 0;
-        Repeat.IsEnabled = changeSchedule && cloud && item?.Completed != true;
+        repeat.Set(data?.Repeat, item is { Recurring: true, Repeat: null });
+        Repeat.IsEnabled = changeSchedule && cloud && item?.Completed != true && item is not { Recurring: true, Repeat: null };
         UseDate.IsEnabled = UseTime.IsEnabled = Due.IsEnabled = At.IsEnabled = changeSchedule;
         var date = data?.DueDate?.ToDateTime(TimeOnly.MinValue);
         var clock = ReminderFields.Clock(data);
@@ -174,6 +177,8 @@ internal partial class ReminderEditor : Window
         if (!editing) ShowNotice(!target.Account.Live ? ReminderInfo.Message(target.Account.Error) :
             batch.Backend == "legacy" ? "可在「连接 iCloud 提醒事项」中为旧版清单启用编辑。" : item?.Recurring == true ? "重复提醒事项请在 Apple 设备上编辑。" :
             "包含暂不支持修改的设置，内容已保留。", !target.Account.Live);
+        else if (item is { Recurring: true, Repeat: null })
+            ShowNotice("此项目包含未识别的重复条件。可以编辑标题和备注，重复条件将保留。");
         else if (!changeSchedule) ShowNotice("包含其他闹钟或未确认的设置，日期与时间仅供查看。");
         UpdateOptions();
         Scroll.ScrollToHome();
@@ -184,7 +189,7 @@ internal partial class ReminderEditor : Window
     private object?[] State() =>
         [TitleInput.Text, NotesInput.Text, UrlInput.Text, UseDate.IsChecked, Due.SelectedDate, UseTime.IsChecked,
          At.Text, Urgent.IsChecked, Flag.IsChecked, Priority.SelectedValue, Lists.SelectedItem, TagsInput.Text,
-         UsePlace.IsChecked, PlaceName.Text, Latitude.Text, Longitude.Text, Radius.Text, Proximity.SelectedIndex, Repeat.SelectedIndex, image];
+         UsePlace.IsChecked, PlaceName.Text, Latitude.Text, Longitude.Text, Radius.Text, Proximity.SelectedIndex, repeat.Value, image];
 
     private void OptionsChanged(object sender, RoutedEventArgs e)
     {
@@ -193,7 +198,7 @@ internal partial class ReminderEditor : Window
         if (sender == UseDate && UseDate.IsChecked != true)
         {
             UseTime.IsChecked = Urgent.IsChecked = false;
-            if (Repeat.IsEnabled) Repeat.SelectedIndex = 0;
+            if (Repeat.IsEnabled) repeat.Set(null);
         }
         if (sender == UseTime && UseTime.IsChecked != true) Urgent.IsChecked = false;
         if (Urgent.IsChecked == true) UseTime.IsChecked = true;
@@ -320,11 +325,10 @@ internal partial class ReminderEditor : Window
             TagsInput.Text == originalTags && current != null ? current.Tags : ReminderFields.SplitTags(TagsInput.Text),
             location, image);
         var changes = values.Changes(current);
-        if (Repeat.IsEnabled && Repeat.SelectedIndex != (current?.Repeat ?? 0))
-        {
-            if (Repeat.SelectedIndex > 0 && date == null) throw new ReminderException("date");
-            changes["repeat"] = Repeat.SelectedIndex;
-        }
+        if (Repeat.IsEnabled && repeat.Value != null &&
+            (date == null || repeat.Value.StartsWith("FREQ=HOURLY") && time == null))
+            throw new ReminderException("date");
+        if (Repeat.IsEnabled && repeat.Value != current?.Repeat) changes["repeat"] = repeat.Value;
         if (changes.Count == 0) return null;
         return current != null ? ReminderChange.Edit(current, changes) :
             ReminderChange.Create(selectedList.List.Id, changes, parent);

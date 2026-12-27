@@ -11,6 +11,7 @@ from pyicloud.common.cloudkit import CKErrorItem, CKRecord, CKTombstoneRecord
 from pyicloud.services.reminders._protocol import _as_record_name, _ref_name
 from wc_session import Failure, asset_url
 from wc_sections import read_document
+import wc_rules
 
 TYPES = ["List", "ListSection", "Reminder", "Alarm", "AlarmTrigger", "Hashtag", "Attachment", "RecurrenceRule"]
 MAX_RECORDS = 50000
@@ -177,25 +178,12 @@ class CloudSnapshot:
                 pairs.append((alarm, triggers[0]))
         return pairs
 
-    def simple_repeat(self, item):
+    def repeat_rule(self, item):
         rules = self.linked(item.recurrence_rule_ids, "RecurrenceRule", item.id)
-        if not item.recurrence_rule_ids:
-            return 0, rules
-        if len(rules) == len(item.recurrence_rule_ids) == 1 and rules[0].recordChangeTag:
+        if len(rules) == len(item.recurrence_rule_ids) == 1:
             rule = rules[0]
-            selectors = {"DaysOfTheWeek", "DaysOfTheMonth", "MonthsOfTheYear", "WeeksOfTheYear",
-                         "DaysOfTheYear", "SetPositions"}
-            known = selectors | {"Reminder", "Frequency", "Interval", "OccurrenceCount", "FirstDayOfTheWeek",
-                                 "Imported", "Deleted", "ResolutionTokenMap", "CreationDate", "LastModifiedDate"}
-            if not set(rule.fields) - known and (not rule.parent or rule.parent.recordName == item.id):
-                try:
-                    parsed = self.service._mapper.record_to_recurrence_rule(rule)
-                except (ValueError, TypeError, KeyError):
-                    return None, rules
-                if (not parsed.frequency_invalid and parsed.interval == 1 and parsed.occurrence_count == 0 and
-                        not any((parsed.days_of_the_week, parsed.days_of_the_month, parsed.months_of_the_year,
-                                 parsed.weeks_of_the_year, parsed.days_of_the_year, parsed.set_positions))):
-                    return int(parsed.frequency) + 1, rules
+            if not rule.parent or rule.parent.recordName == item.id:
+                return wc_rules.describe(rule), rules
         return None, rules
 
     def row(self, key, item):
@@ -216,17 +204,19 @@ class CloudSnapshot:
             loc = locations[0]
             location = {"name": loc.title or loc.address, "lat": loc.latitude, "lon": loc.longitude,
                         "radius": loc.radius, "leaving": int(loc.proximity) == 2}
-        repeat, rules = self.simple_repeat(item)
+        repeat, rules = self.repeat_rule(item)
         linked = tags + rules + attachments + [record for pair in alarms for record in pair]
         section_id = self.memberships.get((item.list_id, item.id))
         section = self.sections[item.list_id].get(section_id)
         version = opaque(item.record_change_tag, section_id, section.recordChangeTag if section else None,
                          self.documents[item.list_id] is not None, sorted((r.recordName, r.recordChangeTag) for r in linked),
                          sorted(self.children.get(item.id, [])))
-        # Complex records stay readable. Opaque alarm/attachment payloads are never rewritten.
+        # The text lives on the reminder. Unknown recurrence data blocks scheduling,
+        # not a conditional title or notes update that never touches the linked rule.
+        known = repeat is not None or not item.recurrence_rule_ids
         simple = (item.record_change_tag and not item.undecodable_text_fields and
-                  repeat is not None and not self.records[item.id].fields.get_value("AssignmentIDs"))
-        schedule_safe = (len(alarms) == len(item.alarm_ids) and kinds.count("Date") <= 1 and
+                  not self.records[item.id].fields.get_value("AssignmentIDs"))
+        schedule_safe = (known and len(alarms) == len(item.alarm_ids) and kinds.count("Date") <= 1 and
                          not item.early_reminders and (not item.start_date or item.start_date == item.due_date))
         return dict(id=key, sourceId=self.key(item.list_id), title=item.title or "无标题",
                     sectionId=section_id if section else None,
@@ -237,9 +227,9 @@ class CloudSnapshot:
                     tags=tag_names, parentId=self.key(item.parent_reminder_id) if item.parent_reminder_id else None,
                     url=urls[0] if urls else "", imageCount=len(images), location=location,
                     messaging=any(kind in ("Messaging", "Message", "Communication") for kind in kinds),
-                    editable=bool(simple), canSchedule=bool(schedule_safe), canUrgent=bool(self.person and flags[0] is not None),
+                    editable=bool(simple), canSchedule=bool(schedule_safe), canUrgent=bool(known and self.person and flags[0] is not None),
                     canTags=len(tags) == len(item.hashtag_ids), canUrl=len(urls) <= 1 and len(attachments) == len(item.attachment_ids),
-                    canLocation=len(locations) <= 1 and len(alarms) == len(item.alarm_ids),
+                    canLocation=known and len(locations) <= 1 and len(alarms) == len(item.alarm_ids),
                     repeat=repeat, recurring=bool(item.recurrence_rule_ids), hasChildren=bool(self.children.get(item.id)))
 
     def list_members(self, record):

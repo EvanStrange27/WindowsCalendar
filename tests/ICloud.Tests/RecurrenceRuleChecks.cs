@@ -72,7 +72,22 @@ internal static class RecurrenceRuleChecks
             "Never truncate to the caller limit");
         check(Read("FREQ=YEARLY;INTERVAL=2147483647", new DateTime(9999, 12, 31), until: DateTime.MaxValue)!
             .Count == 1, "Large interval cannot overflow into a new period");
-        foreach (var bad in new[] { "", "FREQ=HOURLY", "FREQ=DAILY;COUNT=-1", "FREQ=DAILY;COUNT=0",
+        var firstMonday = new DateTime(2024, 1, 1);
+        check(Read("FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO;COUNT=3", firstMonday, until: new DateTime(2026, 2, 1), allDay: true)!
+            .SequenceEqual([firstMonday, new DateTime(2024, 12, 30), new DateTime(2025, 12, 29)]),
+            "Numbered weeks extend into the preceding calendar year");
+        check(Read("FREQ=YEARLY;BYYEARDAY=1,-1;COUNT=3", firstMonday, until: new DateTime(2026, 1, 1), allDay: true)!
+            .SequenceEqual([firstMonday, new DateTime(2024, 12, 31), new DateTime(2025, 1, 1)]),
+            "Forward and reverse day of year cross a leap day");
+        check(Read("FREQ=DAILY;BYHOUR=17,9;BYMINUTE=0,15;COUNT=4")!.SequenceEqual(
+            [start, start.AddHours(7).AddMinutes(45), start.AddHours(8), start.AddDays(1).AddMinutes(-15)]),
+            "Time selectors are sorted, combined and clipped at DTSTART");
+        check(Read("FREQ=DAILY;BYHOUR=6,9;BYSETPOS=-1;COUNT=2")!.SequenceEqual([start, start.AddDays(1)]),
+            "BYSETPOS is applied after time expansion");
+        check(Read("FREQ=DAILY;BYSECOND=0", start.Date, allDay: true) == null &&
+            Read("FREQ=DAILY;BYMINUTE=15,60") == null, "No time selectors for dates or out of range times");
+        foreach (var bad in new[] { "FREQ=YEARLY;BYWEEKNO=1;BYDAY=1MO", "FREQ=MONTHLY;BYYEARDAY=1",
+            "FREQ=WEEKLY;BYWEEKNO=1", "", "FREQ=HOURLY", "FREQ=DAILY;COUNT=-1", "FREQ=DAILY;COUNT=0",
             "FREQ=DAILY;INTERVAL=0", "FREQ=DAILY;INTERVAL=999999999999", "FREQ=DAILY;FREQ=WEEKLY",
             "FREQ=DAILY;UNTIL=20300103T000000Z;COUNT=2", "FREQ=DAILY;UNTIL=20300103", "FREQ=WEEKLY;BYDAY=2TU",
             "FREQ=DAILY;UNTIL=20300229T000000Z", "FREQ=WEEKLY;BYMONTHDAY=1", "FREQ=WEEKLY;BYDAY=FR",

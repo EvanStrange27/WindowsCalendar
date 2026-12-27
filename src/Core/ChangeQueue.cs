@@ -74,7 +74,7 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
         }
         if (Options is { } options &&
             (options.TravelMinutes is < 1 or > 10080 || options.Repeat is { } rule &&
-                (rule.Length > 256 || rule.Any(char.IsControl)) ||
+                (rule.Length > 2048 || rule.Any(char.IsControl)) ||
             options.Url is { } url && (url.Length > 2048 || url.Any(char.IsControl) ||
                 !Uri.TryCreate(url, UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https") ||
                 link.UserInfo.Length != 0) ||

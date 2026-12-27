@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using WindowsCalendar.Core;
 
 namespace WindowsCalendar.ICloud;
@@ -73,7 +72,7 @@ internal static partial class EventDocument
             first = DateField(master.Fields, "DTSTART") ?? throw Invalid();
             length = EventLength(master.Fields, first, null) ?? throw Invalid();
             rule = One(master.Fields, "RRULE") ?? throw Invalid();
-            if (rule.Length > 256 || master.Fields.Any(l => l.Name == "RRULE" && l.Head.Contains(';'))) throw Invalid();
+            if (rule.Length > 2048 || master.Fields.Any(l => l.Name == "RRULE" && l.Head.Contains(';'))) throw Invalid();
             foreach (var field in master.Fields.Where(l => l.Name == "EXDATE"))
                 foreach (var value in field.Value.Split(','))
                 {
@@ -157,10 +156,11 @@ internal static partial class EventDocument
 
     internal static string CreateSeries(string uid, ItemData data, DateTimeOffset now)
     {
-        if (data.Options?.Repeat is not { } rule ||
-            !Regex.IsMatch(rule, @"\AFREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;INTERVAL=[1-9][0-9]{0,2})?\z"))
+        if (data.Options?.Repeat is not { } rule || data.When is not { } when ||
+            !TimeZoneInfo.TryFindSystemTimeZoneById(when.Zone, out var zone) ||
+            !RecurrenceRule.StartsOn(rule, when.Start.DateTime, when.AllDay, zone))
             throw new ChangeRejected("INVALID_INPUT");
-        var plain = Create(uid, data with { Options = (data.Options with { Repeat = null }).Compact() }, now);
-        return plain.Replace("\r\nEND:VEVENT", "\r\nRRULE:" + rule + "\r\nEND:VEVENT");
+        var plain = Create(uid, data with { Options = (data.Options with { Repeat = null }).Compact() }, now, allowZoned: true);
+        return plain.Replace("\r\nEND:VEVENT", "\r\n" + Fold("RRULE:" + rule) + "\r\nEND:VEVENT");
     }
 }

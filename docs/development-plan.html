@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.25 · 自定重复与复杂条件。</strong> 承接 <code>b838713</code>。新增共享的自定重复窗口，提醒事项可组合间隔、星期及序数、月份和日期、年内周次、年内第几天、匹配位置、次数及每小时。现有规则无法完整解析时只改独立字段，保留原规则。日历按本地或指定时区计算星期、周次、年内日期和时分秒组合，保留原 UTC 截止时刻。运行 <code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code>、同参数 <code>tests/Desktop.Tests</code>、<code>--render-reminders</code> 和 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>，499、784、22 项检查通过并查看自定重复渲染。未写真实账户。下一步接入日历系列规则调整与新建、详情页。</p>
 <p><strong>P6.25 · 空白区域按实际日期新建日程。</strong> 接续 <code>19296c1</code>。按月格、摘要实际标题、滚动日程列表和时间线绘图区解析鼠标日期。时间线额外记录 15 分钟粒度的起点。已分离窗口拖动阈值与双击入口。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 780 项。下一步扩展用户补充的复杂重复条件，接入日程表单与三个完整窗口，未执行真实写入。</p>
 <p><strong>P6.25 · 待办行、手动排序与统一菜单。</strong> 接续 <code>7fb78dd</code>。组件在一级菜单切换中、大和列表，支持选择、展开备注、横向工具栏、清单与空分区操作。手动排序预览插入位置，按可见分组持久化。本机菜单与托盘共用一套模板。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 773 项，追加 <code>--no-build -- --render-reminders</code> 核看隔离图，<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 20 项。未写真实账户。下一步按各日历视图解析日期，补完整窗口与预览机交互验证。</p>
 <p><strong>P6.25 · 账户级清单接入和列表操作。</strong> 接续 <code>884fedb</code>。新增账户默认接入个人清单，自动跟进新增清单，保留旧隐藏选择和独立的助手权限。新版私人清单增加创建、改名、建空分区与有条件删除。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 765 项，<code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code> 通过 491 项，隔离环境 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 19 项。通过经授权的 SSH 读取了三款 Mac 应用的窗口结构和控件尺寸。暂未向真实账户写入。下一步接入菜单、待办行和完整窗口。</p>
@@ -1162,7 +1163,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </li>
 <li><p><strong>分区</strong>　从新版私人库读取 ListSection 与清单的成员数据，按清单与原生标识分组。修改前重新核对所属列表、原分区与版本。只上传变更后的成员数据，连同新分区和清单版本一起原子提交。跨清单移动同时更新父引用、内联顺序和原分区归属。成员数据不完整时停止分区修改、移动与删除。旧版保留的本机分区不会自动上传。</p>
 </li>
-<li><p><strong>重复</strong>　仅在可以核对父项、版本及规则时支持每天、每周、每月和每年。要求有日期、间隔为一、无截止和附加条件。与原记录一次提交，回读关联规则。重复项不提供完成、删除或换清单，避免与设备生成下一次的行为冲突。</p>
+<li><p><strong>重复</strong>　在可以核对父项、版本及规则时支持按小时、天、周、月、年重复，指定间隔和次数，组合星期及序数、月份、月内日期、年内周次、年内日期和匹配位置。小时规则必须有时间。保留原有周起始约定。与原记录一次提交，回读关联规则。未能完整识别的规则不覆盖，标题和备注按独立字段修改。重复项不提供完成、删除或换清单，避免与设备生成下一次的行为冲突。</p>
 </li>
 <li><p><strong>闹钟</strong>　全天日期保持日历日，带时区的时间按本地显示，浮动时间保留墙上时刻。日期闹钟和关联的时间触发器共同校验。夏令时中不存在或重复的时刻不写入。紧急从实际资源的启用状态读取，校验和只用作缓存键。确认不了当前账户的闹钟身份时禁用紧急写入。普通截止时间、优先级与旗标均不推断紧急。</p>
 </li>
@@ -2254,6 +2255,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.25 · 自定重复与复杂条件</h4>
+<ul>
+<li><input checked="" disabled="" type="checkbox"> 隔离测试覆盖隔周多天、最后一个工作日、限定次数、跨年周次、多个时刻、时区和保留未知规则。已检查自定重复界面。</li>
+<li><input disabled="" type="checkbox"> 未用真实账户写入重复规则或触发提醒。</li>
+</ul>
 <h4>P6.25 · 空白区域按实际日期新建日程</h4>
 <ul>
 <li><input checked="" disabled="" type="checkbox"> 月历逐格、双栏右侧跨天和今天溢出、紧凑摘要、长日程续栏、滚动列表日期锚点均通过合成布局测试。</li>

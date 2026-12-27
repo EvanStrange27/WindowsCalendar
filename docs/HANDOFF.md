@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.25 · 自定重复与复杂条件。** 承接 `b838713`。新增共享的自定重复窗口，提醒事项可组合间隔、星期及序数、月份和日期、年内周次、年内第几天、匹配位置、次数及每小时。现有规则无法完整解析时只改独立字段，保留原规则。日历按本地或指定时区计算星期、周次、年内日期和时分秒组合，保留原 UTC 截止时刻。运行 `dotnet run --project tests/ICloud.Tests -c Debug --no-restore`、同参数 `tests/Desktop.Tests`、`--render-reminders` 和 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`，499、784、22 项检查通过并查看自定重复渲染。未写真实账户。下一步接入日历系列规则调整与新建、详情页。
+
 **P6.25 · 空白区域按实际日期新建日程。** 接续 `19296c1`。按月格、摘要实际标题、滚动日程列表和时间线绘图区解析鼠标日期。时间线额外记录 15 分钟粒度的起点。已分离窗口拖动阈值与双击入口。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 780 项。下一步扩展用户补充的复杂重复条件，接入日程表单与三个完整窗口，未执行真实写入。
 
 **P6.25 · 待办行、手动排序与统一菜单。** 接续 `7fb78dd`。组件在一级菜单切换中、大和列表，支持选择、展开备注、横向工具栏、清单与空分区操作。手动排序预览插入位置，按可见分组持久化。本机菜单与托盘共用一套模板。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 773 项，追加 `--no-build -- --render-reminders` 核看隔离图，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 20 项。未写真实账户。下一步按各日历视图解析日期，补完整窗口与预览机交互验证。

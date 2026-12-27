@@ -129,8 +129,22 @@ internal static partial class ReminderChecks
         check(editor.Lists.Items.Count == 2 && editor.Priority.Items.Count == 4 && editor.Urgent.IsChecked == true &&
             editor.Flag.IsChecked == true && editor.PickImage.IsEnabled && !editor.Messaging.IsEnabled,
             "Reminder-only fields, independent flag, urgency and four priority levels");
+        var rule = new RepeatEditor("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=13", DateTime.Today, true, true);
+        check(rule.Build() == "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=13", "Custom reminder preserves specific weekdays, interval and count");
+        rule.Frequency.SelectedIndex = 2;
+        rule.Ordinal.SelectedIndex = 2;
+        check(rule.Build() == "FREQ=MONTHLY;INTERVAL=2;BYDAY=2MO,2WE;COUNT=13", "Monthly weekday ordinals are stored explicitly");
+        if (path != null) Picture(path, "recurrence", (FrameworkElement)rule.Content, 428, 576);
+        rule.Close();
+        var calendarRule = new RepeatEditor("FREQ=MONTHLY;BYDAY=-1FR;COUNT=4", new DateTime(2031, 1, 31), true, false);
+        check(calendarRule.Build() == "FREQ=MONTHLY;BYDAY=-1FR;COUNT=4", "Calendar custom last weekday and end count");
+        calendarRule.Close();
+        const string limited = "FREQ=WEEKLY;BYDAY=TU;BYMONTH=1,2;BYHOUR=9,17;BYMINUTE=0;UNTIL=20300201T095959Z";
+        var utcRule = new RepeatEditor(limited, new DateTime(2030, 1, 1, 9, 0, 0), false, false, TimeZoneInfo.Utc);
+        check(utcRule.Build() == limited, "Weekly month filter, multiple times and exact UTC boundary survive reopen");
+        utcRule.Close();
         editor.Repeat.SelectedIndex = 2;
-        check(editor.BuildChange()?.Patch is { Count: 1 } repeat && Equals(repeat["repeat"], 2),
+        check(editor.BuildChange()?.Patch is { Count: 1 } repeat && Equals(repeat["repeat"], "FREQ=WEEKLY"),
             "Simple weekly recurrence does not rewrite notes, dates or alarms");
         editor.Repeat.SelectedIndex = 0;
         editor.Flag.IsChecked = false;

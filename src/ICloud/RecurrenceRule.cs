@@ -4,9 +4,16 @@ namespace WindowsCalendar.ICloud;
 
 // RFC 5545 §3.3.10. Generate start times in the original calendar zone. Reject an
 // unsupported rule as a whole rather than silently dropping individual constraints.
-internal static class RecurrenceRule
+public static class RecurrenceRule
 {
     private static readonly string[] Weekdays = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+    public static bool StartsOn(string rule, DateTime start, bool allDay, TimeZoneInfo zone)
+    {
+        var wall = DateTime.SpecifyKind(start, DateTimeKind.Unspecified);
+        return rule.Length is > 0 and <= 2048 && wall < DateTime.MaxValue &&
+            Generate(rule, wall, wall, wall.AddTicks(1), allDay, zone, 1) is [var first] && first == wall;
+    }
 
     internal static IReadOnlyList<DateTime>? Generate(string rule, DateTime start, DateTime from, DateTime until,
         bool allDay, TimeZoneInfo zone, int limit)
@@ -34,10 +41,14 @@ internal static class RecurrenceRule
 
         int weekStart = fields.Remove("WKST", out var week) ? Array.IndexOf(Weekdays, week) : 1;
         var pattern = new Pattern(frequency, weekStart);
-        if (weekStart < 0 || !pattern.Read(fields)) return null;
+        bool timesSpecified = fields.Keys.Any(k => k is "BYHOUR" or "BYMINUTE" or "BYSECOND");
+        if (timesSpecified && allDay || weekStart < 0 ||
+            ClockParts(fields, "BYHOUR", 23, start.Hour) is not { } hours ||
+            ClockParts(fields, "BYMINUTE", 59, start.Minute) is not { } minutes ||
+            ClockParts(fields, "BYSECOND", 59, start.Second) is not { } seconds ||
+            !pattern.Read(fields, timesSpecified)) return null;
 
         var startDay = DateOnly.FromDateTime(start);
-        var clock = TimeOnly.FromDateTime(start);
         int first = pattern.Period(startDay);
         int final = pattern.Period(DateOnly.FromDateTime(until));
         // Always validate DTSTART. Without COUNT we can then jump directly to the query
@@ -46,6 +57,7 @@ internal static class RecurrenceRule
         int resume = counted ? first : first + distance / interval * interval;
         var results = new List<DateTime>();
         var candidates = new List<DateTime>();
+        int clockBudget = 524288;
         int budget = 146097; // At most one Gregorian 400-year cycle of candidate days.
         for (long period = first; period <= final; period = Math.Max(period + interval, resume))
         {
@@ -57,9 +69,18 @@ internal static class RecurrenceRule
             {
                 var date = DateOnly.FromDayNumber(i);
                 if (!pattern.Matches(date, startDay)) continue;
-                var wall = date.ToDateTime(clock);
-                if (!allDay && zone.IsInvalidTime(wall)) continue;
-                candidates.Add(wall);
+                // RFC 5545 applies BYSETPOS after expanding all time selectors
+                // within the period. Bound the product before allocating candidates.
+                clockBudget -= hours.Length * minutes.Length * seconds.Length;
+                if (clockBudget < 0) return null;
+                foreach (int h in hours)
+                    foreach (int m in minutes)
+                        foreach (int s in seconds)
+                        {
+                            var wall = date.ToDateTime(new TimeOnly(h, m, s));
+                            if (!allDay && zone.IsInvalidTime(wall)) continue;
+                            candidates.Add(wall);
+                        }
             }
             // Position is relative to the entire interval, before clipping to DTSTART
             // or the query range. A rule inconsistent with DTSTART is undefined.
@@ -86,6 +107,16 @@ internal static class RecurrenceRule
         return results;
     }
 
+    private static int[]? ClockParts(Dictionary<string, string> fields, string key, int max, int fallback)
+    {
+        if (!fields.Remove(key, out var text)) return [fallback];
+        var values = new SortedSet<int>();
+        foreach (string part in text.Split(','))
+            if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ||
+                n > max || !values.Add(n)) return null;
+        return values.ToArray();
+    }
+
     private static bool Positive(string? value, out int number) =>
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0;
 
@@ -105,12 +136,15 @@ internal static class RecurrenceRule
         // Day number 0 is Monday. Move each week boundary to a multiple of seven.
         private readonly int shift = (8 - weekStart) % 7;
         private readonly HashSet<int> months = [], monthDays = [], positions = [];
+        private readonly HashSet<int> yearDays = [], weeks = [];
         private readonly HashSet<(DayOfWeek Day, int Ordinal)> weekdays = [];
 
-        internal bool Read(Dictionary<string, string> fields)
+        internal bool Read(Dictionary<string, string> fields, bool timesSpecified)
         {
             if (fields.Remove("BYMONTH", out var month) && !Numbers(month, 12, months, signed: false) ||
                 fields.Remove("BYMONTHDAY", out var day) && (frequency == "WEEKLY" || !Numbers(day, 31, monthDays)) ||
+                fields.Remove("BYYEARDAY", out var yearDay) && (frequency != "YEARLY" || !Numbers(yearDay, 366, yearDays)) ||
+                fields.Remove("BYWEEKNO", out var weekNo) && (frequency != "YEARLY" || !Numbers(weekNo, 53, weeks)) ||
                 fields.Remove("BYSETPOS", out var position) && !Numbers(position, 366, positions))
                 return false;
             if (fields.Remove("BYDAY", out var names))
@@ -120,22 +154,33 @@ internal static class RecurrenceRule
                     if (name.Length is < 2 or > 5) return false;
                     int index = Array.IndexOf(Weekdays, name[^2..]);
                     int ordinal = 0;
-                    if (name.Length > 2 && (frequency is "DAILY" or "WEEKLY" ||
+                    if (name.Length > 2 && (frequency is "DAILY" or "WEEKLY" || weeks.Count > 0 ||
                         !int.TryParse(name.AsSpan(0, name.Length - 2), NumberStyles.AllowLeadingSign,
                             CultureInfo.InvariantCulture, out ordinal) || ordinal is 0 or < -53 or > 53))
                         return false;
                     if (index < 0 || !weekdays.Add(((DayOfWeek)index, ordinal))) return false;
                 }
             }
-            return fields.Count == 0 && (positions.Count == 0 || months.Count + monthDays.Count + weekdays.Count != 0);
+            return fields.Count == 0 && (positions.Count == 0 || timesSpecified || months.Count + monthDays.Count + weekdays.Count + weeks.Count + yearDays.Count != 0);
         }
+
+        // January 4 is always in week one. Work in day numbers so that a
+        // numbered week can straddle a year boundary, also with a non-Monday WKST.
+        private int FirstWeek(int year)
+        {
+            int jan4 = year == 10000 ? DateOnly.MaxValue.DayNumber + 4 : new DateOnly(year, 1, 4).DayNumber;
+            return jan4 - (jan4 + shift) % 7;
+        }
+
+        private int WeekYear(DateOnly day) => day.Year > 1 && day.DayNumber < FirstWeek(day.Year) ? day.Year - 1 :
+            day.Year < 9999 && day.DayNumber >= FirstWeek(day.Year + 1) ? day.Year + 1 : day.Year;
 
         internal int Period(DateOnly date) => frequency switch
         {
             "DAILY" => date.DayNumber,
             "WEEKLY" => (date.DayNumber + shift) / 7,
             "MONTHLY" => (date.Year - 1) * 12 + date.Month - 1,
-            _ => date.Year - 1
+            _ => (weeks.Count > 0 ? WeekYear(date) : date.Year) - 1
         };
 
         internal (int StartDay, int Length) Bounds(int period) => frequency switch
@@ -144,6 +189,7 @@ internal static class RecurrenceRule
             "WEEKLY" => (period * 7 - shift, 7),
             "MONTHLY" => (new DateOnly(period / 12 + 1, period % 12 + 1, 1).DayNumber,
                 DateTime.DaysInMonth(period / 12 + 1, period % 12 + 1)),
+            _ when weeks.Count > 0 => (FirstWeek(period + 1), FirstWeek(period + 2) - FirstWeek(period + 1)),
             _ => (new DateOnly(period + 1, 1, 1).DayNumber, DateTime.IsLeapYear(period + 1) ? 366 : 365)
         };
 
@@ -152,6 +198,15 @@ internal static class RecurrenceRule
 
         internal bool Matches(DateOnly date, DateOnly start)
         {
+            if (weeks.Count > 0)
+            {
+                int year = WeekYear(date);
+                int week = (date.DayNumber - FirstWeek(year)) / 7 + 1;
+                int total = (FirstWeek(year + 1) - FirstWeek(year)) / 7;
+                if (!weeks.Contains(week) && !weeks.Contains(week - total - 1)) return false;
+            }
+            if (yearDays.Count > 0 && !yearDays.Contains(date.DayOfYear) &&
+                !yearDays.Contains(date.DayOfYear - (DateTime.IsLeapYear(date.Year) ? 367 : 366))) return false;
             if (months.Count > 0 && !months.Contains(date.Month)) return false;
             int length = DateTime.DaysInMonth(date.Year, date.Month);
             if (monthDays.Count > 0 && !monthDays.Contains(date.Day) && !monthDays.Contains(date.Day - length - 1))
@@ -159,7 +214,7 @@ internal static class RecurrenceRule
             if (weekdays.Count == 0)
             {
                 if (frequency == "WEEKLY") return date.DayOfWeek == start.DayOfWeek;
-                if (frequency == "DAILY" || monthDays.Count > 0) return true;
+                if (frequency == "DAILY" || monthDays.Count > 0 || weeks.Count > 0 || yearDays.Count > 0) return true;
                 return date.Day == start.Day && (frequency != "YEARLY" || months.Count > 0 || date.Month == start.Month);
             }
             int number = date.Day;

@@ -206,10 +206,10 @@ internal static partial class EventDocument
     private static string Travel(int minutes) =>
         "X-APPLE-TRAVEL-DURATION:PT" + minutes.ToString(CultureInfo.InvariantCulture) + "M";
 
-    internal static string Create(string uid, ItemData data, DateTimeOffset now)
+    internal static string Create(string uid, ItemData data, DateTimeOffset now, bool allowZoned = false)
     {
         Validate(data);
-        if (!Regex.IsMatch(uid, @"\A[A-Za-z0-9-]{1,64}\z") || data.When is { AllDay: false, Zone: not "UTC" })
+        if (!Regex.IsMatch(uid, @"\A[A-Za-z0-9-]{1,64}\z") || !allowZoned && data.When is { AllDay: false, Zone: not "UTC" })
             throw new ChangeRejected("INVALID_INPUT");
         var lines = new List<string> { "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WindowsCalendar//Calendar//EN",
             "BEGIN:VEVENT", "UID:" + uid, "DTSTAMP:" + SimpleEvent.Utc(now), "SEQUENCE:0",

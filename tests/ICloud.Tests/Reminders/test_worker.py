@@ -108,19 +108,46 @@ class TestBridge(unittest.TestCase):
                 self.change(dict(repeat=invalid, dueDate="2031-02-04", time=None))
         with self.assertRaises(session.Failure):
             self.change(dict(repeat=1))
-        primary, child = self.change(dict(repeat=2, dueDate="2031-02-04", time=None)).operations()
+        primary, child = self.change(dict(repeat="FREQ=WEEKLY", dueDate="2031-02-04", time=None)).operations()
         self.assertEqual(1, child.record.fields.get_value("Frequency"))
         self.assertEqual(self.name, child.record.parent.recordName)
         self.records[child.record.recordName] = child.record.model_copy(update={"recordChangeTag": "1"})
         self.records[self.name] = record(self.name, List=write.reference(self.list), **dict(primary.record.fields))
         snap = self.snapshot()
-        self.assertEqual(2, snap.rows[snap.key(self.name)]["repeat"])
-        self.assertEqual(3, self.change(dict(repeat=4)).operations()[1].record.fields.get_value("Frequency"))
-        self.assertEqual([], self.change(dict(repeat=0)).operations()[0].record.fields.get_value("RecurrenceRuleIDs"))
+        self.assertEqual("FREQ=WEEKLY", snap.rows[snap.key(self.name)]["repeat"])
+        self.assertEqual(3, self.change(dict(repeat="FREQ=YEARLY")).operations()[1].record.fields.get_value("Frequency"))
+        self.assertEqual([], self.change(dict(repeat=None)).operations()[0].record.fields.get_value("RecurrenceRuleIDs"))
         with self.assertRaises(session.Failure):
             self.change(dict(completed=True))
         with self.assertRaises(session.Failure):
             self.change({}, action="delete")
+
+    def test_custom_recurrence_selectors_and_count(self):
+        for rule in ("FREQ=DAILY;INTERVAL=10;COUNT=17", "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE,FR",
+                     "FREQ=MONTHLY;BYDAY=2TU", "FREQ=MONTHLY;BYMONTHDAY=1,15,-1",
+                     "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+                     "FREQ=YEARLY;BYMONTH=2,7;COUNT=5", "FREQ=YEARLY;BYDAY=TU;BYWEEKNO=12,-1",
+                     "FREQ=YEARLY;BYYEARDAY=100,-15"):
+            _, child = self.change(dict(repeat=rule, dueDate="2031-02-04", time=None)).operations()
+            actual = child.record.model_copy(update={"recordChangeTag": "2"})
+            self.assertEqual(rule, write.wc_rules.describe(actual))
+        for invalid in ("FREQ=WEEKLY;BYDAY=0MO", "FREQ=MONTHLY;BYMONTHDAY=-34", "FREQ=YEARLY;COUNT=0",
+                        "FREQ=DAILY;BYWEEKNO=2", "FREQ=DAILY;INTERVAL=1;INTERVAL=2", "FREQ=HOURLY"):
+            with self.assertRaises(session.Failure):
+                self.change(dict(repeat=invalid, dueDate="2031-02-04", time=None))
+
+    def test_unknown_rule_keeps_independent_text_edit(self):
+        rule = str(uuid4()).upper()
+        self.records[self.name] = record(self.name, List=write.reference(self.list),
+            RecurrenceRuleIDs=write.field("STRING_LIST", [rule]))
+        self.records["RecurrenceRule/" + rule] = record("RecurrenceRule/" + rule, Reminder=write.reference(self.name),
+            Frequency=write.field("INT64", 0), FutureField=value("custom"))
+        result = self.change({"notes": "Changed"}).operations()
+        self.assertEqual(1, len(result))
+        self.assertNotIn("RecurrenceRuleIDs", result[0].record.fields)
+        for patch_fields in (dict(repeat=None), dict(dueDate="2031-02-04", time=None), dict(completed=True)):
+            with self.assertRaises(session.Failure):
+                self.change(patch_fields)
 
     def test_only_changed_fields(self):
         op = self.change({"flagged": False}).operations()[0]
