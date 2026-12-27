@@ -516,6 +516,72 @@ class TestNotes(unittest.TestCase):
         self.assertNotEqual(final.proto.document.note.timestamp, result.proto.document.note.timestamp)
         self.assertEqual(final.proto.document.note.note_text, result.proto.document.note.note_text)
 
+    def test_continued_autosave_keeps_one_actor_per_document(self):
+        token = uuid4().hex
+        actor = nd.local_actor(token, "a")
+        self.assertEqual(actor, nd.local_actor(token, "a"))
+        self.assertNotEqual(actor, nd.local_actor(token, "b"))
+        self.assertNotEqual(actor, nd.local_actor(uuid4().hex, "a"))
+        initial = nd.plain_line("写作练习 📚", 103)
+        page = nd.read(nd.encode(nd.empty("记录"), "记录", [initial], {}, True), "unit", "a", "记录")
+        first = page.proto.document.note.timestamp.clock[0].replica_uuid
+        for index in range(310):
+            line = nd.plain_line(f"{index} 📚 阅读 {index % 9} 篇" if index % 7 else "📘", 103)
+            line["done"] = bool(index % 2)
+            raw = nd.encode(page, "记录", [line], {}, actor=actor)
+            page = nd.read(raw, "unit", "a", "记录")
+            self.assertEqual(page.lines, [line])
+        self.assertEqual([rep.replica_uuid for rep in page.proto.document.note.timestamp.clock], sorted([first, actor]))
+        self.assertTrue(any(span.tombstone for span in page.proto.document.note.substring))
+        with self.assertRaises(session.Failure):
+            nd.local_actor("invalid", "a")
+
+    def test_formatted_table_history_survives_cell_edits(self):
+        t = objects.tables
+        grid = [["花🌻类别", "位置"], ["", "参考链接"]]
+        proto = t._load_table(base64.b64decode(t.encode_new_table(grid)))
+        data = proto.mergable_data_object.mergeable_data_object_data
+        cells = t._TableGraph(data).grid()
+        first = cells[0][0].attribute_run[0]
+        first.font_weight, first.length = 1, 3
+        second = cells[0][0].attribute_run.add(length=2, underlined=1)
+        second.link = "https://example.org/plant"
+        last = cells[1][1].attribute_run[0]
+        last.strikethrough, last.timestamp = 1, 111
+        raw = gzip.compress(proto.SerializeToString(), mtime=0)
+        view = objects.table_view(raw)
+        self.assertFalse(view.get("readOnly"))
+        self.assertEqual(view["cellStyles"][0][0][1]["link"], second.link)
+        self.assertEqual(view["cellStyles"][0][0][0]["marks"], 1)
+        actor = uuid4().bytes
+        for i in range(265):
+            grid[0][0] = f"花🌻{i}类别"
+            grid[1][0] = "北京 🏡" if i % 2 else ""
+            raw = base64.b64decode(objects.table_edit(raw, grid, actor))
+        self.assertTrue(raw.startswith(nd.GZIP))
+        result = t._load_table(raw).mergable_data_object.mergeable_data_object_data
+        after = t._TableGraph(result).grid()
+        self.assertEqual(len(result.text_timestamp.clock), 2)
+        self.assertEqual(after[0][0].attribute_run[0].font_weight, 1)
+        self.assertEqual(after[0][0].attribute_run[0].length, 6)
+        self.assertEqual(after[0][0].attribute_run[1], second)
+        self.assertEqual(after[1][1].attribute_run[0], last)
+        self.assertEqual(objects.table_view(raw)["cells"], grid)
+        self.assertTrue(any(span.tombstone for span in after[0][0].substring))
+
+    def test_unverified_table_clock_keeps_the_grid_readable(self):
+        t = objects.tables
+        rows = [["表头", "📚"]]
+        proto = t._load_table(base64.b64decode(t.encode_new_table(rows)))
+        cell = t._TableGraph(proto.mergable_data_object.mergeable_data_object_data).grid()[0][0]
+        cell.substring[1].char_id.replica_id = 42
+        raw = base64.b64decode(t._encode_table(proto))
+        view = objects.table_view(raw)
+        self.assertEqual(view["cells"], rows)
+        self.assertTrue(view["readOnly"])
+        with self.assertRaises(ValueError):
+            objects.table_edit(raw, [["修改", "📚"]])
+
     def test_multi_paragraph_native_run_noop(self):
         from copy import deepcopy
         rec = self.device_record(body="香蕉🍌\n梨\n西瓜", rich=True)

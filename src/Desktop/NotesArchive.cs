@@ -16,6 +16,7 @@ internal sealed partial class NotesArchive(string? directory)
     {
         // Older manual drafts never become queued writes on upgrade.
         public Change[] Outbox { get; init; } = [];
+        public string Replica { get; init; } = Guid.NewGuid().ToString("N");
     }
     private const int Limit = 48 * 1024 * 1024;
     private readonly Dictionary<string, Snapshot> memory = new();
@@ -40,7 +41,7 @@ internal sealed partial class NotesArchive(string? directory)
             try
             {
                 result = JsonSerializer.Deserialize<Snapshot>(bytes) ?? throw new InvalidDataException();
-                if (result.Owner != owner || result.Outbox == null || result.Outbox.Any(c => !c.Valid) || result.Opened.Any(n => n.Locked || !n.IsPrivate || n.Body == null) ||
+                if (result.Owner != owner || !Guid.TryParseExact(result.Replica, "N", out _) || result.Outbox == null || result.Outbox.Any(c => !c.Valid) || result.Opened.Any(n => n.Locked || !n.IsPrivate || n.Body == null) ||
                     result.Rows.Any(n => n.Body != null || n.Locked && (n.Title.Length != 0 || n.Snippet.Length != 0)))
                     throw new InvalidDataException();
             }

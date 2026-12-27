@@ -81,12 +81,20 @@
               <Border BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"
                       Background="{TemplateBinding Background}">
                 <Grid>
-                  <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                  <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Opacity="0"/>
+                  <ContentPresenter x:Name="StyledCell" Content="{TemplateBinding Tag}" IsHitTestVisible="False"
+                                    Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
                   <Border x:Name="FocusRing" IsHitTestVisible="False" BorderBrush="{DynamicResource NotesGold}"/>
                 </Grid>
               </Border>
               <ControlTemplate.Triggers>
+                <Trigger Property="Tag" Value="{x:Null}">
+                  <Setter TargetName="PART_ContentHost" Property="Opacity" Value="1"/>
+                  <Setter TargetName="StyledCell" Property="Visibility" Value="Collapsed"/>
+                </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="PART_ContentHost" Property="Opacity" Value="1"/>
+                  <Setter TargetName="StyledCell" Property="Visibility" Value="Collapsed"/>
                   <Setter TargetName="FocusRing" Property="BorderThickness" Value="1.4"/>
                 </Trigger>
               </ControlTemplate.Triggers>

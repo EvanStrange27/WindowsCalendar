@@ -24,7 +24,8 @@ internal static partial class ReminderChecks
                 DateTimeOffset.Now.AddDays(-days).AddMinutes(-8), false, false, body, v, true, v, true, true);
         }
         var table = new CloudPiece(Key(), "table", "表格", Key(),
-            [["时间", "行程"], ["09:30", "咖啡店集合"], ["10:00", "到达观景台"], ["12:00", "湖边野餐"]]);
+            [["时间", "行程"], ["09:30", "咖啡店集合"], ["10:00", "到达观景台"], ["12:00", "湖边野餐"]],
+            CellStyles: [[[new("时间", 1)], [new("行程", 1)]], [[], []], [[], []], [[], []]]);
         var rich = new CloudPaper([
             new([new("从滨河公园出发，沿南岸骑行。")]), new([]),
             new([new("当天安排")], 1), new([new(CloudPaper.Marker, Piece: table.Key)]),

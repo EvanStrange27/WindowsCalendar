@@ -183,8 +183,9 @@ def execute(service, session, handles, query, summary, once):
             page = document.empty(title)
             fields["CreationDate"] = now
         lines, items = document.normalize(query["paper"], body)
-        links, children, uploads = objects.prepare(page, [] if creating else row["paper"]["objects"], name, items, now)
-        encoded = document.encode(page, title, lines, links, creating)
+        actor = document.local_actor(query.get("replica"), name)
+        links, children, uploads = objects.prepare(page, [] if creating else row["paper"]["objects"], name, items, now, actor)
+        encoded = document.encode(page, title, lines, links, creating, actor)
         snippet = " ".join(body.replace(document.OBJECT, " ").split())[:200] or (items[0]["kind"] if items else "")
         fields.update(TitleEncrypted=b64(title), SnippetEncrypted=b64(snippet), TextDataEncrypted=b64(encoded),
                       ModificationDate=now)

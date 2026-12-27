@@ -16,6 +16,9 @@ internal static class NotesPhoto
     internal static bool Supported(byte[] bytes) => bytes.Length is > 8 and <= MaxSize &&
         (bytes is [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ..] or [0xff, 0xd8, 0xff, ..]);
 
+    internal static bool CloudSupported(byte[] bytes) => Supported(bytes) || bytes.Length is > 8 and <= MaxSize &&
+        (bytes.AsSpan().StartsWith("GIF87a"u8) || bytes.AsSpan().StartsWith("GIF89a"u8));
+
     internal static byte[]? Pick(Window owner)
     {
         var picker = new OpenFileDialog
@@ -38,7 +41,7 @@ internal static class NotesPhoto
     {
         try
         {
-            if (!Supported(bytes)) throw new InvalidDataException();
+            if (!(cloud ? CloudSupported(bytes) : Supported(bytes))) throw new InvalidDataException();
             using var stream = new MemoryStream(bytes, false);
             var source = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnDemand);
             var frame = source.Frames[0];

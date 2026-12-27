@@ -156,7 +156,7 @@ internal partial class NotesWindow
         var picker = new Microsoft.Win32.OpenFileDialog
         {
             Title = image ? "插入图片" : "附加文件", Multiselect = true, CheckFileExists = true, AddToRecent = false,
-            Filter = image ? "图片|*.jpg;*.jpeg;*.png" : "所有文件|*.*"
+            Filter = image ? "图片|*.jpg;*.jpeg;*.png;*.gif" : "所有文件|*.*"
         };
         var owner = cloudId;
         var target = cloudNote?.Id ?? previewId;

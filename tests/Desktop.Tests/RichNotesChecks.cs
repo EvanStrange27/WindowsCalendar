@@ -14,7 +14,8 @@ internal static partial class ReminderChecks
     private static void RichNotesChecks(Action<bool, string> check, string directory)
     {
         static string Key() => Guid.NewGuid().ToString("N");
-        var original = new CloudPiece(Key(), "table", "表格", Key(), [["标题", "数量"], ["柠檬", "三份"]]);
+        var original = new CloudPiece(Key(), "table", "表格", Key(), [["标题", "数量"], ["柠檬", "三份"]],
+            CellStyles: [[[new("标题", 1)], [new("数量", 1)]], [[], [new("三", 3), new("份", 8)]]]);
         var attachment = new CloudPiece(Key(), "file", "测试.txt", Key(), Size: 9);
         var sample = new CloudPaper([
             new([new("初秋", 3), new(" 参考", Link: "https://example.org/walk"), new(" 地图", 4, Color: "#AD7000")]),
@@ -39,6 +40,9 @@ internal static partial class ReminderChecks
         var cell = new TextBoxAutomationPeer(grid.Cells.Last());
         ((IValueProvider)cell.GetPattern(PatternInterface.Value)!).SetValue("两份 🍋");
         var edited = editor.Capture();
+        check(grid.Cells.First().Tag is TextBlock { Inlines.FirstInline.FontWeight: var weight } && weight == FontWeights.Bold &&
+            grid.Cells.Last().Tag is TextBlock styled && string.Concat(styled.Inlines.OfType<Run>().Select(r => r.Text)) == "两份 🍋",
+            "Device cell formatting renders on top of editable values and tracks local changes");
         check(edited.Objects[0].Cells![1][1] == "两份 🍋" && toggled.Objects[0].Cells![1][1] == "三份" &&
             edited.Lines[0].Runs.SequenceEqual(sample.Lines[0].Runs),
             "Editing one table cell cannot modify an earlier pending write or other styles");
@@ -105,6 +109,10 @@ internal static partial class ReminderChecks
         editor.Rebase(first, ack);
         var waiting = disk.Load(owner).Outbox.Single().Query("test");
         waiting.Validate();
+        check(create.Query("test").Replica is { Length: 32 } actor && waiting.Replica == actor &&
+            new NotesArchive(vault).Load(owner).Replica == actor && new NotesArchive(null).Load(owner).Replica != actor &&
+            new NotesArchive(vault).Load(Key()).Replica != actor,
+            "A stable archive-specific actor survives a restart without being shared across accounts or installations");
         check(waiting.Id == saved.Id && waiting.Version == saved.Version && waiting.Paper!.Objects.All(o => o.Data == null &&
             o.Preview == null && o.Version != null) && waiting.Paper.Objects[0].Cells![0][0] == "后续改动" &&
             editor.Capture().Same(disk.Preview(owner).Opened.Single().Paper),

@@ -8,12 +8,13 @@ internal sealed partial class NotesArchive
     // Id is local until a create is acknowledged. Key identifies one immutable
     // submission, including when a later edit is already waiting for that Id.
     internal sealed record Change(string Key, string Id, string Action, CloudNote? Original, string? Folder,
-        string Title, string Body, DateTimeOffset Modified, bool Sent = false, CloudPaper? Paper = null)
+        string Title, string Body, DateTimeOffset Modified, bool Sent = false, CloudPaper? Paper = null, string? Replica = null)
     {
         internal bool Valid => Guid.TryParseExact(Key, "N", out _) && Guid.TryParseExact(Id, "N", out _) &&
             Action is "create" or "update" or "move" or "trash" or "restore" or "createFolder" &&
             (Original == null ? Action is "create" or "createFolder" : Original.Id == Id && !Original.Locked) &&
             (Folder == null || Guid.TryParseExact(Folder, "N", out _)) && Title != null && Body != null &&
+            (Replica == null || Guid.TryParseExact(Replica, "N", out _)) &&
             (Paper == null || Text && Paper.Valid(Body, true));
 
         internal bool Text => Action is "create" or "update";
@@ -21,7 +22,8 @@ internal sealed partial class NotesArchive
         internal NotesQuery Query(string handle) => new(Action, handle, Original?.Id, Original?.Version,
             Action is "create" or "restore" or "move" ? Folder : null, Text || Action == "createFolder" ? Title : null,
             Text ? Paper == null ? NotesCloudText.ForWrite(Body) : Body : null,
-            Structured: Paper != null || Action is "move" or "trash" or "restore", Paper: Paper?.WithoutPreviews());
+            Structured: Paper != null || Action is "move" or "trash" or "restore", Paper: Paper?.WithoutPreviews(),
+            Replica: Paper != null ? Replica : null);
 
         internal CloudNote Display(CloudNote? previous)
         {
@@ -71,12 +73,13 @@ internal sealed partial class NotesArchive
     {
         var old = Load(owner);
         string key = Guid.NewGuid().ToString("N");
-        var item = new Change(key, original?.Id ?? key, action, original, destination, title, body, DateTimeOffset.Now, Paper: paper);
+        var item = new Change(key, original?.Id ?? key, action, original, destination, title, body, DateTimeOffset.Now,
+            Paper: paper, Replica: old.Replica);
         var changes = old.Outbox.ToList();
         int previous = changes.FindLastIndex(c => c.Id == item.Id);
         if (previous >= 0 && changes[previous] is { Text: true, Sent: false } edit && item.Text)
         {
-            item = edit with { Title = title, Body = body, Paper = paper, Modified = item.Modified };
+            item = edit with { Title = title, Body = body, Paper = paper, Replica = old.Replica, Modified = item.Modified };
             changes[previous] = item;
         }
         else changes.Add(item);

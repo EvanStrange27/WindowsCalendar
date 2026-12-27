@@ -103,7 +103,7 @@ public sealed partial class CloudEditor : RichTextBox
         Changed();
     }
 
-    private static Run Render(CloudRun part)
+    internal static Run Render(CloudRun part)
     {
         var run = new Run(part.Text) { Tag = part with { Text = "" } };
         if ((part.Marks & 1) != 0) run.FontWeight = FontWeights.Bold;

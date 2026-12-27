@@ -71,19 +71,33 @@ internal sealed class CloudObjectView : Border
     {
         readOnly = value;
         if (table != null)
-            foreach (var cell in table.Children.OfType<TextBox>()) cell.IsReadOnly = value;
+            foreach (var cell in table.Children.OfType<TextBox>()) cell.IsReadOnly = value || Item.ReadOnly;
     }
 
     internal void Rebase(CloudPiece confirmed)
     {
+        var wasLocal = Item.Version == null;
         Item = confirmed;
         StyleRun = StyleRun with { Piece = confirmed.Key };
+        if (table != null)
+        {
+            foreach (var cell in Cells)
+            {
+                cell.IsReadOnly = readOnly || Item.ReadOnly;
+                StyleCell(cell);
+            }
+        }
+        else if (wasLocal && layout.Children.Count > 1)
+        {
+            layout.Children.RemoveAt(1);
+            DrawAttachment();
+        }
     }
 
     private void Menu()
     {
         var menu = new AppMenu { PlacementTarget = more };
-        if (Item.Cells is { } cells && !readOnly)
+        if (Item.Cells is { } cells && !readOnly && !Item.ReadOnly)
         {
             menu.Add("在下方添加行", "\uE710", () => Resize(1, 0), cells.Length < 32);
             menu.Add("在右侧添加列", "\uE710", () => Resize(0, 1), cells[0].Length < 32);
@@ -111,7 +125,7 @@ internal sealed class CloudObjectView : Border
         };
         button.SetResourceReference(StyleProperty, "CloudAttachment");
         AutomationProperties.SetName(button, title);
-        if (preview is { Length: > 0 } && NotesPhoto.Supported(preview))
+        if (preview is { Length: > 0 } && NotesPhoto.CloudSupported(preview))
             button.Content = NotesPhoto.View(preview, loading: true, cloud: true);
         else
         {
@@ -148,6 +162,38 @@ internal sealed class CloudObjectView : Border
         layout.Children.Add(button);
     }
 
+    // Native character boundaries belong to the original grid. While offline,
+    // show the new text with the nearest style until the confirmed ranges arrive.
+    private void StyleCell(TextBox box)
+    {
+        int row = Grid.GetRow(box), col = Grid.GetColumn(box);
+        var runs = Item.CellStyles?.ElementAtOrDefault(row)?.ElementAtOrDefault(col);
+        box.Tag = null;
+        if (runs is not { Length: > 0 } || string.IsNullOrEmpty(box.Text)) return;
+        var view = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = box.FontSize };
+        view.SetResourceReference(TextBlock.ForegroundProperty, "NotesInk");
+        var current = box.Text.ReplaceLineEndings("\n");
+        string before = string.Concat(runs.Select(r => r.Text));
+        int start = 0, end = 0, common = Math.Min(before.Length, current.Length);
+        while (start < common && current[start] == before[start]) start++;
+        while (end < common - start && current[^(end + 1)] == before[^(end + 1)]) end++;
+        if (start != 0 && char.IsHighSurrogate(current[start - 1])) start--;
+        if (end != 0 && char.IsLowSurrogate(current[^end])) end--;
+        int pos = 0;
+        foreach (var run in runs)
+        {
+            int stop = pos + run.Text.Length;
+            string lead = pos < start ? run.Text[..Math.Min(run.Text.Length, start - pos)] : "";
+            string inserted = (pos == 0 && start == 0 || pos < start && start <= stop)
+                ? current[start..(current.Length - end)] : "";
+            string tail = stop > before.Length - end ? run.Text[Math.Max(0, before.Length - end - pos)..] : "";
+            string text = lead + inserted + tail;
+            if (text.Length > 0) view.Inlines.Add(CloudEditor.Render(run with { Text = text }));
+            pos = stop;
+        }
+        if (view.Inlines.Count != 0) box.Tag = view;
+    }
+
     private void DrawTable()
     {
         var cells = Item.Cells!;
@@ -164,7 +210,7 @@ internal sealed class CloudObjectView : Border
                 var cell = new TextBox
                 {
                     Text = cells[row][col], AcceptsReturn = true, AcceptsTab = false, TextWrapping = TextWrapping.Wrap,
-                    IsReadOnly = readOnly, AllowDrop = false, Background = Brushes.Transparent,
+                    IsReadOnly = readOnly || Item.ReadOnly, AllowDrop = false, Background = Brushes.Transparent,
                     BorderThickness = new(j == 0 ? 1 : 0, i == 0 ? 1 : 0, 1, 1),
                     MinHeight = 35, Padding = new(8, 5, 8, 5), FontSize = 16, FontWeight = FontWeights.Normal,
                     VerticalContentAlignment = VerticalAlignment.Center, MaxLength = 65536
@@ -176,22 +222,25 @@ internal sealed class CloudObjectView : Border
                 AutomationProperties.SetName(cell, $"第 {row + 1} 行，第 {col + 1} 列");
                 Grid.SetRow(cell, row);
                 Grid.SetColumn(cell, col);
+                if (Item.ReadOnly) cell.ToolTip = "此表格的编辑历史暂不支持修改，原表格会保留。";
+                StyleCell(cell);
                 grid.Children.Add(cell);
                 cell.TextChanged += (_, e) =>
                 {
                     e.Handled = true;
-                    if (grid != table || readOnly) return;
+                    if (grid != table || readOnly || Item.ReadOnly) return;
                     var data = Item.Cells!.ToArray();
                     data[row] = data[row].ToArray();
                     data[row][col] = cell.Text.ReplaceLineEndings("\n");
                     Item = Item with { Cells = data };
+                    StyleCell(cell);
                     editor.ObjectEdited(this);
                 };
                 cell.PreviewKeyDown += (_, e) =>
                 {
                     if (e.Key != Key.Tab || Keyboard.Modifiers is not (ModifierKeys.None or ModifierKeys.Shift)) return;
                     int target = row * columns + col + (Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1);
-                    if (target >= grid.Children.Count && !readOnly && cells.Length < 32) Resize(1, 0);
+                    if (target >= grid.Children.Count && !cell.IsReadOnly && cells.Length < 32) Resize(1, 0);
                     else if (target < 0 || target >= grid.Children.Count) { editor.Focus(); return; }
                     else FocusCell(target);
                     e.Handled = true;
@@ -203,7 +252,7 @@ internal sealed class CloudObjectView : Border
 
     internal void Resize(int rows, int columns)
     {
-        if (readOnly || Item.Cells is not { } current || !editor.ContainsObject(this)) return;
+        if (readOnly || Item.ReadOnly || Item.Cells is not { } current || !editor.ContainsObject(this)) return;
         int height = current.Length + rows, width = current[0].Length + columns;
         if (height is < 1 or > 32 || width is < 1 or > 32) return;
         string[][] grid = Enumerable.Range(0, height).Select(i =>

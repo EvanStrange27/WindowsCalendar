@@ -117,7 +117,7 @@ public sealed partial class CloudEditor
     {
         if (IsReadOnly) return;
         int width = 0, height = 0;
-        bool image = NotesPhoto.Supported(bytes);
+        bool image = NotesPhoto.CloudSupported(bytes);
         if (image)
         {
             using var stream = new MemoryStream(bytes, false);

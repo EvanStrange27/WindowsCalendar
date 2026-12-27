@@ -1,5 +1,6 @@
 """Private Notes attachments. Only follow references in the verified, selected document."""
 import base64
+import gzip
 from pathlib import PureWindowsPath
 import re
 from uuid import uuid4
@@ -11,6 +12,7 @@ from pyicloud.services.notes.encoding import TABLE_UTI
 from pyicloud.services.notes.protobuf import notes_pb2 as pb
 import requests
 
+import wc_note_document as document
 from wc_note_document import need
 from wc_read import opaque
 from wc_session import Failure, asset_url
@@ -75,14 +77,21 @@ def _linked(service, name, keys, types):
 
 def _preview(child, original, image, budget):
     previews = child.fields.get_value("PreviewImages") or []
-    options = [original] if image and original and original.size and original.size <= 2 * 1024 * 1024 else []
-    options += [child.fields.get_value("FallbackImage"), *previews]
-    if image:
-        options.append(original)
+    options = [child.fields.get_value("FallbackImage"), *previews]
+    if image and isinstance(original, CKAssetToken):
+        # iPhones may store HEIC or TIFF originals. Prefer the supplied preview
+        # for these and always leave the original accessible for download.
+        native = child.fields.get_value("UTI") in ("public.png", "public.jpeg", "com.compuserve.gif")
+        if native and 0 < (original.size or 0) <= 2 * 1024 * 1024:
+            options.insert(0, original)
+        else:
+            options.append(original)
     for asset in options:
         if isinstance(asset, CKAssetToken) and 0 < (asset.size or 0) <= budget:
             try:
-                return download(asset, budget)
+                data = download(asset, budget)
+                if data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF87a", b"GIF89a")):
+                    return data
             except (Failure, requests.RequestException, OSError, ValueError):
                 continue
     return None
@@ -116,10 +125,10 @@ def inspect(service, page, name, owner, previews):
                 raw = None
             if raw:
                 try:
-                    obj.update(kind="table", cells=[list(row) for row in tables.table_cells(raw)])
+                    obj.update(table_view(raw))
                     page.children[key] = (child, raw)
                     continue
-                except (ValueError, IndexError):
+                except (ValueError, IndexError, Failure):
                     obj["name"] = "表格（仅预览）"
         elif uti == "com.apple.paper":
             obj["name"] = "手写内容"
@@ -159,16 +168,114 @@ def _resize(raw, rows, cols):
     return raw
 
 
-def table_edit(raw, rows):
+def _cell_parts(cell):
+    text = cell.note_text.encode("utf-16-le")
+    pos = 0
+    for run in cell.attribute_run:
+        end = pos + 2 * run.length
+        need(pos < end <= len(text) and not run.HasField("attachment_info"), "objectRange")
+        yield text[pos:end].decode("utf-16-le"), run
+        pos = end
+    need(pos == len(text), "objectRange")
+
+
+def _cell_appearance(cell):
+    result = []
+    for text, run in _cell_parts(cell):
+        attrs = document.appearance(run)
+        p = run.paragraph_style
+        if p.HasField("style_type") and p.style_type in (0, 1, 2):
+            attrs["marks"] |= 1
+        result.append(dict(text=text, **attrs))
+    return [] if all(set(r) == {"text", "marks"} and not r["marks"] for r in result) else result
+
+
+def _check_cell(cell, clocks):
+    # The SDK checks linear history, clock coverage and marker positions for
+    # bare cells. Check styles separately, without clearing them on the source.
+    list(_cell_parts(cell))
+    history = pb.Note()
+    history.CopyFrom(cell)
+    for run in history.attribute_run:
+        run.CopyFrom(pb.AttributeRun(length=run.length))
+    tables._replace_cell_history(history, clocks)
+
+
+def table_view(raw):
+    data = tables._load_table(raw).mergable_data_object.mergeable_data_object_data
+    grid = tables._TableGraph(data).grid()
+    rows = [[cell.note_text for cell in row] for row in grid]
     _validate_cells(rows)
+    result = dict(kind="table", cells=rows)
+    try:
+        styles = [[_cell_appearance(cell) for cell in row] for row in grid]
+        if any(any(row) for row in styles):
+            result["cellStyles"] = styles
+        clocks = tables._table_text_clocks(data)
+        need(not any(n.HasField("timestamp") for n in tables._table_text_nodes(data)))
+        for row in grid:
+            for cell in row:
+                _check_cell(cell, clocks)
+    except (Failure, ValueError, OverflowError):
+        result["readOnly"] = True
+    return result
+
+
+def _cell_runs(cell, value):
+    """Keep the native span of each surviving character. New characters inherit their neighbour."""
+    original = [run for text, run in _cell_parts(cell) for _ in text]
+    previous, runs = None, []
+    first = original[0] if original else pb.AttributeRun()
+    for ch, index in zip(value, document._origins(cell.note_text, value), strict=True):
+        source = original[index] if index is not None else (previous if previous is not None else first)
+        if source is not previous:
+            run = pb.AttributeRun()
+            run.CopyFrom(source)
+            run.length = 0
+            runs.append(run)
+            previous = source
+        runs[-1].length += document._units(ch)
+    return runs
+
+
+def table_edit(raw, rows, actor=None):
+    _validate_cells(rows)
+    compressed = raw.startswith(document.GZIP)
     raw = _resize(raw, len(rows), len(rows[0]))
-    initial = tables.table_cells(raw)
+    proto = tables._load_table(raw)
+    data = proto.mergable_data_object.mergeable_data_object_data
+    grid = tables._TableGraph(data).grid()
+    clocks = tables._table_text_clocks(data)
+    changed, count = [], 0
     for i, row in enumerate(rows):
         for j, value in enumerate(row):
-            if initial[i][j] != value:
-                raw = base64.b64decode(tables.encode_table_cell_edit(raw, i+1, j+1, value))
-    need(tables.table_cells(raw) == tuple(map(tuple, rows)))
-    return b64(raw)
+            cell = grid[i][j]
+            if cell.note_text == value:
+                continue
+            _check_cell(cell, clocks)
+            edits = document.deltas(cell.note_text, value)
+            count += sum(length for _, _, length in edits)
+            changed.append((cell, value, edits))
+    if changed:
+        actor = actor or uuid4().bytes
+        nodes = tables._table_text_nodes(data)
+        need(not any(node.HasField("timestamp") for node in nodes))
+        marker, clock = document.reserve(data.text_timestamp, nodes, actor, count)
+        if actor not in data.mergeable_data_object_uuid_item:
+            data.mergeable_data_object_uuid_item.append(actor)
+        clocks = tables._table_text_clocks(data)
+        for cell, value, edits in changed:
+            runs = _cell_runs(cell, value)
+            clock = document.splice(cell, edits, marker, clock)
+            cell.note_text = value
+            del cell.attribute_run[:]
+            cell.attribute_run.extend(runs)
+            _check_cell(cell, clocks)
+    need(proto.ByteSize() <= document.LIMIT, "limit")
+    result = (gzip.compress(proto.SerializeToString(), mtime=0) if compressed
+              else base64.b64decode(tables._encode_table(proto)))
+    need(tables.table_cells(result) == tuple(map(tuple, rows)))
+    return b64(result)
 
 
 def _file(obj):
@@ -193,7 +300,7 @@ def _file(obj):
     return uti, data
 
 
-def prepare(page, old, name, objects, now):
+def prepare(page, old, name, objects, now, actor=None):
     """Build one guarded change set. Existing IDs always come from the selected document."""
     links, ops, uploads = {}, [], {}
     by_key = {o["key"]: o for o in old}
@@ -205,8 +312,9 @@ def prepare(page, old, name, objects, now):
             need(kind == original["kind"] and obj.get("version") == original["version"], "conflict")
             links[key] = page.links[key]
             if kind == "table" and obj.get("cells") != original["cells"]:
+                need(not original.get("readOnly"), "readonly")
                 record, raw = page.children[key]
-                fields = dict(MergeableDataEncrypted=table_edit(raw, obj["cells"]), LastModificationDate=now)
+                fields = dict(MergeableDataEncrypted=table_edit(raw, obj["cells"], actor), LastModificationDate=now)
                 ops.append(operation("Attachment", record.recordName, name, fields, record.recordChangeTag))
             continue
         need(not obj.get("version"), "conflict")

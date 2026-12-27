@@ -18,7 +18,8 @@ public sealed record CloudLine(CloudRun[] Runs, int Kind = 3, bool Done = false,
 }
 
 public sealed record CloudPiece(string Key, string Kind, string? Name = null, string? Version = null,
-    string[][]? Cells = null, byte[]? Preview = null, byte[]? Data = null, int Width = 0, int Height = 0, long Size = 0)
+    string[][]? Cells = null, byte[]? Preview = null, byte[]? Data = null, int Width = 0, int Height = 0, long Size = 0,
+    CloudRun[][][]? CellStyles = null, bool ReadOnly = false)
 {
     public override string ToString() => nameof(CloudPiece);
 
@@ -27,10 +28,13 @@ public sealed record CloudPiece(string Key, string Kind, string? Name = null, st
         if (!NotesQuery.Key(Key) || Version != null && !NotesQuery.Key(Version) ||
             Name is { Length: > 256 } || Size < 0 || !writing && (Data != null || Version == null)) return false;
         if (Kind == "table")
-            return Data == null && Cells is { Length: > 0 and <= 32 } && Cells[0] is { Length: > 0 and <= 32 } &&
+            return Data == null && (CellStyles == null || CellStyles.Length <= 32 &&
+                CellStyles.All(r => r is { Length: <= 32 } && r.All(cell => cell != null &&
+                    cell.All(run => run is { Piece: null, Text: not null, Marks: >= 0 and <= 15 } && float.IsFinite(run.Points))))) &&
+                Cells is { Length: > 0 and <= 32 } && Cells[0] is { Length: > 0 and <= 32 } &&
                 Cells.All(row => row != null && row.Length == Cells[0].Length &&
                     row.All(v => v != null && v.Length <= 65536 && !v.Contains('\uFFFC')));
-        if (Cells != null || Kind is not ("image" or "file" or "preview")) return false;
+        if (CellStyles != null || ReadOnly || Cells != null || Kind is not ("image" or "file" or "preview")) return false;
         if (Version != null) return Data == null;
         return writing && Kind != "preview" && Name is { Length: > 0 and <= 255 } &&
             Data is { Length: > 0 and <= CloudPaper.MaxBytes } &&
@@ -51,7 +55,7 @@ public sealed record CloudPaper(CloudLine[] Lines, CloudPiece[] Objects)
     public static CloudPaper FromText(string text) => new(text.ReplaceLineEndings("\n").Split('\n').Select(s =>
         new CloudLine(s.Length == 0 ? [] : [new CloudRun(s)])).ToArray(), []);
 
-    public CloudPaper WithoutPreviews() => this with { Objects = Objects.Select(o => o with { Preview = null }).ToArray() };
+    public CloudPaper WithoutPreviews() => this with { Objects = Objects.Select(o => o with { Preview = null, CellStyles = null }).ToArray() };
 
     public bool Valid(string body, bool writing)
     {

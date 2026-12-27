@@ -5,13 +5,13 @@ from difflib import SequenceMatcher
 import gzip
 import math
 import re
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
 import zlib
 
 from pyicloud.services.notes import encoding as codec
 from pyicloud.services.notes.protobuf import notes_pb2 as pb
 
-from wc_native_note import _document, _splice, _units, GZIP, LIMIT
+from wc_native_note import _document, _units, GZIP, LIMIT
 from wc_read import opaque
 from wc_session import Failure
 
@@ -341,12 +341,94 @@ def _coalesce(parts):
         yield previous
 
 
-def _touch_styles(note, ranges):
+def local_actor(token, name):
+    # A random namespace is kept only in this account's encrypted archive.
+    # Different installations and different documents use unrelated actors.
+    if token is None:
+        return uuid4().bytes
+    need(isinstance(token, str) and re.fullmatch("[0-9a-fA-F]{32}", token), "input")
+    return uuid5(UUID(hex=token), "Note/" + name).bytes
+
+
+def reserve(vector, notes, actor, length):
+    """Reserve disjoint character IDs and a fresh style timestamp for one save."""
+    actors = vector.clock
+    ids = [r.replica_uuid for r in actors]
+    need(len(actor) == 16 and ids and ids == sorted(set(ids)))
+    slot = sum(uid < actor for uid in ids)
+    clock = max(r.replica_clock[0].clock for r in actors)
+    style = max(r.replica_clock[1].clock for r in actors)
+    need(clock + length < 0xffffffff and style + 1 < 0xffffffff, "limit")
+    if actor not in ids:
+        need(len(ids) + 1 < 256, "limit")
+        for doc in notes:
+            for span in doc.substring:
+                for ident in (span.char_id, span.timestamp):
+                    need(ident.replica_id <= len(ids))
+                    if ident.replica_id > slot:
+                        ident.replica_id += 1
+        replica = pb.TextVectorTimestamp.Replica(replica_uuid=actor)
+        replica.replica_clock.add()
+        replica.replica_clock.add()
+        actors.insert(slot, replica)
+    actors[slot].replica_clock[0].clock = clock + length
+    actors[slot].replica_clock[1].clock = style + 1
+    return pb.TextIdentifier(replica_id=slot + 1, clock=style), clock
+
+
+def deltas(source, target):
+    edits = [p for p in _changes(source, target) if p[0] != "equal"]
+    if len(edits) > 16:
+        edits = [("replace", edits[0][1], edits[-1][2], edits[0][3], edits[-1][4])]
+    return [(_units(source[:first]), _units(source[:last]), _units(target[left:right]))
+            for _, first, last, left, right in edits]
+
+
+def splice(note, edits, marker, clock):
+    """Apply offsets in reverse order. Preserve tombstones and both adjacent character IDs."""
+    for first, last, length in reversed(edits):
+        spans = []
+        extra = pb.TextSubstring(char_id=pb.TextIdentifier(replica_id=marker.replica_id, clock=clock),
+                                 timestamp=marker, length=length) if length else None
+        clock += length
+        if first < last:
+            for span, selected in codec._split_visible_range(note, first, last):
+                if selected:
+                    if extra is not None:
+                        spans.append(extra)
+                        extra = None
+                    span.tombstone = True
+                    span.timestamp.CopyFrom(marker)
+                spans.append(span)
+        else:
+            pos = 0
+            for span in note.substring[1:-1]:
+                if span.tombstone:
+                    spans.append(span)
+                    continue
+                end = pos + span.length
+                if extra is None or first >= end:
+                    spans.append(span)
+                else:
+                    need(pos <= first)
+                    if pos < first:
+                        spans.append(codec._copy_span(span, 0, first - pos))
+                    spans.append(extra)
+                    extra = None
+                    spans.append(codec._copy_span(span, first - pos, end - first))
+                pos = end
+            if extra is not None:
+                need(pos == first)
+                spans.append(extra)
+                extra = None
+        need(extra is None)
+        codec._replace_linear_spans(note, spans)
+    return clock
+
+
+def _touch_styles(note, ranges, marker):
     if not ranges:
         return
-    clock = max(rep.replica_clock[1].clock for rep in note.timestamp.clock)
-    replica, _ = codec._add_edit_replica(note, 0, style_clock=clock)
-    marker = pb.TextIdentifier(replica_id=replica, clock=clock)
     spans, pos, slot = [], 0, 0
     for span in note.substring[1:-1]:
         if span.tombstone:
@@ -368,7 +450,7 @@ def _touch_styles(note, ranges):
     codec._replace_linear_spans(note, spans)
 
 
-def encode(page, title, lines, links, creating=False):
+def encode(page, title, lines, links, creating=False, actor=None):
     # A table may be the only change. Keep the device's exact compression, history
     # and run boundaries in that case, including spans that cross paragraphs.
     if not creating and title == page.title and lines == page.lines and links == page.links:
@@ -439,12 +521,12 @@ def encode(page, title, lines, links, creating=False):
         note.substring[1].length = _units(target)
         note.timestamp.clock[0].replica_clock[0].clock = _units(target)
     else:
-        edits = [p for p in _changes(source, target) if p[0] != "equal"]
-        if len(edits) > 16:
-            edits = [("replace", edits[0][1], edits[-1][2], edits[0][3], edits[-1][4])]
-        for _, first, last, left, right in reversed(edits):
-            _splice(note, _units(source[:first]), _units(source[:last]), _units(target[left:right]))
-        _touch_styles(note, changed)
+        edits = deltas(source, target)
+        if edits or changed:
+            size = sum(count for _, _, count in edits)
+            marker, clock = reserve(note.timestamp, [note], actor or uuid4().bytes, size)
+            splice(note, edits, marker, clock)
+            _touch_styles(note, changed, marker)
     note.note_text = target
     del note.attribute_run[:]
     note.attribute_run.extend(runs)
