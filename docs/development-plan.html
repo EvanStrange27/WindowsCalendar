@@ -218,7 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>P6.19 · Apple 节假日与单轮发布验收</strong>　账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2。</p>
+<p><strong>P6.19 · 本机已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/37a38c241535888fadcc227ddb2f2ea876c308c9">37a38c2</a> 预览版。</strong> 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。</p>
 <p><strong>用户已要求从本次起每个候选版本在发布前最多验收一轮。</strong> 按<a href="#release">本机发布流程</a>生成候选资产，上传草稿后下载一次，执行 <code>scripts/Test-Release.ps1 -Directory $download -VerifyApps</code>。不在打包前另跑测试，不重复检查同一候选包或公开下载。日常预览只运行一次 <code>New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.2">v0.1.2 已正式发布</a></strong>　累计 P6.13 至 P6.18。标签和发布时的 main 对应 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/3f20d073024897bea29faa5a1f4b7a82c5ef746f">3f20d07</a>。匿名 Latest、五件下载资产、从 v0.1.1 升级和本机原位更新已复验。升级前请核对原有修改授权和后台访问范围，见<a href="#start">安装与更新</a>。</p>
 <p><strong>P6.18 已随 v0.1.2 发布。</strong> 所有获得修改授权的可写日历和清单均可通过 <code>sourceId</code> 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。</p>
@@ -760,7 +760,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <ul>
 <li>从工作分支 <code>0a31e07</code> 继续，<code>git ls-remote --symref origin HEAD</code> 返回 main 的 <code>3f20d07</code>。用 <code>Invoke-WebRequest</code> 对照 Apple 公共日历字段，执行 <code>dotnet build tests/Desktop.Tests --no-restore</code>，用编译后的 <code>IcsSubscription.ReadAsync</code> 按地区读取。结果见<a href="#tests">验收记录</a>。未使用个人凭据，未更改用户订阅。</li>
 <li>运行 <code>dotnet run --project tests/Desktop.Tests --no-restore -- --render-holidays</code>，用虚构日历查看设置、浅色和深色月历。首次导出的图片被夹具文件通配符匹配，已将配置文件匹配范围缩至加密文件，隔离显示测试通过。公开源里一组完全相同的重复项已去重。</li>
-<li>已将单轮验收写入 <code>AGENTS.md</code> 和发布脚本。用 <code>dotnet build tests/Updater.Tests --no-restore</code> 和 <code>Updater.Tests.dll --release-proof</code> 在隔离目录确认现有 v0.1.2 签名包可以复用验签后的展开目录。未调用签名、打标签或公开发布。下一步从已提交源码打包并原位更新本机预览，未来正式发版时验证完整草稿流程。</li>
+<li>已将单轮验收写入 <code>AGENTS.md</code> 和发布脚本。用 <code>dotnet build tests/Updater.Tests --no-restore</code> 和 <code>Updater.Tests.dll --release-proof</code> 在隔离目录确认现有 v0.1.2 签名包可以复用验签后的展开目录。未调用签名、打标签或公开发布。</li>
+<li>在干净提交 <code>37a38c2</code> 执行一次 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。构建和单轮验收通过，桌面测试只在展开的程序上执行一次。运行 <code>git push origin HEAD:refs/heads/codex/p0-desktop</code> 并以 <code>git ls-remote</code> 核对远端提交。Git 凭据助手有路径提示，推送和远端核对均成功。</li>
+<li>用 <code>Get-FileHash</code>、ZIP 条目和 <code>wcal.exe system status --json</code> 核对原程序、预览包与连接。通过 Windows UI Automation 确认无编辑或待批准请求，备份 9 个变更文件，从设置正常退出，原位更新后以 <code>--restart --settings</code> 恢复。单实例、设置入口、原有授权和两路连接均正常，详见<a href="#tests">验收</a>。未添加真实订阅或改写账户。用 Node.js 24 和隔离的 marked 17.0.5 执行 <code>node scripts/Build-Docs.cjs</code> 生成离线版。后续在用户选择的地区观察跨小时刷新，下次明确发版时再验证草稿单轮验收流程。</li>
 </ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
@@ -2147,8 +2149,10 @@ git push origin &quot;refs/tags/$tag&quot;
 </tbody></table></div>
 <h4>P6.19 · Apple 节假日与单轮发布验收</h4>
 <ul>
+<li>Windows x64 本机预览包来自 <code>37a38c2</code>，共 76,681,217 字节，SHA-256 为 <code>CF6D5E7EF6AE970085033BBAE7C73DBEA3CA9FC92E82B6EEB90D3C2E26DD2961</code>。一次打包调用完成 Release 构建和一轮验收，零警告、零错误。74 项契约、128 项核心、92 项 Outlook、358 项日历与订阅、576 项桌面、41 项账户、157 项存储和 83 项更新检查共 1,509 项通过。桌面测试仅运行一次。隔离演示与模拟账户的 CLI、MCP、Codex、权限恢复、重连及托盘启动器通过。</li>
 <li>在 Windows 本机只读访问 16 个 Apple 公开地区源。中国大陆、美国、中国香港、中国台湾、日本、韩国、新加坡、英国、加拿大、澳大利亚、新西兰、印度、法国、德国、意大利及西班牙均能读取。按 2025 至 2027 年展开时，中国大陆得到 51 个普通节日、72 个节气、21 段假期及 16 个补班日。美国得到 141 项节日，无大陆休班标记。台湾源一组相同 UID 和字段的重复事件修正后只显示一次，共 162 项，跳过 0 项。未登录 Apple 账户或改变本机订阅。</li>
 <li>在隔离窗口和虚构服务中点选中国大陆、美国，隐藏再显示，切换节气，分别改色并重启读取器。验证跨天假期不包括结束日、浅色及深色标记与隐私隐藏、旧链接复用、保存受阻时保留旧颜色。已核对本机留存的 v0.1.2 签名包可以用同一验签目录做后续运行测试。新的正式草稿上传与公开发布未执行。</li>
+<li>本机从 v0.1.2 的 <code>3f20d07</code> 原位更新至 <code>0.1.2+37a38c241535888fadcc227ddb2f2ea876c308c9</code>。9 个回退文件与旧包一致，494 个安装文件与预览包一致。确认账户模式单实例和「节假日与 ICS 订阅」入口，原窗口、设置、快捷方式和加密授权保持不变。iCloud、经典 Outlook 均已就绪，无待送或结果不明的写入。原有 Outlook 与助手进程持续运行。未改动真实日程、待办或订阅。尚未在个人配置中点选地区、使用系统自定义取色器或观察跨小时自动刷新。</li>
 </ul>
 <h4>v0.1.2 · 累计更新正式发布</h4>
 <ul>

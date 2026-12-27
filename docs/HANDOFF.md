@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.19 · Apple 节假日与单轮发布验收**　账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2。
+**P6.19 · 本机已原位更新并重启到 [37a38c2](https://github.com/EvanStrange27/WindowsCalendar/commit/37a38c241535888fadcc227ddb2f2ea876c308c9) 预览版。** 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。
 
 **用户已要求从本次起每个候选版本在发布前最多验收一轮。** 按[本机发布流程](release.md)生成候选资产，上传草稿后下载一次，执行 `scripts/Test-Release.ps1 -Directory $download -VerifyApps`。不在打包前另跑测试，不重复检查同一候选包或公开下载。日常预览只运行一次 `New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。
 
@@ -507,6 +507,8 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从工作分支 `0a31e07` 继续，`git ls-remote --symref origin HEAD` 返回 main 的 `3f20d07`。用 `Invoke-WebRequest` 对照 Apple 公共日历字段，执行 `dotnet build tests/Desktop.Tests --no-restore`，用编译后的 `IcsSubscription.ReadAsync` 按地区读取。结果见[验收记录](acceptance.md)。未使用个人凭据，未更改用户订阅。
 - 运行 `dotnet run --project tests/Desktop.Tests --no-restore -- --render-holidays`，用虚构日历查看设置、浅色和深色月历。首次导出的图片被夹具文件通配符匹配，已将配置文件匹配范围缩至加密文件，隔离显示测试通过。公开源里一组完全相同的重复项已去重。
-- 已将单轮验收写入 `AGENTS.md` 和发布脚本。用 `dotnet build tests/Updater.Tests --no-restore` 和 `Updater.Tests.dll --release-proof` 在隔离目录确认现有 v0.1.2 签名包可以复用验签后的展开目录。未调用签名、打标签或公开发布。下一步从已提交源码打包并原位更新本机预览，未来正式发版时验证完整草稿流程。
+- 已将单轮验收写入 `AGENTS.md` 和发布脚本。用 `dotnet build tests/Updater.Tests --no-restore` 和 `Updater.Tests.dll --release-proof` 在隔离目录确认现有 v0.1.2 签名包可以复用验签后的展开目录。未调用签名、打标签或公开发布。
+- 在干净提交 `37a38c2` 执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。构建和单轮验收通过，桌面测试只在展开的程序上执行一次。运行 `git push origin HEAD:refs/heads/codex/p0-desktop` 并以 `git ls-remote` 核对远端提交。Git 凭据助手有路径提示，推送和远端核对均成功。
+- 用 `Get-FileHash`、ZIP 条目和 `wcal.exe system status --json` 核对原程序、预览包与连接。通过 Windows UI Automation 确认无编辑或待批准请求，备份 9 个变更文件，从设置正常退出，原位更新后以 `--restart --settings` 恢复。单实例、设置入口、原有授权和两路连接均正常，详见[验收](acceptance.md)。未添加真实订阅或改写账户。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs` 生成离线版。后续在用户选择的地区观察跨小时刷新，下次明确发版时再验证草稿单轮验收流程。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
