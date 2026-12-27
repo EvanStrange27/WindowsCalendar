@@ -25,7 +25,7 @@ internal sealed partial class App
             {
                 if (subscriptions is not { CanModify: true } manager || !AccountActive() ||
                     !manager.Rows.Any(row => row.Id == id)) throw new ChangeRejected("FORBIDDEN");
-                manager.Remove(id);
+                if (!manager.Remove(id)) throw new ChangeRejected("STORAGE");
             }
         };
         sheet.ReminderAvailable = book.Demo || accounts?.ReminderUI?.CanAcceptSeed == true || accounts?.CanOpenTasks == true;

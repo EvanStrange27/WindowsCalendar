@@ -18,6 +18,7 @@ internal static class SubscriptionChecks
     {
         internal int Calls;
         internal bool FailFirst;
+        internal TaskCompletionSource<HttpResponseMessage>? Hold;
         internal string Title = "Gallery";
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -25,6 +26,7 @@ internal static class SubscriptionChecks
             if (request.Method != HttpMethod.Get || request.RequestUri?.Scheme != "https")
                 throw new InvalidOperationException("Expected a read-only HTTPS request");
             Calls++;
+            if (Hold != null) return Hold.Task;
             if (request.RequestUri.Host == "calendars.icloud.com")
             {
                 var day = FixtureDay;
@@ -94,9 +96,11 @@ internal static class SubscriptionChecks
         var day = DateOnly.FromDateTime(DateTime.Today);
         var book = new CalendarBook(false, day);
         using var feeds = new Feeds();
+        TaskCompletionSource<bool>? undo = null;
         SubscriptionManager Start()
         {
-            var manager = new SubscriptionManager(saved, book, (name, url) => new IcsSubscription(name, url, feeds));
+            var manager = new SubscriptionManager(saved, book, (name, url) => new IcsSubscription(name, url, feeds))
+            { Undo = (_, _) => undo?.Task ?? Task.FromResult(true) };
             var startup = manager.SetActiveAsync(true);
             Pump(manager);
             startup.GetAwaiter().GetResult();
@@ -203,22 +207,22 @@ internal static class SubscriptionChecks
         check(feeds.Calls == 5 && picker.SelectAllSubscriptions.IsChecked == null &&
             saved.LoadSubscriptions().SequenceEqual(initial) && book.Events.Count == 3 && picker.Notice.Text.Contains("保存"),
             "A blocked batch save leaves the live selection, saved settings and caches untouched");
-        int busyCount = 0;
+        int blockedWhileReading = 0;
         restored.Changed += () =>
         {
-            if (restored.Busy && !picker.SelectAllSubscriptions.IsEnabled) busyCount++;
+            if (restored.Busy && !picker.SelectAllSubscriptions.IsEnabled) blockedWhileReading++;
         };
         picker.FeedName.Text = "Draft";
         ToggleAll();
-        check(feeds.Calls == 6 && busyCount == 1 && book.Events.Count(e => e.Title == "Revised") == 2 &&
+        check(feeds.Calls == 6 && blockedWhileReading == 0 && book.Events.Count(e => e.Title == "Revised") == 2 &&
             saved.LoadSubscriptions().SequenceEqual(initial.Select(x => x with { Enabled = true })) &&
             picker.SelectAllSubscriptions.IsChecked == true, "Select all reads only newly visible feeds in one batch");
         ToggleAll();
-        check(feeds.Calls == 6 && busyCount == 2 && picker.SelectAllSubscriptions.IsChecked == false &&
+        check(feeds.Calls == 6 && blockedWhileReading == 0 && picker.SelectAllSubscriptions.IsChecked == false &&
             !picker.RefreshAll.IsEnabled && saved.LoadSubscriptions().All(s => !s.Enabled) &&
             book.Events.Single().Title == "Cloud", "Clear all pauses every feed without affecting iCloud or making requests");
         ToggleAll();
-        check(feeds.Calls == 8 && busyCount == 3 && book.Events.Count == 5 && picker.FeedName.Text == "Draft" &&
+        check(feeds.Calls == 8 && blockedWhileReading == 0 && book.Events.Count == 5 && picker.FeedName.Text == "Draft" &&
             picker.SelectAllSubscriptions.IsChecked == true, "One batch restores all feeds and preserves form inputs");
         void ToggleFirst(bool enabled)
         {
@@ -234,22 +238,37 @@ internal static class SubscriptionChecks
         check(feeds.Calls == 9 && book.Events.Count(e => e.Title == "Latest") == 2 &&
             picker.SelectAllSubscriptions.IsChecked == true, "Showing a single hidden feed pulls the current version");
         void Remove() => Click(WidgetChecks.Children(picker.Feeds).OfType<Button>().First(b => b.Content as string == "移除"));
+        undo = new();
         Remove();
-        check(!picker.SelectAllSubscriptions.IsEnabled, "Pending removal disables batch changes");
-        Click(picker.Keep);
+        check(picker.SelectAllSubscriptions.IsEnabled && restored.Rows.Count == 1 && book.Events.Count == 3,
+            "Subscription removal is immediate with the rest of the page still usable");
+        undo.SetResult(false);
+        undo = null;
+        Pump(restored);
         Layout(picker);
-        check(restored.Rows.Count == 2 && picker.Confirmation.Visibility == Visibility.Collapsed,
-            "Cancel removal without changing the selection");
+        check(restored.Rows.Count == 2 && restored.Rows[0].Name == "Gallery" && book.Events.Count == 5 &&
+            feeds.Calls == 9, "Tray undo restores the removed row in place and reuses its snapshot");
         Remove();
-        Click(picker.Confirm);
         Layout(picker);
         check(saved.LoadSubscriptions().Single().Url == second && book.Events.Count == 3,
             "Removing a single subscription drops only its projection");
         Remove();
-        Click(picker.Confirm);
         check(saved.LoadSubscriptions().Length == 0 && book.Events.Single().Title == "Cloud" && feeds.Calls == 9 &&
             !picker.SelectAllSubscriptions.IsEnabled,
             "Removing all subscriptions leaves iCloud intact and never contacts providers");
+        feeds.Hold = new();
+        var adding = restored.AddAsync("迟到的副本", first);
+        var again = restored.RefreshAsync();
+        Layout(picker);
+        check(!adding.IsCompleted && !again.IsCompleted && restored.Rows.Count == 1 && picker.Inputs.IsEnabled &&
+            picker.SelectAllSubscriptions.IsEnabled && saved.LoadSubscriptions().Length == 1 && feeds.Calls == 10,
+            "Adding a slow subscription inserts its local row at once and coalesces overlapping manual reads");
+        Remove();
+        feeds.Hold.SetResult(new(HttpStatusCode.OK) { Content = new StringContent("BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR") });
+        feeds.Hold = null;
+        Pump(restored);
+        check(restored.Rows.Count == 0 && saved.LoadSubscriptions().Length == 0 && book.Events.Single().Title == "Cloud",
+            "A late read cannot undo removal or restore a private URL");
         picker.Close();
         var legacy = System.Text.Json.JsonSerializer.Deserialize<SavedSubscription>(
             """{"Name":"Gallery","Url":"https://fixture.example/a.ics","Enabled":true}""")!;

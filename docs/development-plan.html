@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.28 · 只读订阅。</strong> 接续 <code>1835356</code>。添加时先校验链接格式、加密保存和显示本机行。移除即时生效，可从托盘撤销。慢读取不锁设置页，重复刷新合并，取消的响应不恢复已移除订阅。运行 <code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; -p:NuGetAudit=false</code> 和 Desktop.Tests.dll，1337 项通过。运行 <code>node scripts/Build-Docs.cjs</code>。仅使用模拟 ICS 服务。下一步复查备忘录旧缓存与连续输入，再原位更新预览。</p>
 <p><strong>P6.28 · 日程和 Outlook 待办。</strong> 接续 <code>a6c2e6a</code>。桌面表单和快捷操作先持久化并更新预览，移除同步确认与等待。应用重取原来源并回读，断网时保留画面，暂停写入。运行 <code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; -p:NuGetAudit=false</code> 和 Desktop.Tests.dll，1335 项通过。用同一方式构建并运行 Core.Tests.dll，128 项通过。运行 <code>pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1</code>，24 个工具 94 例通过。运行 <code>node scripts/Build-Docs.cjs</code>。仅用虚构账户验证。下一步补齐只读订阅、复查备忘录边界并升级本机预览。</p>
 <p><strong>P6.28 · 提醒事项。</strong> 接续 <code>38325b6</code>。编辑器完成即返回，列表、行内编辑、快捷操作、分区及批量完成使用同一份加密队列。发送前落盘，后台按版本提交，保留需核对的本机副本。删除后可从托盘撤销。执行 <code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; -p:NuGetAudit=false</code> 和 Desktop.Tests.dll，更新原有「勾选后回退」断言，1310 项通过。延迟回执、临时网络故障、无回执的重启、依赖新清单的创建及撤销使用隔离账户。没有对真实提醒事项写入。运行 <code>node scripts/Build-Docs.cjs</code>。下一步接入日历和 Outlook 后台提交，做整体验证并原位升级。</p>
 <p><strong>P6.28 · 备忘录后台提交和托盘。</strong> 接续 <code>2680c0d</code>。备忘录停笔、切换、关窗都加密排队，分账户后台刷新与提交，回执丢失只回查。重排三栏、专注编辑和窄窗工具，修正旗标任务的来源对齐。新增托盘「全局同步」和无弹窗撤销。运行 <code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; -p:NuGetAudit=false</code> 及 Desktop.Tests.dll（另用 <code>--render-reminders</code> 看虚构数据）。发现未应用的存储设置会阻止原只读刷新，修正后 1274 项通过，包括编辑中延迟回执、关窗、断网、撤销和隐藏的来源选择窗口。运行 <code>node scripts/Build-Docs.cjs</code>。未改公共接口。下一步将提醒事项、列表、日程和待办编辑路径都改为本机先行，核对后台失败及预览升级。</p>
@@ -1272,7 +1273,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 <tr>
 <td>ICS 订阅</td>
-<td>首次读取成功后加密保存名称、链接、刷新间隔、显示和颜色设置，日程仅驻留内存</td>
+<td>通过本机格式检查后立即加密保存名称、链接、刷新间隔、显示和颜色设置，日程仅驻留内存</td>
 <td>启动和恢复时读取已启用的订阅。此后按各自上次尝试时间分别计时，默认 24 小时。失败保留副本，手动刷新不受周期限制</td>
 </tr>
 </tbody></table></div>
@@ -1367,7 +1368,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li><strong>本机解析</strong>　代理连接本机核对过的数值 IP。适用于要求固定目标地址的环境。</li>
 <li><strong>由代理解析域名</strong>　代理按原站的 ASCII 域名建立隧道，适用于本机解析结果不可达或代理按域名分流的环境。应用无法核实代理实际连接的 IP。仅对可信、会限制内网访问的代理启用。</li>
 </ul>
-<p>订阅仅做桌面展示，不写入日历、不触发提醒，不进入编辑器、任务队列、CLI 或 MCP。单个订阅更新失败时显示上次成功时间并保留内存副本。隐藏、移除和暂停时清空相应副本。链接可能含有密钥，输入后立即清空，窗口和错误信息不显示链接。</p>
+<p>订阅仅做桌面展示，不写入日历、不触发提醒，不进入编辑器、任务队列、CLI 或 MCP。添加后先显示本机订阅行，后台刷新时仍可继续操作。同一订阅的并发读取合并，变更代理、隐藏或移除时取消旧请求。单个订阅更新失败时显示上次成功时间并保留内存副本。隐藏、移除和暂停时清空对应视图。移除后可在 10 秒内从托盘恢复订阅与本次会话的内存副本。链接可能含有密钥，输入后立即清空，窗口和错误信息不显示链接。</p>
 <h4>P6.19 · Apple 节假日</h4>
 <p>在「设置与布局 → 节假日与 ICS 订阅」点击中国大陆或美国 US，也可展开「更多地区」。目录由本机提供，浏览目录不会发出请求。首次点选时只读取选定地区的 Apple 公共 ICS。按规范化链接复用已有订阅，原本隐藏时点击「显示」即可恢复。与手机端的订阅选择互相独立，无需 Apple 登录。</p>
 <ul>

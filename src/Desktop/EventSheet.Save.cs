@@ -143,12 +143,9 @@ internal partial class EventSheet
         if (Busy || suspended || closing || !delete && !Save.IsEnabled || delete && Dirty) return;
         if (delete && isSubscription)
         {
-            if (Unsubscribe != null && MessageBox.Show(this, $"从本机移除「{appointment!.SourceName}」的订阅？原日历不受影响。",
-                "取消订阅此日历", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
-            {
-                try { Unsubscribe(appointment.SourceId); Done(); }
-                catch (Exception) { Notice("订阅暂时无法移除。请在设置中核对订阅状态后重试。"); }
-            }
+            if (Unsubscribe == null || appointment == null) return;
+            try { Unsubscribe(appointment.SourceId); Done(); }
+            catch (Exception) { Notice("订阅暂时无法移除。请在设置中核对订阅状态后重试。"); }
             return;
         }
         if (session == null || !canEdit || delete && (New || !session.Local && !session.Deletable.Contains(original.Data.SourceId)))

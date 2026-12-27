@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.28 · 只读订阅。** 接续 `1835356`。添加时先校验链接格式、加密保存和显示本机行。移除即时生效，可从托盘撤销。慢读取不锁设置页，重复刷新合并，取消的响应不恢复已移除订阅。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和 Desktop.Tests.dll，1337 项通过。运行 `node scripts/Build-Docs.cjs`。仅使用模拟 ICS 服务。下一步复查备忘录旧缓存与连续输入，再原位更新预览。
+
 **P6.28 · 日程和 Outlook 待办。** 接续 `a6c2e6a`。桌面表单和快捷操作先持久化并更新预览，移除同步确认与等待。应用重取原来源并回读，断网时保留画面，暂停写入。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和 Desktop.Tests.dll，1335 项通过。用同一方式构建并运行 Core.Tests.dll，128 项通过。运行 `pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1`，24 个工具 94 例通过。运行 `node scripts/Build-Docs.cjs`。仅用虚构账户验证。下一步补齐只读订阅、复查备忘录边界并升级本机预览。
 
 **P6.28 · 提醒事项。** 接续 `38325b6`。编辑器完成即返回，列表、行内编辑、快捷操作、分区及批量完成使用同一份加密队列。发送前落盘，后台按版本提交，保留需核对的本机副本。删除后可从托盘撤销。执行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和 Desktop.Tests.dll，更新原有「勾选后回退」断言，1310 项通过。延迟回执、临时网络故障、无回执的重启、依赖新清单的创建及撤销使用隔离账户。没有对真实提醒事项写入。运行 `node scripts/Build-Docs.cjs`。下一步接入日历和 Outlook 后台提交，做整体验证并原位升级。

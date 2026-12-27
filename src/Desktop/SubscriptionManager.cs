@@ -51,9 +51,16 @@ internal sealed class SubscriptionManager : IDisposable
             now < Attempted || now - Attempted >= TimeSpan.FromHours(Setting.RefreshHours));
         internal int Skipped;
         internal string? Error;
+        internal Task? Request;
+        internal CancellationTokenSource? Reading;
+        internal void CancelRead()
+        {
+            Request = null;
+            Reading?.Cancel();
+        }
         internal string Status => !Setting.Enabled ? "已隐藏，暂停刷新" :
             Error != null ? Error + (ReadAt == null ? "" : $" 仍显示 {ReadAt:M/d HH:mm} 的副本。") :
-            ReadAt == null ? "等待读取" :
+            ReadAt == null ? "" :
             $"{ReadAt:M/d HH:mm} 更新 · {Visible.Count()} 条" + (Skipped == 0 ? "" : $" · 跳过 {Skipped} 项");
     }
 
@@ -68,8 +75,10 @@ internal sealed class SubscriptionManager : IDisposable
     internal SyncWarnings? Warnings { get; init; }
 
     internal event Action? Changed;
-    internal bool Busy { get; private set; }
-    internal bool CanModify => active != null && !storageFailed && !Busy;
+    internal Func<string, CancellationToken, Task<bool>>? Undo { get; init; }
+    private int jobs;
+    internal bool Busy => jobs != 0;
+    internal bool CanModify => active != null && !storageFailed;
     internal string Message { get; private set; } = "";
     internal IReadOnlyList<SubscriptionRow> Rows => feeds.Values.Select(f =>
         new SubscriptionRow(f.Id, f.Setting.Name, f.Setting.Enabled, f.Status, f.Client.Holidays,
@@ -97,7 +106,7 @@ internal sealed class SubscriptionManager : IDisposable
             active = null;
             previous?.Cancel();
             previous?.Dispose();
-            Busy = false;
+            jobs = 0;
             feeds.Clear();
             Message = "";
             Publish();
@@ -188,11 +197,11 @@ internal sealed class SubscriptionManager : IDisposable
         if (feeds.ContainsKey(feed.Id)) throw new CalDavException("此链接已经订阅。");
         if (feeds.Values.Any(f => string.Equals(f.Setting.Name, setting.Name, StringComparison.OrdinalIgnoreCase)))
             throw new CalDavException("订阅名称已使用，请换个名称。");
-        await ReadAsync(feed, ct);
-        ct.ThrowIfCancellationRequested();
+        // The validated, encrypted local subscription is immediately usable.
+        // DNS checks and parsing still take place for every remote read.
         Persist(feeds.Values.Select(f => f.Setting).Append(setting));
         feeds.Add(feed.Id, feed);
-        Message = $"已添加订阅，每 {setting.RefreshHours} 小时自动刷新。";
+        await TryReadAsync(feed, ct);
     });
 
     internal Task SetIntervalAsync(string id, int hours) => RunAsync(async ct =>
@@ -213,6 +222,7 @@ internal sealed class SubscriptionManager : IDisposable
         if (next == feed.Setting) return;
         Persist(feeds.Values.Select(f => f == feed ? next : f.Setting));
         feed.Setting = next;
+        feed.CancelRead();
         if (next.Enabled) await TryReadAsync(feed, ct);
     });
 
@@ -234,6 +244,7 @@ internal sealed class SubscriptionManager : IDisposable
             if (enabled) await TryReadAsync(feed, ct);
             else
             {
+                feed.CancelRead();
                 feed.Events = [];
                 feed.ReadAt = null;
                 feed.Error = null;
@@ -241,16 +252,40 @@ internal sealed class SubscriptionManager : IDisposable
         }
     });
 
-    internal void Remove(string id)
+    internal bool Remove(string id)
     {
-        if (!feeds.ContainsKey(id)) return;
-        _ = RunAsync(_ =>
+        if (!CanModify || !feeds.TryGetValue(id, out var feed)) return false;
+        int index = Array.IndexOf(feeds.Keys.ToArray(), id);
+        _ = RunAsync(ct =>
         {
-            Persist(feeds.Values.Where(f => f.Id != id).Select(f => f.Setting));
+            Persist(feeds.Values.Where(f => f != feed).Select(f => f.Setting));
             feeds.Remove(id);
-            Message = "已从本机移除订阅。";
+            feed.CancelRead();
+            Warnings?.Success("feed:" + id);
+            if (Undo != null) _ = RestoreIfUndoneAsync(feed, index, ct);
             return Task.CompletedTask;
         });
+        return !feeds.ContainsKey(id);
+    }
+
+    private async Task RestoreIfUndoneAsync(Feed feed, int index, CancellationToken ct)
+    {
+        try
+        {
+            if (await Undo!("订阅日历", ct) || ct.IsCancellationRequested || feeds.ContainsKey(feed.Id)) return;
+            await RunAsync(async live =>
+            {
+                if (feeds.Values.Any(f => string.Equals(f.Setting.Name, feed.Setting.Name, StringComparison.OrdinalIgnoreCase)))
+                    throw new CalDavException("同名订阅已经存在，请检查订阅设置。");
+                var next = feeds.Values.ToList();
+                next.Insert(Math.Min(index, next.Count), feed);
+                Persist(next.Select(f => f.Setting));
+                feeds.Clear();
+                foreach (var item in next) feeds.Add(item.Id, item);
+                if (feed.Setting.Enabled && feed.ReadAt == null) await TryReadAsync(feed, live);
+            });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
     internal Task RefreshAsync() => RefreshAsync(feeds.Values.Where(f => f.Setting.Enabled).ToArray());
@@ -270,19 +305,20 @@ internal sealed class SubscriptionManager : IDisposable
             ct.ThrowIfCancellationRequested();
             await TryReadAsync(feed, ct);
         }
-        var failed = visible.Count(f => f.Error != null);
-        if (failed > 0) Message = $"{failed} 个订阅未更新，请查看各订阅状态。";
-        else if (visible.Length > 0) Message = $"已更新 {visible.Length} 个订阅。";
     });
 
     private async Task RunAsync(Func<CancellationToken, Task> action)
     {
-        if (active == null || Busy || storageFailed) return;
+        if (active == null || storageFailed) return;
         var ct = active.Token;
-        Busy = true;
+        jobs++;
         Message = "";
-        Changed?.Invoke();
-        try { await action(ct); }
+        try
+        {
+            var work = action(ct);
+            if (!work.IsCompleted && !ct.IsCancellationRequested) Publish();
+            await work;
+        }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception error)
         {
@@ -292,7 +328,7 @@ internal sealed class SubscriptionManager : IDisposable
         {
             if (!ct.IsCancellationRequested)
             {
-                Busy = false;
+                jobs--;
                 Publish();
             }
         }
@@ -301,18 +337,30 @@ internal sealed class SubscriptionManager : IDisposable
     private static string Explain(Exception error) => error is CalDavException ? error.Message :
         App.IsStorageError(error) ? "无法保存本机订阅设置，请检查磁盘和权限。" : "无法读取订阅，请检查链接后重试。";
 
-    private async Task TryReadAsync(Feed feed, CancellationToken ct)
+    private Task TryReadAsync(Feed feed, CancellationToken ct)
     {
+        if (!feed.Setting.Enabled || feeds.GetValueOrDefault(feed.Id) != feed || ct.IsCancellationRequested)
+            return Task.CompletedTask;
+        if (feed.Request is { IsCompleted: false } current) return current;
+        return feed.Request = ReadOneAsync(feed, ct);
+    }
+
+    private async Task ReadOneAsync(Feed feed, CancellationToken ct)
+    {
+        using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        feed.Reading = reading;
         try
         {
-            await ReadAsync(feed, ct);
+            await ReadAsync(feed, reading.Token);
             Warnings?.Success("feed:" + feed.Id);
         }
-        catch (Exception error) when (!ct.IsCancellationRequested)
+        catch (Exception) when (reading.IsCancellationRequested) { }
+        catch (Exception error)
         {
             feed.Error = Explain(error);
             Warnings?.Failed("feed:" + feed.Id, "订阅日历");
         }
+        finally { if (feed.Reading == reading) feed.Reading = null; }
     }
 
     private async Task ReadAsync(Feed feed, CancellationToken ct)

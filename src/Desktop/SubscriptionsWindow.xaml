@@ -223,12 +223,5 @@
         <Border/>
       </DockPanel>
     </StackPanel>
-    <StackPanel Grid.Row="2" x:Name="Confirmation" Visibility="Collapsed">
-      <TextBlock x:Name="Question" FontSize="13" TextWrapping="Wrap" Margin="0,10" AutomationProperties.LiveSetting="Assertive"/>
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-        <Button x:Name="Keep" Content="保留" Click="KeepClick"/>
-        <Button x:Name="Confirm" Content="确认移除" Click="ConfirmClick" Background="#BD3436" Foreground="White" Margin="9,0,0,0"/>
-      </StackPanel>
-    </StackPanel>
   </Grid>
 </Window>

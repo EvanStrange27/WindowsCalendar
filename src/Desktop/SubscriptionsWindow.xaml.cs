@@ -19,7 +19,6 @@ internal partial class SubscriptionsWindow : Window
     }
 
     private readonly SubscriptionManager manager;
-    private SubscriptionRow? removing;
 
     internal SubscriptionsWindow(SubscriptionManager manager)
     {
@@ -30,7 +29,7 @@ internal partial class SubscriptionsWindow : Window
         FeedAddress.PasswordChanged += (_, _) => UpdateAdd();
         SelectAllSubscriptions.SelectionRequested += async selected =>
         {
-            if (manager.CanModify && removing == null) await manager.SetAllEnabledAsync(selected);
+            if (manager.CanModify) await manager.SetAllEnabledAsync(selected);
         };
         Closed += (_, _) =>
         {
@@ -44,24 +43,18 @@ internal partial class SubscriptionsWindow : Window
     private void Render()
     {
         var rows = manager.Rows;
-        if (!manager.Busy)
-        {
-            Feeds.ItemsSource = rows;
-            var choices = AppleHolidayCalendar.Catalog.Select(c =>
-                new RegionChoice(c, rows.FirstOrDefault(r => r.Holidays == c))).ToArray();
-            Favorites.ItemsSource = choices[..2];
-            Regions.ItemsSource = choices[2..];
-        }
+        Feeds.ItemsSource = rows;
+        var choices = AppleHolidayCalendar.Catalog.Select(c =>
+            new RegionChoice(c, rows.FirstOrDefault(r => r.Holidays == c))).ToArray();
+        Favorites.ItemsSource = choices[..2];
+        Regions.ItemsSource = choices[2..];
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Inputs.IsEnabled = manager.CanModify && removing == null;
+        Inputs.IsEnabled = manager.CanModify;
         int selected = rows.Count(row => row.Enabled);
         SelectAllSubscriptions.UpdateSelection(selected, rows.Count);
         RefreshAll.IsEnabled = manager.CanModify && selected > 0;
-        Confirm.IsEnabled = manager.CanModify;
         Notice.Text = manager.Message;
         Notice.Visibility = Notice.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        Actions.Visibility = removing == null ? Visibility.Visible : Visibility.Collapsed;
-        Confirmation.Visibility = removing == null ? Visibility.Collapsed : Visibility.Visible;
         UpdateAdd();
     }
 
@@ -71,13 +64,13 @@ internal partial class SubscriptionsWindow : Window
         Add.IsEnabled = !string.IsNullOrWhiteSpace(FeedName.Text) && secret.Length > 0;
     }
 
-    private async void AddClick(object sender, RoutedEventArgs e)
+    private void AddClick(object sender, RoutedEventArgs e)
     {
         if (!Add.IsEnabled) return;
         var count = manager.Rows.Count;
         var url = FeedAddress.Password;
         FeedAddress.Clear();
-        await manager.AddAsync(FeedName.Text, url, DefaultProxy.IsChecked == true, DefaultProxyDns.IsChecked == true);
+        _ = manager.AddAsync(FeedName.Text, url, DefaultProxy.IsChecked == true, DefaultProxyDns.IsChecked == true);
         if (manager.Rows.Count > count)
         {
             FeedName.Clear();
@@ -93,10 +86,10 @@ internal partial class SubscriptionsWindow : Window
         More.Content = expand ? "收起地区 ︿" : "更多地区 ﹀";
     }
 
-    private async void SubscribeClick(object sender, RoutedEventArgs e)
+    private void SubscribeClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: RegionChoice { Available: true } choice }) return;
-        await manager.SubscribeAsync(choice.Calendar, DefaultProxy.IsChecked == true, DefaultProxyDns.IsChecked == true);
+        _ = manager.SubscribeAsync(choice.Calendar, DefaultProxy.IsChecked == true, DefaultProxyDns.IsChecked == true);
         if (manager.Rows.Any(r => r.Holidays == choice.Calendar && r.Enabled))
         {
             ShowRegions(false);
@@ -170,7 +163,7 @@ internal partial class SubscriptionsWindow : Window
     private async void IntervalChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is ComboBox { DataContext: SubscriptionRow row, SelectedItem: RefreshPeriod period } &&
-            period.Hours != row.RefreshHours && manager.CanModify && removing == null)
+            period.Hours != row.RefreshHours && manager.CanModify)
             await manager.SetIntervalAsync(row.Id, period.Hours);
     }
 
@@ -195,24 +188,7 @@ internal partial class SubscriptionsWindow : Window
     private void RemoveClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: SubscriptionRow row }) return;
-        removing = row;
-        Question.Text = $"从本机移除「{row.Name}」的订阅？原日历不受影响。";
-        Render();
-        Keep.Focus();
-    }
-
-    private void KeepClick(object sender, RoutedEventArgs e)
-    {
-        removing = null;
-        Render();
-    }
-
-    private void ConfirmClick(object sender, RoutedEventArgs e)
-    {
-        if (removing == null || !manager.CanModify) return;
-        var id = removing.Id;
-        removing = null;
-        manager.Remove(id);
+        manager.Remove(row.Id);
     }
 
     private void CloseClick(object sender, RoutedEventArgs e) => Close();
@@ -222,10 +198,9 @@ internal partial class SubscriptionsWindow : Window
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
-            if (removing != null) KeepClick(sender, e);
-            else Close();
+            Close();
         }
-        else if (e.Key == Key.F5 && removing == null && RefreshAll.IsEnabled)
+        else if (e.Key == Key.F5 && RefreshAll.IsEnabled)
         {
             e.Handled = true;
             await manager.RefreshAsync();

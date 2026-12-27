@@ -115,7 +115,7 @@ internal sealed partial class App : Application
                 new WorkspaceStore(Path.Combine(directory, "workspace.sqlite")), saved);
             desktopDelivery = new(UseDesktop, desktopChanges, () => interaction.Token, WaitForUndo, syncWarnings, accounts.Backup);
             connections = new AccountConnections(saved, CreateICloud, CreateOutlook, UpdateConnectionHint) { Warnings = syncWarnings };
-            subscriptions = new SubscriptionManager(saved, book) { Warnings = syncWarnings };
+            subscriptions = new SubscriptionManager(saved, book) { Warnings = syncWarnings, Undo = WaitForUndo };
             subscriptions.Changed += RefreshAccount;
             accounts.Reminders!.Changed += RefreshAccount;
             accounts.ReminderUI = new ReminderActions(accounts.Reminders, desktopChanges, () => interaction.Token,
