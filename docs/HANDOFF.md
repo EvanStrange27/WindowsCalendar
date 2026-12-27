@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.22 · ICS 代理解析。** P6.21 的 IP 隧道在本机复现超时。新增订阅选择系统代理后可由代理解析域名，旧订阅维持已选路径。详见[同步约定](sync-contracts.md)和[验收清单](acceptance.md)。待打包并验证本机更新。
+**P6.22 · 已原位更新并重启到 [745a46e](https://github.com/EvanStrange27/WindowsCalendar/commit/745a46e49d436f65908ee8903ec84dc7a3c6e73d) 预览版。** 新增订阅选择系统代理后预选「由代理解析域名」，旧订阅维持原有选择。指定链接在隔离窗口添加和恢复时均成功。仅对可信代理启用，详见[同步约定](sync-contracts.md)和[验收清单](acceptance.md)。
 
 **P6.21 · 桌面快捷操作。** 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见[使用说明](../README.md)和[验收清单](acceptance.md)。
 
@@ -547,6 +547,8 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从已推送的 `d0d8b6f` 继续。执行 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop` 和 `git rev-list --left-right --count origin/main...HEAD`，工作分支领先默认分支 8 个提交。
 - 用隔离目录的 .NET 10 探针执行 `dotnet run --project Check.csproj`，对照上一版本的代理隧道与按域名连接的结果。只记录网络阶段和条目数量，见[验收](acceptance.md)。不修改系统网络设置。
-- 新增代理域名选项、逐本保存与超时提示，补充模拟 CONNECT、旧配置和界面用例。保持直连、旧 IP 隧道、同源跳转及 TLS 校验。订阅仍仅供桌面读取。用 Node.js 24 和隔离目录内的 marked 17.0.5 运行 `node scripts/Build-Docs.cjs`。下一步单轮预览验收并核对指定订阅。
+- 新增代理域名选项、逐本保存与超时提示，补充模拟 CONNECT、旧配置和界面用例。保持直连、旧 IP 隧道、同源跳转及 TLS 校验。订阅仍仅供桌面读取。用 Node.js 24 和隔离目录内的 marked 17.0.5 运行 `node scripts/Build-Docs.cjs`。
+- 从干净提交 `745a46e` 运行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，1,615 项检查及应用联测通过。用隔离探针 `dotnet run --project FeedWindow.csproj` 驱动包内 WPF 控件，添加指定链接、从加密设置重新加载并清除测试订阅。运行 `git push origin HEAD:refs/heads/codex/p0-desktop`，凭据助手有路径提示，已用 `git ls-remote` 核对远端提交。
+- 用 `Get-FileHash` 和 ZIP 条目核对新旧包、安装目录和备份。上轮安装脚本预计说明文件也有变化，第一次预检在退出前停止。核实本轮说明文件相同后，仅备份并替换 8 个程序文件。用 `wcal.exe system status --json` 和 Windows UI Automation 核对原模式、编辑、审批和授权，从设置正常退出，以 `--restart --settings` 恢复后检查单实例与连接。补记结果并重新生成离线文档。没有打标签或正式发布。后续可验证长期每小时刷新及其他代理环境。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
