@@ -4,13 +4,14 @@ namespace WindowsCalendar.ICloud.Reminders;
 
 // Opaque identifiers are scoped to the verified account. Handle is an encrypted,
 // in-memory lookup table. Neither field is a URL or a CloudKit record name.
-public sealed record CloudFolder(string Id, string Name, string? Parent, bool Trash)
+public sealed record CloudFolder(string Id, string Name, string? Parent, bool Trash, bool IsDefault = false, bool IsPrivate = false)
 {
     public override string ToString() => Name;
 }
 
 public sealed record CloudNote(string Id, string? Folder, string Title, string Snippet,
-    DateTimeOffset? Modified, bool Locked, bool Trash, string? Body = null, string? Version = null, bool Editable = false)
+    DateTimeOffset? Modified, bool Locked, bool Trash, string? Body = null, string? Version = null, bool Editable = false,
+    string? Revision = null, bool IsPrivate = false)
 {
     public override string ToString() => nameof(CloudNote);
 }
@@ -51,17 +52,20 @@ public sealed class CloudNotesResult
         static bool Bad(CloudNote row) => row == null || !NotesQuery.Key(row.Id) ||
             row.Folder != null && !NotesQuery.Key(row.Folder) || row.Title is not { Length: <= 16384 } ||
             row.Snippet is not { Length: <= 1200 } ||
-            row.Locked && (row.Title.Length != 0 || row.Snippet.Length != 0 || row.Body != null);
+            row.Revision != null && !NotesQuery.Key(row.Revision) ||
+            row.Locked && (row.Title.Length != 0 || row.Snippet.Length != 0 || row.Body != null || row.Revision != null);
         if (!NotesQuery.Key(Account) || Account != account || Handle is not { Length: > 0 and < 800000 } ||
             Rows == null || Folders == null || Rows.Length > 4000 || Folders.Length > 1000 ||
             Rows.Any(r => Bad(r) || r.Body != null || r.Editable || r.Version != null) ||
             Folders.Any(f => f == null || !NotesQuery.Key(f.Id) || string.IsNullOrWhiteSpace(f.Name) ||
-                f.Parent != null && !NotesQuery.Key(f.Parent)) ||
+                f.Parent != null && !NotesQuery.Key(f.Parent) || f.Trash && f.IsDefault) ||
+            Folders.Count(f => f.IsDefault) > 1 ||
             Folders.DistinctBy(f => f.Id).Count() != Folders.Length ||
             Rows.DistinctBy(r => r.Id).Count() != Rows.Length ||
             (query.Action == "browse" ? Selected != null :
                 Rows.Length + Folders.Length != 0 || Selected is not { Locked: false, Body.Length: <= 2000000 } row ||
-                Bad(row) || (row.Editable ? !NotesQuery.Key(row.Version) : row.Version != null) ||
+                Bad(row) || (row.Editable ? !NotesQuery.Key(row.Version) ||
+                    row.Revision != null && row.Version != row.Revision : row.Version != null) ||
                 query.Id != null && row.Id != query.Id || query.Folder != null && row.Folder != query.Folder ||
                 query.Mutation && (row.Trash != (query.Action == "trash") || row.Version != null && row.Version == query.Version ||
                     query.Title != null && (row.Title != query.Title || row.Body !=

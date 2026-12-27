@@ -9,12 +9,14 @@ from pyicloud.common.cloudkit import CKErrorItem, CKRecord, CKTombstoneRecord, C
 from pyicloud.services.notes._constants import NOTES_ZONE
 from pyicloud.services.notes.encoding import validate_plain_document
 from pyicloud.services.notes.exceptions import (
-    NoteLockedError, NoteNotFound, NoteRevisionConflict, NotesError, NotesWriteUncertain,
+    NoteLockedError, NoteNotFound, NoteRevisionConflict, NotesApiError, NotesAuthError, NotesError,
+    NotesRateLimited, NotesWriteUncertain, NotesZoneNotFoundError,
 )
 from wc_session import Failure, NOTES_DB, allowed, dpapi
 from wc_read import opaque
 
 TRASH = "TrashFolder-CloudKit"
+DEFAULT = "DefaultFolder-CloudKit"
 WRITES = {"create", "update", "move", "trash", "restore"}
 
 
@@ -53,45 +55,75 @@ class Handles:
         return base64.b64encode(dpapi(self.region, raw)).decode("ascii")
 
 
-def summary(note, handles):
+def summary(note, handles, tag=None):
     locked = note.is_locked
+    tag = tag or getattr(note, "record_change_tag", None)
     return dict(id=handles.add("locked" if locked else "note", note.id),
                 folder=handles.add("folder", note.folder_id) if note.folder_id else None,
                 title="" if locked else (note.title or ""), snippet="" if locked else (note.snippet or "")[:300],
                 modified=note.modified_at.isoformat() if note.modified_at else None,
+                revision=opaque("revision", handles.account, note.id, tag) if tag and not locked else None,
                 locked=locked, trash=note.folder_id == TRASH)
 
 
 def catalog(service, handles):
     folders = {}
-    for folder in service.folders():
-        require(len(folders) < 1000, "limit")
-        key = handles.add("folder", folder.id)
-        folders[key] = dict(id=key, name=folder.name or ("最近删除" if folder.id == TRASH else "备忘录"),
-                            parent=handles.add("folder", folder.parent_id) if folder.parent_id else None,
-                            trash=folder.id == TRASH)
+    for rec in changes(service, ["Folder"], ["TitleEncrypted", "ParentFolder"], False):
+        if isinstance(rec, CKTombstoneRecord) or rec.deleted:
+            folders.pop(rec.recordName, None)
+        elif isinstance(rec, CKRecord) and rec.recordType == "Folder":
+            name = service._decode_encrypted(rec.fields.get_value("TitleEncrypted"))
+            parent = getattr(rec.fields.get_value("ParentFolder"), "recordName", None)
+            key = handles.add("folder", rec.recordName)
+            folders[rec.recordName] = dict(id=key, name=name or ("最近删除" if rec.recordName == TRASH else "备忘录"),
+                                           isDefault=rec.recordName == DEFAULT, isPrivate=service._is_private_record(rec),
+                                           parent=handles.add("folder", parent) if parent else None,
+                                           trash=rec.recordName == TRASH)
+            require(len(folders) <= 1000, "limit")
     # Fetch metadata, never TextDataEncrypted or attachment fields in this call.
-    req = CKZoneChangesZoneReq(zoneID=NOTES_ZONE, desiredRecordTypes=["Note", "PasswordProtectedNote"],
-                               desiredKeys=["TitleEncrypted", "SnippetEncrypted", "ModificationDate",
-                                            "Deleted", "Folder"], reverse=True)
-    rows, tokens = {}, set()
+    rows = {}
+    for rec in changes(service, ["Note", "PasswordProtectedNote"],
+                       ["TitleEncrypted", "SnippetEncrypted", "ModificationDate", "Deleted", "Folder"], True):
+        if isinstance(rec, CKTombstoneRecord) or rec.deleted:
+            rows.pop(rec.recordName, None)
+        elif isinstance(rec, CKRecord) and rec.recordType in ("Note", "PasswordProtectedNote"):
+            row = service._summary_from_record(rec)
+            if row.is_deleted and row.folder_id != TRASH:
+                rows.pop(row.id, None)
+            else:
+                rows[row.id] = dict(summary(row, handles, rec.recordChangeTag),
+                                    isPrivate=service._is_private_record(rec))
+            require(len(rows) <= 4000, "limit")
+    return dict(folders=list(folders.values()), rows=list(rows.values()))
+
+
+def changes(service, types, keys, reverse):
+    req = CKZoneChangesZoneReq(zoneID=NOTES_ZONE, desiredRecordTypes=types, desiredKeys=keys, reverse=reverse)
+    tokens = set()
     for page in service.raw.changes(zone_req=req):
         if page.moreComing:
             require(page.syncToken and page.syncToken not in tokens and len(tokens) < 1000, "pagination")
             tokens.add(page.syncToken)
         for rec in page.records:
-            if isinstance(rec, CKErrorItem):
-                raise Failure("cloud")
-            if isinstance(rec, CKTombstoneRecord) or rec.deleted:
-                rows.pop(rec.recordName, None)
-            elif isinstance(rec, CKRecord) and rec.recordType in ("Note", "PasswordProtectedNote"):
-                row = service._summary_from_record(rec)
-                if row.is_deleted and row.folder_id != TRASH:
-                    rows.pop(row.id, None)
-                else:
-                    rows[row.id] = summary(row, handles)
-                require(len(rows) <= 4000, "limit")
-    return dict(folders=list(folders.values()), rows=list(rows.values()))
+            require(not isinstance(rec, CKErrorItem), "cloud")
+            yield rec
+
+
+def read_detail(service, name, handles):
+    # Check the same record that the SDK decodes, including read-only rich documents.
+    lookup = service._lookup_note_record
+    private = False
+
+    def capture(*args, **kwargs):
+        nonlocal private
+        record = lookup(*args, **kwargs)
+        private = record.recordName == name and service._is_private_record(record)
+        return record
+
+    with patch.object(service, "_lookup_note_record", capture):
+        note = service.get(name, with_attachments=False)
+    require(note.id == name, "identity")
+    return note, dict(detail(service, note, handles), isPrivate=private)
 
 
 def body_text(note):
@@ -159,9 +191,7 @@ def execute(service, session, handles, query):
                 isinstance(body, str) and len(body) <= 250000 and "\r" not in body and "\0" not in title + body)
     if action != "create":
         name = handles.find("note", query.get("id"))
-        original = service.get(name, with_attachments=False)
-        require(original.id == name, "identity")
-        current = detail(service, original, handles)
+        original, current = read_detail(service, name, handles)
         if action == "open":
             return dict(selected=current)
         require(current["editable"], "readonly")
@@ -185,10 +215,9 @@ def execute(service, session, handles, query):
             move = service.restore_note if action == "restore" else service.move_note
             ack = move(name, folder_id=folder, expected_change_tag=tag)
     require(action == "create" or (ack.id == name and ack.record_change_tag != tag), "uncertain")
-    confirmed = service.get(ack.id, with_attachments=False)
+    confirmed, result = read_detail(service, ack.id, handles)
     require(confirmed.id == ack.id and ack.record_change_tag and confirmed.record_change_tag == ack.record_change_tag and
             confirmed.folder_id == folder and confirmed.is_deleted == (action == "trash"), "uncertain")
-    result = detail(service, confirmed, handles)
     if action in ("update", "create"):
         require(result["title"] == title and result["body"] == body.removesuffix("\n"), "uncertain")
     else:
@@ -209,6 +238,14 @@ def dispatch(api, region, account, query):
         raise Failure("lockedNote") from None
     except NotesWriteUncertain:
         raise Failure("uncertain") from None
+    except NotesZoneNotFoundError:
+        raise Failure("notesUnavailable") from None
+    except NotesAuthError:
+        raise Failure("consent") from None
+    except NotesRateLimited:
+        raise Failure("rate") from None
+    except NotesApiError:
+        raise Failure("cloud") from None
     except (ValueError, NotesError):
         raise Failure("complex") from None
     return dict(handle=handles.seal(), **response)

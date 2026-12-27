@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.26 · iCloud 备忘录核验。** 接续 `b6517d4`。目录保留默认文件夹、私有范围与不透明版本，区分尚无数据区、会话、限速和读写失败。运行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 31 项。用隔离的 .NET 探针依次调用正式客户端的 browse、create、open、update、trash 和再次读回，实际范围见验收。下一步接入按账户授权、CLI 和 MCP，再验证界面及预览。
+
 **P6.25 · 本机预览、账户顺序与只读复核。** 在干净提交 [f2c8e14](https://github.com/EvanStrange27/WindowsCalendar/commit/f2c8e14bd54966bad26e218e1d5fa1a8ee18a4c5) 上执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。自带运行时的 x64 预览通过，`0.1.3+f2c8e14bd54966bad26e218e1d5fa1a8ee18a4c5` 已按原路径、原模式重启。用 `Get-FileHash`、`Get-Process` 和 `wcal.exe system status --json` 核对文件、单实例、授权与原有连接，确认新布局出现在选择器中，保留原布局。按用户要求交换两个已保存账户的显示顺序，加密备份后逐字段核对，未更改各自的日历范围或默认新增目标。只读检查发现此前被拦截的是多种显示提醒、附带的结构化地点和重复实例，已覆盖本次样本。补验时运行单独的隔离演示窗口，四栏时间线右击日期与新建页、提醒事项的时间一致。未对真实来源发出修改，也未读取真实备忘录。下一步仅在明确测试范围内进行跨设备写回验收。无需因本次验收文档重启或重新打包。
 
 **P6.25 · 按完整原件移动 iCloud 重复系列。** 接续 `df395a9`。在「编辑 → 整个系列 → 日历」中可跨已连接的可写目标移动完整系列，单次与其他字段变更分开提交。源和目标分别核对目录权限、原始文档、强版本、发生键、系列规则与全部例外。操作有同组草稿、同 UID 冲突或结果不明时不重发。`dotnet run --project tests/<项目> -c Debug --no-restore` 通过 ICloud.Tests 531、Storage.Tests 168、Desktop.Tests 991 项，另导出桌面渲染。未对实际账户做移动。下一步核对打包清单、原安装与预览验证。

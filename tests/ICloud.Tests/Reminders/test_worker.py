@@ -398,11 +398,18 @@ class TestNotes(unittest.TestCase):
     def test_catalog_limits(self):
         note = record("Note/unit", TitleEncrypted=write.field("STRING", "Public title", True), SnippetEncrypted=write.field("STRING", "Summary", True))
         locked = record("PasswordProtectedNote/unit", TitleEncrypted=write.field("STRING", "Sensitive", True), SnippetEncrypted=write.field("STRING", "Hidden", True))
-        page = SimpleNamespace(moreComing=False, records=[note, locked])
+        folder = record("Folder/unit")
+        folder.recordName = notes.DEFAULT
+        page = SimpleNamespace(moreComing=False, records=[note, locked, folder])
         with patch.object(self.service, "folders", return_value=[]), \
                 patch.object(self.service.raw, "changes", return_value=[page]) as changes:
             result = self.request("browse")
             self.assertNotIn("TextDataEncrypted", changes.call_args.kwargs["zone_req"].desiredKeys)
+            self.assertTrue(result["folders"][0]["isDefault"])
+            self.assertTrue(result["folders"][0]["isPrivate"])
+            self.assertTrue(result["rows"][0]["isPrivate"])
+            self.assertEqual(read.opaque("revision", "unit", note.recordName, "1"), result["rows"][0]["revision"])
+            self.assertIsNone(result["rows"][1]["revision"])
             raw = json.dumps(result)
             self.assertNotIn("Note/unit", raw)
             self.assertIn("Public title", raw)
@@ -416,6 +423,14 @@ class TestNotes(unittest.TestCase):
             changes.return_value = [page, page]
             with self.assertRaisesRegex(session.Failure, "pagination"):
                 self.request("browse")
+
+    def test_notes_provider_errors(self):
+        for error, code in [(notes.NotesZoneNotFoundError, "notesUnavailable"), (notes.NotesAuthError, "consent"),
+                            (notes.NotesRateLimited, "rate"), (notes.NotesApiError, "cloud")]:
+            with patch.object(self.service.raw, "changes", side_effect=error("secret")), \
+                    self.assertRaisesRegex(session.Failure, code):
+                self.request("browse")
+            self.assertFalse(self.session.sent)
 
     def test_private_selection(self):
         self.mock_note(self.item())
