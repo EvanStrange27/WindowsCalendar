@@ -1,10 +1,18 @@
 namespace WindowsCalendar.Core;
 
+public enum HolidayKind { None, Observance, SolarTerm, DayOff, Workday }
+
 public sealed record Appointment(string Id, string Title, DateTimeOffset Start, DateTimeOffset End,
     string SourceId, string SourceName, bool AllDay = false, string? Accent = null,
     int Revision = 1, string? Location = null, string? Notes = null, int? ReminderMinutes = null, string? Zone = null,
     bool UnresolvedReminder = false, bool Recurring = false,
-    [property: System.Text.Json.Serialization.JsonIgnore] string? SeriesId = null);
+    [property: System.Text.Json.Serialization.JsonIgnore] string? SeriesId = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public HolidayKind Holiday { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? DayMarkColor { get; init; }
+}
 
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
     int Revision = 1, string List = "个人任务", string? Notes = null, DateTimeOffset? RemindAt = null,
@@ -44,6 +52,10 @@ public sealed class CalendarBook
         if (SubscriptionsReadAt == null) return cloud;
         var feeds = day < subscriptionsFrom || day >= subscriptionsUntil ? CalendarCoverage.OutsideRange :
             SubscriptionsPartial ? CalendarCoverage.Partial : CalendarCoverage.Complete;
+        // A holiday feed can extend beyond the common coverage of the other subscriptions.
+        if (feeds == CalendarCoverage.OutsideRange && subscriptionEvents.Any(e =>
+            e.Holiday != HolidayKind.None && DateOnly.FromDateTime(e.Start.Date) <= day &&
+            day < DateOnly.FromDateTime(e.End.Date))) return CalendarCoverage.Partial;
         if (cloud == CalendarCoverage.NotRead || feeds == cloud) return feeds;
         return CalendarCoverage.Partial;
     }

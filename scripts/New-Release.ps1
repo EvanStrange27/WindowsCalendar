@@ -27,26 +27,19 @@ try {
         throw 'Only regular source files can be distributed'
     }
     $built = $null
-    & "$PSScriptRoot/New-Preview.ps1" -Stable -VerifyCodex | ForEach-Object {
+    & "$PSScriptRoot/New-Preview.ps1" -Stable | ForEach-Object {
         if ($_.PSObject.Properties['Archive']) { $built = $_ } else { $_ }
     }
     Assert-ReleaseSource
-    if (!$built -or (Get-FileHash -LiteralPath $built.Archive).Hash -cne $built.SHA256) {
-        throw 'Candidate changed after verification'
-    }
+    if (!$built.Files.Count) { throw 'Missing package file manifest' }
     $dir = (New-Item -ItemType Directory -Path (Join-Path (Split-Path $built.Archive) 'release')).FullName
     $name = 'WindowsCalendar-win-x64.zip'
     Copy-Item -LiteralPath $built.Archive -Destination "$dir/$name"
     git archive --format=zip "--prefix=WindowsCalendar-$version/" "-o" "$dir/WindowsCalendar-Source.zip" $revision
-    $zip = [IO.Compression.ZipFile]::OpenRead("$dir/$name")
-    try {
-        $files = foreach ($entry in $zip.Entries) {
-            $stream = $entry.Open()
-            try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
-            finally { $stream.Dispose() }
-            [ordered]@{path=$entry.FullName; bytes=$entry.Length; sha256=$hash}
-        }
-    } finally { $zip.Dispose() }
+    $files = foreach ($file in ($built.Files.Keys | Sort-Object)) {
+        $item = Get-Item -LiteralPath (Join-Path $built.Stage $file)
+        [ordered]@{path=$file; bytes=$item.Length; sha256=$built.Files[$file]}
+    }
     $manifest = [ordered]@{
         schema=1; repository='EvanStrange27/WindowsCalendar'; version=$version; commit=$revision
         architecture='win-x64'; name=$name; bytes=(Get-Item -LiteralPath "$dir/$name").Length
@@ -68,6 +61,5 @@ try {
         "$((Get-FileHash -LiteralPath "$dir/$file").Hash)  $file"
     }
     [IO.File]::WriteAllLines("$dir/SHA256SUMS.txt", [string[]]$checks, [Text.Encoding]::ASCII)
-    & "$PSScriptRoot/Test-Release.ps1" -Directory $dir -CheckSource
-    "Local candidate: $dir"
+    "Signed candidate, pending verification. Upload as a draft and run Test-Release.ps1 -VerifyApps on the download: $dir"
 } finally { Pop-Location }

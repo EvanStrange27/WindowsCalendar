@@ -27,7 +27,9 @@ public sealed record Entry(string Title, DateTime Start, DateTime End, bool AllD
     string Id = "", string Location = "", string Reminder = "", string? SeriesId = null)
 {
     public TimeSpan Travel => TimeSpan.Zero;
-    public bool Holiday => false;
+    public HolidayKind Kind { get; init; }
+    public string? DayMarkColor { get; init; }
+    public bool Holiday => Kind != HolidayKind.None;
     public string TimeRange => AllDay ? "全天" : $"{Start:HH:mm} – {End:HH:mm}";
     public bool On(DateTime day) => Start < day.Date.AddDays(1) && End > day.Date;
 }

@@ -5,7 +5,13 @@ using WindowsCalendar.ICloud;
 
 namespace WindowsCalendar.Desktop;
 
-internal sealed record SubscriptionRow(string Id, string Name, bool Enabled, string Status);
+internal enum SubscriptionColor { Calendar, DayOff, Workday }
+
+internal sealed record SubscriptionRow(string Id, string Name, bool Enabled, string Status,
+    AppleHolidayCalendar? Holidays, string Color, bool ShowSolarTerms, string DayOffColor, string WorkdayColor)
+{
+    public bool Mainland => Holidays?.Mainland == true;
+}
 
 // Owned by the desktop dispatcher. The settings dialog can close without stopping the hourly update.
 internal sealed class SubscriptionManager : IDisposable
@@ -16,14 +22,29 @@ internal sealed class SubscriptionManager : IDisposable
         internal readonly IcsSubscription Client = client;
         internal string Id => Client.Calendar.Id;
         internal Appointment[] Events = [];
-        internal DateOnly Start;
+        internal DateOnly Start, Until;
+        internal string Color => Setting.Color ?? Client.Calendar.DisplayColor;
+        internal string DayOffColor => Setting.DayOffColor ?? "#E43848";
+        internal string WorkdayColor => Setting.WorkdayColor ?? "#70717A";
+        internal IEnumerable<Appointment> Visible => Events.Where(e =>
+            !Setting.HideSolarTerms || e.Holiday != HolidayKind.SolarTerm);
+        internal IEnumerable<Appointment> Display => Visible.Select(e => e with
+        {
+            Accent = Color,
+            DayMarkColor = e.Holiday switch
+            {
+                HolidayKind.DayOff => DayOffColor,
+                HolidayKind.Workday => WorkdayColor,
+                _ => null
+            }
+        });
         internal DateTimeOffset? ReadAt;
         internal int Skipped;
         internal string? Error;
         internal string Status => !Setting.Enabled ? "已隐藏，暂停刷新" :
             Error != null ? Error + (ReadAt == null ? "" : $" 仍显示 {ReadAt:M/d HH:mm} 的副本。") :
             ReadAt == null ? "等待读取" :
-            $"{ReadAt:M/d HH:mm} 更新 · {Events.Length} 条" + (Skipped == 0 ? "" : $" · 跳过 {Skipped} 项");
+            $"{ReadAt:M/d HH:mm} 更新 · {Visible.Count()} 条" + (Skipped == 0 ? "" : $" · 跳过 {Skipped} 项");
     }
 
     private readonly SavedConnections store;
@@ -39,7 +60,8 @@ internal sealed class SubscriptionManager : IDisposable
     internal bool CanModify => active != null && !storageFailed && !Busy;
     internal string Message { get; private set; } = "";
     internal IReadOnlyList<SubscriptionRow> Rows => feeds.Values.Select(f =>
-        new SubscriptionRow(f.Id, f.Setting.Name, f.Setting.Enabled, f.Status)).ToArray();
+        new SubscriptionRow(f.Id, f.Setting.Name, f.Setting.Enabled, f.Status, f.Client.Holidays,
+            f.Color, !f.Setting.HideSolarTerms, f.DayOffColor, f.WorkdayColor)).ToArray();
 
     internal SubscriptionManager(SavedConnections store, CalendarBook book,
         Func<string, string, IcsSubscription>? open = null)
@@ -97,14 +119,53 @@ internal sealed class SubscriptionManager : IDisposable
         else
         {
             var first = loaded.Max(f => f.Start);
-            bool partial = visible.Any(f => f.Error != null || f.Skipped != 0 || f.ReadAt == null || f.Start != first);
-            book.DisplaySubscriptions(loaded.SelectMany(f => f.Events).ToArray(), first, first.AddDays(211),
-                loaded.Min(f => f.ReadAt), partial);
+            var until = loaded.Min(f => f.Until);
+            // A stale snapshot may no longer overlap any newly fetched dates.
+            bool disjoint = first >= until;
+            bool partial = visible.Any(f => f.Error != null || f.Skipped != 0 || f.ReadAt == null) ||
+                loaded.GroupBy(f => f.Client.Holidays != null).Any(g => g.Select(f => f.Start).Distinct().Count() > 1);
+            book.DisplaySubscriptions(loaded.SelectMany(f => f.Display).ToArray(), first,
+                disjoint ? loaded.Max(f => f.Until) : until, loaded.Min(f => f.ReadAt), disjoint || partial);
         }
         Changed?.Invoke();
     }
 
     private void Persist(IEnumerable<SavedSubscription> settings) => store.SaveSubscriptions(settings.ToArray());
+
+    internal Task SubscribeAsync(AppleHolidayCalendar calendar)
+    {
+        var existing = feeds.Values.FirstOrDefault(f => f.Client.Holidays == calendar);
+        if (existing != null) return SetEnabledAsync(existing.Id, true);
+        string name = calendar.Region + "节假日";
+        var used = feeds.Values.Select(f => f.Setting.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string candidate = name;
+        for (int i = 2; used.Contains(candidate); i++) candidate = $"{name} ({i})";
+        return AddAsync(candidate, calendar.Url);
+    }
+
+    internal Task SetColorAsync(string id, SubscriptionColor target, string? color) =>
+        ChangeAppearanceAsync(id, s => target switch
+        {
+            SubscriptionColor.Calendar => s with { Color = color },
+            SubscriptionColor.DayOff => s with { DayOffColor = color },
+            SubscriptionColor.Workday => s with { WorkdayColor = color },
+            _ => throw new ArgumentOutOfRangeException(nameof(target))
+        });
+
+    internal Task ShowSolarTermsAsync(string id, bool show) =>
+        ChangeAppearanceAsync(id, s => s with { HideSolarTerms = !show });
+
+    private Task ChangeAppearanceAsync(string id, Func<SavedSubscription, SavedSubscription> change) =>
+        RunAsync(_ =>
+        {
+            if (!feeds.TryGetValue(id, out var feed)) return Task.CompletedTask;
+            var setting = change(feed.Setting);
+            if (setting == feed.Setting) return Task.CompletedTask;
+            Persist(feeds.Values.Select(f => f == feed ? setting : f.Setting));
+            feed.Setting = setting;
+            Message = "已保存显示设置。";
+            return Task.CompletedTask;
+        });
 
     internal Task AddAsync(string name, string url) => RunAsync(async ct =>
     {
@@ -204,13 +265,17 @@ internal sealed class SubscriptionManager : IDisposable
 
     private static async Task ReadAsync(Feed feed, CancellationToken ct)
     {
-        var start = DateTime.Today.AddDays(-30);
-        var snapshot = await feed.Client.ReadAsync(start, start.AddDays(211), ct);
+        var today = DateTime.Today;
+        bool holidays = feed.Client.Holidays != null;
+        var start = holidays ? new DateTime(today.Year - 1, 1, 1) : today.AddDays(-30);
+        var until = holidays ? start.AddYears(3) : start.AddDays(211);
+        var snapshot = await feed.Client.ReadAsync(start, until, ct);
         ct.ThrowIfCancellationRequested();
         feed.Events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
             e.Title, e.Start, e.End, feed.Id, feed.Setting.Name + " · 订阅", e.AllDay, e.Calendar.DisplayColor,
-            Recurring: e.Recurring, SeriesId: e.SeriesId)).ToArray();
+            Recurring: e.Recurring, SeriesId: e.SeriesId) { Holiday = e.Holiday }).ToArray();
         feed.Start = DateOnly.FromDateTime(start);
+        feed.Until = DateOnly.FromDateTime(until);
         feed.Skipped = snapshot.UnsupportedCount;
         feed.Error = null;
         feed.ReadAt = DateTimeOffset.Now;

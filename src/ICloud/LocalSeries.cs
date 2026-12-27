@@ -3,7 +3,8 @@ namespace WindowsCalendar.ICloud;
 internal static partial class EventDocument
 {
     private static List<(string Key, CloudEvent Item)>? LocalInstances(CloudCalendar calendar,
-        List<List<Line>> events, DateTimeOffset from, DateTimeOffset until, out string? issue)
+        List<List<Line>> events, DateTimeOffset from, DateTimeOffset until, out string? issue,
+        AppleHolidayCalendar? holidays = null)
     {
         issue = "重复系列的主日程、时区或时长无法确认。";
         if (events.Where(e => e.All(l => l.Name != "RECURRENCE-ID")).ToArray() is not [var master] ||
@@ -74,13 +75,13 @@ internal static partial class EventDocument
                     RecurrenceRule.Generate(rule, first.Value.DateTime, wall, wall.AddTicks(1),
                         first.AllDay, first.Zone, 1) is not [_]) return null;
             }
-            results.Add((id.Key, moved));
+            results.Add((id.Key, TagHoliday(moved, holidays, fields)));
         }
         foreach (var (key, date) in starts)
         {
             if (excluded.Contains(key)) continue;
             if (Instance(calendar, date, length, title, uid) is not { } item) return null;
-            if (item.Start < until && item.End > from) results.Add((key, item));
+            if (item.Start < until && item.End > from) results.Add((key, TagHoliday(item, holidays, master)));
         }
         issue = "重复系列超过 512 次显示上限。";
         return results.Count <= 512 ? results : null;

@@ -3,7 +3,7 @@ namespace WindowsCalendar.ICloud;
 internal static partial class EventDocument
 {
     internal static CalendarSnapshot ReadSubscription(CloudCalendar calendar, string text, DateTimeOffset from,
-        DateTimeOffset until, CancellationToken ct)
+        DateTimeOffset until, CancellationToken ct, AppleHolidayCalendar? holidays)
     {
         // Bound allocations before splitting untrusted text into lines and fields.
         if (text.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t')) ||
@@ -49,19 +49,22 @@ internal static partial class EventDocument
                 if (group.SelectMany(e => e).Any(l => IsRule(l) || l.Name == "RECURRENCE-ID"))
                 {
                     if (--seriesLeft < 0) throw new CalDavException("订阅中的重复系列超过 512 组。");
-                    if (LocalInstances(calendar, group, from, until, out var issue) is not { } occurrences)
+                    if (LocalInstances(calendar, group, from, until, out var issue, holidays) is not { } occurrences)
                     {
                         Skip(master, SkipReason.Recurrence, issue ?? "无法核对重复系列。");
                         continue;
                     }
                     events.AddRange(occurrences.Select(o => o.Item));
                 }
-                else if (group.Count != 1) Skip(master, SkipReason.Structure, "存在重复的日程标识。");
+                // Some Apple holiday feeds repeat an identical VEVENT. Never guess between conflicting versions.
+                else if (group.Count != 1 && (holidays == null || group.Skip(1).Any(e => !master.SequenceEqual(e))))
+                    Skip(master, SkipReason.Structure, "存在重复的日程标识。");
                 else if (Cancelled(master)) Skip(master, SkipReason.Cancelled, "日程已取消。");
                 else if (ReadInstance(calendar, master) is not { } item)
                     Skip(master, SkipReason.Time, "无法核对日程的时间、时区或标题。");
                 else if (item.Start < until && item.End > from)
-                    events.Add(item with { Recurring = false, UnresolvedReminder = false, SeriesId = null });
+                    events.Add(TagHoliday(item, holidays, master) with
+                        { Recurring = false, UnresolvedReminder = false, SeriesId = null });
             }
             catch (ArgumentOutOfRangeException)
             {
@@ -72,4 +75,10 @@ internal static partial class EventDocument
         ct.ThrowIfCancellationRequested();
         return new CalendarSnapshot(events.OrderBy(e => e.Start).ToArray(), counts) { SkipDetails = details.AsReadOnly() };
     }
+
+    private static CloudEvent TagHoliday(CloudEvent item, AppleHolidayCalendar? holidays, List<Line> fields) =>
+        holidays == null ? item : item with
+        {
+            Holiday = holidays.Classify(item, One(fields, "X-APPLE-SPECIAL-DAY"))
+        };
 }

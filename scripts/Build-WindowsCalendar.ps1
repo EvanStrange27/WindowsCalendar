@@ -1,6 +1,6 @@
 #requires -Version 7.5
 [CmdletBinding()]
-param([ValidateSet('Debug','Release')][string]$Configuration = 'Debug')
+param([ValidateSet('Debug','Release')][string]$Configuration = 'Debug', [switch]$BuildOnly)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
@@ -15,10 +15,10 @@ try {
     dotnet --version
     & ./scripts/Prepare-Packages.ps1
     $env:NUGET_CERT_REVOCATION_MODE = 'offline'
-    dotnet restore WindowsCalendar.slnx -p:NuGetAudit=false
+    dotnet restore WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false
     dotnet build WindowsCalendar.slnx -c $Configuration --no-restore
-    pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
-    foreach ($test in 'Core.Tests','OutlookTasks.Tests','ICloud.Tests','Desktop.Tests','AccountChecks','Storage.Tests','Updater.Tests') {
-        dotnet run --no-build --project "tests/$test" -c $Configuration
+    if (!$BuildOnly) {
+        . "$PSScriptRoot/BuildChecks.ps1"
+        Test-CalendarBuild -Configuration $Configuration
     }
 } finally { Pop-Location }

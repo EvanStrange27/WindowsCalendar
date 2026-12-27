@@ -6,6 +6,8 @@ _Windows x64 自包含 ZIP · [主方案](development-plan.md) · [更新故障�
 
 **用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。** GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。首版提供签名更新清单和手动解压安装。应用只检查版本，不下载或替换正在运行的程序。可执行文件没有 Authenticode 签名。
 
+**从 P6.19 起，同一候选版本发布前最多验收一轮。** 正式包在下载草稿后统一验收。本机预览用一次打包命令完成验证。无需事先单独跑构建测试，也不在发布后重新下载和重复演练。应用内的手动检查更新和用户自行验签功能保持不变。
+
 ## Windows 本机预览
 
 ### 每轮开发结束时更新运行中的预览
@@ -23,13 +25,13 @@ _Windows x64 自包含 ZIP · [主方案](development-plan.md) · [更新故障�
 pwsh -NoProfile -File scripts/New-Preview.ps1
 ```
 
-**从干净提交完整复验**　可加 `-VerifyApps`。脚本只解压本轮由本机打包的 ZIP，重新检查摘要和白名单，核对八个自有程序及程序集的版本与提交。使用包内程序运行桌面组件测试、离线演示、暂停与重启、CLI 与 MCP 双端和模拟来源检查。预览程序运行在独立的会话目录中，需要可交互的 Windows 桌面。加 `-VerifyCodex` 会一并执行上述验证，并启动已安装的 Codex 做隔离连接测试。默认不修改任何客户端配置。
+**从干净提交构建并验收**　下列预览命令任选一条。加 `-VerifyApps` 后，先只编译，解压刚打包的本机 ZIP 时一起核对摘要、白名单、版本与提交。在同一轮内运行离线测试、演示、暂停与重启、CLI 与 MCP 双端和模拟来源检查。桌面测试只针对解压出的程序运行一次。预览程序运行在独立的会话目录中，需要可交互的 Windows 桌面。加 `-VerifyCodex` 会启动已安装的 Codex 做隔离连接测试。默认不修改任何客户端配置。
 
 ```powershell
 pwsh -NoProfile -File scripts/New-Preview.ps1 -VerifyApps -VerifyCodex
 ```
 
-脚本在 Windows x64 使用本地 SDK 进行 Release 构建与测试，禁用项目调试符号，按依赖白名单组装桌面与 CLI，复制 MPL、MIT 和 Apache 许可与声明。检查自建二进制的 x64 架构、版本、Core 程序集一致性和本机路径。来自第三方的三个托管程序集须逐一匹配固定版本源包中指定文件的 SHA-256。另逐项比对 ZIP 内容与暂存文件的 SHA-256。每次在 artifacts 下生成独立目录。解压 ZIP 后运行 `Start-Demo.cmd`，使用 [自动化手册](automation.md) 复验。当前 ZIP 依赖 .NET 10 桌面运行时 x64，未签名，不用于升级。以下是稳定版目标。
+脚本在 Windows x64 使用本地 SDK 进行 Release 构建，禁用项目调试符号，按依赖白名单组装桌面与 CLI，复制 MPL、MIT 和 Apache 许可与声明。检查自建二进制的 x64 架构、版本、Core 程序集一致性和本机路径。来自第三方的三个托管程序集须逐一匹配固定版本源包中指定文件的 SHA-256。预览归档按暂存文件摘要核对一次。每次在 artifacts 下生成独立目录。精简预览依赖 .NET 10 桌面运行时 x64，未签名，不用于在线升级。
 
 预览包同时包含 `Assistants.txt`。在 `-VerifyApps` 模式下将程序解压到含中文、空格和标点的子目录，并检查设置里的程序路径、参数与状态命令。使用 `-VerifyCodex` 会在隔离的 `CODEX_HOME` 中读取、复核及移除本轮创建的临时注册。
 
@@ -55,7 +57,7 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 | 场景 | 本地动作 | GitHub 上应看到什么 |
 |---|---|---|
 | 普通开发与交接 | 测试、提交并推送工作分支、核对 SHA，原位更新并重启本机预览，记录验收结果 | 最新源码、测试、文档和本机预览。无新标签或公开发布 |
-| 明确发版 | 固定源码、打标签、本机打包、校验草稿、手动发布、从稳定版实际升级验证 | `vX.Y.Z` 指向同一提交，Release 有说明、运行包、源码、校验与签名 |
+| 明确发版 | 固定源码、打标签、本机打包、下载草稿后验收一次、手动发布同一批资产 | `vX.Y.Z` 指向同一提交，Release 有说明、运行包、源码、校验与签名 |
 
 首版建议使用自包含 Windows x64 ZIP，免管理员安装。默认程序目录为 `%LOCALAPPDATA%\Programs\WindowsCalendar\`，便携用户可选可写目录。配置、数据库和日志统一放在 `%LOCALAPPDATA%\WindowsCalendar\`。无须用户另外安装 SDK。经典 Outlook 仍是待办同步依赖。[^1]
 
@@ -63,7 +65,7 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 
 - 在 `Directory.Build.props` 设置 `VersionPrefix=X.Y.Z`。同一构建把版本及提交写入程序集信息和发布清单。CLI 和设置页显示同一版本。标签前缀固定为 `v`，按数字三段比较。
 - 固定 .NET SDK、NuGet 依赖锁文件、目标 `win-x64` 和构建参数。候选包来自干净检出。WPF、COM 和 SQLite 优先采用自包含目录发布，禁用裁剪，不要求单文件。
-- `scripts/New-Release.ps1` 调用本地构建与运行测试，生成五件资产，不上传。用 `scripts/Test-Release.ps1` 复验本机、草稿和公开下载的文件。上传和公开是独立的 GitHub 操作。
+- `scripts/New-Release.ps1` 在本机构建、签署并生成五件资产，不上传。上传草稿后由 `scripts/Test-Release.ps1 -VerifyApps` 集中验收一次。上传和公开是独立的 GitHub 操作。
 
 | 发行资产 | 作用 |
 |---|---|
@@ -72,13 +74,11 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 | `update.json` 和 `update.json.sig` | 版本、仓库、提交、架构、安装包名、字节数、SHA-256、兼容性和清单签名 |
 | `SHA256SUMS.txt` | 对包、源码和清单文件逐个给出 SHA-256，供独立核对。文件自身不纳入清单 |
 
-### 构建与复验
+### 构建并在发布前验收一次
 
 准备好前述依赖和运行时，在干净的 main 核对版本，确认 GitHub 没有同名标签或版本。签名使用当前 Windows 用户的不可导出 CNG 密钥，维护者通过 `-KeyName` 指定已有密钥。签名密钥留在 Windows 密钥存储。首版公钥已固定在验签脚本中，SPKI 的 SHA-256 为 `11883F124E0B9CF83D519FC55361CCB7F372FC749AC1E4F62EF4092CE242CD1C`。轮换前需要安排信任迁移。
 
 ```powershell
-dotnet restore .\WindowsCalendar.slnx --locked-mode -p:NuGetAudit=false
-pwsh -NoProfile -File scripts/Build-WindowsCalendar.ps1 -Configuration Release
 git status -sb
 git push origin main
 $tag = 'v' + ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.VersionPrefix
@@ -87,19 +87,15 @@ pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName
 git push origin "refs/tags/$tag"
 ```
 
-每条命令通过后再继续。打包脚本使用 `New-Preview.ps1 -Stable -VerifyCodex` 生成自包含正式包，自动复验并写入独立的 `artifacts/stable-*/release` 目录。只上传该目录内五件资产。用 GitHub CLI 或 API 下载草稿到空目录，以下命令中的 `$download` 为该目录。
+每条命令通过后再继续。脚本用 `New-Preview.ps1 -Stable` 从标签对应的干净 main 锁定依赖并编译。只上传 `artifacts/stable-*/release` 目录下五件资产，保存为草稿。保留本机编译输出，用 GitHub CLI 或 API 下载这份草稿到空目录 `$download`。在同一个工作副本运行下面一条命令。[^2]
 
 ```powershell
-pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -CheckSource
+pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps
 ```
 
-用户可从可信来源取得验签脚本并省略 `-CheckSource`，仅校验签名清单、运行包及四个文件摘要。发布者加该参数后还会对照本机 Git 标签重建源码 ZIP，用已编译的更新校验器逐项检查运行包，在隔离目录演练切换与重开。源码包通过标签比对，签名清单只覆盖运行包。以下为完整发布顺序。
+此命令核对五件资产、源码标签和签名，使用本机更新校验器展开运行包，在隔离目录演练切换和重开。离线测试和桌面、托盘、CLI、MCP、Codex 验证在同一轮内执行，运行测试复用这一份已验签的程序。无需在本机候选、下载草稿、公开版之间重复运行。通过后将原草稿发布为 Latest，保留发布回执。失败时保留草稿，修复后只补验受影响部分。资产变化需核对新资产，禁止覆盖已发布的标签和二进制。
 
-1. 在已合并的 `main` 核对工作区干净、源码版本、锁文件、版本说明和测试结果。对照远端 main SHA。若标签已存在，检查其解析后的提交，禁止覆盖标签或同版替换二进制。
-2. 从标签对应的干净检出在本机构建一次候选发布资产，记录 SDK、依赖版本、Git SHA 和摘要。若签署 EXE，先签署再压缩。包内不得有测试数据、凭据、真实日志、配置、私钥、调试转储或上游未授权资源。
-3. 用发布者本机已登录的 GitHub CLI 或 API 创建草稿，检查标签已经存在，逐件上传。上传中断保留草稿，恢复时核对同名文件摘要，冲突则停止。
-4. **重新下载草稿**到空目录，核对运行包、来源、签名、哈希、产品版本及 CLI 版本。用演示配置验证启动、托盘、命令行、MCP 工具发现、退出和旧版本升级。发布步骤只能提升同一批已验证的资产，不能现场重编译。[^2]
-5. 人工确认稳定发布，标记为 Latest。匿名读取最新稳定版、重新下载并比对校验值。在独立测试安装位置演练更新，确认重启后版本、路径、命令入口和数据库一致。正式使用中的实例仅在用户选择更新时才替换。
+独立验签时可从可信来源取得脚本，仅传 `-Directory` 校验签名、运行包及文件摘要。维护者单独使用 `-CheckSource` 时还会核对标签源码和隔离切换，不启动包内程序。这两种用法不属于额外发布步骤。签名清单只覆盖运行包。
 
 ## 🛰️ 托盘和设置中的更新
 
@@ -131,7 +127,7 @@ pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -CheckSource
 
 展开时只接受精确匹配的普通文件，逐项限制实际输出并核对摘要。拒绝重复路径、Windows 保留名、越界路径、链接与重解析点。暂存后核对应用二进制的架构、版本与提交。参见 [.NET 归档处理建议](https://learn.microsoft.com/en-us/dotnet/standard/io/zip-tar-best-practices)。
 
-运行 `dotnet run --project tests/Updater.Tests --no-restore` 验证虚构输入。`-VerifyApps` 还会对刚生成的本机 ZIP 做临时验签演练。测试程序只在内存中使用临时密钥，不输出签名或密钥。该结果仅验证校验代码，预览 ZIP 仍未签署，也没有启用任何在线替换路径。
+离线测试使用虚构输入和内存中的临时密钥，不输出签名或密钥。预览 ZIP 未签署，正式包只在草稿验收时验证发行清单和压缩文件，未启用在线替换路径。
 
 ### P5.3 隔离切换和回滚演练
 
@@ -139,7 +135,7 @@ pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -CheckSource
 
 试运行前记录可回退的旧版本。遇到取消、超时、迁移异常或检查失败，恢复旧指针。进程中断后再次打开会先检查旧版及配套数据库，再恢复并阻止重试相同或更低的版本。指针损坏或旧文件缺失时停止，保留两份目录。通过检查后才提交新指针，之后不会自动恢复旧快照。
 
-离线测试用 SQLite 在线备份创建新副本，验证草稿与中断的操作。本机 ZIP 复验还会选中经过校验的暂存程序和一份空白测试库，重开并核对。该模块尚未接入正式启动器，不负责停止实际宿主、迁移真实配置、签署或安装版本。
+离线测试用 SQLite 在线备份创建新副本，验证草稿与中断的操作。草稿验收会选中经过校验的暂存程序和一份空白测试库，重开并核对。该模块尚未接入正式启动器，不负责停止实际宿主、迁移真实配置、签署或安装版本。
 
 ## 🧯 更新事务和回滚
 

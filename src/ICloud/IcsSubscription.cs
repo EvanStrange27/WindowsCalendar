@@ -23,6 +23,7 @@ public sealed class IcsSubscription
     private readonly Uri address;
     private readonly HttpMessageHandler handler;
     public CloudCalendar Calendar { get; }
+    public AppleHolidayCalendar? Holidays { get; }
 
     public IcsSubscription(string name, string url) : this(name, url, null) { }
 
@@ -32,8 +33,9 @@ public sealed class IcsSubscription
             throw new CalDavException("请填写 1 至 80 个字符的订阅名称。");
         this.handler = handler ?? Transport;
         address = ValidateAddress(url);
+        Holidays = AppleHolidayCalendar.Catalog.FirstOrDefault(h => address.AbsoluteUri == h.Url);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address.AbsoluteUri)));
-        Calendar = new CloudCalendar("ics:" + digest, new Uri("urn:ics:" + digest), name.Trim(), "#00898A", false);
+        Calendar = new CloudCalendar("ics:" + digest, new Uri("urn:ics:" + digest), name.Trim(), Holidays?.Color ?? "#00898A", false);
     }
 
     private static Uri ValidateAddress(string url)
@@ -95,8 +97,9 @@ public sealed class IcsSubscription
     public async Task<CalendarSnapshot> ReadAsync(DateTimeOffset from, DateTimeOffset toExclusive,
         CancellationToken ct = default)
     {
-        if (from >= toExclusive || toExclusive - from > TimeSpan.FromDays(212))
-            throw new CalDavException("请选择不超过 212 天的有效日期范围。");
+        int limit = Holidays == null ? 212 : 1097;
+        if (from >= toExclusive || toExclusive - from > TimeSpan.FromDays(limit))
+            throw new CalDavException($"请选择不超过 {limit} 天的有效日期范围。");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
         using var http = new HttpClient(handler, disposeHandler: false) { MaxResponseContentBufferSize = MaxBytes };
@@ -122,7 +125,7 @@ public sealed class IcsSubscription
                         (int)response.StatusCode is 408 or 429 or >= 500);
                 var bytes = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
                 var text = StrictUtf8.GetString(bytes).TrimStart('\uFEFF');
-                return await Task.Run(() => EventDocument.ReadSubscription(Calendar, text, from, toExclusive, token),
+                return await Task.Run(() => EventDocument.ReadSubscription(Calendar, text, from, toExclusive, token, Holidays),
                     token).ConfigureAwait(false);
             }
             throw new CalDavException("订阅跳转次数过多，请使用最终 HTTPS 链接。");

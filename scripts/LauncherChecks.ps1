@@ -1,4 +1,4 @@
-# Called only on the verified extraction of this invocation's local preview.
+# Called only on this invocation's verified local preview or signed draft extraction.
 function Test-PreviewLauncher([string]$PreviewDirectory) {
     . "$PSScriptRoot/Demo-ApprovalChecks.ps1"
     if (!('CalendarFixture.TrayCheck' -as [type])) {

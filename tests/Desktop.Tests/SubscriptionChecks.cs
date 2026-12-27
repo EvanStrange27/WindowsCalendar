@@ -4,8 +4,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
+using System.Windows.Automation;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using WindowsCalendar.Core;
 using WindowsCalendar.Desktop;
+using WindowsCalendar.Desktop.Widgets;
 using WindowsCalendar.ICloud;
 
 internal static class SubscriptionChecks
@@ -21,6 +25,40 @@ internal static class SubscriptionChecks
             if (request.Method != HttpMethod.Get || request.RequestUri?.Scheme != "https")
                 throw new InvalidOperationException("Expected a read-only HTTPS request");
             Calls++;
+            if (request.RequestUri.Host == "calendars.icloud.com")
+            {
+                var day = FixtureDay;
+                var sample = request.RequestUri.AbsolutePath.EndsWith("cn_zh.ics", StringComparison.Ordinal) ? $"""
+                    BEGIN:VEVENT
+                    UID:days-off
+                    SUMMARY:示例假期
+                    DTSTART;VALUE=DATE:{day:yyyyMMdd}
+                    DTEND;VALUE=DATE:{day.AddDays(3):yyyyMMdd}
+                    X-APPLE-SPECIAL-DAY:WORK-HOLIDAY
+                    END:VEVENT
+                    BEGIN:VEVENT
+                    UID:makeup
+                    SUMMARY:示例补班
+                    DTSTART;VALUE=DATE:{day.AddDays(3):yyyyMMdd}
+                    X-APPLE-SPECIAL-DAY:ALTERNATE-WORKDAY
+                    END:VEVENT
+                    BEGIN:VEVENT
+                    UID:term
+                    SUMMARY:小满
+                    DTSTART;VALUE=DATE:{day.AddDays(10):yyyyMMdd}
+                    END:VEVENT
+                    """ : $"""
+                    BEGIN:VEVENT
+                    UID:holiday
+                    SUMMARY:Example Day
+                    DTSTART;VALUE=DATE:{day:yyyyMMdd}
+                    END:VEVENT
+                    """;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"BEGIN:VCALENDAR\nVERSION:2.0\n{sample}\nEND:VCALENDAR")
+                });
+            }
             var first = request.RequestUri.AbsolutePath == "/a.ics";
             if (FailFirst && first) throw new HttpRequestException(request.RequestUri.AbsoluteUri);
             var start = DateTimeOffset.UtcNow.Date.AddDays(1).AddHours(9);
@@ -180,7 +218,7 @@ internal static class SubscriptionChecks
         ToggleFirst(true);
         check(feeds.Calls == 9 && book.Events.Count(e => e.Title == "Latest") == 2 &&
             picker.SelectAllSubscriptions.IsChecked == true, "Showing a single hidden feed pulls the current version");
-        void Remove() => Click(WidgetChecks.Children(picker.Feeds).OfType<Button>().First());
+        void Remove() => Click(WidgetChecks.Children(picker.Feeds).OfType<Button>().First(b => b.Content as string == "移除"));
         Remove();
         check(!picker.SelectAllSubscriptions.IsEnabled, "Pending removal disables batch changes");
         Click(picker.Keep);
@@ -198,5 +236,128 @@ internal static class SubscriptionChecks
             !picker.SelectAllSubscriptions.IsEnabled,
             "Removing all subscriptions leaves iCloud intact and never contacts providers");
         picker.Close();
+        Holidays(Path.Combine(directory, "holidays"), check);
+    }
+
+    private static DateTime FixtureDay => new(DateTime.Today.Year, DateTime.Today.Month, 11);
+
+    internal static void Holidays(string directory, Action<bool, string> check, string? export = null)
+    {
+        var store = new SavedConnections(directory);
+        var day = FixtureDay;
+        var book = new CalendarBook(false, DateOnly.FromDateTime(day));
+        using var feeds = new Feeds();
+        using var manager = new SubscriptionManager(store, book, (name, url) => new IcsSubscription(name, url, feeds));
+        manager.SetActiveAsync(true).GetAwaiter().GetResult();
+        var window = new SubscriptionsWindow(manager);
+        var content = (FrameworkElement)window.Content;
+        void Layout()
+        {
+            var limit = DateTime.UtcNow.AddSeconds(5);
+            while (manager.Busy && DateTime.UtcNow < limit)
+                Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            if (manager.Busy) throw new TimeoutException("Holiday fixture");
+            var size = new Size(480, 606);
+            content.Measure(size);
+            content.Arrange(new Rect(size));
+            content.UpdateLayout();
+        }
+        void Click(ButtonBase button)
+        {
+            button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Layout();
+        }
+        Button Favorite(int i) => WidgetChecks.Children(window.Favorites).OfType<Button>().ElementAt(i);
+        void Export(FrameworkElement view, string name)
+        {
+            if (export == null) return;
+            var size = view.RenderSize;
+            var pixels = new RenderTargetBitmap((int)size.Width * 2, (int)size.Height * 2, 192, 192, PixelFormats.Pbgra32);
+            var visual = new DrawingVisual();
+            using (var drawing = visual.RenderOpen())
+                drawing.DrawRectangle(new VisualBrush(view), null, new Rect(size));
+            pixels.Render(visual);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(pixels));
+            using var output = File.Create(Path.Combine(export, name + ".png"));
+            png.Save(output);
+        }
+        Layout();
+        Click(window.More);
+        check(feeds.Calls == 0 && WidgetChecks.Children(window.Regions).OfType<Button>().Count() ==
+            AppleHolidayCalendar.Catalog.Count - 2, "Browse the catalog without contacting Apple");
+        Click(Favorite(0));
+        Click(Favorite(1));
+        check(feeds.Calls == 2 && !Favorite(0).IsEnabled && !Favorite(1).IsEnabled && book.Events.Count == 4 &&
+            manager.Rows[0].Mainland && manager.Rows[1].Holidays?.Code == "us_en", "Subscribe to two regions with one click each");
+        Export(content, "subscriptions");
+        var id = manager.Rows[0].Id;
+        var state = new PanelState { Theme = ThemePreference.Light };
+        var panel = new PanelWindow(book, state, () => { }, false);
+        try
+        {
+            DependencyObject[] Render()
+            {
+                panel.RenderAt(day);
+                var view = (Viewbox)panel.Content;
+                panel.Content = null;
+                view.Measure(panel.LogicalSize);
+                view.Arrange(new Rect(panel.LogicalSize));
+                view.UpdateLayout();
+                if (!state.Privacy) Export((FrameworkElement)((Canvas)view.Child).Children[0], state.Theme.ToString());
+                return WidgetChecks.Children(view).ToArray();
+            }
+            foreach (var theme in new[] { ThemePreference.Light, ThemePreference.Dark })
+            {
+                state.Theme = theme;
+                var nodes = Render();
+                var marks = nodes.OfType<TextBlock>().Where(t => t.Text is "休" or "班").ToArray();
+                check(marks.Select(t => t.Text).SequenceEqual(["休", "休", "休", "班"]) &&
+                    nodes.OfType<Button>().Any(b => AutomationProperties.GetName(b).Contains("补班日") &&
+                        AutomationProperties.GetName(b).Contains("示例补班")), "Multi-day marks end before the first workday " + theme);
+                check(marks.All(m => m.ActualWidth > 0 && m.ActualHeight > 0 &&
+                    m.TransformToAncestor((Grid)m.Parent).Transform(new Point()).X >= 13),
+                    "Marks use the right edge without covering the date " + theme);
+            }
+            state.Privacy = true;
+            check(!Render().OfType<TextBlock>().Any(t => t.Text is "休" or "班" || t.Text.Contains("示例")),
+                "Privacy hides holiday markers and names");
+        }
+        finally { panel.Close(); }
+
+        var terms = WidgetChecks.Children(window.Feeds).OfType<CheckBox>().First(c => c.Content as string == "显示节气");
+        terms.IsChecked = false;
+        Click(terms);
+        var menu = window.ColorMenu(manager.Rows[0], SubscriptionColor.Calendar);
+        menu.Items.OfType<MenuItem>().Single(i => i.Header as string == "紫色").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        manager.SetColorAsync(id, SubscriptionColor.DayOff, "#417842").GetAwaiter().GetResult();
+        manager.SetColorAsync(id, SubscriptionColor.Workday, "#4B75C4").GetAwaiter().GetResult();
+        check(feeds.Calls == 2 && book.Events.Count == 3 && book.Events.All(e => e.Holiday != HolidayKind.SolarTerm) &&
+            book.Events.Single(e => e.Holiday == HolidayKind.DayOff) is { Accent: "#AF52DE", DayMarkColor: "#417842" } &&
+            book.Events.Single(e => e.Holiday == HolidayKind.Workday).DayMarkColor == "#4B75C4" &&
+            book.Events.Single(e => e.Title == "Example Day").Accent == "#007AFF", "Change colors and terms locally by feed");
+        using (File.Open(Directory.GetFiles(directory, "subscriptions.*.dpapi").Single(), FileMode.Open, FileAccess.Read, FileShare.None))
+            manager.SetColorAsync(id, SubscriptionColor.Calendar, "#123456").GetAwaiter().GetResult();
+        check(manager.Rows[0].Color == "#AF52DE" && window.Notice.Text.Contains("保存"), "Failed color save preserves projection");
+        manager.SetEnabledAsync(id, false).GetAwaiter().GetResult();
+        Layout();
+        check(Favorite(0).IsEnabled && book.Events.Single().Title == "Example Day", "Hiding removes day marks immediately");
+        Click(Favorite(0));
+        check(feeds.Calls == 3 && manager.Rows.Count == 2, "Re-enable a hidden preset without adding a duplicate");
+        window.Close();
+        manager.SetActiveAsync(false).GetAwaiter().GetResult();
+        var reload = manager.SetActiveAsync(true);
+        Layout();
+        reload.GetAwaiter().GetResult();
+        check(manager.Rows[0] is { Color: "#AF52DE", ShowSolarTerms: false, DayOffColor: "#417842", WorkdayColor: "#4B75C4" } &&
+            book.Events.Count == 3 && !book.SubscriptionsPartial, "Encrypted holiday preferences survive restarting the reader");
+        manager.SetActiveAsync(false).GetAwaiter().GetResult();
+        store.SaveSubscriptions([new("手动订阅", AppleHolidayCalendar.Catalog[0].Url.Replace("https:", "webcal:"), false)]);
+        manager.SetActiveAsync(true).GetAwaiter().GetResult();
+        var show = manager.SubscribeAsync(AppleHolidayCalendar.Catalog[0]);
+        Layout();
+        show.GetAwaiter().GetResult();
+        check(manager.Rows.Single() is { Mainland: true, Enabled: true, Name: "手动订阅", ShowSolarTerms: true } &&
+            book.Events.Count == 3, "Preserve an existing manual subscription to the same Apple URL");
     }
 }

@@ -14,6 +14,14 @@ internal static class Program
     {
         if (args is ["--scope-fixture"]) { ScopeFixture.Run(); return; }
         if (args is ["--render-widgets"]) { WidgetChecks.Export(); return; }
+        if (args is ["--render-holidays"])
+        {
+            var path = System.IO.Directory.CreateDirectory($"artifacts/holidays-{Guid.NewGuid():N}").FullName;
+            Console.WriteLine(path);
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            SubscriptionChecks.Holidays(path, (ok, message) => { if (!ok) throw new InvalidOperationException(message); }, path);
+            return;
+        }
         if (args.Length != 0) throw new ArgumentException("Unknown test mode");
         int checks = 0;
         void Check(bool condition, string name)

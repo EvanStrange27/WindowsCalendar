@@ -79,6 +79,61 @@ internal static class SubscriptionChecks
     }
 
     private static HttpResponseMessage Ok(string text) => new() { Content = new StringContent(text) };
+
+    private static async Task CheckHolidays(DateTimeOffset from, Action<bool, string> check)
+    {
+        const string sample = """
+            BEGIN:VEVENT
+            UID:rest
+            SUMMARY;LANGUAGE=zh_CN:示例假期
+            DTSTART;VALUE=DATE:20310103
+            DTEND;VALUE=DATE:20310106
+            X-APPLE-SPECIAL-DAY:WORK-HOLIDAY
+            END:VEVENT
+            """;
+        string copy = sample;
+        using var response = new FeedHandler(_ => Ok($"""
+            BEGIN:VCALENDAR
+            VERSION:2.0
+            {sample}
+            {copy}
+            BEGIN:VEVENT
+            UID:work
+            SUMMARY:示例工作日
+            DTSTART;VALUE=DATE:20310106
+            X-APPLE-SPECIAL-DAY:ALTERNATE-WORKDAY
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:festival
+            SUMMARY:字面（休）
+            DTSTART;VALUE=DATE:20310107
+            RRULE:FREQ=YEARLY;COUNT=2
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:term
+            SUMMARY:立春
+            DTSTART;VALUE=DATE:20310108
+            END:VEVENT
+            END:VCALENDAR
+            """));
+        const string cn = "https://calendars.icloud.com/holidays/cn_zh.ics";
+        var feed = new IcsSubscription("renamed", cn.Replace("https:", "webcal:"), response);
+        var page = await feed.ReadAsync(from, from.AddYears(3));
+        check(feed.Holidays?.Mainland == true && page.UnsupportedCount == 0 && page.Events.Count == 5 &&
+            page.Events.Select(e => e.Holiday).SequenceEqual([HolidayKind.DayOff, HolidayKind.Workday,
+                HolidayKind.Observance, HolidayKind.SolarTerm, HolidayKind.Observance]) &&
+            page.Events[0].End == page.Events[1].Start, "Apple markers, exact duplicates, solar terms and annual holidays");
+        var us = new IcsSubscription("US", "https://calendars.icloud.com/holidays/us_en.ics", response);
+        check((await us.ReadAsync(from, from.AddDays(10))).Events.All(e => e.Holiday == HolidayKind.Observance),
+            "Other regions do not inherit Mainland work schedules");
+        var other = new IcsSubscription("中国大陆节假日", cn + "?other", response);
+        var custom = await other.ReadAsync(from, from.AddDays(10));
+        check(other.Holidays == null && custom.UnsupportedCount == 1 &&
+            custom.Events.All(e => e.Holiday == HolidayKind.None), "Custom links and titles never opt in to Apple day marks");
+        copy = sample.Replace("假期", "冲突");
+        check((await feed.ReadAsync(from, from.AddDays(10))).UnsupportedCount == 1, "Ambiguous holiday UID still rejected");
+    }
+
     private static HttpResponseMessage Redirect(string url) =>
         new(HttpStatusCode.Found) { Headers = { Location = new Uri(url, UriKind.RelativeOrAbsolute) } };
 
@@ -86,6 +141,7 @@ internal static class SubscriptionChecks
     {
         var from = new DateTimeOffset(2031, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var until = from.AddDays(10);
+        await CheckHolidays(from, check);
         string text = Feed;
         using var handler = new FeedHandler(request => request.RequestUri!.AbsoluteUri == Url
             ? Redirect("/actual.ics") : Ok("\uFEFF" + text));

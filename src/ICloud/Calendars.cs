@@ -130,6 +130,8 @@ public sealed record CloudEvent(CloudCalendar Calendar, string Title, DateTimeOf
 {
     internal string? SeriesZone { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
+    public HolidayKind Holiday { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public string? SeriesId { get; internal init; }
     public override string ToString() => Title;
 }

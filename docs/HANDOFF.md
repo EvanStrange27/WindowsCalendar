@@ -4,9 +4,13 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.19 · Apple 节假日与单轮发布验收**　账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2。
+
+**用户已要求从本次起每个候选版本在发布前最多验收一轮。** 按[本机发布流程](release.md)生成候选资产，上传草稿后下载一次，执行 `scripts/Test-Release.ps1 -Directory $download -VerifyApps`。不在打包前另跑测试，不重复检查同一候选包或公开下载。日常预览只运行一次 `New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。
+
 **[v0.1.2 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.2)**　累计 P6.13 至 P6.18。标签和发布时的 main 对应 [3f20d07](https://github.com/EvanStrange27/WindowsCalendar/commit/3f20d073024897bea29faa5a1f4b7a82c5ef746f)。匿名 Latest、五件下载资产、从 v0.1.1 升级和本机原位更新已复验。升级前请核对原有修改授权和后台访问范围，见[安装与更新](../README.md)。
 
-**本机已从 P6.18 预览包 `1a9c3b8` 原位更新并重启到 v0.1.2。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
+**P6.18 已随 v0.1.2 发布。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
 
 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
 
@@ -498,5 +502,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 用 GitHub Releases API 建立草稿并上传五件资产。草稿和匿名公开下载均执行 `pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory <下载目录> -CheckSource`、`Test-PreviewLauncher` 和本机隔离升级脚本。草稿另执行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory <解压目录> -ExerciseLifecycle`。首次演练未取得旧版演示写权限，在临时脚本中核对开关并限时等待授权状态，两次重试通过后才公开同一批资产。匿名 Latest 和升级复验见[验收记录](acceptance.md)。
 - 本机用 `Get-FileHash`、ZIP 条目和 `wcal.exe system status --json` 核对预览版与公开下载。通过 Windows UI Automation 检查更新、编辑与待审批状态，备份 12 个差异文件并从设置正常退出。原位替换后以 `--restart --settings` 启动，复核设置、连接、自动化权限、快捷方式和 MCP 的 `system_status`，恢复原面板。未修改真实日程或任务，未退出 Outlook。
 - `git switch codex/p0-desktop` 后运行 `node scripts/Build-Docs.cjs` 补记发布结果。此次仅补记文档，保留发布标签和 main。下一步在正常登录时确认自启，另待验证多屏、Dot 及获准范围内的真实同步。仍需手动安装，EXE 无 Authenticode 签名。
+
+### P6.19 · Apple 节假日日历与发布流程精简
+
+- 从工作分支 `0a31e07` 继续，`git ls-remote --symref origin HEAD` 返回 main 的 `3f20d07`。用 `Invoke-WebRequest` 对照 Apple 公共日历字段，执行 `dotnet build tests/Desktop.Tests --no-restore`，用编译后的 `IcsSubscription.ReadAsync` 按地区读取。结果见[验收记录](acceptance.md)。未使用个人凭据，未更改用户订阅。
+- 运行 `dotnet run --project tests/Desktop.Tests --no-restore -- --render-holidays`，用虚构日历查看设置、浅色和深色月历。首次导出的图片被夹具文件通配符匹配，已将配置文件匹配范围缩至加密文件，隔离显示测试通过。公开源里一组完全相同的重复项已去重。
+- 已将单轮验收写入 `AGENTS.md` 和发布脚本。用 `dotnet build tests/Updater.Tests --no-restore` 和 `Updater.Tests.dll --release-proof` 在隔离目录确认现有 v0.1.2 签名包可以复用验签后的展开目录。未调用签名、打标签或公开发布。下一步从已提交源码打包并原位更新本机预览，未来正式发版时验证完整草稿流程。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

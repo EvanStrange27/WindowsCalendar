@@ -116,13 +116,19 @@ internal sealed class PanelWindow : Window
             CalendarCoverage.Partial => "本次有日程未显示",
             _ => null
         };
-        var entries = book.Events.Select(e => new Entry(state.Privacy ? "忙碌" : e.Recurring ? "↻ " + e.Title : e.Title,
+        var entries = book.Events.Select(e => new Entry(state.Privacy ? "忙碌" :
+            e.Recurring && e.Holiday == HolidayKind.None ? "↻ " + e.Title : e.Title,
             e.AllDay ? e.Start.Date : e.Start.LocalDateTime, e.AllDay ? e.End.Date : e.End.LocalDateTime,
             e.AllDay, new Source(e.SourceId, state.Privacy ? "日历" : e.SourceName,
                 e.Accent ?? (e.SourceId == "cal_work" ? "#2489DC" : "#E12648")), e.Id,
                 state.Privacy ? "" : e.Location ?? "",
-                state.Privacy ? "" : ReminderText.Describe(e.ReminderMinutes, e.UnresolvedReminder, e.Recurring),
-                e.Recurring ? e.SeriesId : null)).ToArray();
+                state.Privacy || e.Holiday != HolidayKind.None ? "" :
+                    ReminderText.Describe(e.ReminderMinutes, e.UnresolvedReminder, e.Recurring),
+                e.Recurring ? e.SeriesId : null)
+            {
+                Kind = state.Privacy ? HolidayKind.None : e.Holiday,
+                DayMarkColor = state.Privacy ? null : e.DayMarkColor
+            }).ToArray();
         var canvas = new Canvas { Width = LogicalSize.Width, Height = LogicalSize.Height };
         void Place(FrameworkElement element, double x, double y)
         {

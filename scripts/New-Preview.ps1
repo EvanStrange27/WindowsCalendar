@@ -9,7 +9,7 @@ if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchite
 }
 if ($Stable) {
     $SelfContained = $true
-    $VerifyApps = $true
+    if ($VerifyApps -or $VerifyCodex) { throw 'Verify the signed draft once with Test-Release.ps1 -VerifyApps' }
 }
 
 function Assert-PackageBinary([string]$Library, [string]$Entry, [string]$Path) {
@@ -47,7 +47,9 @@ try {
     $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
     $env:DOTNET_NOLOGO = '1'
     $env:NUGET_CERT_REVOCATION_MODE = 'offline'
-    pwsh -NoProfile -File ./scripts/Build-WindowsCalendar.ps1 -Configuration Release
+    $buildArgs = @('-Configuration', 'Release')
+    if ($Stable -or $VerifyApps -or $VerifyCodex) { $buildArgs += '-BuildOnly' }
+    pwsh -NoProfile -File ./scripts/Build-WindowsCalendar.ps1 @buildArgs
     $dotnet = if (Test-Path .tools/dotnet/dotnet.exe) { (Resolve-Path .tools/dotnet/dotnet.exe).Path } else { 'dotnet' }
     $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.VersionPrefix
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing three-part VersionPrefix.' }
@@ -166,7 +168,8 @@ $requirement
 • 两路均可单独使用。连接信息默认按当前 Windows 用户加密保存在本机，下次打开时自动连接。
 • 默认每 2 分钟刷新 iCloud，每 1 分钟刷新 Outlook。关闭来源窗口后仍会读取并保留已授权的共享。
 • 同名日历会加上本机编号，可在「自动化权限」逐本授权给 CLI 和 MCP。iCloud 原名不变。
-• 列表中的 ↻ 表示重复日程。请在原日历改期或取消。可在设置中订阅只读 ICS 日历，订阅内容不与助手共享。
+• 列表中的 ↻ 表示重复日程。请在原日历改期或取消。
+• 在「节假日与 ICS 订阅」点选 Apple 地区，单独设置颜色。中国大陆可切换节气和调整月历「休」「班」颜色。订阅只读，不与助手共享。
 • 如需编辑，请勾选加密保存并完成读取。桌面编辑需确认。遇到「待核对」请先重新读取。
 
 本机自动化
@@ -192,6 +195,7 @@ $requirement 请先解压全部文件。
 双击 Start-Demo.cmd 打开离线演示，仅使用虚构数据。点待办的加号或从托盘新建，点标题编辑。
 演示记录与草稿保存在当前 Windows 用户的本机目录，关闭后仍保留。请勿录入私人内容。
 直接打开 WindowsCalendar.exe 进入账户预览模式。首次仅允许状态诊断。请在「自动化权限」中选择共享范围。
+在「节假日与 ICS 订阅」点选 Apple 地区，单独设置颜色。中国大陆可切换节气和调整月历「休」「班」颜色。
 点「应用选择」后，当前 Windows 用户的授权加密保存在本机。点「撤销全部」可随时清除，包括断开或暂停时。
 在「设置与布局」勾选「登录 Windows 时自动启动」，可为当前用户添加启动快捷方式。移动程序目录前请先取消勾选。
 在「设置与布局 → 字体」选择本机字体。可将有权使用的 TTF 或 OTF 放入本地字体文件夹并重启应用。预览包不含字体文件。
@@ -248,29 +252,29 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
         $hashes[$name] = (Get-FileHash -LiteralPath $item.FullName).Hash
     }
     if ($hashes.Count -ne $allowed.Count) { throw 'Incomplete package' }
-    if ((& "$stage/wcal.exe" --version) -ne $version) { throw 'CLI version mismatch' }
-
     $zip = if ($Stable) { "$work/WindowsCalendar-win-x64.zip" } else { "$work/WindowsCalendar-$version-preview-$platform.zip" }
-    $expected = $hashes.Clone()
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
-    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
-    try {
-        foreach ($entry in $archive.Entries) {
-            $stream = $entry.Open()
-            try { $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
-            finally { $stream.Dispose() }
-            if ($hashes[$entry.FullName] -ne $digest) { throw "ZIP verification failed for $($entry.FullName)" }
-            $hashes.Remove($entry.FullName)
-        }
-        if ($hashes.Count) { throw 'Incomplete ZIP' }
-    } finally { $archive.Dispose() }
     $sha = (Get-FileHash -LiteralPath $zip).Hash
     "$sha  $([IO.Path]::GetFileName($zip))" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
     if ($VerifyApps -or $VerifyCodex) {
         . "$PSScriptRoot/PreviewChecks.ps1"
-        Test-BuiltPreview -Zip $zip -Sha $sha -Files $expected -Revision (git rev-parse HEAD) -AppVersion $version `
+        Test-BuiltPreview -Zip $zip -Sha $sha -Files $hashes -Revision (git rev-parse HEAD) -AppVersion $version `
             -WithCodex:$VerifyCodex
+    } elseif (!$Stable) {
+        # Basic previews have no runtime pass. Check the archive here only in that mode.
+        if ((& "$stage/wcal.exe" --version) -ne $version) { throw 'CLI version mismatch' }
+        $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+        try {
+            foreach ($entry in $archive.Entries) {
+                $stream = $entry.Open()
+                try { $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+                finally { $stream.Dispose() }
+                if ($hashes[$entry.FullName] -ne $digest) { throw "ZIP verification failed for $($entry.FullName)" }
+                $hashes.Remove($entry.FullName)
+            }
+            if ($hashes.Count) { throw 'Incomplete ZIP' }
+        } finally { $archive.Dispose() }
     }
-    if ($Stable) { [pscustomobject]@{ Archive = $zip; SHA256 = $sha; Stage = $stage } }
+    if ($Stable) { [pscustomobject]@{ Archive = $zip; SHA256 = $sha; Stage = $stage; Files = $hashes } }
     else { [pscustomobject]@{ Archive = $zip; SHA256 = $sha; Preview = $stage } }
 } finally { Pop-Location }

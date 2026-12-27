@@ -387,6 +387,9 @@ public sealed partial class CalendarCard
             bool today = date == now.Date;
             bool weekend = i % 7 >= 5;
             var cell = new Grid();
+            var daily = Day(date).ToArray();
+            var mark = daily.FirstOrDefault(e => e.Kind is HolidayKind.DayOff or HolidayKind.Workday);
+            string symbol = mark?.Kind == HolidayKind.DayOff ? "休" : "班";
 
             if (detail)
             {
@@ -396,7 +399,8 @@ public sealed partial class CalendarCard
                 num.Margin = new Thickness(0, -0.5, 0, 0);
                 TightLines(num, 11);
 
-                var circle = new Grid { Width = 16.5, Height = 12.5, HorizontalAlignment = HorizontalAlignment.Center };
+                var circle = new Grid { Width = mark == null ? 16.5 : 14, Height = 12.5, HorizontalAlignment = HorizontalAlignment.Center };
+                if (mark != null) circle.Margin = new Thickness(0, 0, 8, 0);
                 if (today) circle.Children.Add(new Border { Background = red, CornerRadius = new CornerRadius(6.25) });
                 circle.Children.Add(num);
                 stack.Children.Add(circle);
@@ -412,13 +416,14 @@ public sealed partial class CalendarCard
             {
                 double circleSize = weeks == 6 ? (showMonthDots ? 13.75 : 16.5) : showMonthDots ? 16.5 : 20.5;
                 double numSize = weeks == 6 ? 10.5 : 11.5;
+                if (mark != null) { circleSize = 14; numSize = 10.5; }
                 var num = Text(date.Day.ToString(), numSize, today ? Brushes.White : weekend ? muted : ink, FontWeights.SemiBold);
                 num.HorizontalAlignment = HorizontalAlignment.Center;
                 num.VerticalAlignment = VerticalAlignment.Center;
                 num.Margin = new Thickness(0, -0.5, 0, 0);
 
                 var circle = new Grid { Width = circleSize, Height = circleSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                if (showMonthDots) circle.Margin = new Thickness(0, 0, 0, 3);
+                circle.Margin = new Thickness(0, 0, mark == null ? 0 : 8, showMonthDots ? 3 : 0);
                 if (today) circle.Children.Add(new Ellipse { Fill = red });
                 circle.Children.Add(num);
                 if (showLunar && ld == "初一" && !today)
@@ -438,7 +443,17 @@ public sealed partial class CalendarCard
                 cell.Children.Add(circle);
             }
 
-            var calendars = Day(date).Select(e => e.Source).DistinctBy(s => s.Scope).ToList();
+            if (mark != null)
+            {
+                var label = Text(symbol, 8, DayMarkBrush(mark.DayMarkColor ?? mark.Source.Accent), FontWeights.Bold);
+                label.HorizontalAlignment = HorizontalAlignment.Right;
+                label.VerticalAlignment = VerticalAlignment.Top;
+                label.Margin = new Thickness(0, -1, 0, 0);
+                label.TextTrimming = TextTrimming.None;
+                label.IsHitTestVisible = false;
+                cell.Children.Add(label);
+            }
+            var calendars = daily.Select(e => e.Source).DistinctBy(s => s.Scope).ToList();
             if (showMonthDots && calendars.Count > 0 && !detail)
             {
                 var dots = Row();
@@ -449,13 +464,27 @@ public sealed partial class CalendarCard
                 cell.Children.Add(dots);
             }
 
-            string names = string.Join("、", calendars.Select(s => s.Name));
+            string names = string.Join("、", daily.Where(e => e.Holiday).Select(e => e.Title).Distinct()
+                .Concat(calendars.Select(s => s.Name)));
             string lunarSuffix = showLunar ? " " + Dates.LunarDate(date) : "";
-            var button = Tap(cell, date.ToString("M月d日") + lunarSuffix + (calendars.Count > 0 ? " · " + names : ""), () => openDay(date), radius: 5);
+            string dayType = mark == null ? "" : symbol == "休" ? " · 休息日" : " · 补班日";
+            var button = Tap(cell, date.ToString("M月d日") + lunarSuffix + dayType +
+                (calendars.Count > 0 ? " · " + names : ""), () => openDay(date), radius: 5);
             button.Opacity = date.Month == month.Month ? 1 : 0.36;
             grid.Children.Add(button);
         }
         body.Children.Add(grid);
+    }
+
+    // Tiny glyphs need a stronger contrast than the source dots. Retain the selected hue.
+    private Brush DayMarkBrush(string hex)
+    {
+        var brush = (SolidColorBrush)Palette.Color(hex);
+        var c = brush.Color;
+        double brightness = RelativeLuminance(c);
+        if (night ? brightness >= .55 : brightness <= .58) return brush;
+        byte Mix(byte value) => (byte)Math.Round(night ? value * .65 + 255 * .35 : value * .62);
+        return Palette.Color($"#{Mix(c.R):X2}{Mix(c.G):X2}{Mix(c.B):X2}");
     }
 
     private static void TightLines(TextBlock label, double height)

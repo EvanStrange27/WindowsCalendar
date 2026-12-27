@@ -1,4 +1,4 @@
-# Invoked only for the locally built development ZIP. No public download or installation.
+# Extract local development ZIPs here. Signed drafts are staged by the updater before running the shared suite.
 function Assert-CalendarIcons([string]$Directory) {
     # Explorer uses the apphost, while WPF and the notification area use the managed assembly.
     foreach ($file in 'WindowsCalendar.exe', 'WindowsCalendar.dll') {
@@ -69,6 +69,11 @@ function Test-BuiltPreview {
             throw "Build revision mismatch in $name"
         }
     }
+    Test-PackagedApps -Target $target -Work $base -Revision $Revision -AppVersion $AppVersion -WithCodex:$WithCodex
+}
+
+function Test-PackagedApps {
+    param([string]$Target, [string]$Work, [string]$Revision, [string]$AppVersion, [switch]$WithCodex)
     Assert-CalendarIcons $target
     if ((& "$target/wcal.exe" --version) -cne $AppVersion) { throw 'Inconsistent extracted CLI version' }
     $guide = Get-Content -LiteralPath (Join-Path $target 'Assistants.txt') -Raw -Encoding utf8
@@ -78,8 +83,8 @@ function Test-BuiltPreview {
         'codex mcp remove windowscalendar-demo','system_status','HOST_UNAVAILABLE') {
         if (!$guide.Contains($command)) { throw 'Incomplete assistant guide' }
     }
-    "Verified $($Files.Count) files at $AppVersion+$Revision"
-    $test = (New-Item -ItemType Directory -Path (Join-Path (Split-Path -LiteralPath $Zip) 'check-wpf')).FullName
+    "Testing packaged apps at $AppVersion+$Revision"
+    $test = (New-Item -ItemType Directory -Path (Join-Path $Work 'check-wpf')).FullName
     foreach ($name in 'Desktop.Tests.dll','Desktop.Tests.runtimeconfig.json','Desktop.Tests.deps.json') {
         Copy-Item -LiteralPath "tests/Desktop.Tests/bin/Release/net10.0-windows/$name" -Destination $test
     }
@@ -95,8 +100,8 @@ function Test-BuiltPreview {
             $env:DOTNET_ROOT = (Resolve-Path -LiteralPath '.tools/dotnet').Path
             $env:PATH = "$env:DOTNET_ROOT;$oldPath"
         }
-        dotnet "$test/Desktop.Tests.dll"
-        dotnet 'tests/Updater.Tests/bin/Release/net10.0-windows/Updater.Tests.dll' --local-proof $Zip $Sha $Revision $AppVersion
+        . "$PSScriptRoot/BuildChecks.ps1"
+        Test-CalendarBuild -Configuration Release -DesktopDirectory $test
         $arguments = @('-NoProfile','-File',"$PSScriptRoot/Test-Automation.ps1",
             '-Configuration','Release','-PreviewDirectory',$target)
         $modes = @('-ExerciseDemoApprovals','-ExerciseLifecycle')
