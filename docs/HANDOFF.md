@@ -4,6 +4,10 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.27 · 本机已更新并核对真实笔记。** 代码 [5b02d61](https://github.com/EvanStrange27/WindowsCalendar/commit/5b02d6149a4bd0ac9a72dd55f94bea18fddf3ba9)。在首轮发现启动缩放问题后，仅补跑 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyStartup`，新包版本、图标、自检、缩放、重启、MCP 重连、来源范围和托盘均通过。用 `Get-FileHash` 和 ZIP 条目核对旧版 505 件及新版 506 件。检查无待处理操作和编辑窗口，备份 11 件后从设置正常退出，替换 11 件、新增 1 件，离线自检通过后以原路径 `--restart --settings` 重启。日历、提醒事项、备忘录快捷方式均从桌面实开，窗口图标和日期直达通过。再次核对 `Get-Process`、`wcal.exe system status --json`、`wcal.exe describe --json` 和新开 stdio 的 `tools/list`、`system_status`。原账户、布局和权限保留，仍为 24 个工具。
+
+用户允许用临时笔记测试。仅在账户 1 的默认私人文件夹创建一条随机标记的测试笔记，桌面编辑和回读、CLI 版本核对及反向修改、窗口自动刷新、重新打开缓存、桌面移入最近删除均通过。CLI 与 MCP 按测试标识复查正常列表为空。未改已有笔记，未清空最近删除。仅在隔离数据上验证断网、冲突和新建文件夹。没有改动网络或退出 Outlook。设置检查显示最新稳定版 v0.1.3，无更高签名版可做在线自升级。未打标签或发布。下一次实际正式版更新时核对跨版本安装及回退。本次只补验收记录，无需再次重启。
+
 **P6.27 · 补验启动。** 在 `26a0534` 运行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，离线套件及 CLI、MCP、Codex 审批通过，启动检查发现 DPI 回退。用 GetWindowDpiAwarenessContext 对比原版 4 和预览 2。将安装自检的 WPF 加载移出 Main，隔离构建和演示进程复测面板与设置均为 4。原程序未动。下一步用 `-SelfContained -VerifyStartup` 重新核对包、离线自检和余下的启动、范围及托盘检查。该参数只供本机补验，不能用于正式候选。
 
 **P6.27 · 备忘录和统一外观。** 接续 `c57c358`。账户窗口默认选择 iCloud 账户 1，加密存档替代本机入口，旧文件保留。支持离线草稿、版本检查、保留元数据的编辑、局部修改、单独检查移至最近删除和新建文件夹。三窗统一工具栏和文字大小，重绘备忘录工具图标并检查设置浅深色。执行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false`、Desktop.Tests.dll（另用 `--render-reminders` 检查虚构界面），1240 项通过。Python `-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 34 项通过，`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 24 个工具的 94 项通过。未改公共接口。下一步合并构建和验证，备份并原位更新，再用获准的随机测试笔记核对真实写入。
