@@ -177,10 +177,10 @@ internal partial class RemindersWindow : Window
         Create.ToolTip = Card.CompletedOnly ? "请在其他列表中新建提醒事项" :
             Create.IsEnabled ? "新建提醒事项  Ctrl+N" : "请先接入可写清单";
         Section.IsEnabled = target is { Writable: true, Account.CanManage: true,
-            List.SectionsLoaded: true, List.Version: not null } && accounts?.ReminderUI is { Pending: null };
+            List.SectionsLoaded: true, List.Version: not null } && accounts?.ReminderUI != null;
         Section.ToolTip = Section.IsEnabled ? "新建分区" : "请先选择支持分区的 iCloud 列表";
         More.ToolTip = Card.ContextMenu == null ? "设置" : "更多";
-        AddList.IsEnabled = !book.Demo && accounts?.ReminderUI?.Pending == null;
+        AddList.IsEnabled = !book.Demo;
         AddList.ToolTip = book.Demo ? "离线演示使用固定清单" :
             accounts?.ReminderUI?.CanCreateList == true ? "添加列表  Ctrl+Shift+N" : "前往设置接入新版 iCloud 提醒事项";
         DrawSmartTiles();

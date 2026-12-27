@@ -166,6 +166,13 @@ public partial class TaskCard : UserControl
             Paper.Data = CalendarCard.Shell(new Size(Width, Height), .5);
         }
         RememberFocus();
+        if (accounts?.Reminders?.Delivery is { } delivery)
+        {
+            listFilter = delivery.Resolve(listFilter);
+            if (inline is { IsReminder: true })
+                inline = inline with { Id = delivery.Resolve(inline.Id)!, SourceId = delivery.Resolve(inline.SourceId),
+                    ReminderVersion = delivery.Revision(inline.ReminderVersion) };
+        }
         FontFamily = WidgetFonts.Text;
         bool dark = Palette.ResolveDark(state.Theme);
         var red = Palette.Color(dark ? "#FF6961" : "#CD3026");
@@ -256,8 +263,7 @@ public partial class TaskCard : UserControl
         if (unconnected && !state.Privacy && !state.Paused)
         {
             var failed = accounts?.Reminders?.Accounts.FirstOrDefault(a => a.Error != null);
-            string? hint = failed != null ? $"{failed.Name} · 请检查连接" :
-                accounts?.Reminders?.Accounts.Any(a => a.Busy) == true ? "正在读取已保存的清单…" : null;
+            string? hint = failed != null ? $"{failed.Name} · 请检查连接" : null;
             Rows.Children.Add(new SourcePrompt(SourceKind.Reminders, dark,
                 () => ConnectRemindersRequested?.Invoke(), hint));
             Rows.Children.Add(new SourcePrompt(SourceKind.Outlook, dark,
@@ -329,8 +335,7 @@ public partial class TaskCard : UserControl
                     }
                     if (book.Demo) { ToggleTask?.Invoke(task); return; }
                     if (check.IsChecked == task.Completed) return;
-                    check.IsChecked = task.Completed;
-                    if (!check.IsEnabled || state.Privacy || state.Paused) return;
+                    if (!check.IsEnabled || state.Privacy || state.Paused) { check.IsChecked = task.Completed; return; }
                     if (task.IsReminder)
                     {
                         if (item != null) ui?.Complete(item);

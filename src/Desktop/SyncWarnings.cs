@@ -32,8 +32,10 @@ internal sealed class SyncWarnings
         timer.Stop();
         if (pending.Count == 0) return;
         string labels = string.Join("、", pending.Values.Distinct());
+        bool reminders = pending.Keys.Any(k => k.StartsWith("reminder:write:", StringComparison.Ordinal));
         pending.Clear();
-        Show?.Invoke($"{labels}多次同步未成功。请检查连接，或从托盘选择“全局同步”重试。");
+        Show?.Invoke($"{labels}多次同步未成功。请检查连接，或从托盘选择“全局同步”。" +
+            (reminders ? "如有待核对的提醒，请在提醒事项的更多菜单中查看本机副本。" : ""));
     }
 
     internal void Reset()

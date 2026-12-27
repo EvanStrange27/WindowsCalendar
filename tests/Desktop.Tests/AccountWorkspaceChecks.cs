@@ -488,8 +488,8 @@ internal static class AccountWorkspaceChecks
         row = card.Rows.Children.OfType<DockPanel>().Single();
         var toggle = row.Children.OfType<CheckBox>().Single();
         toggle.IsChecked = true;
-        check(toggle.IsChecked == false && edit?.Completed == true && edit.Id == id &&
-            server.Saves == 1, "Panel never claims completion before the original was saved");
+        check(toggle.IsChecked == true && edit?.Completed == true && edit.Id == id &&
+            server.Saves == 1, "Panel previews completion immediately without mutating the provider from the control");
         window.Open(edit! with { Revision = edit!.Revision + 1 });
         check(window.Done.IsChecked == false && !window.Busy, "Stale circle cannot preselect a status change");
         window.Open(edit!);

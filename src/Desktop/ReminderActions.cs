@@ -11,24 +11,23 @@ namespace WindowsCalendar.Desktop;
 internal sealed partial class ReminderActions
 {
     private readonly ReminderManager manager;
-    private readonly SemaphoreSlim changes;
+    private readonly ReminderDelivery delivery;
     private readonly Func<CancellationToken> interaction;
-    private readonly Func<string, CancellationToken, Task<bool>> waitForUndo;
     private readonly Action redraw;
     private readonly Func<bool> isDark;
     private ReminderEditor? editor;
     private ContextMenu? popup;
     private Window? sectionWindow;
     private bool suspended;
-    internal string? Pending { get; private set; }
+    internal string? Pending => delivery.Pending;
 
     internal ReminderActions(ReminderManager manager, SemaphoreSlim changes, Func<CancellationToken> interaction,
         Func<string, CancellationToken, Task<bool>> waitForUndo, Action redraw, Func<bool>? isDark = null)
     {
         this.manager = manager;
-        this.changes = changes;
+        delivery = manager.EnableDelivery(changes, waitForUndo);
+        delivery.Accepted += (change, result) => editor?.Advance(change, result);
         this.interaction = interaction;
-        this.waitForUndo = waitForUndo;
         this.redraw = redraw;
         this.isDark = isDark ?? (() => Palette.SystemDark);
         manager.Changed += () =>
@@ -40,7 +39,7 @@ internal sealed partial class ReminderActions
     internal bool CanAcceptSeed => editor == null && CanCreate;
     internal bool CanCreate => manager.Targets.Any(t => t.Writable);
     internal bool CanEdit(ReminderItem item) => manager.Active && item.Editable &&
-        manager.Target(item.SourceId)?.Writable == true && Pending == null;
+        manager.Target(item.SourceId)?.Writable == true;
 
     internal void SetActive(bool enabled)
     {
@@ -49,6 +48,7 @@ internal sealed partial class ReminderActions
             clip = null;
             if (popup != null) popup.IsOpen = false;
             sectionWindow?.Close();
+            review?.Close();
             editor?.Suspend();
             suspended = true;
         }
@@ -170,44 +170,23 @@ internal sealed partial class ReminderActions
     private void Change(ReminderItem item, Dictionary<string, object?> patch) =>
         Quick(item, ReminderChange.Edit(item, patch));
 
-    private async Task<ReminderBatch> WriteAsync(ReminderChange change, CancellationToken token)
+    internal Task<ReminderBatch> WriteAsync(ReminderChange change, CancellationToken token)
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, interaction());
-        await changes.WaitAsync(linked.Token);
-        try { return await manager.SaveAsync(change, linked.Token); }
-        finally { changes.Release(); }
+        token.ThrowIfCancellationRequested();
+        if (suspended) throw new OperationCanceledException();
+        return Task.FromResult(delivery.Stage(change, interaction()));
     }
 
-    private async void Quick(ReminderItem item, ReminderChange change)
+    private void Quick(ReminderItem item, ReminderChange change)
     {
-        if (!CanEdit(item) || Pending != null || suspended) return;
+        if (!CanEdit(item) || suspended) return;
         if (editor != null) { editor.Activate(); return; }
-        var token = interaction();
-        Pending = item.Id;
-        await Dispatcher.Yield(DispatcherPriority.Background);
-        try
-        {
-            token.ThrowIfCancellationRequested();
-            if (change.Action == "delete")
-            {
-                var label = manager.Target(item.SourceId)?.Label + "  ·  " + item.Title;
-                if (MessageBox.Show($"从 iCloud 删除「{label}」？", "提醒事项", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes ||
-                    token.IsCancellationRequested || !await waitForUndo(label, token)) return;
-            }
-            redraw();
-            await WriteAsync(change, token);
-        }
+        try { delivery.Stage(change, interaction()); }
         catch (OperationCanceledException) { }
         catch (ReminderException e)
         {
-            if (!token.IsCancellationRequested && manager.Active)
-                MessageBox.Show(ReminderInfo.Message(e.Code), "iCloud 提醒事项");
-        }
-        finally
-        {
-            Pending = null;
-            if (manager.Active) redraw();
+            redraw();
+            if (e.Code == "storage") MessageBox.Show(ReminderInfo.Message(e.Code), "提醒事项");
         }
     }
 }

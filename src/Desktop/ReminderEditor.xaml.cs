@@ -95,7 +95,7 @@ internal partial class ReminderEditor : Window
         issue = false;
         var data = item ?? copy;
         var editing = Editable;
-        var batch = target.Account.Batch!;
+        var batch = target.Account.View!;
         bool cloud = batch.Backend == "cloudkit";
         bool changeSchedule = editing && (item?.CanSchedule ?? true) && (!cloud || item == null || item.Urgent != null);
         Headline.Text = item != null ? "详细信息" : parent != null ? "新建子任务" : "新建提醒事项";
@@ -361,11 +361,31 @@ internal partial class ReminderEditor : Window
 
     // Keep the draft visible when a connection is hidden or another device edits it.
     // Never bind a draft silently to a replacement account or a newer revision.
+    internal void Advance(PendingReminder edit, ReminderBatch result)
+    {
+        if (closing.IsCancellationRequested || result.ChangedId is not { } id) return;
+        if (edit.Change.Action == "createList" && edit.Key == target.List.Id &&
+            result.Lists.SingleOrDefault(l => l.Id == id) is { } created)
+        {
+            target = new(target.Account, created);
+            Lists.ItemsSource = null;
+            Lists.ItemsSource = result.Lists.Where(l => target.Account.Visible(l.Id) && l.Writable)
+                .Select(l => new ReminderTarget(target.Account, l)).ToArray();
+            Lists.SelectedItem = target;
+        }
+        if (edit.Change.IsCatalog) return;
+        var latest = result.Tasks.FirstOrDefault(t => t.Id == id);
+        if (latest == null) return;
+        if (parent?.Id == edit.ItemId && parent.Version == edit.Key) parent = latest;
+        if (current?.Id == edit.ItemId && current.Version == edit.Key) current = latest;
+        if (back == edit.ItemId) back = id;
+    }
+
     internal void CheckSource()
     {
         if (saving || issue || !manager.Active || closing.IsCancellationRequested) return;
         var live = manager.Target(target.List.Id);
-        if (live == null || !live.Account.Live)
+        if (live == null || !live.Account.CanStage)
         {
             Save.IsEnabled = Form.IsEnabled = false;
             ShowNotice(live == null ? "此清单已隐藏或断开。请恢复原连接再继续。" :
@@ -404,7 +424,6 @@ internal partial class ReminderEditor : Window
     private void Busy(bool value)
     {
         saving = value;
-        Saving.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
         Dismiss.IsEnabled = ReadAgain.IsEnabled = Form.IsEnabled = !value;
         Save.IsEnabled = !value && !issue && Editable;
     }
@@ -417,7 +436,7 @@ internal partial class ReminderEditor : Window
             var change = BuildChange();
             if (change != null)
             {
-                Busy(true);
+                saving = true;
                 var response = await write(change, closing.Token);
                 if (!manager.Active || closing.IsCancellationRequested) return false;
                 current = response.Tasks.Single(t => t.Id == response.ChangedId);
@@ -461,12 +480,7 @@ internal partial class ReminderEditor : Window
     private async Task NavigateAsync(string? id)
     {
         if (saving || !manager.Active || issue) return;
-        if (current == null || Dirty)
-        {
-            if (MessageBox.Show(this, "先保存这条提醒事项，再打开子任务？", "iCloud 提醒事项",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes ||
-                !await SubmitAsync(false)) return;
-        }
+        if ((current == null || Dirty) && !await SubmitAsync(false)) return;
         if (current == null || manager.Item(current.Id) is not { } latest || manager.Target(latest.SourceId) is not { } next)
         {
             ShowProblem("conflict");

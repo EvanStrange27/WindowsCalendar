@@ -55,6 +55,24 @@ internal sealed class SavedConnections(string directory)
     internal void SaveOrder(string[] ids) => Save(ordering, ids);
     private readonly string subscriptions = Path.Combine(directory, "subscriptions.secrets.dpapi");
     private const int MaxBytes = 1024 * 1024;
+    private const int QueueLimit = 48 * MaxBytes;
+
+    private string QueuePath(string account) => Guid.TryParseExact(account, "N", out _)
+        ? Path.Combine(directory, "Reminders", account + ".protected") : throw new InvalidDataException();
+
+    internal PendingReminder[] LoadReminderQueue(string account)
+    {
+        var records = Load<PendingReminder[]>(QueuePath(account), QueueLimit) ?? [];
+        if (records.Any(row => row.Account != account)) throw new InvalidDataException();
+        return records.Select(row => row.Restored()).ToArray();
+    }
+
+    internal void SaveReminderQueue(string account, PendingReminder[] changes)
+    {
+        if (changes.Any(row => row.Account != account)) throw new InvalidDataException();
+        if (changes.Length == 0) Forget(QueuePath(account));
+        else Save(QueuePath(account), changes, QueueLimit);
+    }
 
     private string ReminderPath(string region) => region is "CN" or "US"
         ? Path.Combine(directory, $"reminders-{region}.secrets.dpapi") : throw new ArgumentException(nameof(region));
@@ -99,6 +117,8 @@ internal sealed class SavedConnections(string directory)
 
     private static void Validate(object? value)
     {
+        if (value is PendingReminder[] work && work.All(p => p != null && p.Valid) &&
+            work.DistinctBy(c => c.Key).Count() == work.Length) return;
         if (value is SavedCalendarDisplay { Hidden: { } hidden } &&
             hidden.All(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 4096 && !id.Any(char.IsControl)) &&
             hidden.Distinct().Count() == hidden.Length) return;
@@ -146,13 +166,13 @@ internal sealed class SavedConnections(string directory)
         throw new InvalidDataException("Invalid connection settings");
     }
 
-    private static T? Load<T>(string path) where T : class
+    private static T? Load<T>(string path, int limit = MaxBytes) where T : class
     {
         byte[] encrypted;
         try
         {
             using var file = File.OpenRead(path);
-            if (file.Length is <= 0 or > MaxBytes) throw new InvalidDataException("Invalid connection file");
+            if (file.Length <= 0 || file.Length > limit) throw new InvalidDataException("Invalid connection file");
             encrypted = new byte[file.Length];
             file.ReadExactly(encrypted);
         }
@@ -168,14 +188,14 @@ internal sealed class SavedConnections(string directory)
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
-    private static void Save<T>(string path, T value)
+    private static void Save<T>(string path, T value, int limit = MaxBytes)
     {
         Validate(value);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value);
         byte[] encrypted;
         try { encrypted = ProtectedData.Protect(bytes, Context(path), DataProtectionScope.CurrentUser); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
-        if (encrypted.Length > MaxBytes) throw new InvalidDataException("Connection file too large");
+        if (encrypted.Length > limit) throw new InvalidDataException("Connection file too large");
 
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N");

@@ -44,6 +44,7 @@ public partial class TaskCard
         if (!allowSorting) return menu;
         if (!full) menu.Divide();
         var ui = accounts?.ReminderUI;
+        ui?.AddRecovery(menu);
         var selected = CurrentList;
         var target = accounts?.Reminders?.Target(selected);
         var create = menu.Add("新建列表", "\uE8F4", () => ManageList("createList", selected), ui?.CanCreateList == true);

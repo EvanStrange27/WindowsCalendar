@@ -40,6 +40,7 @@ internal static partial class ReminderChecks
                 catch (ReminderException e) { check(e.Code == code, $"Reject {code}"); }
             }
 
+            OfflineReminders(check, folder.FullName, Wait);
             Wait(manager.SetActiveAsync(true));
             check(fake.Calls == 0 && book.Tasks.Count == 0, "No automatic adoption or network for a new profile");
             book.DisplayOutlookSnapshot("O", [new("outlook", "Outlook", null, SourceId: "o")],
@@ -236,12 +237,14 @@ internal static partial class ReminderChecks
         internal TaskCompletionSource<ReminderBatch>? Pending;
         internal readonly Dictionary<string, ReminderBatch> Data = new() { ["CN"] = Batch(true), ["US"] = Batch(false) };
         internal ReminderRequest? Last;
+        internal Func<ReminderChange, Task<ReminderBatch>>? OnWrite;
 
         public Task<ReminderBatch> RunAsync(ReminderRequest request, Func<bool, string?>? challenge, CancellationToken token)
         {
             Last = request;
             Calls++;
             if (Error != null) throw new ReminderException(Error);
+            if (request.Change != null && OnWrite != null) return OnWrite(request.Change);
             return Pending?.Task ?? Task.FromResult(Data[request.Region]);
         }
 

@@ -145,7 +145,7 @@ public partial class TaskCard
             return new(id, title, null, task.Completed);
         }
 
-        var sourceOrder = FullOwners.SelectMany(p => p.Account.Batch?.Lists ?? []).Select(l => l.Id)
+        var sourceOrder = FullOwners.SelectMany(p => p.Account.View?.Lists ?? []).Select(l => l.Id)
             .Concat(book.TaskLists.Keys).Distinct().Select((id, index) => (id, index)).ToDictionary(p => p.id, p => p.index);
         var groups = tasks.GroupBy(Classify).ToDictionary(g => g.Key, g => g.ToArray());
         if (smartList == TaskFilter.Today && splitToday)

@@ -23,9 +23,8 @@
       <TextBlock x:Name="Headline" Text="详细信息" FontSize="18" FontWeight="SemiBold"
                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
       <Button x:Name="Save" Style="{StaticResource Round}" Content="&#xE73E;" Background="#007AFF" Foreground="White"
-              HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="保存  Ctrl+Enter" AutomationProperties.Name="保存提醒事项"/>
+              HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="完成  Ctrl+Enter" AutomationProperties.Name="完成编辑提醒事项"/>
     </Grid>
-    <ProgressBar x:Name="Saving" Height="3" IsIndeterminate="True" DockPanel.Dock="Top" Visibility="Collapsed"/>
     <Border x:Name="Notice" DockPanel.Dock="Top" Margin="18,0,18,12" Padding="14,10"
             Background="{DynamicResource RemWarning}" CornerRadius="10" Visibility="Collapsed">
       <DockPanel>

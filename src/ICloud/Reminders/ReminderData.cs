@@ -20,8 +20,9 @@ public sealed record ReminderLocation(string Name, double Lat, double Lon, doubl
     public override string ToString() => nameof(ReminderLocation);
 }
 
-public sealed class ReminderItem
+public sealed record ReminderItem
 {
+    public override string ToString() => nameof(ReminderItem);
     public required string Id { get; init; }
     public required string SourceId { get; init; }
     public required string Version { get; init; }

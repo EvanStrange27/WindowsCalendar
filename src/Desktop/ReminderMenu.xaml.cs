@@ -185,7 +185,7 @@ internal sealed partial class ReminderActions
             {
                 try { await manager.RefreshAsync(target.Account); }
                 catch (OperationCanceledException) { }
-                catch (ReminderException ex) { if (manager.Active) MessageBox.Show(ReminderInfo.Message(ex.Code)); }
+                catch (ReminderException) { /* Account refresh reports repeated failures. */ }
             });
         return menu;
     }

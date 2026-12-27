@@ -11,6 +11,11 @@ internal sealed class ReminderAccount(string region)
     internal string Name => Region == "CN" ? "中国大陆" : "美国";
     internal SavedReminders? Saved { get; set; }
     internal ReminderBatch? Batch { get; set; }
+    internal ReminderBatch? Projected { get; set; }
+    internal ReminderBatch? View => Projected ?? Batch;
+    internal bool VisibleInView(string id) => Visible(id) ||
+        Saved is { HideAll: false } && Projected != null && !Batch!.Lists.Any(l => l.Id == id) &&
+        Projected.Lists.Any(l => l.Id == id);
     internal DateTimeOffset? LastRead { get; set; }
     internal string? Error { get; set; }
     internal string? DavIssue { get; set; }
@@ -19,13 +24,15 @@ internal sealed class ReminderAccount(string region)
     internal bool Writing { get; set; }
     internal SemaphoreSlim Gate { get; } = new(1, 1);
     internal bool Live => Batch != null && Saved != null && Error == null;
-    internal bool CanManage => Live && Batch!.Backend == "cloudkit" && !Saved!.HideAll;
+    internal bool CanStage => Batch != null && Saved != null && Batch.Account == Saved.Account &&
+        Error is null or "network" or "cloud" or "service" or "rate";
+    internal bool CanManage => CanStage && Batch!.Backend == "cloudkit" && !Saved!.HideAll;
     internal bool Visible(string id) => Saved?.Visible.Contains(id) == true;
     internal string Label(ReminderList list) => $"{ListName(list)} · iCloud {Name}";
 
     internal string ListName(ReminderList list)
     {
-        var same = Batch?.Lists.Where(l => l.Name == list.Name).ToArray() ?? [];
+        var same = View?.Lists.Where(l => l.Name == list.Name).ToArray() ?? [];
         var suffix = same.Length > 1 ? $" ({Array.IndexOf(same, list) + 1})" : "";
         return list.Name + suffix;
     }
@@ -35,7 +42,7 @@ internal sealed record ReminderTarget(ReminderAccount Account, ReminderList List
 {
     public string Name => List.Name;
     internal string Label => Account.Label(List);
-    internal bool Writable => Account.Live && Account.Batch!.Backend is "cloudkit" or "caldav" && List.Writable && Account.Visible(List.Id);
+    internal bool Writable => Account.CanStage && Account.Batch!.Backend is "cloudkit" or "caldav" && List.Writable && Account.VisibleInView(List.Id);
     public override string ToString() => Name;
 }
 
@@ -55,6 +62,10 @@ internal sealed partial class ReminderManager : IDisposable
     internal bool Installed => client.Installed;
     internal NotesSync? Notes { get; set; }
     internal SyncWarnings? Warnings { get; set; }
+    internal ReminderDelivery? Delivery { get; private set; }
+
+    internal ReminderDelivery EnableDelivery(SemaphoreSlim gate, Func<string, CancellationToken, Task<bool>> undo) =>
+        Delivery ??= new(this, store, gate, undo);
     internal bool CanReadNotes => client is INotesClient && Installed && Active;
 
     internal async Task<CloudNotesResult> NotesAsync(ReminderAccount account, string identity, NotesQuery query,
@@ -104,7 +115,7 @@ internal sealed partial class ReminderManager : IDisposable
     }
 
     internal IEnumerable<ReminderTarget> Targets => Accounts.SelectMany(a =>
-        (a.Batch?.Lists ?? []).Where(l => a.Visible(l.Id)).Select(l => new ReminderTarget(a, l)));
+        (a.View?.Lists ?? []).Where(l => a.VisibleInView(l.Id)).Select(l => new ReminderTarget(a, l)));
 
     internal bool MultipleAccounts => Accounts.Count(a => a.Saved?.Visible.Length > 0) > 1;
     internal string DisplayList(string sourceId, string fallback) => Target(sourceId) is { } target
@@ -116,7 +127,7 @@ internal sealed partial class ReminderManager : IDisposable
     internal ReminderItem? Item(string id) => displayed.GetValueOrDefault(id);
 
     internal ReminderItem[] Children(ReminderItem parent) =>
-        Target(parent.SourceId)?.Account.Batch?.Tasks.Where(t => t.ParentId == parent.Id &&
+        Target(parent.SourceId)?.Account.View?.Tasks.Where(t => t.ParentId == parent.Id &&
             t.SourceId == parent.SourceId).ToArray() ?? [];
 
     internal string? Section(ReminderItem item)
@@ -135,6 +146,7 @@ internal sealed partial class ReminderManager : IDisposable
             lifetime = null;
             refresh.Stop();
             Notes?.Suspend();
+            Delivery?.Suspend();
             previous!.Cancel();
             previous.Dispose();
             foreach (var a in Accounts)
@@ -171,7 +183,9 @@ internal sealed partial class ReminderManager : IDisposable
             if (startup || manual || !account.Busy && account.Saved?.Refresh == true &&
                 account.Error is not ("expired" or "identity" or "region" or "storage" or "terms" or "locked" or "version" or "consent" or "blocked"))
                 await Pull(account);
+            var pending = Delivery?.DrainAsync(account) ?? Task.CompletedTask;
             if (Notes != null) await Notes.RefreshAsync(account, manual);
+            await pending;
         }
         return Task.WhenAll(Accounts.Where(a => a.Saved != null).Select(RefreshOwner));
     }
@@ -237,21 +251,32 @@ internal sealed partial class ReminderManager : IDisposable
         return ExchangeAsync(a, null, null, null, token, new ReminderLogin(a.LoginName, password));
     }
 
-    internal Task<ReminderBatch> SaveAsync(ReminderChange change, CancellationToken token)
+    private ReminderTarget? VerifiedTarget(string id) => Accounts.SelectMany(a =>
+        (a.Batch?.Lists ?? []).Where(l => l.Id == id && a.Visible(id)).Select(l => new ReminderTarget(a, l))).SingleOrDefault();
+
+    internal Task<ReminderBatch> SaveAsync(ReminderChange change, CancellationToken token) =>
+        SendAsync(change, token, null);
+
+    internal Task<ReminderBatch> SendAsync(ReminderChange change, CancellationToken token, ReminderAccount? expected)
     {
         if (change.Action == "createList")
         {
             var owner = Accounts.SingleOrDefault(a => a.Saved?.Account == change.SourceId);
-            if (owner?.CanManage != true) throw new ReminderException("readonly");
-            return ExchangeAsync(owner, null, change, null, token);
+            if (owner?.CanManage != true || !owner.Live) throw new ReminderException("readonly");
+            if (expected != null && owner != expected) throw new ReminderException("identity");
+            return ExchangeAsync(owner, null, change, null, token, deferDisplay: expected != null);
         }
-        var target = Target(change.SourceId);
-        if (target?.Writable != true) throw new ReminderException("readonly");
-        return ExchangeAsync(target.Account, null, change, null, token);
+        var target = VerifiedTarget(change.SourceId);
+        if (target?.Writable != true || !target.Account.Live) throw new ReminderException("readonly");
+        if (expected != null && target.Account != expected) throw new ReminderException("identity");
+        return ExchangeAsync(target.Account, null, change, null, token, deferDisplay: expected != null);
     }
 
-    private void CheckChange(ReminderAccount a, ReminderChange change)
+    internal void CheckChange(ReminderAccount a, ReminderChange change, bool preview = false)
     {
+        if (!preview && !a.Live) throw new ReminderException("readonly");
+        ReminderTarget? Target(string id) => preview ? this.Target(id) : VerifiedTarget(id);
+        ReminderItem? Item(string id) => preview ? this.Item(id) : a.Batch?.Tasks.SingleOrDefault(t => t.Id == id);
         if (change.IsCatalog)
         {
             if (!a.CanManage) throw new ReminderException("readonly");
@@ -263,7 +288,7 @@ internal sealed partial class ReminderManager : IDisposable
             if (Target(change.SourceId) is not { Writable: true } selected || selected.Account != a ||
                 change.Version == null || change.Version != selected.List.Version) throw new ReminderException("conflict");
             if (change.Action == "createSection" && !selected.List.SectionsLoaded) throw new ReminderException("sections");
-            if (change.Action == "deleteList" && a.Batch!.Lists.Length < 2) throw new ReminderException("lastList");
+            if (change.Action == "deleteList" && (preview ? a.View : a.Batch)!.Lists.Length < 2) throw new ReminderException("lastList");
             return;
         }
         if (Target(change.SourceId) is not { Writable: true } target || target.Account != a)
@@ -286,7 +311,7 @@ internal sealed partial class ReminderManager : IDisposable
 
     private async Task<ReminderBatch> ExchangeAsync(ReminderAccount a, ReminderRequest? login, ReminderChange? change,
         Func<bool, string?>? challenge, CancellationToken token, ReminderLogin? enable = null,
-        Action? authorize = null, Action<ReminderBatch>? verifyResult = null)
+        Action? authorize = null, Action<ReminderBatch>? verifyResult = null, bool deferDisplay = false)
     {
         var owner = lifetime ?? throw new OperationCanceledException();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(owner.Token, token);
@@ -366,7 +391,7 @@ internal sealed partial class ReminderManager : IDisposable
                 a.Error = null;
                 a.DavIssue = davIssue;
                 if (change == null) Warnings?.Success("reminders:read:" + a.Region);
-                Publish();
+                if (!deferDisplay) Publish();
                 return result;
             }
             catch (ReminderException ex)
@@ -427,6 +452,7 @@ internal sealed partial class ReminderManager : IDisposable
     internal void Forget(ReminderAccount account)
     {
         if (account.Busy || !Active) throw new ReminderException("busy");
+        Delivery?.Disconnect(account);
         try { store.ForgetReminders(account.Region); }
         catch (Exception ex) when (App.IsStorageError(ex)) { throw new ReminderException("storage"); }
         account.Saved = null;
@@ -436,16 +462,17 @@ internal sealed partial class ReminderManager : IDisposable
         Publish();
     }
 
-    private void Publish()
+    internal void Publish(bool preview = false)
     {
+        foreach (var a in Accounts) a.Projected = Delivery?.Preview(a);
         var lists = Targets.ToDictionary(t => t.List.Id, t => t.Label);
-        displayed = Accounts.SelectMany(a => a.Batch?.Tasks ?? []).Where(t => lists.ContainsKey(t.SourceId))
+        displayed = Accounts.SelectMany(a => a.View?.Tasks ?? []).Where(t => lists.ContainsKey(t.SourceId))
             .ToDictionary(t => t.Id);
         var tasks = displayed.Values.Select(t => Project(t, lists[t.SourceId]));
-        IndexAutomation();
+        if (!preview) IndexAutomation();
         book.DisplayReminders(tasks, lists, Accounts.Min(a => a.LastRead));
-        if (Active) permissions.Restore();
-        else
+        if (!preview && Active) permissions.Restore();
+        else if (!Active)
         {
             permissions.Scope.Revoke(SourceKind.Reminders);
             permissions.Scope.Revoke(SourceKind.Notes);
@@ -458,6 +485,7 @@ internal sealed partial class ReminderManager : IDisposable
     {
         refresh.Stop();
         Notes?.Suspend();
+        Delivery?.Suspend();
         lifetime?.Cancel();
         lifetime?.Dispose();
         lifetime = null;
