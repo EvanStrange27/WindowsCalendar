@@ -218,7 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
-<p><strong>P6.21 · 已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/70ae95b031e98576feb14a31ce690e7844c27dde">70ae95b</a> 预览版。</strong> 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见<a href="#start">使用说明</a>和<a href="#tests">验收清单</a>。</p>
+<p><strong>P6.22 · ICS 代理解析。</strong> P6.21 的 IP 隧道在本机复现超时。新增订阅选择系统代理后可由代理解析域名，旧订阅维持已选路径。详见<a href="#sync">同步约定</a>和<a href="#tests">验收清单</a>。待打包并验证本机更新。</p>
+<p><strong>P6.21 · 桌面快捷操作。</strong> 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见<a href="#start">使用说明</a>和<a href="#tests">验收清单</a>。</p>
 <p><strong>独立实验 · iCloud 提醒事项只读验证通过。</strong> 见 <a href="https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders">PyiCloud 验证工具</a>。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。</p>
 <p><strong>P6.20 · 待办与跨日历移动。</strong> 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见<a href="#start">使用说明</a>和<a href="#sync">同步约定</a>。</p>
 <p><strong>P6.19 · 节假日和订阅</strong> 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。</p>
@@ -791,6 +792,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>用 <code>Get-FileHash</code>、ZIP 条目、<code>wcal.exe system status --json</code> 和 Windows UI Automation 核对包、编辑窗口、审批与来源。备份 9 个文件后正常退出，替换程序并以 <code>--restart --settings</code> 重启，核对原模式、原窗口和两路连接。用 <code>task list --input - --json</code>、MCP 的 <code>task_list</code> 和桌面筛选复核指定测试组，见<a href="#tests">验收</a>。再用 <code>node scripts/Build-Docs.cjs</code> 同步离线版。</li>
 <li>后续在另行明确授权的测试范围内核对真实写回和手机同步。实际代理连通性待验，若环境要求代理认证或拒绝 IP 隧道，仍保持公网地址校验。</li>
 </ul>
+<h4>P6.22 · 修复按域名分流的系统代理读取 ICS 超时</h4>
+<ul>
+<li>从已推送的 <code>d0d8b6f</code> 继续。执行 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code>、<code>git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop</code> 和 <code>git rev-list --left-right --count origin/main...HEAD</code>，工作分支领先默认分支 8 个提交。</li>
+<li>用隔离目录的 .NET 10 探针执行 <code>dotnet run --project Check.csproj</code>，对照上一版本的代理隧道与按域名连接的结果。只记录网络阶段和条目数量，见<a href="#tests">验收</a>。不修改系统网络设置。</li>
+<li>新增代理域名选项、逐本保存与超时提示，补充模拟 CONNECT、旧配置和界面用例。保持直连、旧 IP 隧道、同源跳转及 TLS 校验。订阅仍仅供桌面读取。用 Node.js 24 和隔离目录内的 marked 17.0.5 运行 <code>node scripts/Build-Docs.cjs</code>。下一步单轮预览验收并核对指定订阅。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -1273,7 +1280,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P6.14 · 列表与订阅</h4>
 <p>双栏摘要和日程列表在原有 32 天展望范围内按来源与系列 UID 分组。按实际开始时间选取尚未结束的第一条，已改期的实例按改后日期参与排序。跨天实例只占一行。月历、时间线、日期详情和原有自动化查询仍使用完整实例集。</p>
 <p>ICS 与 CalDAV 使用独立的读取通道。只接受公网 DNS 名称的标准 HTTPS 端口，webcal 转为 HTTPS。默认直接连接已核对的公网地址，最多三次同源跳转。禁止账户密码、跨站跳转、本机和内网目标。单次请求限 20 秒及 4 MiB，单个 UTF-8 日历最多 8192 个事件组件、512 个重复系列，展开最多 8192 条。常规订阅与 iCloud 一样读取过去 30 天至未来 180 天。按订阅和 UID 区分系列，在本机计算改期、取消和排除项，无法核对的格式计入跳过数。</p>
-<p><strong>P6.21 · 订阅代理</strong>　每本 ICS 单独保存是否采用 <a href="https://learn.microsoft.com/en-us/dotnet/api/system.net.webrequest.getsystemwebproxy?view=net-10.0">Windows 系统代理</a>，旧配置默认关闭。两条路径均先核对目标域名所有解析结果。仅把源站根地址交给代理选择器。系统指定代理时，通过 HTTP 或 HTTPS 的 CONNECT 请求连接已核对的数值 IP 和 443 端口，订阅的 TLS 证书仍按原主机名验证。允许系统代理本身在本机，禁止订阅目标指向本机。认证挑战、代理重定向、无效应答、代理自行解析所需的主机名模式和无法识别的代理类型均不尝试绕过。无代理或系统绕过时仍走核验后的直连路径。</p>
+<p><strong>P6.22 · 订阅代理与域名解析</strong>　每本 ICS 分别保存是否采用 <a href="https://learn.microsoft.com/en-us/dotnet/api/system.net.webrequest.getsystemwebproxy?view=net-10.0">Windows 系统代理</a> 和是否「由代理解析域名」。默认直连。新增订阅选择系统代理时预选代理解析，旧订阅缺少该选项时继续使用本机解析。切换设置只刷新这一本，已隐藏的订阅等到重新显示时再读取。</p>
+<p>本机首先核对目标域名及其全部解析结果。拒绝本机和内网目标，允许系统代理本身在本机。仅把源站根地址交给代理选择器。未配置代理或系统指定绕过时，直接连接已核对的 IP。选择 HTTP 或 HTTPS 代理时，<a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.6">CONNECT</a> 只带目标主机和 443 端口，绝不带订阅路径和查询参数。后续 TLS 仍验证原站域名。代理拒绝、要求认证、重定向、应答无效或连接失败时，不切换解析方式或回退直连。</p>
+<ul>
+<li><strong>本机解析</strong>　代理连接本机核对过的数值 IP。适用于要求固定目标地址的环境。</li>
+<li><strong>由代理解析域名</strong>　代理按原站的 ASCII 域名建立隧道，适用于本机解析结果不可达或代理按域名分流的环境。应用无法核实代理实际连接的 IP。仅对可信、会限制内网访问的代理启用。</li>
+</ul>
 <p>订阅仅做桌面展示，不写入日历、不触发提醒，不进入编辑器、任务队列、CLI 或 MCP。单个订阅更新失败时显示上次成功时间并保留内存副本。隐藏、移除和暂停时清空相应副本。链接可能含有密钥，输入后立即清空，窗口和错误信息不显示链接。</p>
 <h4>P6.19 · Apple 节假日</h4>
 <p>在「设置与布局 → 节假日与 ICS 订阅」点击中国大陆或美国 US，也可展开「更多地区」。目录由本机提供，浏览目录不会发出请求。首次点选时只读取选定地区的 Apple 公共 ICS。按规范化链接复用已有订阅，原本隐藏时点击「显示」即可恢复。与手机端的订阅选择互相独立，无需 Apple 登录。</p>
@@ -2198,6 +2210,10 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>本人完成两次登录。中国大陆入口通过新版 CloudKit 取得个人清单及标题可解析的提醒。美国入口登录成功，CloudKit 报告缺少新版个人数据区。另查数据区列表后，用 Apple 提供的旧版提醒事项服务读到有对应清单且标题可解析的记录。具体服务由账户状态决定，不能根据地区推断。没有将真实内容写入仓库。</li>
 <li>首次用启动脚本无控制台运行时，依赖导入检查标准输出失败。补齐空输出处理后，新进程依次恢复两份加密会话，再次取得两区样本，无需重新输入密码或验证码。本机目录仅有两份加密会话、单实例锁和脱敏状态文件。未保存主密码、验证码、标题或备注。登录及会话信任之外未改动账户数据，未发起提醒事项写入。未比较手机和电脑的原文、未证明长期会话或双向同步可用。</li>
 <li>独立工具没有集成到主程序。原预览 <code>4a8f406</code> 的 ZIP 摘要和 494 个安装文件一致。核对没有编辑、待批或待送操作后，从设置正常重启一次。版本不变、账户模式单实例、面板与设置摘要保持、原两路就绪、18 项工具及权限保持。经典 Outlook 持续运行。</li>
+</ul>
+<h4>P6.22 · ICS 经系统代理按域名连接</h4>
+<ul>
+<li>使用用户指定的公开订阅与本机已有的系统代理，隔离调用已安装的 <code>70ae95b</code>。本机解析结果通过公网检查，连接代理并建立 IP 隧道后，原站 TLS 握手未能在 20 秒内完成。使用相同代理和同一解析器，改按域名请求隧道后 0.92 秒读到范围内 7 条时间点日程，跳过 0 条。</li>
 </ul>
 <h4>P6.21 · 桌面快捷操作、待办排序、ICS 代理和时间点</h4>
 <ul>

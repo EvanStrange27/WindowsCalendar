@@ -4,7 +4,9 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.21 · 已原位更新并重启到 [70ae95b](https://github.com/EvanStrange27/WindowsCalendar/commit/70ae95b031e98576feb14a31ce690e7844c27dde) 预览版。** 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见[使用说明](../README.md)和[验收清单](acceptance.md)。
+**P6.22 · ICS 代理解析。** P6.21 的 IP 隧道在本机复现超时。新增订阅选择系统代理后可由代理解析域名，旧订阅维持已选路径。详见[同步约定](sync-contracts.md)和[验收清单](acceptance.md)。待打包并验证本机更新。
+
+**P6.21 · 桌面快捷操作。** 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见[使用说明](../README.md)和[验收清单](acceptance.md)。
 
 **独立实验 · iCloud 提醒事项只读验证通过。** 见 [PyiCloud 验证工具](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders)。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。
 
@@ -540,5 +542,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 基于干净的 `70ae95b` 运行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，1,582 项检查和 CLI、MCP、Codex 联测通过。运行 `git push origin HEAD:refs/heads/codex/p0-desktop` 并以 `git ls-remote` 复核远端提交。凭据助手有路径提示，已确认远端更新。未打标签或发布。
 - 用 `Get-FileHash`、ZIP 条目、`wcal.exe system status --json` 和 Windows UI Automation 核对包、编辑窗口、审批与来源。备份 9 个文件后正常退出，替换程序并以 `--restart --settings` 重启，核对原模式、原窗口和两路连接。用 `task list --input - --json`、MCP 的 `task_list` 和桌面筛选复核指定测试组，见[验收](acceptance.md)。再用 `node scripts/Build-Docs.cjs` 同步离线版。
 - 后续在另行明确授权的测试范围内核对真实写回和手机同步。实际代理连通性待验，若环境要求代理认证或拒绝 IP 隧道，仍保持公网地址校验。
+
+### P6.22 · 修复按域名分流的系统代理读取 ICS 超时
+
+- 从已推送的 `d0d8b6f` 继续。执行 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop` 和 `git rev-list --left-right --count origin/main...HEAD`，工作分支领先默认分支 8 个提交。
+- 用隔离目录的 .NET 10 探针执行 `dotnet run --project Check.csproj`，对照上一版本的代理隧道与按域名连接的结果。只记录网络阶段和条目数量，见[验收](acceptance.md)。不修改系统网络设置。
+- 新增代理域名选项、逐本保存与超时提示，补充模拟 CONNECT、旧配置和界面用例。保持直连、旧 IP 隧道、同源跳转及 TLS 校验。订阅仍仅供桌面读取。用 Node.js 24 和隔离目录内的 marked 17.0.5 运行 `node scripts/Build-Docs.cjs`。下一步单轮预览验收并核对指定订阅。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

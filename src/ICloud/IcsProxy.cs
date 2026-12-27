@@ -14,21 +14,28 @@ public sealed partial class IcsSubscription
         return settings.IsBypassed(origin) ? null : settings.GetProxy(origin);
     }
 
-    internal static Uri? ResolveRoute(string host, IPAddress[] addresses, Func<Uri, Uri?>? proxy)
+    internal sealed record ProxyRoute(Uri Server, EndPoint[] Targets);
+
+    internal static ProxyRoute? ResolveRoute(string host, IPAddress[] addresses, Func<Uri, Uri?>? proxy,
+        bool resolveAtProxy = false)
     {
-        if (addresses.Length == 0 || !addresses.All(PublicAddress)) throw new HttpRequestException();
+        if (!ValidHost(host.TrimEnd('.')) || addresses.Length == 0 || !addresses.All(PublicAddress))
+            throw new HttpRequestException();
         var origin = new UriBuilder("https", host).Uri;
         if (proxy?.Invoke(origin) is not { } via || via == origin) return null;
         if (via.Scheme is not ("http" or "https") || via.UserInfo.Length != 0 || via.Port < 1 ||
             via.Fragment.Length != 0 || via.PathAndQuery != "/") throw new HttpRequestException();
-        return via;
+        // Name routing delegates the final address to the selected proxy. Never switch
+        // modes on failure. SocketsHttpHandler still verifies TLS for the original host.
+        if (resolveAtProxy) return new(via, [new DnsEndPoint(origin.IdnHost.TrimEnd('.'), 443)]);
+        return new(via, addresses.OrderBy(ip => ip.AddressFamily != AddressFamily.InterNetwork)
+            .Select(ip => (EndPoint)new IPEndPoint(ip, 443)).ToArray());
     }
 
-    // The trusted, user-configured proxy can be local. Only a pre-validated numeric destination
-    // goes into CONNECT. SocketsHttpHandler negotiates origin TLS with the *original* host.
-    private static async Task<Stream> TunnelAsync(Uri via, IPAddress[] addresses, CancellationToken ct)
+    private static async Task<Stream> TunnelAsync(ProxyRoute route, CancellationToken ct)
     {
-        foreach (var ip in addresses.OrderBy(ip => ip.AddressFamily != AddressFamily.InterNetwork))
+        var via = route.Server;
+        foreach (var target in route.Targets)
         {
             ct.ThrowIfCancellationRequested();
             var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
@@ -44,7 +51,7 @@ public sealed partial class IcsSubscription
                     await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = via.IdnHost },
                         ct).ConfigureAwait(false);
                 }
-                if (await EstablishTunnelAsync(stream, ip, ct).ConfigureAwait(false))
+                if (await EstablishTunnelAsync(stream, target, ct).ConfigureAwait(false))
                 {
                     var ready = stream;
                     stream = null;
@@ -61,10 +68,15 @@ public sealed partial class IcsSubscription
         throw new HttpRequestException();
     }
 
-    internal static async Task<bool> EstablishTunnelAsync(Stream stream, IPAddress ip, CancellationToken ct)
+    internal static async Task<bool> EstablishTunnelAsync(Stream stream, EndPoint target, CancellationToken ct)
     {
-        if (!PublicAddress(ip)) throw new HttpRequestException();
-        var authority = new IPEndPoint(ip, 443).ToString();
+        var authority = target switch
+        {
+            IPEndPoint { Port: 443 } ip when PublicAddress(ip.Address) => ip.ToString(),
+            DnsEndPoint { Port: 443 } dns when ValidHost(dns.Host) &&
+                dns.Host.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-') => dns.Host + ":443",
+            _ => throw new HttpRequestException()
+        };
         var request = Encoding.ASCII.GetBytes($"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n");
         await stream.WriteAsync(request, ct).ConfigureAwait(false);
         var header = new byte[8192];

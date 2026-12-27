@@ -22,7 +22,7 @@ internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locati
     bool AutoApprove = false, bool AutoApproveDeletes = false);
 internal sealed record SavedSubscription(string Name, string Url, bool Enabled, string? Color = null,
     bool HideSolarTerms = false, string? DayOffColor = null, string? WorkdayColor = null,
-    bool UseSystemProxy = false)
+    bool UseSystemProxy = false, bool ResolveAtProxy = false)
 {
     internal static bool ValidColor(string? color) =>
         color == null || color is { Length: 7 } && color[0] == '#' && color[1..].All(Uri.IsHexDigit);

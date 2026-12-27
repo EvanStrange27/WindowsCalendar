@@ -86,8 +86,14 @@
     </DockPanel>
     <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False">
       <StackPanel x:Name="Inputs" Margin="0,0,4,0">
-        <CheckBox x:Name="DefaultProxy" Content="新增订阅使用系统代理" Margin="0,0,0,12"
+        <CheckBox x:Name="DefaultProxy" Content="新增订阅使用系统代理" Margin="0,0,0,10"
                   ToolTip="适用于下方新添加的节假日和 ICS 链接。仍检查公网地址，已有订阅可单独更改。"/>
+        <StackPanel Margin="21,0,0,12"
+                    Visibility="{Binding IsChecked, ElementName=DefaultProxy, Converter={StaticResource VisibleIf}}">
+          <CheckBox x:Name="DefaultProxyDns" Content="由代理解析域名" IsChecked="True" FontSize="13"/>
+          <TextBlock Text="勾选后由代理决定最终连接的地址。仅在信任代理时使用。"
+                     FontSize="12.5" Foreground="#636366" TextWrapping="Wrap" Margin="0,4,0,0"/>
+        </StackPanel>
         <DockPanel>
           <Button DockPanel.Dock="Right" x:Name="More" Content="更多地区 ﹀" FontSize="13"
                   Style="{StaticResource ColorButton}" Click="MoreClick"/>
@@ -112,6 +118,7 @@
                 <DataTemplate>
                   <Grid Margin="0,7">
                     <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
                       <RowDefinition Height="Auto"/>
                       <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
@@ -145,7 +152,12 @@
                     <Button Grid.Column="2" Content="移除" Click="RemoveClick" Background="Transparent"
                             AutomationProperties.Name="{Binding Name, StringFormat='移除订阅 {0}'}"
                             Foreground="#BD3436" VerticalAlignment="Center" FontSize="13"/>
-                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="21,9,0,1"
+                    <CheckBox Grid.Row="1" Grid.ColumnSpan="3" Margin="21,7,0,0" FontSize="12.5"
+                              Visibility="{Binding UseSystemProxy, Converter={StaticResource VisibleIf}}"
+                              IsChecked="{Binding ResolveAtProxy, Mode=OneWay}" Click="ProxyDnsClick"
+                              Content="由代理解析域名" ToolTip="代理决定最终连接的地址。仅在信任代理时使用。"
+                              AutomationProperties.Name="{Binding Name, StringFormat='由代理解析域名 {0}'}"/>
+                    <WrapPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="21,9,0,1"
                                Visibility="{Binding Mainland, Converter={StaticResource VisibleIf}}">
                       <CheckBox IsChecked="{Binding ShowSolarTerms, Mode=OneWay}" Click="SolarTermsClick"
                                 VerticalAlignment="Center" Content="显示节气" FontSize="12.5" Margin="0,0,14,0"/>

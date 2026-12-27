@@ -10,17 +10,18 @@ public sealed partial class IcsSubscription
 {
     private const int MaxBytes = 4 * 1024 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private static readonly SocketsHttpHandler Direct = Transport(false);
-    private static readonly SocketsHttpHandler SystemRoute = Transport(true);
+    private static readonly SocketsHttpHandler Direct = Transport(null);
+    private static readonly SocketsHttpHandler ProxyByIp = Transport(WindowsProxy);
+    private static readonly SocketsHttpHandler ProxyByName = Transport(WindowsProxy, resolveAtProxy: true);
 
-    private static SocketsHttpHandler Transport(bool proxy) => new()
+    private static SocketsHttpHandler Transport(Func<Uri, Uri?>? proxy, bool resolveAtProxy = false) => new()
     {
         UseCookies = false,
         UseProxy = false,
         AllowAutoRedirect = false,
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-        PooledConnectionLifetime = proxy ? TimeSpan.Zero : TimeSpan.FromMinutes(5),
-        ConnectCallback = (context, ct) => ConnectAsync(context.DnsEndPoint, proxy, ct)
+        PooledConnectionLifetime = proxy == null ? TimeSpan.FromMinutes(5) : TimeSpan.Zero,
+        ConnectCallback = (context, ct) => ConnectAsync(context.DnsEndPoint, proxy, resolveAtProxy, ct)
     };
 
     private readonly Uri address;
@@ -53,14 +54,17 @@ public sealed partial class IcsSubscription
             try
             {
                 string host = uri.IdnHost.TrimEnd('.');
-                if (host.Length <= 253 && host.Contains('.') &&
-                    !new[] { ".local", ".localhost", ".internal", ".home.arpa", ".lan" }
-                    .Any(s => host.EndsWith(s, StringComparison.OrdinalIgnoreCase))) return uri;
+                if (ValidHost(host)) return uri;
             }
             catch (UriFormatException) { /* Invalid internationalized host. */ }
         }
         throw new CalDavException("请使用公网 HTTPS 或 webcal 订阅链接，不能包含账号密码、非标准端口或片段。");
     }
+
+    private static bool ValidHost(string host) =>
+        host.Length <= 253 && host.Contains('.') && Uri.CheckHostName(host) == UriHostNameType.Dns &&
+        !new[] { ".local", ".localhost", ".internal", ".home.arpa", ".lan" }
+            .Any(s => host.EndsWith(s, StringComparison.OrdinalIgnoreCase));
 
     private static readonly IPNetwork[] ExcludedNetworks = [
         IPNetwork.Parse("0.0.0.0/8"), IPNetwork.Parse("10.0.0.0/8"), IPNetwork.Parse("100.64.0.0/10"),
@@ -77,14 +81,15 @@ public sealed partial class IcsSubscription
         (ip.AddressFamily == AddressFamily.InterNetwork || GlobalV6.Contains(ip)) &&
         !ExcludedNetworks.Any(range => range.Contains(ip));
 
-    // Resolve once per connection, then pass the vetted addresses directly to the socket.
-    // The HTTP handler still verifies TLS using the original hostname.
-    private static async ValueTask<Stream> ConnectAsync(DnsEndPoint endpoint, bool useSystemProxy, CancellationToken ct)
+    // Even if a trusted proxy will resolve the name, reject non-public local answers.
+    // Both direct connections and system bypasses use the vetted numeric addresses.
+    private static async ValueTask<Stream> ConnectAsync(DnsEndPoint endpoint, Func<Uri, Uri?>? proxy,
+        bool resolveAtProxy, CancellationToken ct)
     {
         if (endpoint.Port != 443) throw new HttpRequestException();
         var addresses = await Dns.GetHostAddressesAsync(endpoint.Host.TrimEnd('.') + ".", ct).ConfigureAwait(false);
-        var route = ResolveRoute(endpoint.Host, addresses, useSystemProxy ? WindowsProxy : null);
-        if (route != null) return await TunnelAsync(route, addresses, ct).ConfigureAwait(false);
+        var route = ResolveRoute(endpoint.Host, addresses, proxy, resolveAtProxy);
+        if (route != null) return await TunnelAsync(route, ct).ConfigureAwait(false);
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
@@ -99,14 +104,15 @@ public sealed partial class IcsSubscription
     }
 
     public async Task<CalendarSnapshot> ReadAsync(DateTimeOffset from, DateTimeOffset toExclusive,
-        CancellationToken ct = default, bool useSystemProxy = false)
+        CancellationToken ct = default, bool useSystemProxy = false, bool resolveAtProxy = false)
     {
         int limit = Holidays == null ? 212 : 1097;
         if (from >= toExclusive || toExclusive - from > TimeSpan.FromDays(limit))
             throw new CalDavException($"请选择不超过 {limit} 天的有效日期范围。");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
-        using var http = new HttpClient(handler ?? (useSystemProxy ? SystemRoute : Direct), disposeHandler: false) { MaxResponseContentBufferSize = MaxBytes };
+        var route = !useSystemProxy ? Direct : resolveAtProxy ? ProxyByName : ProxyByIp;
+        using var http = new HttpClient(handler ?? route, disposeHandler: false) { MaxResponseContentBufferSize = MaxBytes };
         var token = deadline.Token;
         try
         {
@@ -137,7 +143,9 @@ public sealed partial class IcsSubscription
         catch (OperationCanceledException)
         {
             ct.ThrowIfCancellationRequested();
-            throw new CalDavException("订阅读取超时。", retryable: true);
+            throw new CalDavException(!useSystemProxy ? "订阅读取超时，请检查网络或选择系统代理。" :
+                resolveAtProxy ? "订阅读取超时，请检查系统代理和订阅服务。" :
+                "订阅读取超时。若信任系统代理，可勾选「由代理解析域名」重试。", retryable: true);
         }
         catch (DecoderFallbackException) { throw new CalDavException("订阅内容不是有效的 UTF-8 文本。"); }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or FormatException)

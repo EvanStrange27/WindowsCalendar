@@ -225,6 +225,21 @@ internal static class SubscriptionChecks
         await Reject(() => Ok(Feed.Replace("METHOD:PUBLISH", "METHOD:CANCEL")));
         await Reject(() => new HttpResponseMessage { Content = new ByteArrayContent([0xFF]) });
         await Reject(() => Ok(Feed + new string(' ', 4 * 1024 * 1024)));
+        using var slow = new FeedHandler(request => throw new OperationCanceledException(request.RequestUri!.AbsoluteUri));
+        foreach (var (proxy, dns, hint) in new[] { (false, false, "选择系统代理"), (true, false, "由代理解析域名"),
+            (true, true, "检查系统代理") })
+        {
+            try
+            {
+                await new IcsSubscription("测试", Url, slow).ReadAsync(from, until, default, proxy, dns);
+                throw new InvalidOperationException("Missing timeout");
+            }
+            catch (CalDavException ex)
+            {
+                check(ex.Retryable && ex.Message.Contains(hint) && !ex.ToString().Contains("fixture-only"),
+                    "Timeout guidance reflects the chosen connection mode without echoing URLs");
+            }
+        }
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         int before = handler.Sent;

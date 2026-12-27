@@ -136,7 +136,14 @@ internal static class SubscriptionChecks
                 "An ICS feed contributes occurrences without an iCloud connection");
             Add("Duplicate", first.Replace("webcal:", "https:"));
             check(feeds.Calls == 1 && manager.Rows.Count == 1, "The same feed cannot be added through another scheme");
+            window.DefaultProxy.IsChecked = true;
+            Layout(window);
+            check(window.DefaultProxyDns.IsChecked == true && window.DefaultProxyDns.ActualWidth > 0,
+                "Selecting the system proxy for new subscriptions offers name routing");
             Add("Studio", second);
+            check(manager.Rows[0] is { UseSystemProxy: false, ResolveAtProxy: false } &&
+                manager.Rows[1] is { UseSystemProxy: true, ResolveAtProxy: true },
+                "Only the new link uses proxy DNS");
             check(window.SelectAllSubscriptions.IsEnabled && window.SelectAllSubscriptions.IsChecked == true,
                 "The group reflects all newly enabled subscriptions");
             check(manager.Rows.Count == 2 && book.Events.Select(e => e.SourceId).Distinct().Count() == 2 &&
@@ -174,6 +181,8 @@ internal static class SubscriptionChecks
         Layout(picker);
         check(feeds.Calls == 5 && book.Events.Count == 3 && !restored.Rows[0].Enabled,
             "Restart skips hidden feeds and restores enabled ones");
+        check(restored.Rows[1] is { UseSystemProxy: true, ResolveAtProxy: true } &&
+            picker.DefaultProxy.IsChecked == false, "Saved DNS choice survives without changing new feed defaults");
         check(picker.SelectAllSubscriptions.IsChecked == null, "Mixed subscription selection survives restart");
         feeds.Title = "Revised";
         void ToggleAll()
@@ -347,17 +356,35 @@ internal static class SubscriptionChecks
         proxy.IsChecked = true;
         Click(proxy);
         Layout();
-        check(manager.Rows[0].UseSystemProxy && !manager.Rows[1].UseSystemProxy && feeds.Calls == 2,
+        check(manager.Rows[0] is { UseSystemProxy: true, ResolveAtProxy: false } &&
+            !manager.Rows[1].UseSystemProxy && feeds.Calls == 2,
             "Change a hidden feed's proxy without pulling or changing another feed");
+        CheckBox ProxyDns() => WidgetChecks.Children(window.Feeds).OfType<CheckBox>()
+            .First(c => c.Content as string == "由代理解析域名");
+        var dns = ProxyDns();
+        check(dns.IsChecked == false && dns.Visibility == Visibility.Visible, "A saved feed keeps local DNS until selected");
+        dns.IsChecked = true;
+        Click(dns);
+        check(manager.Rows[0].ResolveAtProxy && !manager.Rows[1].ResolveAtProxy && feeds.Calls == 2,
+            "Changing DNS for a hidden feed does not trigger a read");
         Click(Favorite(0));
         check(feeds.Calls == 3 && manager.Rows.Count == 2, "Re-enable a hidden preset without adding a duplicate");
+        dns = ProxyDns();
+        dns.IsChecked = false;
+        Click(dns);
+        check(feeds.Calls == 4 && manager.Rows[0] is { UseSystemProxy: true, ResolveAtProxy: false },
+            "Switching an enabled subscription back to IP routing refreshes just that feed");
         window.Close();
         manager.SetActiveAsync(false).GetAwaiter().GetResult();
         var reload = manager.SetActiveAsync(true);
         Layout();
         reload.GetAwaiter().GetResult();
-        check(manager.Rows[0] is { UseSystemProxy: true, Color: "#AF52DE", ShowSolarTerms: false, DayOffColor: "#417842", WorkdayColor: "#4B75C4" } &&
+        check(manager.Rows[0] is { UseSystemProxy: true, ResolveAtProxy: false, Color: "#AF52DE", ShowSolarTerms: false,
+                DayOffColor: "#417842", WorkdayColor: "#4B75C4" } &&
             book.Events.Count == 3 && !book.SubscriptionsPartial, "Encrypted holiday preferences survive restarting the reader");
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<SavedSubscription>(
+            """{"Name":"Fixture","Url":"https://feed.example/calendar.ics","Enabled":true,"UseSystemProxy":true}""");
+        check(legacy is { UseSystemProxy: true, ResolveAtProxy: false }, "Old proxy subscriptions never silently delegate DNS");
         manager.SetActiveAsync(false).GetAwaiter().GetResult();
         store.SaveSubscriptions([new("手动订阅", AppleHolidayCalendar.Catalog[0].Url.Replace("https:", "webcal:"), false)]);
         manager.SetActiveAsync(true).GetAwaiter().GetResult();

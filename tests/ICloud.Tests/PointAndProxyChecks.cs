@@ -47,29 +47,53 @@ internal static class PointAndProxyChecks
             calls++;
             return via;
         }
+        foreach (bool byName in new[] { false, true })
         foreach (var ips in new IPAddress[][] { [], [ip, IPAddress.Loopback], [IPAddress.IPv6Loopback],
-            [IPAddress.Parse("192.168.1.2")], [ip, IPAddress.Parse("169.254.169.254")] })
+            [IPAddress.Parse("192.168.1.2")], [ip, IPAddress.Parse("169.254.169.254")], [ip, IPAddress.Parse("fc00::1")] })
         {
-            try { IcsSubscription.ResolveRoute("calendar.example", ips, Proxy); throw new Exception("Private address"); }
+            try { IcsSubscription.ResolveRoute("calendar.example", ips, Proxy, byName); throw new Exception("Private address"); }
             catch (HttpRequestException) { check(calls == 0, "Validate all results before proxy lookup"); }
         }
-        check(IcsSubscription.ResolveRoute("calendar.example", [ip], null) == null &&
-            IcsSubscription.ResolveRoute("calendar.example", [ip], origin => origin) == null &&
-            IcsSubscription.ResolveRoute("calendar.example", [ip, v6], Proxy) == via && calls == 1,
-            "Direct, system bypass and local proxy routes remain distinct");
-        foreach (var address in new[] { ip, v6 })
+        check(IcsSubscription.ResolveRoute("calendar.example", [ip], null, true) == null &&
+            IcsSubscription.ResolveRoute("calendar.example", [ip], origin => origin, true) == null &&
+            IcsSubscription.ResolveRoute("calendar.example", [ip], _ => null, true) == null && calls == 0,
+            "No proxy or a system bypass always takes the validated direct route");
+        var pinned = IcsSubscription.ResolveRoute("calendar.example", [v6, ip], Proxy)!;
+        check(pinned.Server == via && calls == 1 &&
+            pinned.Targets.SequenceEqual(new EndPoint[] { new IPEndPoint(ip, 443), new IPEndPoint(v6, 443) }),
+            "Existing proxy settings keep the numeric targets with IPv4 first");
+        var named = IcsSubscription.ResolveRoute("calendar.example", [ip, v6], Proxy, resolveAtProxy: true)!;
+        check(named.Server == via && calls == 2 &&
+            named.Targets is [DnsEndPoint { Host: "calendar.example", Port: 443 }],
+            "Proxy DNS sends one host target with no numeric retries");
+        var idn = IcsSubscription.ResolveRoute("例子.example.", [ip], _ => via, true)!;
+        foreach (var (target, host) in new (EndPoint, string)[]
+            {
+                (pinned.Targets[0], "1.1.1.1:443"), (pinned.Targets[1], "[2606:4700:4700::1111]:443"),
+                (named.Targets.Single(), "calendar.example:443"), (idn.Targets.Single(), "xn--fsqu00a.example:443")
+            })
         {
             using var reply = new Reply("HTTP/1.1 200 Connection established\r\nServer: mock\r\n\r\n");
-            var host = new IPEndPoint(address, 443).ToString();
-            check(await IcsSubscription.EstablishTunnelAsync(reply, address, default) &&
+            check(await IcsSubscription.EstablishTunnelAsync(reply, target, default) &&
                 Encoding.ASCII.GetString(reply.ToArray()) == $"CONNECT {host} HTTP/1.1\r\nHost: {host}\r\n\r\n",
-                "The only tunnel target is the vetted numeric address");
+                "CONNECT and Host only contain the selected ASCII authority");
         }
+        foreach (var invalid in new EndPoint[] { new DnsEndPoint("calendar.example", 80),
+            new DnsEndPoint("localhost", 443), new DnsEndPoint("calendar.local", 443),
+            new DnsEndPoint("calendar.example/a.ics?key=fixture", 443),
+            new DnsEndPoint("calendar.example\r\nX-Fake: 1", 443), new DnsEndPoint("127.0.0.1", 443),
+            new IPEndPoint(IPAddress.Loopback, 443) })
+        {
+            using var wire = new Reply("");
+            try { await IcsSubscription.EstablishTunnelAsync(wire, invalid, default); throw new Exception("Unsafe target"); }
+            catch (HttpRequestException) { check(wire.Length == 0, "No malformed or private authority reaches the proxy"); }
+        }
+        foreach (var target in new[] { pinned.Targets[0], named.Targets[0] })
         foreach (var reply in new[] { "HTTP/1.1 407 Auth\r\n\r\n", "HTTP/1.1 302 Redirect\r\n\r\n",
             "HTTP/1.1 200 OK\r\n", "HTTP/1.1 200 OK\r\n" + new string('X', 8200) })
         {
             using var wire = new Reply(reply);
-            try { await IcsSubscription.EstablishTunnelAsync(wire, ip, default); throw new Exception("Unsafe CONNECT"); }
+            try { await IcsSubscription.EstablishTunnelAsync(wire, target, default); throw new Exception("Unsafe CONNECT"); }
             catch (HttpRequestException) { check(true, "Refused or malformed proxy response fails closed"); }
         }
     }
