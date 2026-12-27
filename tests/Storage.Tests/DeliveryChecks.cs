@@ -197,6 +197,37 @@ internal static class DeliveryChecks
                 visible.Link!.Base == restored && queue.Find(deleting.RequestId)!.State == DispatchState.Confirmed,
                 "An external restore at the same path and UID with a different version is visible as a new item");
         }
+        using (var db = new WorkspaceStore(path))
+        {
+            var queue = new ChangeQueue(db);
+            var seriesCalendar = queue.Bind(SourceKind.ICloud, "series", "测试日历");
+            var data = new ItemData(seriesCalendar.Id, "系列", When: new(now, now.AddHours(1), "UTC"),
+                Options: new(Repeat: "FREQ=DAILY"));
+            const string key = "20310101T000000Z";
+            var prior = new RemoteItem("/fixture#" + key, "v1", data, false, UniqueId: "fixture",
+                Recurring: true, OccurrenceKey: key, SeriesMaster: data);
+            var another = prior with { Id = "/fixture#20310102T000000Z", OccurrenceKey = "20310102T000000Z",
+                Data = data with { When = new(now.AddDays(1), now.AddDays(1).AddHours(1), "UTC") } };
+            queue.Refresh(seriesCalendar, seriesCalendar.Identity, [prior, another], now);
+            var row = queue.Items.Single(r => r.Value.Link?.Base == prior);
+            var sibling = queue.Items.Single(r => r.Value.Link?.Base == another);
+            var edit = new ItemChange(Guid.NewGuid(), row.Id, row.Revision, data with { Title = "全系列" },
+                Baseline: data, StrictVersion: true, WholeSeries: true);
+            queue.SaveDraft(new(Guid.NewGuid(), sibling.Id, sibling.Revision, sibling.Value.Data));
+            try { queue.BeginSeries(seriesCalendar, edit, now); throw new Exception("Overwrote sibling draft"); }
+            catch (ChangeRejected) { passed++; }
+            queue.DiscardDraft(sibling.Id);
+            try { queue.Submit(edit, now); throw new Exception("Series edit entered ordinary queue"); }
+            catch (ChangeRejected) { passed++; }
+            var attempt = queue.BeginSeries(seriesCalendar, edit, now);
+            Check(queue.Item(row.Id)!.Value.Data == prior.Data && queue.BeginNext(seriesCalendar.Id, now) == null,
+                "No optimistic rewrite of an occurrence or automatic series replay");
+            var op = queue.FinishSeries(attempt, new(Delivery.Verified, Series: new("/other", "fixture", "v2", edit.Data)));
+            Check(op.State == DispatchState.NeedsReview, "Matching UID in a different resource proves nothing");
+            var result = queue.FinishSeries(attempt with { Operation = op },
+                new(Delivery.Verified, Series: new("/fixture", "fixture", "v2", edit.Data)));
+            Check(result.State == DispatchState.Confirmed, "Verified series receipt leaves no outstanding write");
+        }
         return passed;
     }
 }

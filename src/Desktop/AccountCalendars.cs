@@ -70,6 +70,18 @@ internal sealed partial class AccountWorkspace
                 if (found != null)
                     Queue.FinishDelivery(new(source, pending, null), new(Delivery.Verified, found), now);
             }
+            // A rule change can move the initiating slot out of the read window.
+            // Require a matching master in the same resource before resolving a lost reply.
+            foreach (var pending in Queue.Outstanding.Where(o => o.Change.Data.SourceId == source.Id &&
+                o.State == DispatchState.NeedsReview && o.Change.WholeSeries))
+            {
+                if (Queue.Item(pending.Change.ItemId)?.Value.Link?.Base is not { UniqueId: { } uid } prior) continue;
+                var path = prior.Id.Split('#')[0];
+                var match = items.FirstOrDefault(i => i.UniqueId == uid && i.Id.StartsWith(path + "#", StringComparison.Ordinal)
+                    && i.SeriesMaster == pending.Change.Data && i.Version != prior.Version);
+                if (match != null) Queue.FinishSeries(new(source, pending, prior),
+                    new(Delivery.Verified, Series: new(path, uid, match.Version, pending.Change.Data)));
+            }
             Queue.Refresh(source, calendar.Id, items, now);
         }
         from = start;

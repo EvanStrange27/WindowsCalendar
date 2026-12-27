@@ -115,7 +115,11 @@ public sealed record CalendarSnapshot(IReadOnlyList<CloudEvent> Events, int Unsu
     {
         if (target.Kind != SourceKind.ICloud || Resources == null ||
             !Resources.TryGetValue(target.Identity, out var originals)) throw new ChangeRejected("TARGET_REQUIRED");
-        return originals.Select(item => item with { Data = item.Data with { SourceId = target.Id } }).ToArray();
+        return originals.Select(item => item with
+        {
+            Data = item.Data with { SourceId = target.Id },
+            SeriesMaster = item.SeriesMaster is { } master ? master with { SourceId = target.Id } : null
+        }).ToArray();
     }
 
     // Legacy snapshots contain only a total. Unclassified resources belong to Structure.

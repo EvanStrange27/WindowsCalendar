@@ -81,6 +81,17 @@ internal static partial class EventDocument
         return new(days, TimeSpan.FromSeconds(seconds));
     }
 
+    internal static DateTimeOffset? DurationEnd(string text)
+    {
+        try
+        {
+            if (Components(text) is not [var fields] || DateField(fields, "DTSTART") is not { } start ||
+                fields.Any(l => l.Name == "DURATION" && l.Head.Contains(';'))) return null;
+            return EventLength(fields, start, null)?.End(start);
+        }
+        catch (Exception e) when (e is OverflowException or ArgumentException) { return null; }
+    }
+
     private static bool Cancelled(List<Line> fields) =>
         One(fields, "STATUS")?.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase) == true;
 

@@ -18,8 +18,10 @@ public sealed partial class ICloudClient
             op.Id == Guid.Empty || change.ItemId == Guid.Empty || change.RequestId == Guid.Empty ||
             change.Data.SourceId != source.Id || change.Data.When == null || change.Data.Options?.Repeat == null ||
             change.ExpectedRevision < 0 || (change.ExpectedRevision == 0) != (prior == null) ||
-            prior != null && (prior is not { Recurring: true, OccurrenceKey: not null, UniqueId.Length: > 0 } ||
-                prior.Data != change.Baseline || prior.Data.SourceId != source.Id || !EventDocument.Strong(prior.Version)) ||
+            prior != null && (prior is not { CanEditHere: true, UniqueId.Length: > 0 } ||
+                (!prior.Recurring && !change.WholeSeries || prior.Recurring && prior.OccurrenceKey == null) ||
+                (change.WholeSeries ? prior.SeriesMaster ?? prior.Data : prior.Data) != change.Baseline ||
+                prior.Data.SourceId != source.Id || !EventDocument.Strong(prior.Version)) ||
             change.Delete && (prior == null || !change.StrictVersion || change.Data != prior.Data))
             return new(Delivery.Conflict);
         bool sent = false;
@@ -37,7 +39,7 @@ public sealed partial class ICloudClient
             string path = prior == null ? DavTransport.Child(calendar.Address, uid + ".ics").AbsolutePath :
                 prior.Id.Split('#')[0];
             address = DavTransport.Child(calendar.Address, path);
-            if (path != address.AbsolutePath || prior != null && prior.Id != path + "#" + key)
+            if (path != address.AbsolutePath || prior != null && prior.Id != path + (prior.Recurring ? "#" + key : ""))
                 return new(Delivery.Conflict);
 
             async Task<EventDocument.OccurrenceSet> Fetch()
@@ -51,16 +53,25 @@ public sealed partial class ICloudClient
                     new UTF8Encoding(false, true).GetString(bytes)) ?? throw new ChangeRejected("CONFLICT");
             }
             string body;
+            EventDocument.OccurrenceSet? current = null;
             if (prior == null) body = EventDocument.CreateSeries(uid, change.Data, DateTimeOffset.UtcNow);
+            else if (change.WholeSeries && !prior.Recurring)
+            {
+                var original = await ReadOriginalAsync(calendar, source.Id, path, uid, ct);
+                if (original != prior) return new(Delivery.Conflict);
+                body = EventDocument.AddRule(original, change.Data, DateTimeOffset.UtcNow);
+            }
             else
             {
-                var current = await Fetch();
+                current = await Fetch();
                 var latest = current.Get(key);
                 if (latest != prior) return new(Delivery.Conflict, latest);
-                body = current.Change(key, change.Delete ? null : change.Data, DateTimeOffset.UtcNow);
+                body = change.WholeSeries ? current.ChangeMaster(change.Data, DateTimeOffset.UtcNow) :
+                    current.Change(key, change.Delete ? null : change.Data, DateTimeOffset.UtcNow);
             }
             bool Matches(EventDocument.OccurrenceSet? set) => set != null &&
-                (change.Delete ? set.Excludes(key) : set.Get(key)?.Data == change.Data);
+                (change.WholeSeries ? set.Master == change.Data && (current == null || set.PreservesExceptions(current)) :
+                 change.Delete ? set.Excludes(key) : set.Get(key)?.Data == change.Data);
             if (!Matches(EventDocument.OccurrenceSet.TryRead(calendar, source.Id, path, "\"probe\"", uid, body)))
                 return new(Delivery.Conflict);
             ct.ThrowIfCancellationRequested();
@@ -76,8 +87,9 @@ public sealed partial class ICloudClient
             if (refused && prior == null) return new(Delivery.Conflict);
             var saved = await Fetch();
             if (refused) return new(Delivery.Conflict, saved.Get(key));
-            if (Matches(saved))
-                return new(Delivery.Verified, change.Delete ? null : saved.Get(key));
+            if (Matches(saved) && saved.Proof.Version != prior?.Version)
+                return change.WholeSeries ? new(Delivery.Verified, Series: saved.Proof) :
+                    new(Delivery.Verified, change.Delete ? null : saved.Get(key));
             return new(Delivery.Uncertain);
         }
         catch (Exception ex)

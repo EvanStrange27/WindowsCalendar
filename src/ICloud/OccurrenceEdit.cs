@@ -13,6 +13,10 @@ internal static partial class EventDocument
         private readonly Line[] lines;
         private readonly Dictionary<string, Part> overrides = [];
         private readonly HashSet<string> skipped = [];
+        private readonly HashSet<string> extras = [];
+        internal ItemData Master { get; }
+        internal VerifiedSeries Proof => new(path, uid, version, Master);
+        private bool HasExceptions => skipped.Count + overrides.Count + extras.Count != 0;
         private readonly Part master;
         private readonly SeriesDate first;
         private readonly Length length;
@@ -51,9 +55,15 @@ internal static partial class EventDocument
             {
                 int start = Array.FindIndex(lines, n, l => Marker(l, "BEGIN"));
                 int end = Array.FindIndex(lines, start + 1, l => Marker(l, "END"));
-                if (start < 0 || end <= start || Cancelled(fields) ||
-                    fields.Any(f => f.Name is "RDATE" or "EXRULE" or "DURATION")) throw Invalid();
+                if (start < 0 || end <= start || fields.Any(f => f.Name == "EXRULE") ||
+                    fields.Count(f => f.Name == "STATUS") > 1) throw Invalid();
                 n = end + 1;
+                if (Cancelled(fields))
+                {
+                    if (fields.Any(IsRule) || DateField(fields, "RECURRENCE-ID") is not { } cancelled ||
+                        !skipped.Add(cancelled.Key)) throw Invalid();
+                    continue;
+                }
                 var bare = lines[start..n].Where(l => !IsRule(l) && l.Name != "RECURRENCE-ID");
                 string single = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + string.Join("\r\n", bare.Select(l => l.Raw)) +
                     "\r\nEND:VCALENDAR\r\n";
@@ -72,25 +82,33 @@ internal static partial class EventDocument
             first = DateField(master.Fields, "DTSTART") ?? throw Invalid();
             length = EventLength(master.Fields, first, null) ?? throw Invalid();
             rule = One(master.Fields, "RRULE") ?? throw Invalid();
-            if (rule.Length > 2048 || master.Fields.Any(l => l.Name == "RRULE" && l.Head.Contains(';'))) throw Invalid();
-            foreach (var field in master.Fields.Where(l => l.Name == "EXDATE"))
+            if (master.Fields.Count(l => l.Name == "RRULE") != 1 || rule.Length > 2048 ||
+                master.Fields.Any(l => l.Name == "RRULE" && l.Head.Contains(';'))) throw Invalid();
+            if (!RecurrenceRule.StartsOn(rule, first.Value.DateTime, first.AllDay, first.Zone)) throw Invalid();
+            Master = master.Simple.Data with { Options = (master.Simple.Data.Options ?? new()) with { Repeat = rule } };
+            Master.Validate();
+            if (overrides.Keys.Any(skipped.Contains) || overrides.Keys.Concat(skipped).Any(k => k.Length != first.Key.Length))
+                throw Invalid();
+            foreach (var field in master.Fields.Where(l => l.Name is "EXDATE" or "RDATE"))
                 foreach (var value in field.Value.Split(','))
                 {
                     var date = ParseDate(field, value) ?? throw Invalid();
-                    if (date.AllDay != first.AllDay || overrides.ContainsKey(date.Key)) throw Invalid();
-                    skipped.Add(date.Key);
+                    if (date.AllDay != first.AllDay) throw Invalid();
+                    if (field.Name == "RDATE") extras.Add(date.Key);
+                    else if (overrides.ContainsKey(date.Key)) throw Invalid();
+                    else skipped.Add(date.Key);
                 }
         }
 
-        private SeriesDate? Slot(string key)
+        private SeriesDate? Slot(string key, bool includeSkipped = false)
         {
-            if (skipped.Contains(key) || !DateTime.TryParseExact(key,
+            if (!includeSkipped && skipped.Contains(key) || !DateTime.TryParseExact(key,
                 first.AllDay ? "yyyyMMdd" : "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var value)) return null;
             var wall = first.AllDay ? value : TimeZoneInfo.ConvertTimeFromUtc(value, first.Zone);
             if (wall == DateTime.MaxValue || InZone(wall, first.Zone, first.AllDay) is not { } slot || slot.Key != key ||
-                RecurrenceRule.Generate(rule, first.Value.DateTime, wall, wall.AddTicks(1), first.AllDay, first.Zone, 1)
-                    is not [var match] || match != wall) return null;
+                !extras.Contains(key) && (RecurrenceRule.Generate(rule, first.Value.DateTime, wall, wall.AddTicks(1),
+                    first.AllDay, first.Zone, 1) is not [var match] || match != wall)) return null;
             return slot;
         }
 
@@ -107,9 +125,32 @@ internal static partial class EventDocument
                     when.AllDay != expected.AllDay || data.Title != expected.Title)) return null;
                 data = data with { Options = (data.Options ?? new()) with { Repeat = rule } };
                 data.Validate();
-                return new(path + "#" + key, version, data, false, UniqueId: uid, Recurring: true, OccurrenceKey: key);
+                return new(path + "#" + key, version, data, false, UniqueId: uid, Recurring: true, OccurrenceKey: key,
+                    SeriesMaster: Master, HasExceptions: HasExceptions);
             }
             catch (Exception ex) when (ex is ChangeRejected or ArgumentException or OverflowException) { return null; }
+        }
+
+        internal bool PreservesExceptions(OccurrenceSet original)
+        {
+            if (!skipped.SetEquals(original.skipped) || !extras.SetEquals(original.extras) ||
+                overrides.Count != original.overrides.Count || overrides.Any(pair =>
+                    !original.overrides.TryGetValue(pair.Key, out var old) || pair.Value.Simple.Data != old.Simple.Data))
+                return false;
+            if (rule == original.rule && first == original.first) return true;
+            // Never leave an exception orphaned when a user changes the pattern.
+            return first.AllDay == original.first.AllDay && (skipped.Count + overrides.Count <= 256) &&
+                skipped.Concat(overrides.Keys).All(key => Slot(key, includeSkipped: true) != null);
+        }
+
+        internal string ChangeMaster(ItemData desired, DateTimeOffset now)
+        {
+            string patched = AddRule(master.Simple, desired, now);
+            var entry = Lines(patched).SkipWhile(l => !Marker(l, "BEGIN")).TakeWhile(l => !Marker(l, "END"))
+                .Select(l => l.Raw).ToList();
+            entry.InsertRange(1, master.Fields.Where(l => l.Name is "RDATE" or "EXDATE").Select(l => l.Raw));
+            return string.Join("\r\n", lines[..master.Begin].Select(l => l.Raw).Concat(entry)
+                .Concat(lines[master.End..].Select(l => l.Raw))).TrimEnd('\r', '\n') + "\r\n";
         }
 
         internal string Change(string key, ItemData? desired, DateTimeOffset now)
@@ -154,13 +195,18 @@ internal static partial class EventDocument
     internal static string StartKey(EventSpan span) => span.AllDay ?
         span.Start.ToString("yyyyMMdd", CultureInfo.InvariantCulture) : SimpleEvent.Utc(span.Start);
 
-    internal static string CreateSeries(string uid, ItemData data, DateTimeOffset now)
+    internal static string CreateSeries(string uid, ItemData data, DateTimeOffset now) => AddRule(null, data, now, uid);
+
+    internal static string AddRule(RemoteItem? original, ItemData data, DateTimeOffset now, string? uid = null)
     {
         if (data.Options?.Repeat is not { } rule || data.When is not { } when ||
             !TimeZoneInfo.TryFindSystemTimeZoneById(when.Zone, out var zone) ||
             !RecurrenceRule.StartsOn(rule, when.Start.DateTime, when.AllDay, zone))
             throw new ChangeRejected("INVALID_INPUT");
-        var plain = Create(uid, data with { Options = (data.Options with { Repeat = null }).Compact() }, now, allowZoned: true);
-        return plain.Replace("\r\nEND:VEVENT", "\r\n" + Fold("RRULE:" + rule) + "\r\nEND:VEVENT");
+        var simple = data with { Options = (data.Options with { Repeat = null }).Compact() };
+        var plain = original == null ? Create(uid!, simple, now, allowZoned: true) : Patch(original, simple, now);
+        return string.Join("\r\n", Lines(plain).Select(l =>
+            l.Name == "END" && l.Value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase)
+                ? Fold("RRULE:" + rule) + "\r\n" + l.Raw : l.Raw));
     }
 }

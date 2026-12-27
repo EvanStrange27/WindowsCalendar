@@ -10,7 +10,7 @@ namespace WindowsCalendar.ICloud;
 internal static partial class EventDocument
 {
     internal sealed record Line(string Raw, string Head, string Name, string Value);
-    private static readonly string[] Blocked = ["METHOD", "ATTENDEE", "ORGANIZER", "ATTACH", "DURATION",
+    private static readonly string[] Blocked = ["METHOD", "ATTENDEE", "ORGANIZER", "ATTACH",
         "RECURRENCE-ID", "EXDATE", "EXRULE", "RDATE", "RRULE", "CONFERENCE", "RELATED-TO", "X-ALT-DESC"];
     private static readonly string[] Single = ["DTSTART", "DTEND", "UID", "DTSTAMP", "LAST-MODIFIED",
         "SUMMARY", "DESCRIPTION", "LOCATION", "SEQUENCE", "STATUS", "URL", "X-APPLE-TRAVEL-DURATION", "X-APPLE-STRUCTURED-LOCATION"];
@@ -245,6 +245,7 @@ internal static partial class EventDocument
             replacements["X-APPLE-TRAVEL-DURATION"] = desired.Options?.TravelMinutes is { } travel ? Travel(travel) : null;
         if (old.When != desired.When)
         {
+            replacements["DURATION"] = null;
             replacements["DTSTART"] = RenderTime(desired.When!, true);
             replacements["DTEND"] = desired.When!.IsPoint ? null : RenderTime(desired.When, false);
         }

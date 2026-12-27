@@ -96,7 +96,7 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
 }
 
 public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
-    bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false, string? MoveTo = null);
+    bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false, string? MoveTo = null, bool WholeSeries = false);
 public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
 public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null, DateTime? CreatedAt = null);
 public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly, Failed }
@@ -134,7 +134,7 @@ public sealed partial class ChangeQueue
 
     public IReadOnlyList<Operation> Outstanding => requests.Values.Select(row => row.Value)
         .Where(op => op.State is DispatchState.Queued or DispatchState.Sending or DispatchState.NeedsReview ||
-            op.State == DispatchState.Conflict && !op.Change.Delete).ToArray();
+            op.State == DispatchState.Conflict && !op.Change.Delete && !op.Change.WholeSeries).ToArray();
 
     private Operation Update(Operation next)
     {
@@ -272,7 +272,7 @@ public sealed partial class ChangeQueue
 
     public Operation Submit(ItemChange change, DateTimeOffset now, bool localOnly = false)
     {
-        if (change.MoveTo != null && !localOnly) throw new ChangeRejected("TARGET_REQUIRED");
+        if (change.WholeSeries || change.MoveTo != null && !localOnly) throw new ChangeRejected("TARGET_REQUIRED");
         if (Find(change.RequestId) is { } previous)
             return previous.Change == change ? previous : throw new ChangeRejected("IDEMPOTENCY_MISMATCH");
         if (change.RequestId == Guid.Empty || change.ItemId == Guid.Empty || change.ExpectedRevision < 0)

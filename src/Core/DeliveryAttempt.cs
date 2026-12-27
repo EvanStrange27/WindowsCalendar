@@ -1,7 +1,9 @@
 namespace WindowsCalendar.Core;
 
 public sealed record DeliveryAttempt(SourceBinding Target, Operation Operation, RemoteItem? Remote, SourceBinding? Destination = null);
-public sealed record DeliveryReceipt(Delivery Result, RemoteItem? Item = null, TimeSpan? RetryAfter = null);
+public sealed record VerifiedSeries(string Path, string Uid, string Version, ItemData Master);
+public sealed record DeliveryReceipt(Delivery Result, RemoteItem? Item = null, TimeSpan? RetryAfter = null,
+    VerifiedSeries? Series = null);
 
 public sealed partial class ChangeQueue
 {
@@ -9,7 +11,7 @@ public sealed partial class ChangeQueue
     // verifies removal. Store the sending marker first, so a crash never causes an automatic retry.
     public DeliveryAttempt BeginDeletion(SourceBinding target, ItemChange change, DateTimeOffset now)
     {
-        if (change.MoveTo != null || !change.Delete || !change.StrictVersion || change.RequestId == Guid.Empty ||
+        if (change.WholeSeries || change.MoveTo != null || !change.Delete || !change.StrictVersion || change.RequestId == Guid.Empty ||
             Find(change.RequestId) != null || !IsCurrent(target) || change.Data.SourceId != target.Id ||
             drafts.ContainsKey(change.ItemId) || Outstanding.Any(o => o.Change.ItemId == change.ItemId ||
                 o.Change.Data.SourceId == target.Id && o.State == DispatchState.Sending) ||
@@ -44,7 +46,7 @@ public sealed partial class ChangeQueue
     {
         var operation = attempt.Operation;
         var change = operation.Change;
-        if (change.MoveTo != null || Find(change.RequestId) != operation ||
+        if (change.WholeSeries || change.MoveTo != null || Find(change.RequestId) != operation ||
             operation.State is not (DispatchState.Sending or DispatchState.NeedsReview) ||
             Item(change.ItemId) is not { } row || !Matches(attempt.Target) || attempt.Target.Id != change.Data.SourceId ||
             row.Value.Link?.Base != attempt.Remote)
@@ -112,7 +114,7 @@ public sealed partial class ChangeQueue
     {
         if (!IsCurrent(source) || Find(requestId) is not { State: DispatchState.NeedsReview } operation ||
             operation.Change.Data.SourceId != source.Id || operation.Change.ExpectedRevision == 0 ||
-            operation.Change.MoveTo != null || operation.Change.Delete || Item(operation.Change.ItemId)?.Value.Link is not
+            operation.Change.WholeSeries || operation.Change.MoveTo != null || operation.Change.Delete || Item(operation.Change.ItemId)?.Value.Link is not
                 { Missing: false, Observed: { } latest } link || !latest.CanEditHere ||
             !MatchesChange(operation.Change, link.Base, latest)) return false;
         var attempt = new DeliveryAttempt(source, operation, link.Base);
@@ -123,7 +125,7 @@ public sealed partial class ChangeQueue
     {
         if (!IsCurrent(source) || Find(requestId) is not { State: DispatchState.Conflict } operation ||
             operation.Change.Data.SourceId != source.Id || operation.Change.ExpectedRevision == 0 ||
-            operation.Change.Delete || Item(operation.Change.ItemId) is not
+            operation.Change.WholeSeries || operation.Change.Delete || Item(operation.Change.ItemId) is not
                 { Value.Link: { Missing: false, Observed: { CanEditHere: true } latest } link } row ||
             drafts.ContainsKey(row.Id) || Outstanding.Count(op => op.Change.ItemId == row.Id) != 1)
             throw new ChangeRejected("CONFLICT");

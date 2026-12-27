@@ -21,7 +21,7 @@ internal static class SimpleEvent
         bool? allDay = null;
         bool seen = false, inside = false, inAlarm = false;
         DisplayAlarm? alarm = null;
-        bool multiple = false;
+        bool multiple = false, hasDuration = false;
         foreach (var line in lines)
         {
             if (line.Equals("BEGIN:VEVENT", StringComparison.OrdinalIgnoreCase))
@@ -74,9 +74,8 @@ internal static class SimpleEvent
                         match.Value[1] is 'n' or 'N' ? "\n" : match.Value[1..]);
                     break;
                 case "DURATION":
-                    // A duration must never be mistaken for a missing end.
-                    reason = SkipReason.Time;
-                    return null;
+                    hasDuration = true;
+                    break;
                 case "DTSTART" or "DTEND":
                     var isDate = fields.Contains("VALUE=DATE", StringComparer.OrdinalIgnoreCase);
                     var instant = allDay.HasValue && allDay != isDate ? null : ParseTime(value, fields, isDate);
@@ -100,6 +99,15 @@ internal static class SimpleEvent
             }
         }
         if (inside || start is null) return null;
+        if (hasDuration)
+        {
+            if (end != null || EventDocument.DurationEnd(text) is not { } durationEnd)
+            {
+                reason = SkipReason.Time;
+                return null;
+            }
+            end = durationEnd;
+        }
         if (end == null)
         {
             if (allDay != true) end = start;

@@ -7,7 +7,7 @@ public sealed record SourceBinding(string Id, SourceKind Kind, string Identity, 
     DateTimeOffset? LastFullRead = null);
 public sealed record RemoteItem(string Id, string Version, ItemData Data, bool Editable,
     string? Original = null, string? UniqueId = null, bool Recurring = false, DateTime? CreatedAt = null,
-    string? OccurrenceKey = null)
+    string? OccurrenceKey = null, ItemData? SeriesMaster = null, bool HasExceptions = false)
 {
     // An expanded instance is never itself a WebDAV resource or an automation write target.
     [System.Text.Json.Serialization.JsonIgnore]
@@ -60,6 +60,12 @@ public sealed partial class ChangeQueue
             if (remote.OccurrenceKey is { } key && (binding.Kind != SourceKind.ICloud || !remote.Recurring ||
                 key.Length is not (8 or 16) || !remote.Id.EndsWith("#" + key, StringComparison.Ordinal) ||
                 remote.Data.Options?.Repeat == null)) throw new ChangeRejected("READ_ONLY");
+            if (remote.SeriesMaster is { } master)
+            {
+                if (remote.OccurrenceKey == null || master.SourceId != binding.Id || master.When == null ||
+                    master.Options?.Repeat != remote.Data.Options?.Repeat) throw new ChangeRejected("READ_ONLY");
+                master.Validate();
+            }
             if (remote.CanEditHere) remote.Data.Validate();
         }
 

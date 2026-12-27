@@ -69,8 +69,10 @@ public sealed partial class ICloudClient
         var change = operation.Change;
         var desired = change.Data;
         var prior = attempt.Remote;
+        if (change.WholeSeries && (change.MoveTo != null || attempt.Destination != null || change.Delete ||
+            !change.StrictVersion || prior == null)) return new(Delivery.Conflict);
         if (change.MoveTo != null || attempt.Destination != null) return await MoveAsync(selection, attempt, ct);
-        if (prior?.Recurring == true || prior == null && desired.Options?.Repeat != null)
+        if (change.WholeSeries || prior?.Recurring == true || prior == null && desired.Options?.Repeat != null)
             return await SaveOccurrenceAsync(selection, attempt, ct);
         if (source.Kind != SourceKind.ICloud || operation.State != DispatchState.Sending ||
             operation.Id == Guid.Empty || change.ItemId == Guid.Empty || change.RequestId == Guid.Empty ||

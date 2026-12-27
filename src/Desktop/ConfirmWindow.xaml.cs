@@ -31,10 +31,13 @@ internal partial class ConfirmWindow : Window
             if (data.Options?.Url is { } url) Place.Text += "\n" + url;
             if (data.Options?.Repeat != null)
             {
-                if (change.ExpectedRevision > 0) Heading.Text = change.Delete ? "仅删除此次日程" : "仅更改此次日程";
-                else Schedule.Text += "\n重复规则 " + data.Options.Repeat;
+                if (change.WholeSeries) Heading.Text = change.Baseline?.Options?.Repeat == null ? "设为重复日程" : "更改整个系列";
+                else if (change.ExpectedRevision > 0) Heading.Text = change.Delete ? "仅删除此次日程" : "仅更改此次日程";
+                Schedule.Text += "\n" + RepeatPicker.Description(data.Options.Repeat);
             }
-            Hint.Text = "只向上方 iCloud 日历写入这一条日程，不发送邀请。";
+            Hint.Text = change.WholeSeries || data.Options?.Repeat != null && change.ExpectedRevision == 0
+                ? "将按上方起始日和规则更新整个系列，包括过去的日期。已单独修改或取消的日期会保留。"
+                : "只向上方 iCloud 日历写入这一条日程，不发送邀请。";
         }
         else
         {
@@ -57,6 +60,7 @@ internal partial class ConfirmWindow : Window
             if (before.Notes != data.Notes) fields.Add("备注");
             if (before.DueDate != data.DueDate) fields.Add("截止日期");
             if (before.RemindAt != data.RemindAt || !before.Alarms().SequenceEqual(data.Alarms())) fields.Add("提醒");
+            if (before.Options?.Repeat != data.Options?.Repeat) fields.Add("重复规则");
             if (before.Options?.Url != data.Options?.Url) fields.Add("网址");
             if (before.Options?.TravelMinutes != data.Options?.TravelMinutes) fields.Add("行程时间");
             Changes.Text = "本次修改" + string.Join("、", fields);

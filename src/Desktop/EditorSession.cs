@@ -192,6 +192,20 @@ internal sealed class EditorSession
         return await SendAsync(attempt, ct);
     }
 
+    internal async Task<Operation> ChangeSeriesAsync(ItemChange change, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (send == null || !CanEdit(change) || !change.WholeSeries)
+            throw new ChangeRejected("FORBIDDEN");
+        var attempt = Queue.BeginSeries(targets[change.Data.SourceId], change, DateTimeOffset.UtcNow);
+        DeliveryReceipt result;
+        try { result = await send(attempt, ct); }
+        catch (Exception) { result = new(Delivery.Uncertain); }
+        var final = Queue.FinishSeries(attempt, result);
+        if (active()) changed();
+        return final;
+    }
+
     internal Task<Operation> DeleteVerifiedAsync(ItemChange change, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

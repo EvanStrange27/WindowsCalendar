@@ -69,5 +69,48 @@ internal static class OccurrenceEditChecks
         check(shifted.Result == Delivery.Verified && server.Stored!.Contains("RECURRENCE-ID;TZID=Asia/Shanghai:20310122T080000") &&
             server.Stored.Contains("RRULE:FREQ=YEARLY") && server.Stored.Contains("RRULE:FREQ=DAILY;INTERVAL=10"),
             "Stable UTC key, named wall time, intact time zone rules");
+        DeliveryAttempt Entire(RemoteItem prior, ItemData desired)
+        {
+            var attempt = Make(desired, prior);
+            var change = attempt.Operation.Change with { WholeSeries = true, Baseline = prior.SeriesMaster ?? prior.Data };
+            return attempt with { Operation = attempt.Operation with { Change = change } };
+        }
+        var exception = shifted.Item!;
+        check(exception.SeriesMaster!.Title == data.Title && exception.HasExceptions,
+            "Individual override retains a separate editable master");
+        int before = server.PutCount;
+        var original = exception.SeriesMaster;
+        var incompatible = original with { Options = original.Options! with { Repeat = "FREQ=WEEKLY" } };
+        check((await client.SaveAsync(selection, Entire(exception, incompatible))).Result == Delivery.Conflict &&
+            server.PutCount == before, "Reject orphaning an exception before PUT");
+        var revisedMaster = original with { Title = "系列新标题", Options = original.Options! with { Repeat = "FREQ=DAILY;INTERVAL=5;COUNT=12" } };
+        var whole = await client.SaveAsync(selection, Entire(exception, revisedMaster));
+        check(whole.Result == Delivery.Verified && whole.Series?.Master == revisedMaster &&
+            Read().Get("20310107T000000Z")?.Data.Title == revisedMaster.Title &&
+            Read().Get("20310112T000000Z") == null && Read().Get("20310122T000000Z")?.Data.Title == "例外" &&
+            server.Stored!.Contains("RRULE:FREQ=YEARLY"), "Master changes retain exceptions, exclusions and unrelated time zone rules");
+        check((await client.SaveAsync(selection, Entire(exception, revisedMaster))).Result == Delivery.Conflict &&
+            server.PutCount == before + 1, "A stale master cannot overwrite a fresh version");
+        server.Stored = previous.Replace("DTEND:20310102T000500Z", "DURATION:PT5M")
+            .Replace("END:VEVENT", "RDATE:20310106T000000Z\r\nEND:VEVENT")
+            .Replace("END:VCALENDAR", "BEGIN:VEVENT\r\nUID:" + first.UniqueId +
+                "\r\nRECURRENCE-ID:20310122T000000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR");
+        var extra = Read().Get("20310106T000000Z")!;
+        check(extra.Data.When!.End == start.AddDays(4).AddMinutes(5) && Read().Get(third.OccurrenceKey!) == null,
+            "Duration, added date and cancelled sibling");
+        var extraSave = await client.SaveAsync(selection, Make(extra.Data with { Title = "加开一次" }, extra));
+        check(extraSave.Result == Delivery.Verified && server.Stored!.Contains("STATUS:CANCELLED") &&
+            server.Stored.Contains("RDATE:20310106T000000Z") && server.Stored.Contains("DURATION:PT5M"),
+            "Edit only a verified additional date without removing cancellations");
+        server.Stored = previous.Replace("RRULE:FREQ=DAILY;INTERVAL=10\r\n", "")
+            .Replace("EXDATE:20310112T000000Z\r\n", "").Replace("DTEND:20310102T000500Z", "DURATION:PT5M");
+        var single = EventDocument.Read(calendar, source.Id, server.Address!.AbsolutePath, server.Tag, server.Stored);
+        check(single.Editable && single.Data.When!.End == start.AddMinutes(5), "Recognise ordinary DURATION");
+        var promote = single.Data with { Options = single.Data.Options! with { Repeat = "FREQ=MONTHLY;COUNT=3" } };
+        server.LoseResponse = true;
+        var promoted = await client.SaveAsync(selection, Entire(single, promote));
+        check(promoted.Result == Delivery.Verified && promoted.Series?.Master == promote &&
+            Read().Get("20310202T000000Z")!.Data.When!.End == start.AddMonths(1).AddMinutes(5) &&
+            server.Stored!.Contains("DURATION:PT5M"), "Promote a simple event in place and recover a missing reply");
     }
 }
