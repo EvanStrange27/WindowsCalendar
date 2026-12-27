@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**v0.1.4 · 正式版准备。** 接续 `4d90708`，汇总 P6.23 至 P6.29。用 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote` 和 GitHub Releases API 核对工作分支领先 main 38 个提交，远端没有同名版本。核对发布公钥、源码范围并更新版本与说明，运行 `node scripts/Build-Docs.cjs`。按本次要求跳过测试。下一步快进 main，创建带注释的标签，在 Windows 本机构建、签署清单并上传五件资产。
+
 **P6.29 · 已原位更新并验证桌面冷启动。** 程序提交 [4474734](https://github.com/EvanStrange27/WindowsCalendar/commit/447473411660f184c1786f64f497fd429494c59a)。从干净分支执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，全部通过。用 `Get-FileHash` 和 ZIP 清单逐件核对两版各 507 件，检查编辑窗口、待处理操作和占用，备份 9 件并从设置正常退出。原位更换 9 件，复核安装及 `--check-installation`。从开发环境以 `--restart --settings` 启动，确认首进程交给资源管理器。再次核对两份本机备份，原重定向目录的 18 件文件完整移入本机备份区。
 
 分别正常退出后，通过资源管理器打开桌面主程序和日历快捷方式。用 `Get-CimInstance`、`Get-Process`、设置和日历侧栏、`wcal.exe system status --json`、`wcal.exe describe --json`、新建 stdio 的 `tools/list` 与 `system_status` 核对原账户、订阅、权限、显示和单实例，详见验收。程序保持账户模式常驻，原面板可见。未退出 Outlook、修改真实记录、打标签或发布。运行 `node scripts/Build-Docs.cjs` 补记结果，无需再次重启。提醒事项与备忘录已实测常驻时的转交，单独冷启动仅检查参数。后续若出现两套都有编辑的旧资料，需先分别核对，未做自动合并。

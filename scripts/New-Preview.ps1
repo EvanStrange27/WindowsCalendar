@@ -175,7 +175,7 @@ $requirement
 连接日历和待办
 • 点「连接 iCloud 日历」，使用 Apple 账户和 App 专用密码登录，勾选日历后读取。新建时可选择任一可写日历。
 • 打开已登录的经典 Outlook，点「选择经典 Outlook 任务清单」，选择个人清单并读取。新版 Outlook 不支持此连接方式。
-• 如需 iCloud 提醒事项，请在此目录用 PowerShell 7.5 运行 pwsh -NoProfile -File Reminders/Install.ps1（需 64 位 Python 3.12）。在设置中单独连接或导入本机登录。
+• 如需 iCloud 提醒事项或备忘录，请在此目录用 PowerShell 7.5 运行 pwsh -NoProfile -File Reminders/Install.ps1（需 64 位 Python 3.12）。在设置中单独连接或导入本机登录。
 • 各来源均可单独使用。连接信息默认按当前 Windows 用户加密保存在本机，下次打开时自动连接。
 • 默认每 2 分钟刷新 iCloud，每 1 分钟刷新 Outlook。关闭来源窗口后仍会读取并保留已授权的共享。
 • 日历侧栏只控制显示。同名日历会加上本机编号，CLI 和 MCP 在「自动化权限」按账户授权。
