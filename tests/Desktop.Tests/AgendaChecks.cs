@@ -93,11 +93,15 @@ internal static class AgendaChecks
         var desktop = directory.CreateSubdirectory("快捷方式").FullName;
         var conflict = Path.Combine(desktop, "日历.lnk");
         File.WriteAllText(conflict, "existing");
-        check(AppLauncher.Install(desktop, executable, folder) == 2 && File.ReadAllText(conflict) == "existing",
-            "A foreign shortcut is preserved");
+        var firstInstall = AppLauncher.Install(desktop, executable, folder);
+        check(firstInstall is { Created: 3, Paths.Length: 3, Alternate: true } && File.ReadAllText(conflict) == "existing",
+            "A foreign shortcut is preserved and the entry is created with a distinct suffix");
+        check(AppLauncher.Install(desktop, executable, folder) is { Created: 0, Paths.Length: 3, Alternate: true }
+            && Directory.GetFiles(desktop).Length == 4, "Repeated requests refresh the same three links");
+        File.Delete(firstInstall.Paths[0]);
         File.Delete(conflict);
         var end = new DateOnly(2031, 12, 31);
-        check(AppLauncher.Install(desktop, executable, folder, end) == 3 && Directory.GetFiles(desktop).Length == 3,
+        check(AppLauncher.Install(desktop, executable, folder, end) is { Created: 1, Paths.Length: 3 } && Directory.GetFiles(desktop).Length == 3,
             "Installer creates exactly the missing shortcuts");
         var dayFolder = Path.Combine(folder, "Icons", "Calendar");
         var live = Path.Combine(dayFolder, "Today.ico");
@@ -150,7 +154,8 @@ internal static class AgendaChecks
         var startup = new StartupShortcut(folder, Path.Combine(folder, "WindowsCalendar.exe"));
         using var updates = new UpdateCheck();
         SettingsWindow Open(bool demo) => new(new(), new CalendarBook(demo, new DateOnly(2031, 10, 1)),
-            false, () => { }, () => { }, () => { }, () => { }, () => { }, updates, default, startup);
+            false, () => { }, () => { }, () => { }, () => { }, () => { }, updates, default, startup,
+            () => AppLauncher.Install(desktop, executable, folder, end));
         var preview = Open(true);
         check(preview.StartOnLogin.Visibility == Visibility.Collapsed && !File.Exists(link),
             "Demo mode never offers startup registration");
@@ -158,6 +163,13 @@ internal static class AgendaChecks
         var settings = Open(false);
         check(settings.StartOnLogin.IsChecked == false && !File.Exists(link),
             "Opening settings does not register startup");
+        settings.AppShortcuts.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(settings.ShortcutResult.Visibility == Visibility.Visible && settings.ShortcutResult.Text.Contains("创建 1 个") &&
+            settings.ShowShortcuts.Visibility == Visibility.Visible && File.Exists(conflict),
+            "The settings button restores a missing link and offers to select all three in Explorer");
+        settings.AppShortcuts.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(settings.ShortcutResult.Text.Contains("已有") && Directory.GetFiles(desktop).Length == 3,
+            "Existing shortcuts have a clear result even when all three were present");
         void Toggle(SettingsWindow window, bool value)
         {
             window.StartOnLogin.IsChecked = value;

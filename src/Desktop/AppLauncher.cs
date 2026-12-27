@@ -40,7 +40,8 @@ internal sealed record AppLauncher(FullApp App, string Name, string Argument)
     private static extern void SHChangeNotify(int change, uint flags, string path, nint unused);
 
     private static bool IconError(Exception e) => e is COMException or IOException or UnauthorizedAccessException
-        or InvalidCastException or ArgumentException or NotSupportedException or FormatException or InvalidDataException;
+        or InvalidCastException or ArgumentException or NotSupportedException or FormatException or InvalidDataException
+        or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException;
 
     internal static void RefreshCalendar(string desktop, string executable, string directory, DateOnly day)
     {
@@ -50,21 +51,23 @@ internal sealed record AppLauncher(FullApp App, string Name, string Argument)
             string icon = CalendarIcon.Save(directory, day);
             SHChangeNotify(0x2000, 5, entry.IconPath(directory), 0); // SHCNE_UPDATEITEM, SHCNF_PATHW
             if (!Directory.Exists(desktop)) return;
-            var path = Path.Combine(desktop, entry.Name + ".lnk");
-            if (!File.Exists(path) || new FileInfo(path).LinkTarget != null ||
-                WindowIdentity.Shortcut(path) != entry.Identity(false) ||
-                Type.GetTypeFromProgID("WScript.Shell") is not { } type) return;
-            // Only change a link that still belongs to this installation. Do not
-            // recreate a shortcut the user removed or reset their other options.
-            if (WithLink(type, path, link =>
+            if (Type.GetTypeFromProgID("WScript.Shell") is not { } type) return;
+            foreach (var path in entry.Paths(desktop))
+                if (entry.Owned(type, path, executable)) { Update(path); break; }
+
+            void Update(string path)
             {
-                if (!entry.MatchesTarget(link, executable)) return false;
-                if (string.Equals(((string)link.IconLocation).Replace(", ", ","), icon + ",0",
-                    StringComparison.OrdinalIgnoreCase)) return false;
-                link.IconLocation = icon + ",0";
-                link.Save();
-                return true;
-            })) SHChangeNotify(0x2000, 5, path, 0);
+                // Do not recreate a shortcut the user removed or reset other options.
+                if (WithLink(type, path, link =>
+                {
+                    if (!entry.MatchesTarget(link, executable)) return false;
+                    if (string.Equals(((string)link.IconLocation).Replace(", ", ","), icon + ",0",
+                        StringComparison.OrdinalIgnoreCase)) return false;
+                    link.IconLocation = icon + ",0";
+                    link.Save();
+                    return true;
+                })) SHChangeNotify(0x2000, 5, path, 0);
+            }
         }
         catch (Exception e) when (IconError(e)) { }
     }
@@ -133,49 +136,121 @@ internal sealed record AppLauncher(FullApp App, string Name, string Argument)
         return 0;
     }
 
-    internal static int Install(string desktop, string executable, string directory, DateOnly? today = null)
+    private string[] Paths(string desktop) =>
+        [Path.Combine(desktop, Name + ".lnk"), Path.Combine(desktop, Name + " (WindowsCalendar).lnk")];
+
+    private bool Owned(Type type, string path, string executable)
     {
-        if (!Directory.Exists(desktop) || !Path.IsPathFullyQualified(executable)) return 0;
-        var type = Type.GetTypeFromProgID("WScript.Shell");
-        if (type == null) return 0;
-        var day = today ?? DateOnly.FromDateTime(DateTime.Today);
-        RefreshCalendar(desktop, executable, directory, day);
-        int ready = 0;
-        foreach (var entry in All)
+        try
         {
-            string path = Path.Combine(desktop, entry.Name + ".lnk");
-            try
-            {
-                if (entry.App != FullApp.Calendar) entry.EnsureIcon(directory, day);
-                if (File.Exists(path))
-                {
-                    if (new FileInfo(path).LinkTarget == null && WindowIdentity.Shortcut(path) == entry.Identity(false) &&
-                        entry.Matches(type, path, executable)) ready++;
-                    continue;
-                }
-                // Stage alongside the target. An existing shortcut is never overwritten.
-                string temporary = Path.Combine(desktop, $"WindowsCalendar-{Guid.NewGuid():N}.lnk");
-                try
-                {
-                    string icon = entry.App == FullApp.Calendar
-                        ? Path.Combine(directory, "Icons", "Calendar", CalendarIcon.FileName(day))
-                        : entry.IconPath(directory);
-                    entry.WriteLink(type, temporary, executable, File.Exists(icon) ? icon : executable);
-                    WindowIdentity.Shortcut(temporary, entry.Identity(false));
-                    if (WindowIdentity.Shortcut(temporary) != entry.Identity(false) ||
-                        !entry.Matches(type, temporary, executable)) continue;
-                    File.Move(temporary, path);
-                    ready++;
-                }
-                finally { File.Delete(temporary); }
-            }
-            catch (Exception e) when (IconError(e)) { }
+            return File.Exists(path) && new FileInfo(path).LinkTarget == null &&
+                !File.GetAttributes(path).HasFlag(FileAttributes.Hidden) &&
+                WindowIdentity.Shortcut(path) == Identity(false) &&
+                WithLink(type, path, link => MatchesTarget(link, executable));
         }
-        return ready;
+        catch (Exception e) when (IconError(e)) { return false; }
     }
 
-    private bool Matches(Type type, string path, string executable) =>
-        WithLink(type, path, link => MatchesTarget(link, executable));
+    internal sealed record ShortcutReport(string[] Paths, int Created, string[] Failed, bool Alternate)
+    {
+        internal string Message
+        {
+            get
+            {
+                var status = (Created, Paths.Length) switch
+                {
+                    (0, 3) => "桌面上已有日历、提醒事项和备忘录，已刷新三个图标。",
+                    (3, 3) => "已在桌面创建日历、提醒事项和备忘录。",
+                    _ => $"已创建 {Created} 个，已有 {Paths.Length - Created} 个。"
+                };
+                if (Alternate) status += "同名文件已保留，新入口带有 WindowsCalendar 后缀。";
+                if (Failed.Length != 0) status += $"未能创建{string.Join("、", Failed)}。请检查桌面权限或同名文件。";
+                return status;
+            }
+        }
+    }
+
+    internal static ShortcutReport Install(string desktop, string executable, string directory, DateOnly? today = null)
+    {
+        if (!Directory.Exists(desktop) || !Path.IsPathFullyQualified(executable) || !File.Exists(executable) ||
+            Type.GetTypeFromProgID("WScript.Shell") is not { } type)
+            return new([], 0, All.Select(a => a.Name).ToArray(), false);
+        var day = today ?? DateOnly.FromDateTime(DateTime.Today);
+        RefreshCalendar(desktop, executable, directory, day);
+        var ready = new List<string>();
+        var failed = new List<string>();
+        int created = 0;
+        bool alternate = false;
+        foreach (var entry in All)
+        {
+            try
+            {
+                var choices = entry.Paths(desktop);
+                var path = choices.FirstOrDefault(p => entry.Owned(type, p, executable));
+                bool exists = path != null;
+                if (!exists)
+                {
+                    path = choices.FirstOrDefault(p => !Path.Exists(p));
+                    if (path == null) { failed.Add(entry.Name); continue; }
+                    // Stage and verify in this directory. A race must not overwrite any existing file.
+                    string temporary = Path.Combine(desktop, $"WindowsCalendar-{Guid.NewGuid():N}.lnk");
+                    try
+                    {
+                        string icon = entry.App == FullApp.Calendar
+                            ? Path.Combine(directory, "Icons", "Calendar", CalendarIcon.FileName(day))
+                            : entry.EnsureIcon(directory, day);
+                        entry.WriteLink(type, temporary, executable, File.Exists(icon) ? icon : executable);
+                        WindowIdentity.Shortcut(temporary, entry.Identity(false));
+                        if (!entry.Owned(type, temporary, executable)) throw new InvalidDataException();
+                        File.Move(temporary, path);
+                    }
+                    finally { File.Delete(temporary); }
+                }
+                if (!entry.Owned(type, path!, executable)) throw new InvalidDataException();
+                ready.Add(path!);
+                alternate |= path == choices[1];
+                if (!exists) created++;
+                // Notify Explorer about the final name, not the staging file.
+                SHChangeNotify(exists ? 0x2000 : 0x0002, 5, path!, 0);
+            }
+            catch (Exception e) when (IconError(e)) { failed.Add(entry.Name); }
+        }
+        if (ready.Count > 0) SHChangeNotify(0x1000, 5, desktop, 0); // SHCNE_UPDATEDIR
+        return new([.. ready], created, [.. failed], alternate);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false, ExactSpelling = true)]
+    private static extern void SHParseDisplayName(string path, nint context, out nint item, uint attributes, nint result);
+
+    [DllImport("shell32.dll", ExactSpelling = true)]
+    private static extern nint ILFindLastID(nint item);
+
+    [DllImport("shell32.dll", PreserveSig = false, ExactSpelling = true)]
+    private static extern void SHOpenFolderAndSelectItems(nint folder, uint count, [In] nint[] children, uint flags);
+
+    internal static bool Reveal(string[] paths)
+    {
+        if (paths.Length == 0 || Path.GetDirectoryName(paths[0]) is not { } desktop) return false;
+        var items = new nint[paths.Length];
+        nint folder = 0;
+        try
+        {
+            SHParseDisplayName(desktop, 0, out folder, 0, 0);
+            for (int i = 0; i < paths.Length; i++)
+            {
+                if (Path.GetDirectoryName(paths[i]) != desktop || !File.Exists(paths[i])) return false;
+                SHParseDisplayName(paths[i], 0, out items[i], 0, 0);
+            }
+            SHOpenFolderAndSelectItems(folder, (uint)items.Length, items.Select(ILFindLastID).ToArray(), 0);
+            return true;
+        }
+        catch (Exception e) when (IconError(e)) { return false; }
+        finally
+        {
+            foreach (var item in items) Marshal.FreeCoTaskMem(item);
+            Marshal.FreeCoTaskMem(folder);
+        }
+    }
 
     private bool MatchesTarget(dynamic link, string executable) =>
         string.Equals((string)link.TargetPath, executable, StringComparison.OrdinalIgnoreCase) &&

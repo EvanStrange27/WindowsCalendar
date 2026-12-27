@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.30 · 快捷方式反馈与定位。** 接续 `0b11a10`。用系统桌面目录、Shell 属性和目标参数核对既有入口。设置按钮现在补齐缺项，保留同名文件，明确显示新建、已有、失败结果并可在资源管理器中选中图标。`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> --no-restore` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1369 项。`node scripts/Build-Docs.cjs` 更新离线版。新版真实按钮和定位仍待原位安装后验证，下一步接入备忘录编辑器、自动存稿及队列。
+
 **P6.30 · 结构化备忘录后台。** 接续 `81fe827`。桌面专用结构化请求保留原生段落、文字样式、编辑历史和关联对象，以一个版本受限的原子批次提交。移动和移入最近删除仅更新归属。固定版 Python 环境运行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 45 项。默认账户唯一临时笔记的格式、清单、表格、图片、文件已实测并复读，详见验收。`node scripts/Build-Docs.cjs` 生成离线版。接下来接入桌面控件、草稿和队列，修复快捷方式反馈，再更新应用验证，最后将该临时笔记移入最近删除。未修改旧笔记。
 
 **P6.30 · 置顶分组与最近同步。** 从 `fb3b027` 新开 `codex/p630-rich-notes`。核对 Git 分支和远端默认分支后一致。读取独立的私人置顶索引，打开、预览和写入回执保留置顶。时间来自该版本的成功核对。运行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 39 项，`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录>` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1366 项，`node scripts/Build-Docs.cjs` 生成离线版。默认账户只读核对结果见验收。接下来实现原生样式、清单、表格及媒体的往返，尚未写入真实测试笔记或更新预览。

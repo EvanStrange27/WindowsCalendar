@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.30 · 快捷方式反馈与定位。</strong> 接续 <code>0b11a10</code>。用系统桌面目录、Shell 属性和目标参数核对既有入口。设置按钮现在补齐缺项，保留同名文件，明确显示新建、已有、失败结果并可在资源管理器中选中图标。<code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; --no-restore</code> 和 <code>dotnet &lt;隔离目录中的 Desktop.Tests.dll&gt;</code> 通过 1369 项。<code>node scripts/Build-Docs.cjs</code> 更新离线版。新版真实按钮和定位仍待原位安装后验证，下一步接入备忘录编辑器、自动存稿及队列。</p>
 <p><strong>P6.30 · 结构化备忘录后台。</strong> 接续 <code>81fe827</code>。桌面专用结构化请求保留原生段落、文字样式、编辑历史和关联对象，以一个版本受限的原子批次提交。移动和移入最近删除仅更新归属。固定版 Python 环境运行 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 45 项。默认账户唯一临时笔记的格式、清单、表格、图片、文件已实测并复读，详见验收。<code>node scripts/Build-Docs.cjs</code> 生成离线版。接下来接入桌面控件、草稿和队列，修复快捷方式反馈，再更新应用验证，最后将该临时笔记移入最近删除。未修改旧笔记。</p>
 <p><strong>P6.30 · 置顶分组与最近同步。</strong> 从 <code>fb3b027</code> 新开 <code>codex/p630-rich-notes</code>。核对 Git 分支和远端默认分支后一致。读取独立的私人置顶索引，打开、预览和写入回执保留置顶。时间来自该版本的成功核对。运行 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 39 项，<code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt;</code> 和 <code>dotnet &lt;隔离目录中的 Desktop.Tests.dll&gt;</code> 通过 1366 项，<code>node scripts/Build-Docs.cjs</code> 生成离线版。默认账户只读核对结果见验收。接下来实现原生样式、清单、表格及媒体的往返，尚未写入真实测试笔记或更新预览。</p>
 <p><strong>v0.1.4 · 正式版准备。</strong> 接续 <code>4d90708</code>，汇总 P6.23 至 P6.29。用 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code>、<code>git ls-remote</code> 和 GitHub Releases API 核对工作分支领先 main 38 个提交，远端没有同名版本。核对发布公钥、源码范围并更新版本与说明，运行 <code>node scripts/Build-Docs.cjs</code>。按本次要求跳过测试。下一步快进 main，创建带注释的标签，在 Windows 本机构建、签署清单并上传五件资产。</p>
@@ -2106,6 +2107,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<p><strong>P6.30 · 桌面入口核对。</strong> 修改前通过系统桌面目录与资源管理器逐个核对三个现有入口，文件路径、图标、参数及独立应用标识均有效。旧实现对已存在的同名文件直接跳过。隔离目录的设置按钮通过缺项补建、重复点击和冲突保护检查，未挪动真实图标。</p>
 <p><strong>P6.30 · 临时笔记的 iCloud 往返。</strong> 在默认私人文件夹只创建一条虚构笔记，每步按同一记录和原版本验证。分进程读取、修改文字、勾选和取消、加粗斜体与带下划线的链接、原生表格新增及单元格和行数变化均通过。首次传图因缺少一次性上传回执被整批拒绝，确认原版本未变化后补齐回执。图片及文本文件分别上传，另一次同时修改文字样式、清单与表格，重新下载两个附件均逐字节一致。此处为独立进程直读 iCloud 结果，尚未在 Apple 设备上目视验证。</p>
 <p><strong>P6.30 · 私人备忘录只读核对。</strong> 按授权仅核对默认账户少量样本的结构。指定置顶项在独立索引中已置顶，更新后的目录将其标为置顶，全程未请求目录正文。五个样本的设备文档和字符历史通过结构检查。两条旧版限制编辑的笔记带有字重属性，其他样本覆盖图片与手写预览的父子关联。未修改任何旧笔记，未将笔记内容或标识写入项目。</p>
 <p><strong>v0.1.4 · 发布范围</strong>　汇总独立窗口、iCloud 提醒事项与备忘录、后台同步、日程系列与跨账户移动、分账户自动化权限、应用内更新和桌面启动目录修复。本次按要求不运行候选版本测试。下列开发预览记录对应各自的构建。</p>

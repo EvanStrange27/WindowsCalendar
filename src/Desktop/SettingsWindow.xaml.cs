@@ -22,7 +22,7 @@ internal partial class SettingsWindow : Window
 
     public SettingsWindow(PanelState state, CalendarBook book, bool desktop, Action refresh, Action reset,
         Action privacy, Action exit, Action restart, UpdateCheck updates, CancellationToken stopping,
-        StartupShortcut? startup = null)
+        StartupShortcut? startup = null, Func<AppLauncher.ShortcutReport>? shortcuts = null)
     {
         this.state = state;
         this.book = book;
@@ -57,13 +57,26 @@ internal partial class SettingsWindow : Window
         {
             StartOnLogin.Visibility = Visibility.Visible;
             AppShortcuts.Visibility = Visibility.Visible;
+            string[] links = [];
             AppShortcuts.Click += (_, _) =>
             {
-                var folder = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                var available = AppLauncher.Install(folder, Environment.ProcessPath!, PanelState.DirectoryFor(false));
-                ShortcutResult.Text = available == 3 ? "日历、提醒事项和备忘录的快捷方式已就绪。" :
-                    $"已就绪 {available} 个。请检查桌面写入权限或同名快捷方式。";
+                var report = shortcuts?.Invoke() ?? AppLauncher.Install(
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    Environment.ProcessPath!, PanelState.DirectoryFor(false));
+                links = report.Paths;
+                ShortcutResult.Text = report.Message;
                 ShortcutResult.Visibility = Visibility.Visible;
+                ShowShortcuts.Visibility = links.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+                ShortcutResult.ToolTip = links.Length == 0 ? null : string.Join(Environment.NewLine, links);
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (links.Length > 0) ShowShortcuts.BringIntoView();
+                    else ShortcutResult.BringIntoView();
+                });
+            };
+            ShowShortcuts.Click += (_, _) =>
+            {
+                if (!AppLauncher.Reveal(links)) ShortcutResult.Text = "未找到快捷方式。请重新点击创建。";
             };
             void ShowStartup(bool? enabled)
             {
