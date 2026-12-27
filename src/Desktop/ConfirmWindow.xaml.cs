@@ -61,7 +61,7 @@ internal partial class ConfirmWindow : Window
             Changes.Visibility = Details.Visibility = Schedule.Visibility = Visibility.Collapsed;
             Hint.Text = original == change.Data ? "只移动这条记录。请核对上方的原位置和新位置。" :
                 "本次仅移动原记录。其他修改保存在目标位置的本机草稿中，需另行确认。";
-            if (original.When != null) Hint.Text += "\n若不支持直接移动，将先复制并核对，再删除原日程。";
+            if (original.When != null) Hint.Text += "\n跨账户或不支持直接移动时，先复制并核对，再删除原日程。";
             Approve.Content = "确认移动";
         }
         if (approval == null && change.Delete)

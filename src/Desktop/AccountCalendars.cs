@@ -144,6 +144,7 @@ internal sealed partial class AccountWorkspace
                 c => scoped.Visible.Where(c.CanMoveTo).Select(t => visible[t.Id].Id).ToArray()),
             Deletable = scoped.Visible.Where(c => c.CanDelete).Select(c => visible[c.Id].Id).ToArray(),
             WritableCalendars = scoped.Visible.Where(c => c.CanWrite).Select(c => visible[c.Id].Id).ToArray(),
+            CalendarOwners = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.AccountLabel),
             CalendarColors = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayColor),
             DisplayNames = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayName)
         };

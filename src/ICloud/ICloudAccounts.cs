@@ -123,6 +123,13 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
         CancellationToken ct = default)
     {
         var client = ForCalendar(attempt.Target.Identity);
+        if (attempt.Destination is { } destination)
+        {
+            var receiver = members.Values.SingleOrDefault(m => m.Books.Any(c => c.Id == destination.Identity));
+            if (receiver == null) return Task.FromResult(new DeliveryReceipt(Delivery.Conflict));
+            if (receiver.Client != client)
+                return client.MoveAsync(selection, attempt, ct, receiver.Client);
+        }
         var member = members.Values.Single(m => m.Client == client);
         return client.SaveAsync(Scope(member, selection), attempt, ct);
     }

@@ -72,6 +72,12 @@ internal sealed partial class App
             if (await PickQuick(panel, session, edit, request, ct) is not { } picked) return;
             request = picked;
         }
+        if (request.Command == ItemCommand.Move && request.Destination is { } to &&
+            session.CrossAccount(edit.Data.SourceId, to) &&
+            MessageBox.Show($"将「{edit.Data.Title}」从 {session.Name(edit.Data.SourceId)} 移到 {session.Name(to)}？\n\n" +
+                "日程及备注会复制到另一个账户。核对副本后才会删除原日程。",
+                "跨账户移动", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
         if (request.Command == ItemCommand.Delete)
         {
             var label = $"{session.Name(edit.Data.SourceId)}  ·  {edit.Data.Title}";

@@ -13,8 +13,19 @@ public sealed partial class ICloudClient
         item.UniqueId == old.UniqueId && item.Data == (old.Data with { SourceId = item.Data.SourceId }) &&
         EventDocument.CanDelete(item);
 
-    private async Task<DeliveryReceipt> MoveAsync(CalendarSelection selection, DeliveryAttempt attempt, CancellationToken ct)
+    internal async Task<DeliveryReceipt> MoveAsync(CalendarSelection selection, DeliveryAttempt attempt,
+        CancellationToken ct, ICloudClient? receiver = null)
     {
+        var sink = receiver ?? this;
+        bool crossAccount = sink != this;
+        async Task<CalendarSelection> Refresh()
+        {
+            var catalogs = await DiscoverAsync(ct);
+            if (crossAccount) catalogs = [.. catalogs, .. await sink.DiscoverAsync(ct)];
+            // Verify exactly the two requested owners. A third account's default is unrelated.
+            var pair = selection.Visible.Where(c => c.Id == attempt.Target.Identity || c.Id == attempt.Destination?.Identity);
+            return new CalendarSelection(pair).Rebind(catalogs);
+        }
         var source = attempt.Target;
         var op = attempt.Operation;
         var change = op.Change;
@@ -30,7 +41,8 @@ public sealed partial class ICloudClient
         {
             from = scope.Visible.SingleOrDefault(c => c.Id == source.Identity && c.Name == source.Name)!;
             to = scope.Visible.SingleOrDefault(c => c.Id == destination.Identity && c.Name == destination.Name)!;
-            return from != null && to != null && from.AccountKey == accountKey && from.CanMoveTo(to);
+            return from != null && to != null && from.AccountKey == accountKey && to.AccountKey == sink.accountKey &&
+                (from.AccountKey != to.AccountKey) == crossAccount && from.CanMoveTo(to);
         }
 
         CloudCalendar from, to;
@@ -38,7 +50,7 @@ public sealed partial class ICloudClient
         try
         {
             if (!Check(selection, out _, out _) ||
-                !Check(selection.Rebind(await DiscoverAsync(ct)), out from, out to)) return new(Delivery.Conflict);
+                !Check(await Refresh(), out from, out to)) return new(Delivery.Conflict);
             oldPath = DavTransport.Child(from.Address, prior.Id);
             newPath = MoveAddress(to, op);
             if (oldPath.AbsolutePath != prior.Id) return new(Delivery.Conflict);
@@ -48,45 +60,49 @@ public sealed partial class ICloudClient
         }
         catch (Exception) { return new(Delivery.NotSent); }
 
-        // Only an explicit lack of MOVE support allows a second strategy. A timeout,
-        // conflict or authorization failure must never cause another submission.
+        // Never send a cross-account URL, credential or conditional header to the other
+        // owner. Only an explicit refusal of MOVE permits a fallback for a single owner.
         try
         {
-            using var response = await transport.MoveAsync(from.Address, prior.Id, to.Address,
+            using var response = crossAccount ? null : await transport.MoveAsync(from.Address, prior.Id, to.Address,
                 newPath.AbsolutePath, prior.Version, ct);
-            if (response.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
+            if (response == null || response.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
             {
                 // Revalidate the original before copying, and preserve the complete iCalendar
                 // document. No field projection, generated UID, overwrite or compensating delete.
-                if (!Check(selection.Rebind(await DiscoverAsync(ct)), out _, out _) ||
+                if (!Check(await Refresh(), out _, out _) ||
                     await ReadOriginalAsync(from, source.Id, prior.Id, uid, ct, deleting: true) != prior)
                     return new(Delivery.Conflict);
-                using var put = await transport.ResourceAsync(to.Address, newPath.AbsolutePath, ct, prior.Original!);
+                using var put = await sink.transport.ResourceAsync(to.Address, newPath.AbsolutePath, ct, prior.Original!);
                 if ((int)put.StatusCode is >= 400 and < 500 and not 408) return new(Delivery.Conflict);
                 if (put.StatusCode != HttpStatusCode.Created) return new(Delivery.Uncertain);
-                if (!Check(selection.Rebind(await DiscoverAsync(ct)), out _, out _)) return new(Delivery.Uncertain);
-                var copy = await ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath, uid, ct, deleting: true);
+                if (!Check(await Refresh(), out _, out _)) return new(Delivery.Uncertain);
+                var copy = await sink.ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath, uid, ct, deleting: true);
                 if (!MatchesMove(to, op, prior, copy) ||
                     copy.Original?.ReplaceLineEndings() != prior.Original?.ReplaceLineEndings() ||
                     put.Headers.ETag is { } tag && tag.ToString() != copy.Version ||
                     await ReadOriginalAsync(from, source.Id, prior.Id, uid, ct, deleting: true) != prior)
                     return new(Delivery.Uncertain);
+                // WebDAV cannot atomically test a resource on a different server.
+                // Re-read that exact destination immediately before the conditional delete.
+                if (crossAccount && await sink.ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath,
+                    uid, ct, deleting: true) != copy) return new(Delivery.Uncertain);
                 ct.ThrowIfCancellationRequested();
                 using var remove = await transport.DeleteAsync(from.Address, prior.Id, prior.Version, ct,
-                    newPath, copy.Version);
+                    crossAccount ? null : newPath, crossAccount ? null : copy.Version);
                 if (remove.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.NoContent))
                     return new(Delivery.Uncertain);
             }
             else if ((int)response.StatusCode is >= 300 and < 500 and not 408) return new(Delivery.Conflict);
         }
         catch (Exception) { }
-        finally { cache.Remove(oldPath); cache.Remove(newPath); }
+        finally { cache.Remove(oldPath); sink.cache.Remove(newPath); }
         try
         {
-            var moved = await ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath, uid, ct, deleting: true);
+            var moved = await sink.ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath, uid, ct, deleting: true);
             using var old = await transport.ResourceAsync(from.Address, prior.Id, ct);
             if (old.StatusCode == HttpStatusCode.NotFound && MatchesMove(to, op, prior, moved) &&
-                Check(selection.Rebind(await DiscoverAsync(ct)), out _, out _))
+                Check(await Refresh(), out _, out _))
                 return new(Delivery.Verified, moved);
         }
         catch (Exception) { }

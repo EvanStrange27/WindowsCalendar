@@ -188,7 +188,7 @@ internal partial class AgendaWindow : Window
                 if (request.Destination != null)
                 {
                     int index = Array.IndexOf(sourceIds, request.Destination);
-                    if (index < 0) { Message.Text = "目标不在同一账户的可写范围。"; return; }
+                    if (index < 0) { Message.Text = "目标不可用，请核对来源和写入权限。"; return; }
                     Source.SelectedIndex = index;
                 }
                 else Dispatcher.BeginInvoke(() => { if (!closed && IsVisible) Source.IsDropDownOpen = true; });

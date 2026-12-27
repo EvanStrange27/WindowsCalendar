@@ -27,7 +27,8 @@ public sealed class CloudCalendar
     public bool CanWrite { get; }
     public bool CanDelete { get; internal init; }
     public bool CanMoveTo(CloudCalendar other) => CanDelete && CanWrite && other.CanWrite && Id != other.Id &&
-        AccountKey != null && AccountKey == other.AccountKey && Address.Authority == other.Address.Authority;
+        AccountKey != null && other.AccountKey != null && Address != other.Address &&
+        (AccountKey != other.AccountKey || Address.Authority == other.Address.Authority);
     public bool HasDuplicateName { get; private set; }
     public string? AccountLabel { get; private set; }
     public string DisplayName { get; private set; }

@@ -21,6 +21,9 @@ internal sealed class EditorSession
     internal IReadOnlyDictionary<string, string>? DisplayNames { get; init; }
     internal Func<Guid, CancellationToken, Task<string>>? LoadTaskNotes { get; init; }
     internal IReadOnlyDictionary<string, string[]> MoveTargets { get; init; } = new Dictionary<string, string[]>();
+    internal IReadOnlyDictionary<string, string?> CalendarOwners { get; init; } = new Dictionary<string, string?>();
+    internal bool CrossAccount(string from, string to) => CalendarOwners.TryGetValue(from, out var a) &&
+        CalendarOwners.TryGetValue(to, out var b) && a != b;
     internal string[] Deletable { get; init; } = [];
     internal string[] Destinations(ItemChange item)
     {
