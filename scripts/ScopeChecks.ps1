@@ -59,7 +59,7 @@ function Test-ScopedOperations {
     $unknownTask = Test-ReadCall 'task_get' @{id='uncertain'}
     $disabledTask = Test-ReadCall 'task_get' @{id='disabled'}
     $all = Test-ReadCall 'task_list' @{}
-    if ($task.dueDate -ne '2031-01-02' -or ([DateTimeOffset]$task.remindAt).UtcDateTime.Day -ne 1 -or
+    if ($task.priority -ne 'high' -or $task.myDay -ne '2030-12-31' -or $task.dueDate -ne '2031-01-02' -or ([DateTimeOffset]$task.remindAt).UtcDateTime.Day -ne 1 -or
         $unknownTask.PSObject.Properties['remindAt'] -or !$disabledTask.PSObject.Properties['remindAt'] -or
         $null -ne $disabledTask.remindAt -or $all.items.Count -ne 3 -or
         ($all.items | Where-Object id -eq 'uncertain').PSObject.Properties['remindAt']) {
@@ -168,14 +168,20 @@ function Test-ScopedOperations {
         (ConvertTo-WcalJson (Test-ReadCall 'event_list' $seriesRange).items)
     Set-FixtureScope empty 16
     $null = Test-ReadCall 'event_get' @{id=$instance.id} 4 'NOT_FOUND'
-    $null = Test-ReadCall 'task_create' @{title='Fixture';dueDate='2031-01-02'} 3 'FORBIDDEN'
+    $null = Test-ReadCall 'task_create' @{title='Fixture';notes='Blocked'} 3 'FORBIDDEN'
     $null = Test-ReadCall 'task_delete' @{id='anything';ifVersion='v1'} 3 'FORBIDDEN'
-    $created = Test-ScopedChange 'task_create' @{title='Scoped task'} 'outlookSaved'
+    $created = Test-ScopedChange 'task_create' @{title='Scoped task';dueDate='2031-01-02';remindAt='2031-01-01T08:45:00+08:00'} 'outlookSaved'
+    $timed = Test-ReadCall 'task_get' @{id=$created.id}
+    if ($timed.dueDate -ne '2031-01-02' -or [DateTimeOffset]$timed.remindAt -ne [DateTimeOffset]'2031-01-01T08:45:00+08:00' -or
+        $timed.priority -ne 'normal' -or !$timed.writable) { throw 'Dated task readback mismatch' }
     $null = Test-ScopedChange 'task_complete' @{id=$created.id;ifVersion=$created.version} 'conflict' 'phone'
     $live = Test-ReadCall 'task_get' @{id=$created.id}
     if ($live.completed -or $live.title -ne 'Phone') { throw 'Stale preview changed a task' }
     $done = Test-ScopedChange 'task_complete' @{id=$live.id;ifVersion=$live.version} 'outlookSaved'
-    $null = Test-ScopedChange 'task_reopen' @{id=$done.id;ifVersion=$done.version} 'outlookSaved'
+    $opened = Test-ScopedChange 'task_reopen' @{id=$done.id;ifVersion=$done.version} 'outlookSaved'
+    $null = Test-ScopedChange 'task_update' @{id=$opened.id;ifVersion=$opened.version;patch=@{dueDate=$null;remindAt=$null}} 'outlookSaved'
+    $cleared = Test-ReadCall 'task_get' @{id=$opened.id}
+    if ($null -ne $cleared.dueDate -or $null -ne $cleared.remindAt) { throw 'Cleared task fields revived' }
     $day = [DateTime]::Today.AddDays(1).ToString('yyyy-MM-dd')
     $when = @{start=$day+'T09:00:00+08:00';end=$day+'T10:00:00+08:00';timeZone='Asia/Shanghai'}
     $newEvent = Test-ScopedChange 'event_create' @{title='Scoped event';when=$when} 'icloudConfirmed' -ExpectedSource $calendar

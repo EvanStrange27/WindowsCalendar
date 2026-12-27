@@ -335,8 +335,14 @@ public sealed class AutomationRequests
                         TimeZoneInfo.ConvertTime(span.Start, original), TimeZoneInfo.ConvertTime(span.End, original), zone) } };
                 }
             }
-            else if ((!change.Delete && fields.Any(f => f is not ("title" or "completed"))) || change.Data.Title.Length > 255)
-                throw new ChangeRejected("FORBIDDEN");
+            else
+            {
+                if (fields.Contains("notes") || change.Delete && (change.Data.DueDate != null || change.Data.RemindAt != null))
+                    throw new ChangeRejected("FORBIDDEN");
+                if (change.ExpectedRevision == 0)
+                    change = change with { Data = change.Data with { Priority = TaskPriority.Normal } };
+                change.Data.ValidateOutlook();
+            }
         }
         change.Data.Validate();
         var approval = new LocalApproval("pv_" + Guid.NewGuid().ToString("N"), clock().AddMinutes(5), name,
@@ -393,6 +399,9 @@ public sealed class AutomationRequests
             ? span.AllDay ? $"  {span.Start:yyyy/M/d} 至 {span.End.AddDays(-1):yyyy/M/d} 全天"
                 : $"  {span.Start:yyyy/M/d HH:mm:ss zzz} 至 {span.End:yyyy/M/d HH:mm:ss zzz}"
             : change.Data.DueDate is { } due ? $"  {due:yyyy/M/d} 截止" : "";
+        if (change.Data.RemindAt is { } alarm) schedule += $"  {alarm:yyyy/M/d HH:mm:ss zzz} 提醒";
+        else if (change.Baseline?.RemindAt != null) schedule += "  取消提醒";
+        if (change.Data.DueDate == null && change.Baseline?.DueDate != null) schedule += "  清除截止日";
         return $"{action}「{change.Data.Title}」{schedule}";
     }
 

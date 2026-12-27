@@ -82,8 +82,8 @@ internal static class CalendarEditorChecks
         }
         var scanned = owner.Access.Available.Min(s => s.LastRead);
         Save();
-        check(book.EventsReadAt == scanned && !window.Source.IsEnabled,
-            "Saving a new event locks its calendar and cannot advance the full read time");
+        check(book.EventsReadAt == scanned && window.Source.IsEnabled,
+            "Moving is offered without advancing the full read time");
         check(pendingShown && book.CalendarStatus is { Pending: 0, Uncertain: 0 } && book.TaskStatus == null,
             "Calendar pending count clears after a verified result without touching Outlook");
         check(window.Message.Text.Contains("iCloud 已确认") && fake.PutCount == 1 &&
@@ -187,8 +187,19 @@ internal static class CalendarEditorChecks
             window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
         if (window.Busy) throw new TimeoutException("Calendar write did not finish");
         check(reviewed == destination.Id && book.Events.Single().SourceId == destination.Id &&
-            fake.PutCount == 1 && fake.Address!.AbsolutePath.StartsWith(fake.ExpectedWritePath) && !window.Source.IsEnabled,
+            fake.PutCount == 1 && fake.Address!.AbsolutePath.StartsWith(fake.ExpectedWritePath) && window.Source.IsEnabled,
             "Approval and verified delivery use the selected calendar even when the default differs");
+        var original = book.Events.Single();
+        window.Source.SelectedItem = "工作";
+        check(window.FlushChanges() && editor.Queue.Drafts.Single().MoveTo == editor.Calendar && fake.MoveCount == 0,
+            "Moving is a local draft pending approval");
+        window.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        deadline = DateTime.UtcNow.AddSeconds(5);
+        while (window.Busy && DateTime.UtcNow < deadline)
+            window.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+        check(!window.Busy && fake.MoveCount == 1 && book.Events.Single().Id == original.Id &&
+            book.Events.Single().SourceId == editor.Calendar && editor.Queue.Outstanding.Count == 0 &&
+            editor.Queue.Drafts.Count == 0, "Verified move rebinds the original row");
         window.Open(new(NewEvent: true));
         check(window.Source.SelectedItem as string == "工作", "A one-time destination never changes the next default");
         window.Close();

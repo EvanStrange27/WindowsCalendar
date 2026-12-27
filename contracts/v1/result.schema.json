@@ -128,6 +128,8 @@
         "writable": {"type":"boolean"},
         "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
         "completed": {"type":"boolean"},
+        "myDay": {"type":"string","format":"date","description":"仅返回读取到的归属日。与本地今天一致才属于今天的「我的一天」。"},
+        "priority": {"type":"string","enum":["low","normal","high"],"description":"待办优先级，仅在可读时返回。"},
         "dueDate": {
           "anyOf": [
             {

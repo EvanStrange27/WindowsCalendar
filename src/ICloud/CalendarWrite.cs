@@ -68,6 +68,7 @@ public sealed partial class ICloudClient
         var change = operation.Change;
         var desired = change.Data;
         var prior = attempt.Remote;
+        if (change.MoveTo != null || attempt.Destination != null) return await MoveAsync(selection, attempt, ct);
         if (source.Kind != SourceKind.ICloud || operation.State != DispatchState.Sending ||
             operation.Id == Guid.Empty || change.ItemId == Guid.Empty || change.RequestId == Guid.Empty ||
             change.Data.SourceId != source.Id || change.Data.When == null ||

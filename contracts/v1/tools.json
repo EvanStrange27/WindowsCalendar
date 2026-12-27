@@ -82,7 +82,7 @@
     },
     {
       "name": "task_list",
-      "description": "按清单、文本、完成状态和截止日筛选待办。dueDate 和提醒时刻 remindAt 独立。省略 remindAt 表示无法确认提醒。",
+      "description": "按清单、文本、完成状态和截止日筛选待办。dueDate 和提醒时刻 remindAt 独立。省略 remindAt 表示无法确认提醒。priority 为只读优先级，myDay 为读取到的「我的一天」归属日。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -277,7 +277,7 @@
     },
     {
       "name": "task_get",
-      "description": "按不透明 ID 获取一条待办及版本。默认省略备注。remindAt 为空表示未启用提醒，省略表示需要在原清单核对。",
+      "description": "按不透明 ID 获取一条待办及版本。默认省略备注。priority 为只读优先级，myDay 未返回时不推断归属。remindAt 为空表示未启用提醒，省略表示需要在原清单核对。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -291,7 +291,7 @@
     },
     {
       "name": "task_create",
-      "description": "预览新增待办及实际目标。可用 sourceId 指定任一具有 create 权限的清单。省略时只使用已获授权的默认清单。Outlook 仅支持无日期、无提醒的普通任务。未提交。",
+      "description": "预览新增待办及实际目标。可用 sourceId 指定任一具有 create 权限的清单。省略时只使用已获授权的默认清单。Outlook 普通任务可分别设置截止日和带偏移的提醒时刻，不写备注。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -330,7 +330,7 @@
     },
     {
       "name": "task_update",
-      "description": "预览对单条待办的局部修改。Outlook 仅允许改普通任务标题，原版本变化需重新预览。未提交。",
+      "description": "预览对单条待办的局部修改。Outlook 普通任务可改标题、截止日和提醒时刻，传 null 清除相应日期或提醒。原版本变化需重新预览。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {

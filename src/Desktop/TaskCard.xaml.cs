@@ -27,14 +27,21 @@ public partial class TaskCard : UserControl
         More.Click += (_, _) => menu();
         Add.Click += (_, _) => Edit?.Invoke(new(NewTask: true));
         Completed.Click += (_, _) => { expanded = !expanded; Render(); };
+        TodayFilter.Checked += (_, _) => Render();
+        TodayFilter.Unchecked += (_, _) => Render();
         Filter.Click += (_, _) =>
         {
             if (state.Privacy) return;
             var menu = new ContextMenu { PlacementTarget = Filter };
             void Choice(string? id, string label)
             {
-                var choice = new MenuItem { Header = label, IsChecked = id == listFilter };
-                choice.Click += (_, _) => { listFilter = id; Render(); };
+                var choice = new MenuItem { Header = label, IsChecked = TodayFilter.IsChecked != true && id == listFilter };
+                choice.Click += (_, _) =>
+                {
+                    listFilter = id;
+                    if (TodayFilter.IsChecked == true) TodayFilter.IsChecked = false;
+                    else Render();
+                };
                 menu.Items.Add(choice);
             }
             Choice(null, "全部清单");
@@ -52,6 +59,7 @@ public partial class TaskCard : UserControl
         var red = Palette.Color(dark ? "#FF453A" : "#FF383C");
         var muted = Palette.Color(dark ? "#98989D" : "#8A8A8D");
         Resources["Secondary"] = muted;
+        Resources["DayAccent"] = Palette.Color(dark ? "#6EB5FF" : "#0564C8");
         Resources["Ink"] = Foreground = Palette.Color(dark ? "#F5F5F7" : "#000000");
         Resources["Hover"] = Palette.Color(dark ? "#323236" : "#F2F2F7");
         Resources["Line"] = Palette.Color(dark ? "#505054" : "#D7D7D7");
@@ -61,9 +69,12 @@ public partial class TaskCard : UserControl
         if (listFilter != null && !book.TaskLists.ContainsKey(listFilter)) listFilter = null;
         bool multiple = book.TaskLists.Count > 1 && !state.Privacy;
         Filter.Visibility = multiple ? Visibility.Visible : Visibility.Collapsed;
-        Filter.Content = multiple ? new TextBlock { Text = (listFilter == null ? "全部" : book.TaskLists[listFilter]) + " ▾",
+        bool todayOnly = TodayFilter.IsChecked == true;
+        Filter.Content = multiple ? new TextBlock { Text = (todayOnly || listFilter == null ? "全部" : book.TaskLists[listFilter]) + " ▾",
             TextTrimming = TextTrimming.CharacterEllipsis } : null;
-        var tasks = book.Tasks.Where(t => listFilter == null || t.SourceId == listFilter).ToArray();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var tasks = book.Tasks.Where(t => todayOnly ? t.IsForDay(today) : listFilter == null || t.SourceId == listFilter)
+            .DistinctBy(t => (t.SourceId, t.Id)).ToArray();
         var done = tasks.Count(t => t.Completed);
         bool unconnected = !book.Demo && book.TaskList == null;
         Caption.Text = unconnected || state.Privacy ? "待办" : $"待办 {tasks.Length - done}";
@@ -72,13 +83,14 @@ public partial class TaskCard : UserControl
         var toggleTargets = tracked ? accounts!.TaskToggleTargets() : null;
         Add.Visibility = (book.Demo || tracked) && !state.Privacy ? Visibility.Visible : Visibility.Collapsed;
         Add.Foreground = red;
-        Origin.Text = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" :
+        TodayFilter.Visibility = state.Privacy || unconnected ? Visibility.Collapsed : Visibility.Visible;
+        string origin = state.Privacy ? "隐私模式" : book.Demo ? "离线演示" :
             book.TaskList == null ? "尚未连接" :
             $"{(tracked ? "Outlook" : "只读")}{SnapshotText.Changes(book.TaskStatus)} · {book.TasksReadAt:M/d HH:mm} · {book.TaskList}";
-        Origin.ToolTip = Origin.Text;
-        if (Window.GetWindow(this) is PanelWindow { OnDesktop: false }) Origin.Text += " · 兼容窗口";
-        if (state.Paused) Origin.Text += " · 暂停";
-        Completed.Content = expanded ? "收起" : $"已完成 {done}";
+        if (Window.GetWindow(this) is PanelWindow { OnDesktop: false }) origin += " · 兼容窗口";
+        if (state.Paused) origin += " · 暂停";
+        Caption.ToolTip = origin;
+        Completed.Content = expanded ? "隐藏已完成" : "显示已完成";
         Completed.Visibility = done == 0 || state.Privacy ? Visibility.Collapsed : Visibility.Visible;
         Rows.Children.Clear();
         if (unconnected && !state.Privacy && !state.Paused)
@@ -110,8 +122,28 @@ public partial class TaskCard : UserControl
                 if (tracked) check.ToolTip = check.IsEnabled ?
                     (task.Completed ? "核对并恢复待办" : "核对并完成待办") : "点标题查看详情";
                 row.Children.Add(check);
+                if (task.MyDay == today)
+                {
+                    var sun = new TextBlock { Text = "☀", FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = 15,
+                        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0),
+                        Foreground = dark ? Palette.Color("#FFD060") : Palette.Color("#A46400"), ToolTip = "我的一天" };
+                    AutomationProperties.SetName(sun, "我的一天");
+                    row.Children.Add(sun);
+                }
+                if (task.Priority is TaskPriority.High or TaskPriority.Low)
+                {
+                    var priority = new TextBlock
+                    {
+                        Text = task.Priority == TaskPriority.High ? "!!!" : "↓",
+                        ToolTip = "优先级" + ReminderText.Priority(task.Priority),
+                        Foreground = task.Completed ? muted : Palette.Color(dark ? "#64ACFF" : "#0066CC"),
+                        FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(0, 0, 5, 0)
+                    };
+                    AutomationProperties.SetName(priority, (string)priority.ToolTip);
+                    row.Children.Add(priority);
+                }
                 var due = task.DueDate;
-                var today = DateOnly.FromDateTime(DateTime.Now);
                 var date = new TextBlock { Text = due == null ? "无日期" : due < today ? "逾期" :
                     due == today ? "今天" : due == today.AddDays(1) ? "明天" : $"{due:M/d}",
                     FontSize = 13, VerticalAlignment = VerticalAlignment.Center,
@@ -128,7 +160,7 @@ public partial class TaskCard : UserControl
                 }
                 DockPanel.SetDock(date, Dock.Right);
                 row.Children.Add(date);
-                if (multiple && listFilter == null)
+                if (multiple && (todayOnly || listFilter == null))
                 {
                     var source = new TextBlock { Text = task.List, ToolTip = task.List, Foreground = muted,
                         MaxWidth = 82, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
@@ -139,7 +171,7 @@ public partial class TaskCard : UserControl
                 }
                 var label = new TextBlock { Text = task.Title, VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    ToolTip = task.List + " · " + task.Title + (alarm.Length == 0 ? "" : "\n" + alarm) };
+                    ToolTip = task.List + " · " + task.Title + (task.Priority is null ? "" : "\n优先级" + ReminderText.Priority(task.Priority)) + (alarm.Length == 0 ? "" : "\n" + alarm) };
                 if (task.Completed) { label.TextDecorations = TextDecorations.Strikethrough; label.Foreground = muted; }
                 if (book.Demo || tracked)
                 {
@@ -150,12 +182,23 @@ public partial class TaskCard : UserControl
                     row.Children.Add(edit);
                 }
                 else row.Children.Add(label);
+                row.Background = Brushes.Transparent;
+                if (book.Demo || tracked)
+                    ItemMenus.Attach(row, task.Id, task.Revision, task.Title, task.SourceId ?? DemoWorkspace.TaskSource,
+                        false, check.IsEnabled, check.IsEnabled, check.IsEnabled && accounts?.CanMoveList(task.SourceId) == true,
+                        request => Edit?.Invoke(request), task.Completed, task.DueDate, task.Priority,
+                        () => !state.Privacy && (book.Demo || !state.Paused && accounts?.CanOpenTasks == true));
+                else
+                    ItemMenus.Attach(row, task.Id, task.Revision, task.Title, task.SourceId ?? "",
+                        false, false, false, false,
+                        _ => MessageBox.Show($"{label.ToolTip}\n{date.ToolTip}", "待办详细信息"),
+                        active: () => !state.Privacy);
                 Rows.Children.Add(row);
             }
         }
         if (Rows.Children.Count == 0)
             Rows.Children.Add(new TextBlock { Foreground = muted, FontSize = 16, Margin = new Thickness(0,25,0,0),
                 Text = state.Privacy ? "已隐藏内容" : !book.Demo && book.TaskList == null ?
-                    "已暂停读取" : "没有未完成的待办" });
+                    "已暂停读取" : todayOnly ? "今天没有未完成的待办" : "没有未完成的待办" });
     }
 }

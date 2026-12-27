@@ -25,6 +25,8 @@ public sealed class OutlookTaskFolder
     }
 
     internal FolderKey Key { get; }
+    public bool CanMoveTo(OutlookTaskFolder other) => Key.Account == other.Key.Account &&
+        Key.StoreId == other.Key.StoreId && Key.EntryId != other.Key.EntryId;
     public string Identity => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         $"{Key.Account}\0{Key.StoreId}\0{Key.EntryId}")));
     public string Name { get; }
@@ -46,6 +48,8 @@ public sealed class OutlookTask
     internal string EntryId { get; }
     public string Title { get; }
     public bool Completed { get; }
+    public DateOnly? MyDay { get; internal init; }
+    public TaskPriority? Priority { get; internal init; }
     public DateOnly? DueDate { get; }
     public DateTimeOffset? RemindAt { get; internal init; }
     public bool UnresolvedReminder { get; internal init; }
@@ -56,12 +60,12 @@ public sealed class OutlookTask
     internal RemoteItem ForSync(string source)
     {
         var data = new ItemData(source, Title, DueDate: DueDate, Completed: Completed,
-            RemindAt: RemindAt, UnresolvedReminder: UnresolvedReminder);
-        var editable = Editable && RemindAt == null && !UnresolvedReminder;
-        try { data.Validate(); }
+            RemindAt: RemindAt, UnresolvedReminder: UnresolvedReminder, Priority: Priority);
+        var editable = Editable && !UnresolvedReminder;
+        try { data.ValidateOutlook(); }
         catch (ChangeRejected) { editable = false; }
         string stamp = Modified?.ToString(CultureInfo.InvariantCulture) ?? throw new ChangeRejected("SOURCE_UNAVAILABLE");
-        return new RemoteItem(EntryId, ChangeKey == null ? stamp : $"{stamp}:{ChangeKey}", data, editable);
+        return new RemoteItem(EntryId, ChangeKey == null ? stamp : $"{stamp}:{ChangeKey}", data, editable, MyDay: MyDay);
     }
 }
 

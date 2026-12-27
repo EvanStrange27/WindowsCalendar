@@ -47,7 +47,13 @@ internal sealed class PanelWindow : Window
             OnDesktop = allowDesktop && !state.Compatibility && DesktopLayer.Attach(this);
             RefreshView();
         };
-        MouseRightButtonUp += (_, e) => { e.Handled = true; menu(); };
+        MouseRightButtonUp += (_, e) =>
+        {
+            for (var node = e.OriginalSource as DependencyObject; node is Visual; node = VisualTreeHelper.GetParent(node))
+                if (node is FrameworkElement { ContextMenu: not null }) return;
+            e.Handled = true;
+            menu();
+        };
         MouseLeftButtonDown += DragPanel;
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
@@ -107,6 +113,7 @@ internal sealed class PanelWindow : Window
 
     internal void RenderAt(DateTime now)
     {
+        if (state.Privacy || state.Paused) ItemMenus.ClearCut();
         rendered = now;
         dark = Palette.ResolveDark(state.Theme);
         var emptyMessage = book.CoverageOn(DateOnly.FromDateTime(rendered)) switch
@@ -150,7 +157,21 @@ internal sealed class PanelWindow : Window
                 showMonthDots: !state.Privacy && !book.Demo && book.Events.Count > 0,
                 opacity: state.Opacity, emptyDay: emptyMessage,
                 connection: connect ? new SourcePrompt(SourceKind.ICloud, dark,
-                    () => RequestConnection(SourceKind.ICloud), accounts?.CloudHint) : null);
+                    () => RequestConnection(SourceKind.ICloud), accounts?.CloudHint) : null,
+                entryMenu: (button, item) =>
+                {
+                    if (state.Privacy) return;
+                    bool available = CanBrowseCalendar && !IsSubscription(item);
+                    var eventItem = book.Events.First(e => e.Id == item.Id);
+                    (bool Edit, bool Delete, bool Move) actions = book.Demo ? (true, true, true) :
+                        available ? accounts!.CalendarActions(item.Id) : default;
+                    ItemMenus.Attach(button, item.Id, eventItem.Revision, item.Title, item.Source.Scope, true,
+                        actions.Edit, actions.Delete, actions.Move, request =>
+                        {
+                            if (available) Edit?.Invoke(request);
+                            else DayDetails(item.Start.Date, [item]);
+                        }, active: () => !state.Privacy && (!available || CanBrowseCalendar));
+                });
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
             widget.Root.Height = size.Height;

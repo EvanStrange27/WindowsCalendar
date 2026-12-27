@@ -371,6 +371,7 @@ public sealed partial class CalendarCard
         string name = ev.Source.Name + " · " + ev.Title + " · " + ev.TimeRange;
         if (!string.IsNullOrEmpty(ev.Location)) name += " · " + ev.Location;
         var button = Tap(shape, name, () => openEvent(ev), highlightBackground: false, radius: corner, tooltip: BuildEventToolTip(ev));
+        entryMenu?.Invoke(button, ev);
         button.Margin = new Thickness(0, list ? 3 : 1.5, 0, list ? 3 : 1.5);
         if (dimmed) button.Opacity = 0.52;
         return button;

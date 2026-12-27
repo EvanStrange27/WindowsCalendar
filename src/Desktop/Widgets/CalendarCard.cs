@@ -62,6 +62,7 @@ public sealed partial class CalendarCard
     private readonly IReadOnlyList<Entry> entries;
     private readonly Action<DateTime> openDay;
     private readonly Action<Entry> openEvent;
+    private readonly Action<Button, Entry>? entryMenu;
     private readonly TravelDisplayMode travelMode;
     private readonly bool showMonthDots;
     private readonly bool showLunar;
@@ -113,13 +114,15 @@ public sealed partial class CalendarCard
         TravelDisplayMode travelMode = TravelDisplayMode.TodayOnly,
         double opacity = 1.0,
         bool showMonthDots = false,
-        bool showLunar = true, string? emptyDay = null, UIElement? connection = null)
+        bool showLunar = true, string? emptyDay = null, UIElement? connection = null,
+        Action<Button, Entry>? entryMenu = null)
     {
         this.now = now;
         this.emptyDay = emptyDay;
         this.entries = entries;
         this.openDay = openDay;
         this.openEvent = openEvent;
+        this.entryMenu = entryMenu;
         this.travelMode = travelMode;
         this.showMonthDots = showMonthDots;
         this.showLunar = showLunar;

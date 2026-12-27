@@ -113,7 +113,7 @@ current = Application(Account(store));
 Check(choice.Identity != found.Folders.Single(x => x.IsDefault).Identity, "Own physical source identity");
 var verified = await reader.ReadForSyncAsync(choice);
 var records = verified.ForSync(binding);
-Check(records.Count == 2 && records[0].Editable && !records[1].Editable, "Only verified undated states allow changes");
+Check(records.Count == 2 && records[0].Editable && records[1].Editable, "Verified dated and undated tasks allow changes");
 Check(records[0].Data.SourceId == binding.Id && records[0].Id == "a" && records[0].Version.Length > 0,
     "Bind task ID plus modification stamp to the user's explicit selection");
 try { verified.ForSync(binding with { Identity = "another" }); throw new Exception("Wrong source"); }
@@ -180,9 +180,9 @@ Check(Project(false).RemindAt?.EqualsExact(required) == true && Project(false).D
     "An undated task can have a reminder");
 alert.DueDate = new DateTime(2024, 7, 2, 17, 0, 0);
 var withDue = Project(true).ForSync("fixture");
-Check(!withDue.Editable && withDue.Data.DueDate == new DateOnly(2024, 7, 2) &&
+Check(withDue.Editable && withDue.Data.DueDate == new DateOnly(2024, 7, 2) &&
     withDue.Data.RemindAt?.EqualsExact(required) == true && !withDue.Data.UnresolvedReminder,
-    "A deadline is independent of a clock time and is read-only");
+    "A deadline is independent of a clock time and is editable");
 alert.DueDate = new DateTime(4501, 1, 1);
 alert.Alarm = new DateTime(2024, 1, 1, 8, 45, 0);
 Check(Project(true).RemindAt?.Offset == TimeSpan.FromHours(-8), "Reminder uses the offset on its own date");

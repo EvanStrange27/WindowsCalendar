@@ -4,6 +4,11 @@ public sealed record Source(string Scope, string Name, string Accent);
 
 internal static class ReminderText
 {
+    internal static string Priority(TaskPriority? level) => level switch
+    {
+        TaskPriority.High => "高（重要）", TaskPriority.Normal => "普通", TaskPriority.Low => "低", _ => "未知"
+    };
+
     internal static string Task(DateTimeOffset? at, bool unresolved, bool compact = false)
     {
         if (unresolved) return compact ? "提醒待核对" : "请在 Outlook 核对提醒时刻";

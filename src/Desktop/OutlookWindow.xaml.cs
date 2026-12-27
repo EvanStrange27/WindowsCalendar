@@ -315,7 +315,7 @@ internal partial class OutlookWindow : Window
         selection = selection with { DefaultIdentity = (NewList.SelectedItem as OutlookTaskFolder)?.Identity };
         ResetEditor();
         clear();
-        Status.Text = "点「读取待办」应用默认清单。已有待办的修改将写回原清单。";
+        Status.Text = "点「读取待办」应用默认清单。已有待办仍默认写回原清单。";
         RestrictSelection([]);
     }
 

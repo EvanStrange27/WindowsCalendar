@@ -1,0 +1,73 @@
+namespace WindowsCalendar.Core;
+
+public sealed partial class ChangeQueue
+{
+    // A move is a separate, explicitly confirmed operation. The entry remains bound to
+    // its original source until the provider verifies the destination AND the old path.
+    public Operation BeginMove(SourceBinding from, SourceBinding to, ItemChange edit, DateTimeOffset now)
+    {
+        if (from.Id == to.Id || from.Kind != to.Kind || !IsCurrent(from) || !IsCurrent(to) ||
+            edit.Data.SourceId != from.Id || edit.MoveTo != to.Id || edit.Delete ||
+            edit.RequestId == Guid.Empty || Find(edit.RequestId) != null ||
+            Item(edit.ItemId) is not { Value.Deleted: false, Value.Link: { Missing: false, Observed: null,
+                Base: { Editable: true, Recurring: false } remote } } row ||
+            row.Revision != edit.ExpectedRevision || row.Value.Data != edit.Baseline || remote.Data != edit.Baseline ||
+            Outstanding.Any(o => o.Change.ItemId == edit.ItemId || o.State == DispatchState.Sending &&
+                (o.Change.Data.SourceId == from.Id || o.Change.Data.SourceId == to.Id ||
+                 o.Change.MoveTo == from.Id || o.Change.MoveTo == to.Id)) ||
+            drafts.TryGetValue(edit.ItemId, out var draft) && draft.Value.RequestId != edit.RequestId)
+            throw new ChangeRejected("CONFLICT");
+        if (from.Kind == SourceKind.Outlook) edit.Data.ValidateOutlook();
+        else edit.Data.Validate();
+        // Keep unsubmitted field edits in a draft. A verified move will rebase them to
+        // the new physical identity. A refused move leaves that draft at the original.
+        SaveDraft(edit);
+        var change = edit with { RequestId = Guid.NewGuid(), Data = remote.Data, StrictVersion = true };
+        var op = new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
+        store.Commit(new StoreEdit(Section.Operation, op.Id, 0, op));
+        requests.Add(change.RequestId, new(op.Id, 1, op));
+        return op;
+    }
+
+    public Operation FinishMove(DeliveryAttempt attempt, DeliveryReceipt receipt)
+    {
+        var op = attempt.Operation;
+        var change = op.Change;
+        if (attempt.Destination is not { } to || !Matches(to) || !Matches(attempt.Target) ||
+            change.MoveTo != to.Id || change.Data.SourceId != attempt.Target.Id ||
+            op.State is not (DispatchState.Sending or DispatchState.NeedsReview) || Find(change.RequestId) != op ||
+            Item(change.ItemId) is not { Value.Deleted: false } row ||
+            attempt.Remote == null || row.Value.Link?.Base != attempt.Remote)
+            throw new ChangeRejected("CONFLICT");
+        if (receipt.Result is Delivery.Conflict or Delivery.NotSent)
+            return Update(op with { State = DispatchState.Failed });
+        if (receipt.Result != Delivery.Verified || receipt.Item is not { Editable: true, Recurring: false } item ||
+            string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Version) ||
+            item.UniqueId != attempt.Remote.UniqueId || item.Data != (change.Data with { SourceId = to.Id }) ||
+            entries.Values.Any(e => e.Id != row.Id && e.Value.Data.SourceId == to.Id && e.Value.Link?.Base.Id == item.Id))
+            return Update(op with { State = DispatchState.NeedsReview });
+
+        var result = op with { State = DispatchState.Confirmed };
+        var next = new LocalItem(item.Data, false, new RemoteLink(item));
+        var prior = requests[change.RequestId];
+        var edits = new List<StoreEdit>
+        {
+            new(Section.Operation, prior.Id, prior.Revision, result), new(Section.Entry, row.Id, row.Revision, next)
+        };
+        ItemChange? rebased = null;
+        var draft = drafts.GetValueOrDefault(row.Id);
+        if (draft != null)
+        {
+            if (draft.Value.Data != change.Data)
+                rebased = draft.Value with { Data = draft.Value.Data with { SourceId = to.Id },
+                    MoveTo = null, Baseline = item.Data, ExpectedRevision = row.Revision + 1 };
+            edits.Add(new(Section.Draft, row.Id, draft.Revision, rebased));
+        }
+        store.Commit(edits.ToArray());
+        entries[row.Id] = new(row.Id, row.Revision + 1, next);
+        requests[change.RequestId] = new(prior.Id, prior.Revision + 1, result);
+        if (rebased != null) drafts[row.Id] = new(row.Id, draft!.Revision + 1, rebased);
+        else drafts.Remove(row.Id);
+        return result;
+    }
+}

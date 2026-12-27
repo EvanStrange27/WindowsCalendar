@@ -14,9 +14,15 @@ public sealed record Appointment(string Id, string Title, DateTimeOffset Start, 
     public string? DayMarkColor { get; init; }
 }
 
+public enum TaskPriority { Low, Normal, High }
+
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
     int Revision = 1, string List = "个人任务", string? Notes = null, DateTimeOffset? RemindAt = null,
-    string? SourceId = null, bool UnresolvedReminder = false);
+    string? SourceId = null, bool UnresolvedReminder = false, TaskPriority? Priority = null, DateOnly? MyDay = null)
+{
+    public bool IsForDay(DateOnly day) => MyDay == day || DueDate == day ||
+        !UnresolvedReminder && RemindAt is { } at && DateOnly.FromDateTime(at.LocalDateTime) == day;
+}
 
 public sealed record TaskPreview(string Id, int ExpectedRevision, bool Completed);
 

@@ -11,7 +11,9 @@ using WindowsCalendar.Desktop.Widgets;
 namespace WindowsCalendar.Desktop;
 
 internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bool NewTask = false,
-    bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false);
+    bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false,
+    ItemCommand Command = ItemCommand.Details, DateOnly? Due = null, bool PickDate = false,
+    TaskPriority? Priority = null, string? Destination = null);
 
 internal partial class AgendaWindow : Window
 {
@@ -28,6 +30,7 @@ internal partial class AgendaWindow : Window
     private string[] sourceIds = [];
     private DateTime? filter;
     private Guid? undoId;
+    private CancellationTokenSource? deleteDelay;
     private bool loading, dirty;
     private string Hint => workspace.Local ? "仅保存在本机演示区。草稿自动保存，按 Ctrl+S 提交修改。" :
         "草稿仅保存在本机。每次写入前会单独确认。";
@@ -55,7 +58,7 @@ internal partial class AgendaWindow : Window
             {
                 TaskHelp.Visibility = Visibility.Visible;
                 Subject.MaxLength = 255;
-                HasDue.IsEnabled = Notes.IsEnabled = false;
+                Notes.IsReadOnly = true;
             }
         }
         MaxHeight = SystemParameters.WorkArea.Height;
@@ -63,9 +66,11 @@ internal partial class AgendaWindow : Window
         Message.Text = Hint;
         Search.TextChanged += (_, _) => RefreshList();
         // Ignore template controls (date display, popup toggle) that change when first rendered.
-        foreach (var text in new[] { Subject, Notes, Place, StartTime, EndTime })
+        foreach (var text in new[] { Subject, Place, StartTime, EndTime, AlarmClock })
             text.TextChanged += (_, _) => Edited();
-        foreach (var box in new[] { AllDay, HasDue, Done })
+        Notes.TextChanged += (_, _) => { if (!Notes.IsReadOnly) Edited(); };
+        Priority.SelectionChanged += (_, _) => Edited();
+        foreach (var box in new[] { AllDay, HasDue, HasAlarm, Done })
         {
             box.Checked += (_, _) => Edited();
             box.Unchecked += (_, _) => Edited();
@@ -73,7 +78,12 @@ internal partial class AgendaWindow : Window
         Source.SelectionChanged += (_, _) =>
         {
             if (loading || current == null || Source.SelectedIndex < 0) return;
-            if (current.Data.SourceId.Length != 0) { Edited(); return; }
+            if (current.Data.SourceId.Length != 0)
+            {
+                SourceHint.Text = "";
+                Edited();
+                return;
+            }
             // Without a default, choose a destination before starting a draft.
             current = current with { Data = current.Data with { SourceId = sourceIds[Source.SelectedIndex] } };
             SourceHint.Text = "";
@@ -81,7 +91,7 @@ internal partial class AgendaWindow : Window
             Message.Text = Fields.IsEnabled ? Hint : "来源已变化，请重新核对。";
             if (Fields.IsEnabled) Dispatcher.BeginInvoke(() => Subject.Focus());
         };
-        foreach (var picker in new[] { StartDate, EndDate, Due })
+        foreach (var picker in new[] { StartDate, EndDate, Due, AlarmDate })
             picker.SelectedDateChanged += (_, _) => Edited();
         saveTimer.Tick += (_, _) => FlushChanges();
         undoTimer.Tick += (_, _) => UpdateUndo();
@@ -108,6 +118,8 @@ internal partial class AgendaWindow : Window
 
     internal void HidePrivate()
     {
+        deleteDelay?.Cancel();
+        ItemMenus.ClearCut();
         foreach (var dialog in OwnedWindows.OfType<Window>().Where(w => w is ReviewWindow or ConfirmWindow).ToArray())
             dialog.Close();
         Hide();
@@ -127,6 +139,9 @@ internal partial class AgendaWindow : Window
         TitleHint.Visibility = Subject.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         FromClock.Visibility = UntilClock.Visibility = AllDay.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
         EndLabel.Text = AllDay.IsChecked == true ? "最后一天" : "结束";
+        if (!workspace.Local && current is { ExpectedRevision: > 0 } item && Source.SelectedIndex >= 0 &&
+            workspace.Pending(item.ItemId) == null)
+            Save.Content = sourceIds[Source.SelectedIndex] != item.Data.SourceId ? "核对并移动" : "核对并保存";
     }
 
     internal void Open(EditorRequest request)
@@ -138,15 +153,59 @@ internal partial class AgendaWindow : Window
         else if (request.Id is { } id)
         {
             SelectItem(id);
-            if (request.Completed is not { } done || workspace.Local) return;
+            if (request.Completed == null && request.Command == ItemCommand.Details) return;
             if (current == null || current.ItemId.ToString("N") != id || current.ExpectedRevision != request.Revision ||
-                current.Data.When != null || !Fields.IsEnabled || workspace.Queue.Drafts.Any(d => d.ItemId == current.ItemId))
+                !Fields.IsEnabled || workspace.Queue.Drafts.Any(d => d.ItemId == current.ItemId))
             {
                 Message.Text = "条目已变化或已有草稿。请先核对当前内容。";
                 return;
             }
-            Done.IsChecked = done;
-            Message.Text = "这只是待办预览。点「核对并保存」并确认后才会写入 Outlook。";
+            if (request.Command == ItemCommand.Duplicate && current.Data.When != null)
+            {
+                LoadForm(new(Guid.NewGuid(), Guid.NewGuid(), 0, current.Data));
+                dirty = true;
+                Message.Text = "这是新日程的草稿，原日程不变。";
+                return;
+            }
+            if (request.Command == ItemCommand.Delete)
+            {
+                var expected = current;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (IsVisible && !closed && current == expected && !dirty && !Busy)
+                        DeleteClick(Delete, new RoutedEventArgs());
+                });
+                return;
+            }
+            if (request.Command == ItemCommand.Move)
+            {
+                if (!Source.IsEnabled) { Message.Text = "没有其他可用目标。"; return; }
+                if (request.Destination != null)
+                {
+                    int index = Array.IndexOf(sourceIds, request.Destination);
+                    if (index < 0) { Message.Text = "目标不在同一账户的可写范围。"; return; }
+                    Source.SelectedIndex = index;
+                }
+                else Dispatcher.BeginInvoke(() => { if (!closed && IsVisible) Source.IsDropDownOpen = true; });
+                return;
+            }
+            if (current.Data.When != null) return;
+            if (request.Completed is { } done) Done.IsChecked = done;
+            if (request.Command == ItemCommand.Priority && request.Priority is { } level) Priority.SelectedIndex = (int)level;
+            if (request.Command == ItemCommand.Due)
+            {
+                if (request.PickDate)
+                {
+                    HasDue.IsChecked = true;
+                    Dispatcher.BeginInvoke(() => { if (!closed && IsVisible) Due.IsDropDownOpen = true; });
+                }
+                else
+                {
+                    HasDue.IsChecked = request.Due.HasValue;
+                    if (request.Due != null) Due.SelectedDate = request.Due.Value.ToDateTime(TimeOnly.MinValue);
+                }
+            }
+            Message.Text = workspace.Local ? "请核对后保存。" : "这只是待办预览。点「核对并保存」并确认后才会写入 Outlook。";
         }
         else
         {
@@ -228,6 +287,7 @@ internal partial class AgendaWindow : Window
         if (data.Completed) label.TextDecorations = TextDecorations.Strikethrough;
         var details = data.When is { } w ? w.AllDay ? $"{w.Start:M/d}  全天" : $"{w.Start.LocalDateTime:M/d  HH:mm} – {w.End.LocalDateTime:HH:mm}"
             : data.Completed ? "已完成" : data.DueDate?.ToString("M/d 截止") ?? "无日期";
+        if (data.Priority != null) details += "  ·  " + ReminderText.Priority(data.Priority);
         var content = new StackPanel();
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
@@ -242,6 +302,14 @@ internal partial class AgendaWindow : Window
             Background = selected ? Palette.Color("#DDEBFC") : Brushes.White };
         AutomationProperties.SetName(button, (draft ? "草稿 " : recurring ? "查看重复日程 " : "打开 ") + title);
         button.Click += (_, _) => SelectItem(change.ItemId.ToString("N"));
+        if (!draft)
+        {
+            bool writable = workspace.CanEdit(change);
+            ItemMenus.Attach(button, change.ItemId.ToString("N"), change.ExpectedRevision, title, data.SourceId,
+                data.When != null, writable, writable && (workspace.Local || workspace.Deletable.Contains(data.SourceId)),
+                writable && workspace.Destinations(change).Length > 1, Open, data.Completed, data.DueDate,
+                data.Priority, () => !Busy && !closed);
+        }
         Items.Children.Add(button);
     }
 
@@ -279,7 +347,7 @@ internal partial class AgendaWindow : Window
         var start = day.AddHours(9);
         var data = calendar
             ? new ItemData(target ?? "", "", When: new(start, start.AddHours(1), DemoWorkspace.Zone))
-            : new ItemData(target ?? "", "", DueDate: !workspace.Local || filter == null ? null : DateOnly.FromDateTime(day));
+            : new ItemData(target ?? "", "", DueDate: filter == null ? null : DateOnly.FromDateTime(day), Priority: TaskPriority.Normal);
         LoadForm(new(Guid.NewGuid(), Guid.NewGuid(), 0, data));
         Dispatcher.BeginInvoke(() => target == null ? Source.Focus() : Subject.Focus());
     }
@@ -297,14 +365,15 @@ internal partial class AgendaWindow : Window
         bool newItem = item.ExpectedRevision == 0;
         Heading.Text = IsRecurring(item) ? "查看重复日程" : (newItem ? "新建" : "编辑") + (calendar ? "日程" : "待办");
         bool choosing = newItem && data.SourceId.Length == 0;
-        sourceIds = newItem ? calendar ? workspace.WritableCalendars : workspace.TaskLists : [data.SourceId];
+        sourceIds = newItem ? calendar ? workspace.WritableCalendars : workspace.TaskLists : workspace.Destinations(item);
         if (!choosing && !sourceIds.Contains(data.SourceId)) sourceIds = [data.SourceId];
         Source.ItemsSource = sourceIds.Select(workspace.Name).ToArray();
-        Source.SelectedIndex = Array.IndexOf(sourceIds, data.SourceId);
+        Source.SelectedIndex = Array.IndexOf(sourceIds, item.MoveTo ?? data.SourceId);
         SourceHint.Text = choosing ? calendar ? "请选择日历" : "请选择清单" : "";
         var pending = workspace.Pending(item.ItemId);
         Fields.IsEnabled = workspace.CanEdit(item);
-        Source.IsEnabled = choosing || newItem && Fields.IsEnabled && sourceIds.Length > 1;
+        Source.IsEnabled = choosing || Fields.IsEnabled && (sourceIds.Length > 1 || item.MoveTo != null);
+        if (item.MoveTo != null && Source.SelectedIndex < 0) SourceHint.Text = "原目标不可用，请重新选择";
         Save.IsEnabled = Fields.IsEnabled || pending?.State == DispatchState.Queued;
         if (!workspace.Local) Save.Content = pending?.State == DispatchState.Queued ? "确认重试" : "核对并保存";
         Done.IsEnabled = workspace.Local || !newItem;
@@ -317,11 +386,26 @@ internal partial class AgendaWindow : Window
         Place.Text = data.Location ?? "";
         ReminderInfo.Text = ReminderText.Describe(data.ReminderMinutes, data.UnresolvedReminder);
         ReminderInfo.Visibility = ReminderInfo.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        Notes.Text = data.Notes ?? "";
+        bool outlook = !calendar && !workspace.Local;
+        Notes.IsReadOnly = outlook || !Fields.IsEnabled;
+        NoteArea.Visibility = outlook && (newItem || workspace.LoadTaskNotes == null) ? Visibility.Collapsed : Visibility.Visible;
+        NoteFrame.Visibility = outlook ? Visibility.Collapsed : Visibility.Visible;
+        ReadNotes.Visibility = outlook ? Visibility.Visible : Visibility.Collapsed;
+        ReadNotes.IsEnabled = true;
+        ReadNotes.Content = "查看 Outlook 备注";
+        Notes.Text = outlook ? "" : data.Notes ?? "";
         Done.IsChecked = data.Completed;
         HasDue.IsChecked = data.DueDate.HasValue;
         TaskReminder.Text = ReminderText.Task(data.RemindAt, data.UnresolvedReminder);
-        TaskReminder.Visibility = TaskReminder.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        TaskReminder.Visibility = data.UnresolvedReminder ? Visibility.Visible : Visibility.Collapsed;
+        HasAlarm.IsChecked = data.RemindAt.HasValue;
+        var alarm = data.RemindAt?.LocalDateTime;
+        AlarmDate.SelectedDate = alarm?.Date ?? data.DueDate?.ToDateTime(TimeOnly.MinValue) ?? filter ?? DateTime.Today;
+        AlarmClock.Text = alarm?.ToString(alarm.Value.Second == 0 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture) ?? "09:00";
+        Priority.SelectedIndex = data.Priority is { } priority ? (int)priority : -1;
+        var myDay = workspace.Queue.Item(item.ItemId)?.Value.Link?.Base.MyDay;
+        MyDay.Text = myDay == DateOnly.FromDateTime(DateTime.Today) ? "☀ 我的一天" :
+            myDay is { } day ? $"我的一天 {day:M/d}" : "";
         Due.SelectedDate = data.DueDate?.ToDateTime(TimeOnly.MinValue) ?? filter ?? DateTime.Today;
         if (data.When is { } w)
         {
@@ -344,13 +428,36 @@ internal partial class AgendaWindow : Window
         dirty = false;
         saveTimer.Stop();
         current = null;
+        if (Notes.IsReadOnly) Notes.Clear();
         Form.Visibility = Visibility.Collapsed;
         Empty.Visibility = Visibility.Visible;
     }
 
+    private async void ReadNotesClick(object sender, RoutedEventArgs e)
+    {
+        if (closed || current is not { ExpectedRevision: > 0 } item || workspace.LoadTaskNotes == null) return;
+        ReadNotes.IsEnabled = false;
+        try
+        {
+            var text = await workspace.LoadTaskNotes(item.ItemId, lifetime.Token);
+            if (closed || current?.ItemId != item.ItemId || !ReadNotes.IsVisible) return;
+            Notes.Text = text;
+            NoteFrame.Visibility = Visibility.Visible;
+            ReadNotes.Content = text.Length == 0 ? "无备注" : "只读";
+        }
+        catch (Exception)
+        {
+            if (!closed && current?.ItemId == item.ItemId)
+            {
+                ReadNotes.Content = "无法核对，重新读取";
+                ReadNotes.IsEnabled = true;
+            }
+        }
+    }
+
     private static DateTimeOffset Instant(DateTime? day, string clock)
     {
-        if (day == null || !TimeOnly.TryParseExact(clock.Trim(), ["H:mm", "HH:mm"], CultureInfo.InvariantCulture,
+        if (day == null || !TimeOnly.TryParseExact(clock.Trim(), ["H:mm", "HH:mm", "H:mm:ss", "HH:mm:ss"], CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var time))
             throw new FormatException("请填写有效的日期和时间，例如 09:30。");
         var local = DateOnly.FromDateTime(day.Value).ToDateTime(time);
@@ -362,9 +469,9 @@ internal partial class AgendaWindow : Window
     private ItemChange ReadForm()
     {
         var old = current!.Data;
-        var nextNotes = workspace.Local ? Notes.Text : Notes.Text.ReplaceLineEndings("\n");
+        var nextNotes = Notes.IsReadOnly ? "" : workspace.Local ? Notes.Text : Notes.Text.ReplaceLineEndings("\n");
         var data = old with { Title = Subject.Text == old.Title ? old.Title : Subject.Text.Trim(),
-            Notes = nextNotes == (old.Notes ?? "") ? old.Notes : string.IsNullOrWhiteSpace(nextNotes) ? null : nextNotes };
+            Notes = Notes.IsReadOnly || nextNotes == (old.Notes ?? "") ? old.Notes : string.IsNullOrWhiteSpace(nextNotes) ? null : nextNotes };
         if (data.When != null)
         {
             bool full = AllDay.IsChecked == true;
@@ -399,9 +506,13 @@ internal partial class AgendaWindow : Window
             if (HasDue.IsChecked == true && Due.SelectedDate == null) throw new FormatException("请选择截止日期。");
             if (Source.SelectedIndex < 0) throw new ChangeRejected("TARGET_REQUIRED");
             data = data with { SourceId = sourceIds[Source.SelectedIndex], Completed = Done.IsChecked == true,
-                DueDate = HasDue.IsChecked == true ? DateOnly.FromDateTime(Due.SelectedDate!.Value) : null };
+                DueDate = HasDue.IsChecked == true ? DateOnly.FromDateTime(Due.SelectedDate!.Value) : null,
+                RemindAt = HasAlarm.IsChecked == true ? Instant(AlarmDate.SelectedDate, AlarmClock.Text) : null,
+                Priority = Priority.SelectedIndex is >= 0 and <= 2 ? (TaskPriority)Priority.SelectedIndex : old.Priority };
         }
-        return current with { Data = data };
+        if (current.ExpectedRevision > 0 && data.SourceId != old.SourceId)
+            return current with { MoveTo = data.SourceId, Data = data with { SourceId = old.SourceId } };
+        return current with { Data = data, MoveTo = null };
     }
 
     private bool Protect(Action work)
@@ -446,7 +557,7 @@ internal partial class AgendaWindow : Window
     private bool Unchanged(ItemChange edit)
     {
         var row = workspace.Queue.Item(edit.ItemId);
-        if (row == null || row.Value.Deleted || row.Revision != edit.ExpectedRevision ||
+        if (edit.MoveTo != null || row == null || row.Value.Deleted || row.Revision != edit.ExpectedRevision ||
             row.Value.Data != edit.Data) return false;
         if (workspace.Queue.Drafts.Any(d => d.ItemId == edit.ItemId && d.RequestId == edit.RequestId))
         {
@@ -462,7 +573,9 @@ internal partial class AgendaWindow : Window
 
     private bool Confirm(ItemChange change)
     {
-        var preview = new ConfirmWindow(workspace.Provider, workspace.Name(change.Data.SourceId), change) { Owner = this };
+        string target = workspace.Name(change.Data.SourceId);
+        if (change.MoveTo is { } to) target += "  →  " + workspace.Name(to);
+        var preview = new ConfirmWindow(workspace.Provider, target, change) { Owner = this };
         return preview.ShowDialog() == true;
     }
 
@@ -496,7 +609,20 @@ internal partial class AgendaWindow : Window
             var result = await workspace.DeliverAsync(operation, lifetime.Token);
             if (closed) return;
             var id = operation.Change.ItemId;
-            if (result.State == DispatchState.Conflict && workspace.Queue.Item(id)?.Value.Link?.Observed is { Editable: true })
+            if (operation.Change.MoveTo != null)
+            {
+                SelectItem(id.ToString("N"));
+                Message.Text = result.State switch
+                {
+                    DispatchState.Confirmed when workspace.Queue.Drafts.Any(d => d.ItemId == id) =>
+                        "已移动。其他修改仍在草稿中，请核对后保存。",
+                    DispatchState.Confirmed => "已移动并核对原位置和新位置。",
+                    DispatchState.Failed => "未能移动，请重新核对来源、权限和服务器支持情况。已保留草稿。",
+                    _ => "移动结果待核对。请检查原位置和目标位置，可能同时保留两份，请勿重复移动。"
+                };
+                Protect(backup);
+            }
+            else if (result.State == DispatchState.Conflict && workspace.Queue.Item(id)?.Value.Link?.Observed is { Editable: true })
             {
                 LoadForm(workspace.ReopenConflict(result));
                 Message.Text = "版本冲突。已保留草稿，再次保存时可核对差异。";
@@ -586,6 +712,8 @@ internal partial class AgendaWindow : Window
             }
             return;
         }
+        if (change.MoveTo is { } dest && !workspace.Destinations(change).Contains(dest))
+            throw new ChangeRejected("TARGET_REQUIRED");
         if (!workspace.Local && !confirm(change))
         {
             if (FlushChanges()) Message.Text = "已取消写入，修改保留在本机。";
@@ -598,7 +726,69 @@ internal partial class AgendaWindow : Window
         if (workspace.Local) Message.Text = review == null ? "已保存到本机演示区。" : "已合并并保存到本机演示区。";
     }
 
-    private void DeleteClick(object sender, RoutedEventArgs e) => Protect(() =>
+    private async void DeleteClick(object sender, RoutedEventArgs e)
+    {
+        if (Busy || !FlushChanges() || current is not { ExpectedRevision: > 0 } edit) return;
+        if (workspace.Queue.Drafts.Any(d => d.ItemId == edit.ItemId))
+        {
+            Message.Text = "请先保存或放弃这条记录的草稿。";
+            return;
+        }
+        if (workspace.Local) { DeleteDemo(); return; }
+        if (!workspace.Deletable.Contains(edit.Data.SourceId) || !workspace.CanEdit(edit)) return;
+        var deletion = edit with { Delete = true, StrictVersion = true, RequestId = Guid.NewGuid() };
+        if (!confirm(deletion) || closed) return;
+        Busy = true;
+        Commands.IsEnabled = EditorBody.IsEnabled = false;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        deleteDelay = stop;
+        try
+        {
+            Message.Text = "确认删除后，关闭窗口或点撤销可取消本次删除。";
+            Undo.Visibility = Visibility.Visible;
+            for (int i = 10; i > 0; i--)
+            {
+                Undo.Content = $"撤销删除（{i} 秒）";
+                await Task.Delay(1000, stop.Token);
+            }
+            stop.Token.ThrowIfCancellationRequested();
+            if (closed || !IsVisible) return;
+            Undo.Visibility = Visibility.Collapsed;
+            deleteDelay = null;
+            Message.Text = "正在核对原件并删除…";
+            var result = await workspace.DeleteVerifiedAsync(deletion, lifetime.Token);
+            if (closed) return;
+            ClearForm();
+            RefreshList();
+            Message.Text = result.State switch
+            {
+                DispatchState.Confirmed => "已核对原位置，记录已删除。",
+                DispatchState.NeedsReview => "删除结果待核对，请勿重复删除。",
+                _ => "未能删除，请重新核对原记录和权限。"
+            };
+            Protect(backup);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            if (!closed) Message.Text = "已撤销，未发送删除请求。";
+        }
+        catch (Exception)
+        {
+            if (!closed) Message.Text = "请重新核对原记录和删除状态。";
+        }
+        finally
+        {
+            deleteDelay = null;
+            Busy = false;
+            if (!closed)
+            {
+                Undo.Visibility = Visibility.Collapsed;
+                Commands.IsEnabled = EditorBody.IsEnabled = true;
+            }
+        }
+    }
+
+    private void DeleteDemo() => Protect(() =>
     {
         if (!workspace.Local || current == null || current.ExpectedRevision == 0) return;
         if (MessageBox.Show(this, "从演示区删除这条记录？10 秒内可以撤销。", "删除记录",
@@ -625,6 +815,7 @@ internal partial class AgendaWindow : Window
 
     private void UndoClick(object sender, RoutedEventArgs e) => Protect(() =>
     {
+        if (deleteDelay != null) { deleteDelay.Cancel(); return; }
         if (undoId == null) return;
         workspace.Undo(undoId.Value, DateTimeOffset.UtcNow);
         RefreshList();

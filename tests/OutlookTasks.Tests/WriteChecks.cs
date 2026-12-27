@@ -10,7 +10,7 @@ internal static class WriteChecks
         using var reader = new OutlookTaskReader(server.Connect);
         var folder = server.Selection;
         var source = new SourceBinding(Guid.NewGuid().ToString("N"), SourceKind.Outlook, folder.Identity, "Tasks");
-        var data = new ItemData(source.Id, "sample");
+        var data = new ItemData(source.Id, "sample", Priority: TaskPriority.Normal);
         DeliveryAttempt Attempt(ItemData value, RemoteItem? previous = null, bool delete = false)
         {
             var change = new ItemChange(Guid.NewGuid(), Guid.NewGuid(), previous == null ? 0 : 1,
@@ -19,12 +19,54 @@ internal static class WriteChecks
                 previous);
         }
         Task<DeliveryReceipt> Write(DeliveryAttempt attempt) => reader.SaveAsync(folder, attempt);
+        var tests = new TaskServer();
+        using (var isolated = new OutlookTaskReader(tests.Connect))
+        {
+            var day = new DateOnly(2031, 1, 4);
+            var alarm = new DateTimeOffset(2031, 1, 3, 8, 45, 17, TimeSpan.FromHours(8));
+            var timed = data with { DueDate = day, RemindAt = alarm, Priority = TaskPriority.High };
+            Task<DeliveryReceipt> Save(ItemData value, RemoteItem? item = null) =>
+                isolated.SaveAsync(tests.Selection, Attempt(value, item));
+            var added = await Save(timed);
+            check(added is { Result: Delivery.Verified, Item.Data.Priority: TaskPriority.High } &&
+                tests.Item!.Alarm == alarm.LocalDateTime && tests.Item.Importance == 2 &&
+                tests.Item.DueDate == new DateTime(2031, 1, 4), "Separate due, alarm and importance");
+            tests.Item!.MyDay = new DateTime(2031, 1, 2);
+            var entry = (await isolated.ReadForSyncAsync(tests.Selection)).ForSync(source).Single();
+            check(entry.MyDay == new DateOnly(2031, 1, 2) && entry.Data == timed && tests.Item.BodyReads == 0,
+                "My Day is not a due date, priority or reminder");
+            check(await isolated.ReadTaskNotesAsync(tests.Selection, entry, default) == "Fixture task notes" &&
+                tests.Item.BodyReads == 1, "Read notes only for one matching task");
+            var done = await Save(timed with { Completed = true, Title = "finished" }, entry);
+            check(done.Item?.MyDay == entry.MyDay && done.Item?.Data.RemindAt == alarm &&
+                tests.Item.BodyReads == 1 && tests.Item.Importance == 2, "Completion preserves schedule, notes and My Day");
+            var restored = await Save(timed with { DueDate = null, Priority = TaskPriority.Low }, done.Item);
+            check(restored.Item?.Data.DueDate == null && tests.Item.DueDate.Year == 4501 &&
+                tests.Item.ReminderSet && !tests.Item.Complete && tests.Item.Importance == 0,
+                "Clear only due date, reopen and set low priority");
+            var reset = await Save(data, restored.Item);
+            check(reset.Result == Delivery.Verified && !tests.Item.ReminderSet && tests.Item.MyDay != null,
+                "Disabling an alarm ignores stale ReminderTime and keeps My Day");
+            check((await Save(data with { RemindAt = alarm.AddTicks(1) }, reset.Item)).Result == Delivery.Conflict,
+                "No silent sub-second truncation");
+            var second = new TaskServer("second", "Other");
+            tests.Siblings = [second];
+            var dest = new SourceBinding("second", SourceKind.Outlook, second.Selection.Identity, second.Folder.Name);
+            var move = Attempt(data, reset.Item);
+            move = move with { Destination = dest, Operation = move.Operation with
+                { Change = move.Operation.Change with { MoveTo = dest.Id, StrictVersion = true } } };
+            check((await isolated.SaveAsync(tests.Selection, move)).Result == Delivery.Conflict && tests.Item != null,
+                "Cannot move without the selected destination");
+            var moved = await isolated.SaveAsync(tests.Selection, move, destination: second.Selection);
+            check(moved.Result == Delivery.Verified && moved.Item?.Data.SourceId == dest.Id &&
+                tests.Item == null && second.Item?.MyDay != null, "Move keeps original fields and verifies the destination");
+        }
         var create = Attempt(data);
         check((await Write(create with { Target = source with { Identity = "other" } })).Result == Delivery.Conflict,
             "Pin source before asking for COM");
         check((await Write(Attempt(data with { Notes = "unverified" }))).Result == Delivery.Conflict &&
             (await Write(Attempt(data with { Completed = true }))).Result == Delivery.Conflict &&
-            (await Write(Attempt(data with { DueDate = new(2031, 10, 1) }))).Result == Delivery.Conflict &&
+            (await Write(Attempt(data with { DueDate = new(4501, 1, 1) }))).Result == Delivery.Conflict &&
             server.Added == 0, "No unsupported fields or pre-completed creations");
         server.Mode = 400;
         check((await Write(create)).Result == Delivery.NotSent && server.Added == 0, "Never write offline");
@@ -62,7 +104,7 @@ internal static class WriteChecks
         check((await Write(update)).Result == Delivery.Conflict, "Recurring task");
         server.Item.IsRecurring = false;
         server.Item.ReminderSet = true;
-        check((await Write(update)).Result == Delivery.Conflict, "Task with alarm");
+        check((await Write(update)).Result == Delivery.Conflict, "Task with unreadable alarm");
         server.Item.ReminderSet = false;
         server.Item.Parent = new TaskServer.TaskFolder(server, "moved");
         check((await Write(update)).Result == Delivery.Conflict, "Moved task");

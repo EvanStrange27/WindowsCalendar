@@ -42,7 +42,8 @@ internal static class ScopeFixture
         book.DisplaySubscriptions([new("feed", "Private subscription", start, start.AddHours(1),
             "ics:fixture", "Feed")], day, day.AddDays(2), now, false);
         book.DisplayOutlookSnapshot("Tasks", [
-            new("todo", "Fixture task", day, RemindAt: start.AddDays(-1), SourceId: "tasks"),
+            new("todo", "Fixture task", day, RemindAt: start.AddDays(-1), SourceId: "tasks", Priority: TaskPriority.High,
+                MyDay: day.AddDays(-2)),
             new("uncertain", "Unknown time", null, SourceId: "tasks", UnresolvedReminder: true),
             new("disabled", "Disabled reminder", null, SourceId: "tasks"),
             new("sibling", "Other task", day, SourceId: "other")]);
@@ -271,7 +272,7 @@ internal static class ScopeFixture
             }
             if (step == "off")
             {
-                if (server.Added != 1 || server.Saves != 3 || fake.PutCount != 2 || peer.PutCount != 1 ||
+                if (server.Added != 1 || server.Saves != 4 || fake.PutCount != 2 || peer.PutCount != 1 ||
                     !peer.Stored!.Contains("SUMMARY:Peer edit") || !fake.Stored!.Contains("SUMMARY:Scoped event"))
                     throw new InvalidOperationException("Incorrect synthetic operation count");
                 var dialog = new AccessWindow(owner.Permissions);

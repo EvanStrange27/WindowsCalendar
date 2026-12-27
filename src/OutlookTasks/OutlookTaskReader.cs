@@ -37,15 +37,25 @@ public sealed class OutlookTaskReader : IDisposable
     public Task<OutlookSnapshot> ReadForSyncAsync(OutlookTaskFolder folder, CancellationToken cancellationToken = default) =>
         QueryAsync(folder ?? throw new ArgumentNullException(nameof(folder)), cancellationToken, true);
 
+    // Only a user opening one specific task may request its plain-text notes.
+    public async Task<string> ReadTaskNotesAsync(OutlookTaskFolder folder, RemoteItem original,
+        CancellationToken cancellationToken)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stopping.Token);
+        var dispatcher = await _ready.Task.ConfigureAwait(false);
+        return await dispatcher.InvokeAsync(() => OutlookWrite.ReadNotes(_connect, folder, original),
+            DispatcherPriority.Normal, linked.Token).Task.ConfigureAwait(false);
+    }
+
     public async Task<DeliveryReceipt> SaveAsync(OutlookTaskFolder folder, DeliveryAttempt attempt,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, OutlookTaskFolder? destination = null)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _stopping.Token);
         var dispatcher = await _ready.Task.ConfigureAwait(false);
         // Never run the read-side retry loop for a write. Cancellation cannot retract an ongoing Save.
         try
         {
-            return await dispatcher.InvokeAsync(() => OutlookWrite.Run(_connect, folder, attempt, linked.Token),
+            return await dispatcher.InvokeAsync(() => OutlookWrite.Run(_connect, folder, attempt, linked.Token, destination),
                 DispatcherPriority.Normal, linked.Token).Task.ConfigureAwait(false);
         }
         catch (OperationCanceledException) { return new(Delivery.NotSent); }

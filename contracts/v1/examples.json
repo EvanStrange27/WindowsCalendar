@@ -119,7 +119,7 @@
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"task","id":"tsk_alert","version":"v1","sourceId":"list_demo","title":"提醒日和截止日不同",
-        "writable":false,"completed":false,"dueDate":"2031-06-12","remindAt":"2031-06-11T08:45:00+08:00"}
+        "writable":true,"priority":"high","myDay":"2031-06-09","completed":false,"dueDate":"2031-06-12","remindAt":"2031-06-11T08:45:00+08:00"}
     },
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
@@ -387,6 +387,11 @@
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:15+08:00","stale":false,
       "data":{"kind":"change","requestId":"ef0c9729-472a-40d6-ae0e-2ae14f79497b","state":"outlookDeleted","version":"v3"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"task","priority":"urgent","id":"tsk_invalid_priority","version":"v1","sourceId":"list_demo","title":"未知优先级",
+        "writable":false,"completed":false}
     },
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,

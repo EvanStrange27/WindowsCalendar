@@ -111,8 +111,8 @@ internal static class MultiListChecks
             check(second.Added == 1 && second.Item?.Subject == "second" && first.Added == 0 &&
                 book.Tasks.Count == 2 && owner.TaskToggleTargets().Count == 2, "Add only to the chosen list");
             editor.Open(new(original.Id));
-            check(!editor.Source.IsEnabled && editor.Source.SelectedItem as string == "Tasks",
-                "Lock an existing task to its original non-default list");
+            check(editor.Source.IsEnabled && editor.Source.SelectedItem as string == "Tasks",
+                "A task defaults to its original list and can move to another verified folder");
             editor.Subject.Text = "revised first";
             editor.Done.IsChecked = true;
             Click(editor.Save);

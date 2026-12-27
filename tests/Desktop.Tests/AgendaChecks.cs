@@ -164,7 +164,11 @@ internal static class AgendaChecks
             window.FlushChanges();
             window.Place.Text = "Room 1";
             check(window.FlushChanges() && model.Queue.Drafts.Count == 0, "Discard reverted autosave");
-            check(!window.Source.IsEnabled && window.Delete.Visibility == Visibility.Visible, "Lock source on existing item");
+            check(window.Source.IsEnabled && window.Delete.Visibility == Visibility.Visible, "Existing event allows a move");
+            window.Source.SelectedIndex = 1 - window.Source.SelectedIndex;
+            Click(window.Save);
+            check(book.Events.Single(e => e.Id == created).SourceId != added.SourceId && book.Events.Count == 7,
+                "Demo move keeps a single event with the same id");
             window.AllDay.IsChecked = true;
             window.EndDate.SelectedDate = day.AddDays(2);
             Click(window.Save);

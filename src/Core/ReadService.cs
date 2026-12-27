@@ -260,6 +260,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             ["title"] = Title(task.Title), ["completed"] = task.Completed, ["dueDate"] = task.DueDate,
             ["writable"] = CanModify(task.Id)
         };
+        if (task.MyDay is { } day) data["myDay"] = day;
+        if (task.Priority is { } priority) data["priority"] = priority.ToString().ToLowerInvariant();
         if (!task.UnresolvedReminder) data["remindAt"] = task.RemindAt;
         if (includeNotes) data["notes"] = Detail(task.Notes, 4096);
         return data;

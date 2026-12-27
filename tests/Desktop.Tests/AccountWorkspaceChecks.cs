@@ -11,6 +11,7 @@ internal static class AccountWorkspaceChecks
 {
     internal static void Run(Action<bool, string> check)
     {
+        CheckToday(check);
         var folder = Directory.CreateTempSubdirectory("WindowsCalendar-Account-");
         try
         {
@@ -254,13 +255,38 @@ internal static class AccountWorkspaceChecks
             "Closing a hidden picker during discovery cancels restoration without losing the binding");
     }
 
+    private static void CheckToday(Action<bool, string> check)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var alarm = new DateTimeOffset(DateTime.Today.AddMinutes(10)).ToOffset(TimeSpan.FromHours(-12));
+        var book = new CalendarBook(false, today);
+        book.DisplayOutlookSnapshot("Combined", [
+            new("day", "Explicit", today.AddDays(1), MyDay: today, SourceId: "a"),
+            new("due", "Deadline", today, SourceId: "b"),
+            new("alarm", "Alarm", null, RemindAt: alarm, SourceId: "b"),
+            new("all", "All three", today, RemindAt: alarm, MyDay: today, SourceId: "a"),
+            new("done", "Done", today, Completed: true, SourceId: "a"),
+            new("past", "Old", today.AddDays(-1), MyDay: today.AddDays(-1), SourceId: "a"),
+            new("unknown", "Unknown", null, UnresolvedReminder: true, SourceId: "b")],
+            lists: new() { ["a"] = "First", ["b"] = "Second" });
+        var card = new TaskCard(book, new PanelState(), () => { });
+        int Count() => card.Rows.Children.OfType<DockPanel>().Count();
+        check(Count() == 6 && card.TodayFilter.IsChecked != true, "Default view unchanged");
+        card.TodayFilter.IsChecked = true;
+        check(Count() == 4 && card.Caption.Text == "待办 4", "Union across lists with local-day time and no duplicates");
+        card.Completed.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(Count() == 5 && card.Caption.Text == "待办 4", "Completed visibility remains independent of My Day");
+        card.TodayFilter.IsChecked = false;
+        check(Count() == 7 && book.Tasks.Count == 7, "Local view never changes the source");
+    }
+
     private static void CheckReminder(string path, Action<bool, string> check)
     {
         var server = new TaskServer();
         var alert = new TaskServer.TaskObject(server)
         {
             ReminderSet = true, Alarm = new DateTime(2031, 7, 10, 8, 45, 0),
-            DueDate = new DateTime(2031, 7, 11), Subject = "Fixture"
+            DueDate = new DateTime(2031, 7, 11), Subject = "Fixture", Importance = 2, MyDay = DateTime.Today
         };
         alert.Save();
         using var reader = new OutlookTaskReader(server.Connect);
@@ -268,7 +294,8 @@ internal static class AccountWorkspaceChecks
         using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
         var target = server.Selection;
         owner.ReadOutlook(target, reader.ReadAsync(target).GetAwaiter().GetResult(), false);
-        check(!File.Exists(path) && book.Tasks.Single().RemindAt?.LocalDateTime == alert.Alarm,
+        check(!File.Exists(path) && book.Tasks.Single().RemindAt?.LocalDateTime == alert.Alarm &&
+            book.Tasks.Single().Priority == TaskPriority.High && book.Tasks.Single().MyDay == DateOnly.FromDateTime(DateTime.Today),
             "Reminder time visible in memory without storing an account");
         void Read(bool unresolved)
         {
@@ -277,9 +304,10 @@ internal static class AccountWorkspaceChecks
             var editor = owner.OutlookEditor(reader, target, () => true, () => { });
             var form = new AgendaWindow(editor, owner.Backup);
             form.Open(new(task.Id));
-            check(task.UnresolvedReminder == unresolved && !form.Fields.IsEnabled && !form.Save.IsEnabled &&
+            check(task.UnresolvedReminder == unresolved && form.Fields.IsEnabled != unresolved && form.Save.IsEnabled != unresolved &&
+                form.Priority.SelectedIndex == 2 && form.MyDay.Text.Contains("我的一天") && alert.BodyReads == 0 &&
                 form.Due.SelectedDate == alert.DueDate && form.TaskReminder.Text.Contains(unresolved ? "核对" : "08:45") &&
-                server.Saves == 1, "Read-only task form shows an independent reminder and deadline");
+                server.Saves == 1, "Only an unreadable reminder blocks editing. No background notes read");
             form.Close();
         }
         Read(false);
@@ -320,14 +348,22 @@ internal static class AccountWorkspaceChecks
         }
         window.Open(new(NewTask: true));
         check(window.NewEvent.Visibility == Visibility.Collapsed && !window.Done.IsEnabled &&
-            !window.HasDue.IsEnabled && !window.Notes.IsEnabled, "Only verified fields enabled");
+            window.HasDue.IsEnabled && window.HasAlarm.IsEnabled && window.Notes.IsReadOnly, "Ordinary task fields enabled");
         window.Subject.Text = "offline fixture";
+        window.HasDue.IsChecked = true;
+        window.Due.SelectedDate = new DateTime(2031, 10, 5);
+        window.HasAlarm.IsChecked = true;
+        window.AlarmDate.SelectedDate = new DateTime(2031, 10, 4);
+        window.AlarmClock.Text = "08:47:09";
+        window.Priority.SelectedIndex = 2;
         Click(window.Save);
         check(server.Saves == 0 && session.Queue.Drafts.Count == 1, "Rejected local confirmation keeps draft");
         confirm = true;
         Click(window.Save);
         check(server.Saves == 1 && server.Added == 1 && window.Message.Text.Contains("已写入 Outlook") &&
             session.Queue.Outstanding.Count == 0 && book.Tasks.Count == 1, "Confirm then read back original");
+        check(server.Item?.DueDate.Day == 5 && server.Item.Alarm == new DateTime(2031, 10, 4, 8, 47, 9) &&
+            server.Item.Importance == 2 && server.Item.BodyReads == 0, "Dated WPF task and independent alarm round trip");
         check(book.TasksReadAt == scanned, "Saving a task must not advance the last complete Outlook scan");
         check(pendingShown && !settings.LastRead.Text.Contains("待处理"),
             "A pending change clears after a verified response");
@@ -339,6 +375,13 @@ internal static class AccountWorkspaceChecks
         Click(card.Add);
         check(edit?.NewTask == true && server.Saves == 1, "Task add requests a draft only");
         var row = card.Rows.Children.OfType<DockPanel>().Single();
+        var actions = row.ContextMenu.Items.OfType<MenuItem>().ToArray();
+        check(actions.Any(a => (string)a.Header == "详细信息") && actions.Any(a => (string)a.Header == "删除…"),
+            "Item menu includes details and a guarded delete");
+        var high = actions.Single(a => (string)a.Header == "优先级").Items.OfType<MenuItem>().First();
+        high.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        check(edit is { Command: ItemCommand.Priority, Priority: TaskPriority.High } && server.Saves == 1,
+            "Right-click action prepares an edit without submitting");
         Click(row.Children.OfType<Button>().Single());
         check(edit?.Id == id && edit.Completed == null, "Panel task label carries the original item ID");
         var toggle = row.Children.OfType<CheckBox>().Single();
@@ -352,6 +395,8 @@ internal static class AccountWorkspaceChecks
         Click(window.Save);
         check(book.Tasks.Single().Completed && server.Item!.Complete && server.Added == 1 &&
             window.Delete.Visibility == Visibility.Collapsed, "Complete original without a delete action");
+        card.Render();
+        check(Equals(card.Completed.Content, "显示已完成"), "Completion filter has no count");
         state.Privacy = true;
         card.Render();
         check(card.Add.Visibility == Visibility.Collapsed && !card.Rows.Children.OfType<DockPanel>().Any(),
@@ -384,11 +429,11 @@ internal static class AccountWorkspaceChecks
             !settings.LastRead.Text.Contains("lost response"), "Uncertain changes have a separate, redacted count");
         state.Paused = false;
         card.Render();
-        check(card.Origin.Text.Contains("待核对 1") && card.Origin.Text.Contains($"{book.TasksReadAt:M/d HH:mm}"),
+        check(card.Caption.ToolTip is string status && status.Contains("待核对 1") && status.Contains($"{book.TasksReadAt:M/d HH:mm}"),
             "Task header retains the last scan and highlights uncertainty");
         state.Privacy = true;
         card.Render();
-        check(!card.Origin.Text.Contains("待核对") && !card.Origin.ToolTip.ToString()!.Contains("待核对"),
+        check(card.TodayFilter.Visibility == Visibility.Collapsed && !card.Caption.ToolTip.ToString()!.Contains("待核对"),
             "No task counts remain on the private card or in its tooltip");
         view.Privacy = true;
         settings.Sync();

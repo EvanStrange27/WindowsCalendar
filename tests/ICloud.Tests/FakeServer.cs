@@ -15,6 +15,11 @@ internal sealed class FakeServer : HttpMessageHandler
     internal bool Conflict { get; set; }
     internal int Sent;
     internal int PutCount;
+    internal int MoveCount;
+    internal HttpStatusCode? RefuseMove { get; set; }
+    internal bool AlterCopy { get; set; }
+    private Uri? copyAddress;
+    private string? copyBody;
     internal int DeleteCount;
     internal int DeletionReads;
     private Uri? deleted;
@@ -148,6 +153,33 @@ internal sealed class FakeServer : HttpMessageHandler
         {
             case "PROPFIND": return Discover(uri.AbsolutePath);
             case "REPORT": return Report(uri.AbsolutePath, XElement.Parse(await request.Content!.ReadAsStringAsync(ct)));
+            case "MOVE":
+                MoveCount++;
+                var destination = new Uri(request.Headers.GetValues("Destination").Single());
+                if (uri != Address || request.Headers.IfMatch.Single().ToString() != Tag ||
+                    request.Headers.GetValues("Overwrite").Single() != "F" || request.Content != null ||
+                    !destination.AbsolutePath.StartsWith(Home + (uri.AbsolutePath.Contains("/work/") ? "private/" : "work/")))
+                    throw new InvalidOperationException("Unexpected move");
+                if (RefuseMove.HasValue) return new HttpResponseMessage(RefuseMove.Value);
+                deleted = Address;
+                Address = destination;
+                Tag = "\"moved\"";
+                if (LoseResponse) throw new TaskCanceledException("Simulated move response loss");
+                return new HttpResponseMessage(HttpStatusCode.Created);
+            case "PUT" when MoveCount > 0 && uri.AbsolutePath.Contains("/wcal-move-"):
+                PutCount++;
+                if (uri == Address || copyAddress != null || request.Headers.IfNoneMatch.Single().Tag != "*")
+                    throw new InvalidOperationException("Unsafe copy");
+                copyAddress = uri;
+                copyBody = await request.Content!.ReadAsStringAsync(ct);
+                if (copyBody != Stored) throw new InvalidOperationException("Lossy copy");
+                if (AlterCopy) copyBody = copyBody.Replace("END:VEVENT", "X-FIELD:changed\r\nEND:VEVENT");
+                return new HttpResponseMessage(HttpStatusCode.Created);
+            case "GET" when uri == copyAddress:
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(copyBody!), Headers = { ETag = EntityTagHeaderValue.Parse("\"copy\"") }
+                };
             case "GET" when uri == Address:
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
@@ -163,6 +195,8 @@ internal sealed class FakeServer : HttpMessageHandler
                     request.Headers.GetValues("Schedule-Reply").Single() != "F")
                     throw new InvalidOperationException("Unexpected resource or unsafe deletion");
                 if (Conflict) return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+                if (copyAddress != null && request.Headers.GetValues("If").Single() != $"<{copyAddress.AbsoluteUri}> ([\"copy\"])")
+                    throw new InvalidOperationException("Missing destination condition");
                 deleted = Address;
                 Address = null;
                 Stored = null;

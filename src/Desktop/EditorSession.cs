@@ -19,6 +19,16 @@ internal sealed class EditorSession
     internal string? TaskList { get; }
     internal string[] TaskLists => targets.Values.Where(t => t.Kind == SourceKind.Outlook).Select(t => t.Id).ToArray();
     internal IReadOnlyDictionary<string, string>? DisplayNames { get; init; }
+    internal Func<Guid, CancellationToken, Task<string>>? LoadTaskNotes { get; init; }
+    internal IReadOnlyDictionary<string, string[]> MoveTargets { get; init; } = new Dictionary<string, string[]>();
+    internal string[] Deletable { get; init; } = [];
+    internal string[] Destinations(ItemChange item)
+    {
+        string origin = item.Data.SourceId;
+        if (!CanEdit(item) || item.ExpectedRevision == 0) return [origin];
+        if (Local && item.Data.When != null) return WritableCalendars;
+        return [origin, .. MoveTargets.GetValueOrDefault(origin) ?? []];
+    }
     internal string[] WritableCalendars { get; init; } = [];
     internal string Provider => Local ? "离线演示" : TaskLists.Length > 0 ? "Outlook" : "iCloud";
     internal string Name(string id) => targets.TryGetValue(id, out var value) ? DisplayNames?.GetValueOrDefault(id) ?? value.Name :
@@ -84,9 +94,20 @@ internal sealed class EditorSession
         bool task = targets[edit.Data.SourceId].Kind == SourceKind.Outlook;
         if (edit.Delete || (edit.Data.When == null) != task)
             throw new ChangeRejected("FORBIDDEN");
-        if (task && (edit.Data is not { Notes: null, DueDate: null, RemindAt: null } ||
-            edit.Data.Title.Length > 255 || edit.ExpectedRevision == 0 && edit.Data.Completed))
-            throw new ChangeRejected("INVALID_INPUT");
+        if (task)
+        {
+            if (edit.ExpectedRevision == 0 && edit.Data.Priority == null)
+                edit = edit with { Data = edit.Data with { Priority = TaskPriority.Normal } };
+            edit.Data.ValidateOutlook();
+            if (edit.ExpectedRevision == 0 && edit.Data.Completed) throw new ChangeRejected("INVALID_INPUT");
+        }
+        if (edit.MoveTo is { } to)
+        {
+            if (!Destinations(edit).Contains(to)) throw new ChangeRejected("FORBIDDEN");
+            var move = Queue.BeginMove(targets[edit.Data.SourceId], targets[to], edit, now);
+            changed();
+            return move;
+        }
         var op = Queue.Submit(edit, now);
         changed();
         return op;
@@ -103,6 +124,15 @@ internal sealed class EditorSession
         if (send == null || !active() || ct.IsCancellationRequested ||
             !targets.TryGetValue(operation.Change.Data.SourceId, out var target))
             throw new ChangeRejected("FORBIDDEN");
+        if (operation.Change.MoveTo is { } to)
+        {
+            if (!targets.TryGetValue(to, out var destination) || !Queue.IsCurrent(target) || !Queue.IsCurrent(destination) ||
+                !MoveTargets.TryGetValue(target.Id, out var valid) || !valid.Contains(to) ||
+                Queue.Find(operation.Change.RequestId) != operation || operation.State != DispatchState.Sending ||
+                Queue.Item(operation.Change.ItemId) is not { Value.Link.Base: { } original } row ||
+                row.Revision != operation.Change.ExpectedRevision) throw new ChangeRejected("CONFLICT");
+            return await SendAsync(new(target, operation, original, destination), ct);
+        }
         var attempt = Queue.BeginDelivery(target, operation.Change.RequestId, DateTimeOffset.UtcNow);
         if (attempt == null) return Queue.Find(operation.Change.RequestId) ?? throw new ChangeRejected("CONFLICT");
         return await SendAsync(attempt, ct);
@@ -120,7 +150,8 @@ internal sealed class EditorSession
         DeliveryReceipt result;
         try { result = await send!(attempt, ct); }
         catch (Exception) { result = new(Delivery.Uncertain); }
-        var final = Queue.FinishDelivery(attempt, result, DateTimeOffset.UtcNow);
+        var final = attempt.Destination == null ? Queue.FinishDelivery(attempt, result, DateTimeOffset.UtcNow) :
+            Queue.FinishMove(attempt, result);
         if (active()) changed();
         return final;
     }

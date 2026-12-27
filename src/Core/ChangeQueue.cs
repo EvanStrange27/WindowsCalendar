@@ -10,13 +10,29 @@ public sealed record EventSpan(DateTimeOffset Start, DateTimeOffset End, string 
 
 public sealed record ItemData(string SourceId, string Title, string? Notes = null,
     DateOnly? DueDate = null, bool Completed = false, DateTimeOffset? RemindAt = null,
-    EventSpan? When = null, string? Location = null, int? ReminderMinutes = null, bool UnresolvedReminder = false)
+    EventSpan? When = null, string? Location = null, int? ReminderMinutes = null, bool UnresolvedReminder = false,
+    TaskPriority? Priority = null)
 {
+    // Outlook stores a date and a separate, zone-less local clock. Validate before preview
+    // and again at delivery, including after a local time zone change.
+    public void ValidateOutlook()
+    {
+        Validate();
+        if (When != null || Notes != null || UnresolvedReminder || Title.Length > 255 ||
+            DueDate is { Year: < 1601 or > 4500 }) throw new ChangeRejected("INVALID_INPUT");
+        if (RemindAt is not { } instant) return;
+        var wall = DateTime.SpecifyKind(instant.LocalDateTime, DateTimeKind.Unspecified);
+        if (wall.Year is < 1601 or > 4500 || wall.Ticks % TimeSpan.TicksPerSecond != 0 ||
+            TimeZoneInfo.Local.IsInvalidTime(wall) || TimeZoneInfo.Local.IsAmbiguousTime(wall))
+            throw new ChangeRejected("INVALID_INPUT");
+    }
+
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(SourceId) || string.IsNullOrWhiteSpace(Title) || Title.Length > 256 ||
             Title.Any(char.IsControl) || Notes?.Length > 4096 || Location?.Length > 256 ||
             Location?.Any(char.IsControl) == true || ReminderMinutes is < 0 or > 40320 ||
+            Priority != null && (!Enum.IsDefined(Priority.Value) || When != null) ||
             UnresolvedReminder && (ReminderMinutes.HasValue || RemindAt.HasValue))
             throw new ChangeRejected("INVALID_INPUT");
         if (When is null)
@@ -38,7 +54,7 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
 }
 
 public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
-    bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false);
+    bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false, string? MoveTo = null);
 public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
 public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null);
 public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly, Failed }
@@ -214,6 +230,7 @@ public sealed partial class ChangeQueue
 
     public Operation Submit(ItemChange change, DateTimeOffset now, bool localOnly = false)
     {
+        if (change.MoveTo != null && !localOnly) throw new ChangeRejected("TARGET_REQUIRED");
         if (Find(change.RequestId) is { } previous)
             return previous.Change == change ? previous : throw new ChangeRejected("IDEMPOTENCY_MISMATCH");
         if (change.RequestId == Guid.Empty || change.ItemId == Guid.Empty || change.ExpectedRevision < 0)
@@ -225,7 +242,16 @@ public sealed partial class ChangeQueue
         if (before?.Value.Data is { } old && (old.SourceId != change.Data.SourceId ||
             (old.When == null) != (change.Data.When == null))) throw new ChangeRejected("TARGET_REQUIRED");
         if (change.Delete && before?.Value.Data != change.Data) throw new ChangeRejected("INVALID_INPUT");
-        var item = new LocalItem(change.Data, change.Delete, before?.Value.Link);
+        var data = change.Data;
+        if (change.MoveTo is { } destination)
+        {
+            if (change.Delete || before is not { Value.Link: null } || data.When == null ||
+                data.SourceId is not (DemoWorkspace.Work or DemoWorkspace.Life) ||
+                destination is not (DemoWorkspace.Work or DemoWorkspace.Life) || destination == data.SourceId)
+                throw new ChangeRejected("TARGET_REQUIRED");
+            data = data with { SourceId = destination };
+        }
+        var item = new LocalItem(data, change.Delete, before?.Value.Link);
         var op = new Operation(Guid.NewGuid(), change, localOnly ? DispatchState.LocalOnly : DispatchState.Queued,
             change.Delete ? now.AddSeconds(10) : now);
         List<StoreEdit> edits = [

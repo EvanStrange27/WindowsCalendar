@@ -29,7 +29,7 @@ _这是一份可以直接转交的操作约定。先从状态中检查当前模�
 | 明天有哪些安排和待办 | `system_status` → `agenda_list` | 取本机时区，将明天到后天作为左闭右开区间。提醒用户缓存是否过期 |
 | 明天下午三点安排半小时讨论 | `source_list` → `event_list` → `event_create` | 说明可能的重叠，预览目标日历、时区与起止。不能把讨论自动变成邀请 |
 | 把下午的评审推迟半小时 | `event_list` → `event_get` → `event_update` | 保留原时长、未修改字段和原日历。重复实例不可安全修改就停止 |
-| 周五前归还样书 | `source_list` → 核对能力 → `task_create` | 截止日和提醒时刻分开。账户模式暂不允许写入日期，不得擅自改为无日期任务 |
+| 周五前归还样书 | `source_list` → 核对能力 → `task_create` | 截止日和提醒时刻分开。仅在明确要求提醒时提供带偏移的提醒时间，使用最新版本修改 |
 | 把归还样书标记为完成 | `task_list` → `task_get` → `task_complete` | 只处理用户明确的那一项 |
 | 恢复刚才勾选的待办 | `task_list` → `task_get` → `task_reopen` | 用 `state=completed` 查找已完成项，使用最新版本 |
 | 清除一条日程或待办 | `source_list` → 查询 → 对应 `get` → `event_delete` 或 `task_delete` | 账户区需来源有 `delete` 权限且记录可编辑。只处理指定的一条。批准后仅本人可在 10 秒内从本机「最近操作」撤销账户删除 |

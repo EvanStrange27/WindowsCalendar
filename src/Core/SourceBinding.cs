@@ -6,7 +6,7 @@ public enum SourceKind { Outlook, ICloud }
 public sealed record SourceBinding(string Id, SourceKind Kind, string Identity, string Name,
     DateTimeOffset? LastFullRead = null);
 public sealed record RemoteItem(string Id, string Version, ItemData Data, bool Editable,
-    string? Original = null, string? UniqueId = null, bool Recurring = false);
+    string? Original = null, string? UniqueId = null, bool Recurring = false, DateOnly? MyDay = null);
 public sealed record RemoteLink(RemoteItem Base, RemoteItem? Observed = null, bool Missing = false);
 
 public sealed partial class ChangeQueue

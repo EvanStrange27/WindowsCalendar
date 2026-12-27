@@ -73,11 +73,34 @@ internal sealed class DavTransport : IDisposable
         return await http.SendAsync(request, ct).ConfigureAwait(false);
     }
 
-    internal async Task<HttpResponseMessage> DeleteAsync(Uri collection, string path, string version, CancellationToken ct)
+    internal async Task<HttpResponseMessage> MoveAsync(Uri collection, string path, Uri destination,
+        string newPath, string version, CancellationToken ct)
+    {
+        var source = Child(Resolve(Root, collection.AbsoluteUri), path);
+        var target = Child(Resolve(Root, destination.AbsoluteUri), newPath);
+        if (source.Authority != target.Authority || source == target || !EventDocument.Strong(version))
+            throw new CalDavException("无法确认移动目标或日程版本。");
+        using var request = new HttpRequestMessage(new HttpMethod("MOVE"), source);
+        request.Headers.IfMatch.Add(EntityTagHeaderValue.Parse(version));
+        request.Headers.Add("Destination", target.AbsoluteUri);
+        request.Headers.Add("Overwrite", "F");
+        request.Headers.Add("Schedule-Reply", "F");
+        return await http.SendAsync(request, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<HttpResponseMessage> DeleteAsync(Uri collection, string path, string version, CancellationToken ct,
+        Uri? copy = null, string? copyVersion = null)
     {
         if (!EventDocument.Strong(version)) throw new CalDavException("缺少日程强版本。");
         var address = Child(Resolve(Root, collection.AbsoluteUri), path);
         using var request = new HttpRequestMessage(HttpMethod.Delete, address);
+        if (copy != null)
+        {
+            if (Resolve(Root, copy.AbsoluteUri).Authority != address.Authority || address == copy ||
+                copyVersion == null || !EventDocument.Strong(copyVersion))
+                throw new CalDavException("无法确认日程副本。");
+            request.Headers.Add("If", $"<{copy.AbsoluteUri}> ([{copyVersion}])");
+        }
         request.Headers.IfMatch.Add(EntityTagHeaderValue.Parse(version));
         request.Headers.Add("Schedule-Reply", "F");
         return await http.SendAsync(request, ct).ConfigureAwait(false);

@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.20 · 待办与条目菜单**　普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
+
 **P6.19 · 本机已原位更新并重启到 [37a38c2](https://github.com/EvanStrange27/WindowsCalendar/commit/37a38c241535888fadcc227ddb2f2ea876c308c9) 预览版。** 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。
 
 **用户已要求从本次起每个候选版本在发布前最多验收一轮。** 按[本机发布流程](release.md)生成候选资产，上传草稿后下载一次，执行 `scripts/Test-Release.ps1 -Directory $download -VerifyApps`。不在打包前另跑测试，不重复检查同一候选包或公开下载。日常预览只运行一次 `New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。
@@ -37,7 +39,7 @@ Windows x64 正式包见[发布流程](release.md)和[验收清单](acceptance.m
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
 | iCloud | 已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示 | 复杂例外仍需单独验证。区分服务端读回与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
-| MCP 与 CLI | 74 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
+| MCP 与 CLI | 75 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -510,5 +512,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 已将单轮验收写入 `AGENTS.md` 和发布脚本。用 `dotnet build tests/Updater.Tests --no-restore` 和 `Updater.Tests.dll --release-proof` 在隔离目录确认现有 v0.1.2 签名包可以复用验签后的展开目录。未调用签名、打标签或公开发布。
 - 在干净提交 `37a38c2` 执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。构建和单轮验收通过，桌面测试只在展开的程序上执行一次。运行 `git push origin HEAD:refs/heads/codex/p0-desktop` 并以 `git ls-remote` 核对远端提交。Git 凭据助手有路径提示，推送和远端核对均成功。
 - 用 `Get-FileHash`、ZIP 条目和 `wcal.exe system status --json` 核对原程序、预览包与连接。通过 Windows UI Automation 确认无编辑或待批准请求，备份 9 个变更文件，从设置正常退出，原位更新后以 `--restart --settings` 恢复。单实例、设置入口、原有授权和两路连接均正常，详见[验收](acceptance.md)。未添加真实订阅或改写账户。用 Node.js 24 和隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs` 生成离线版。后续在用户选择的地区观察跨小时刷新，下次明确发版时再验证草稿单轮验收流程。
+
+### P6.20 · 待办字段、条目右键与同账户移动
+
+- 从已推送的 `58aa1da` 继续，`git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote --symref origin HEAD` 核对默认分支和工作分支。用 MCP 的 task_list、task_get 以及经典 Outlook 的 Items.Restrict 和 PropertyAccessor 仅读取指定测试项，见[验收记录](acceptance.md)。不复用先前真实试写授权。
+- 先更新契约，`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 75 项。修正缺少引用和测试可空检查后，`dotnet build WindowsCalendar.slnx --no-restore` 和 `dotnet build tests/Desktop.Tests --no-restore` 零警告、零错误。用 PowerShell 和 WPF RenderTargetBitmap 检视虚构清单、按钮两种状态和编辑器。Node.js 24、隔离的 marked 17.0.5 和 `node scripts/Build-Docs.cjs` 更新离线版。
+- 实际账户只验读取。后续按单轮预览流程验收更新，不打标签，真实写入另待测试授权。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

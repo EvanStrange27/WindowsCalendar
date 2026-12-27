@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using WindowsCalendar.OutlookTasks;
 
-// A late-bound fixture. No mail, body, network, send or application-exit members exist.
+// A late-bound fixture. No mail, network, send or application-exit members exist.
 internal sealed class TaskServer
 {
     public sealed class Collection(params object[] items)
@@ -12,6 +12,7 @@ internal sealed class TaskServer
 
     public sealed class TaskFolder(TaskServer server, string id, string name = "Tasks")
     {
+        public TaskServer Owner => server;
         public string EntryID => id;
         public string StoreID => "store";
         public TaskServer Store => server;
@@ -52,17 +53,22 @@ internal sealed class TaskServer
         public DateTime StartDate { get; set; } = new(4501, 1, 1);
         public TaskObject PropertyAccessor => this;
         public byte[]? ChangeKey { get; set; } = new byte[22];
-        public byte[] GetProperty(string key) => key.EndsWith("0x65E20102") && ChangeKey != null
-            ? ChangeKey : throw new COMException("Missing change key");
+        public DateTime? MyDay { get; set; }
+        public object GetProperty(string key) => key.EndsWith("0x65E20102") && ChangeKey != null
+            ? ChangeKey : key.EndsWith("/CommittedDay") && MyDay.HasValue ? MyDay.Value : throw new COMException("Unavailable");
+        public int BodyReads { get; private set; }
+        public string Body { get { BodyReads++; return "Fixture task notes"; } }
         public bool IsRecurring { get; set; }
         public string? EntryID { get; private set; }
         public DateTime DueDate { get; set; } = new(4501, 1, 1);
         public DateTime LastModificationTime { get; set; } = new(2031, 1, 1);
+        public int Importance { get; set; } = 1;
         public bool ReminderSet { get; set; }
         public DateTime? Alarm { get; set; }
         public int AlarmReads { get; private set; }
         public DateTime ReminderTime
         {
+            set => Alarm = value;
             get
             {
                 AlarmReads++;
@@ -85,6 +91,19 @@ internal sealed class TaskServer
             if (ChangeKey != null) ChangeKey[^1]++;
             if (server.LoseReply) throw new COMException("fixture", unchecked((int)0x8001010A));
         }
+        public TaskObject Move(TaskFolder target)
+        {
+            if (server.Item != this || target.Owner.Item != null) throw new COMException("Wrong move");
+            var next = new TaskObject(target.Owner)
+            {
+                Subject = Subject, Complete = Complete, DueDate = DueDate, Alarm = Alarm,
+                ReminderSet = ReminderSet, MyDay = MyDay, Importance = Importance
+            };
+            next.Save();
+            server.Item = null;
+            return next;
+        }
+
         public void Delete()
         {
             server.Deletes++;

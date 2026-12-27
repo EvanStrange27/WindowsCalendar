@@ -426,6 +426,7 @@ public sealed partial class CalendarCard
         if (!string.IsNullOrWhiteSpace(ev.Location))
             name += " · " + ev.Location;
         var button = Tap(shape, name, () => openEvent(ev), highlightBackground: false, radius: 4, tooltip: BuildEventToolTip(ev));
+        entryMenu?.Invoke(button, ev);
         button.Width = width;
         button.Height = height;
         button.ClipToBounds = true;

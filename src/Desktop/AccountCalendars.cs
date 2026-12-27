@@ -48,6 +48,18 @@ internal sealed partial class AccountWorkspace
         var now = DateTimeOffset.UtcNow;
         var incoming = fresh.Visible.Select(calendar => (calendar, source: visible[calendar.Id],
             items: snapshot.ForSync(visible[calendar.Id]))).ToArray();
+        // Resolve a lost MOVE response only when both original calendars are included.
+        foreach (var pending in Queue.Outstanding.Where(o => o.State == DispatchState.NeedsReview && o.Change.MoveTo != null))
+        {
+            var old = incoming.SingleOrDefault(set => set.source.Id == pending.Change.Data.SourceId);
+            var next = incoming.SingleOrDefault(set => set.source.Id == pending.Change.MoveTo);
+            if (old.source == null || next.source == null || !old.calendar.CanMoveTo(next.calendar) ||
+                Queue.Item(pending.Change.ItemId)?.Value.Link?.Base is not { } prior ||
+                old.items.Any(item => item.Id == prior.Id || item.UniqueId == prior.UniqueId)) continue;
+            var verified = next.items.SingleOrDefault(item => ICloudClient.MatchesMove(next.calendar, pending, prior, item));
+            if (verified != null)
+                Queue.FinishMove(new(old.source, pending, prior, next.source), new(Delivery.Verified, verified));
+        }
         foreach (var (calendar, source, items) in incoming)
         {
             // A recovered creation must match the journaled path, UID and fields, never just the title.
@@ -128,6 +140,9 @@ internal sealed partial class AccountWorkspace
             }
         })
         {
+            MoveTargets = scoped.Visible.ToDictionary(c => visible[c.Id].Id,
+                c => scoped.Visible.Where(c.CanMoveTo).Select(t => visible[t.Id].Id).ToArray()),
+            Deletable = scoped.Visible.Where(c => c.CanDelete).Select(c => visible[c.Id].Id).ToArray(),
             WritableCalendars = scoped.Visible.Where(c => c.CanWrite).Select(c => visible[c.Id].Id).ToArray(),
             CalendarColors = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayColor),
             DisplayNames = scoped.Visible.ToDictionary(c => visible[c.Id].Id, c => c.DisplayName)

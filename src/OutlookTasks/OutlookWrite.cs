@@ -50,6 +50,18 @@ internal static class OutlookWrite
         VerifyFolder(parent.Value, key);
     }
 
+    internal static string ReadNotes(Func<object> connect, OutlookTaskFolder folder, RemoteItem original)
+    {
+        using var app = new Lease(connect());
+        using var session = new Lease(app.Value.Session);
+        VerifyAccount(session.Value, folder.Key);
+        using var task = new Lease(session.Value.GetItemFromID(original.Id, folder.Key.StoreId));
+        VerifyTask(task.Value, folder.Key);
+        Require((string)task.Value.EntryID == original.Id && (bool)task.Value.Saved &&
+            OutlookScan.Project((object)task.Value, original.Id, true).ForSync(original.Data.SourceId) == original);
+        return (string?)task.Value.Body ?? "";
+    }
+
     private static RemoteItem Read(object raw, FolderKey key, string id, string source, bool deleting = false)
     {
         VerifyTask(raw, key);
@@ -116,9 +128,8 @@ internal static class OutlookWrite
         Require(attempt.Target.Kind == SourceKind.Outlook && folder.Identity == attempt.Target.Identity &&
             desired.SourceId == attempt.Target.Id && attempt.Operation.State == DispatchState.Sending &&
             change.ItemId != Guid.Empty && change.RequestId != Guid.Empty && change.ExpectedRevision >= 0 &&
-            desired.When == null && desired.RemindAt == null && desired.Notes == null &&
-            desired.DueDate == null && !desired.UnresolvedReminder && desired.Title.Length <= 255);
-        desired.Validate();
+            desired.When == null);
+        desired.ValidateOutlook();
         if (change.Delete)
             Require(change.StrictVersion && change.Baseline == desired &&
                 attempt.Remote is { Recurring: false } original && original.Data == desired);
@@ -128,13 +139,41 @@ internal static class OutlookWrite
         else Require(change.ExpectedRevision == 0 && !desired.Completed);
     }
 
+    private static readonly DateTime NoDate = new(4501, 1, 1);
+
+    private static void SetTaskFields(object raw, ItemData? before, ItemData desired)
+    {
+        dynamic task = raw;
+        if (before?.Title != desired.Title) task.Subject = desired.Title;
+        if (desired.Priority is { } level && before?.Priority != level) task.Importance = (int)level;
+        if (before != null && before.Completed != desired.Completed) task.Complete = desired.Completed;
+        if (before?.DueDate != desired.DueDate)
+            task.DueDate = desired.DueDate?.ToDateTime(TimeOnly.MinValue) ?? NoDate;
+        if (before == null || before.RemindAt != desired.RemindAt)
+        {
+            if (desired.RemindAt is { } at)
+            {
+                task.ReminderSet = true;
+                task.ReminderTime = DateTime.SpecifyKind(at.LocalDateTime, DateTimeKind.Unspecified);
+            }
+            else task.ReminderSet = false;
+        }
+    }
+
     internal static DeliveryReceipt Run(Func<object> connect, OutlookTaskFolder folder, DeliveryAttempt attempt,
-        CancellationToken token)
+        CancellationToken token, OutlookTaskFolder? destination = null)
     {
         bool modified = false;
         try
         {
             VerifyChange(folder, attempt);
+            bool moving = attempt.Operation.Change.MoveTo != null;
+            Require(moving == (destination != null) && moving == (attempt.Destination != null));
+            if (moving) Require(attempt.Remote != null && !attempt.Operation.Change.Delete &&
+                attempt.Operation.Change.StrictVersion && attempt.Operation.Change.MoveTo == attempt.Destination!.Id &&
+                attempt.Destination.Kind == SourceKind.Outlook && attempt.Destination.Identity == destination!.Identity &&
+                folder.CanMoveTo(destination) && attempt.Operation.Change.Baseline == attempt.Remote.Data &&
+                attempt.Operation.Change.Data == attempt.Remote.Data);
             token.ThrowIfCancellationRequested();
             var key = folder.Key;
             var change = attempt.Operation.Change;
@@ -151,7 +190,7 @@ internal static class OutlookWrite
             {
                 id = prior.Id;
                 HashSet<string>? remaining = null;
-                if (change.Delete)
+                if (change.Delete || moving)
                 {
                     VerifyDeleteFolder(target.Value, key);
                     remaining = ReadFolderIds(target.Value, token);
@@ -167,8 +206,29 @@ internal static class OutlookWrite
                 }
                 using var task = new Lease(session.Value.GetItemFromID(id, key.StoreId));
                 RemoteItem latest = Read(task.Value, key, id, desired.SourceId, change.Delete);
-                if (change.StrictVersion && (latest.Version != prior.Version || latest.Data != prior.Data))
+                if (change.StrictVersion && (latest.Version != prior.Version || latest.Data != prior.Data || latest.MyDay != prior.MyDay))
                     return new(Delivery.Conflict, latest);
+                if (moving)
+                {
+                    var to = destination!.Key;
+                    var binding = attempt.Destination!;
+                    VerifyAccount(session.Value, to);
+                    using var into = new Lease(session.Value.GetFolderFromID(to.EntryId, to.StoreId));
+                    VerifyFolder(into.Value, to);
+                    VerifyDeleteFolder(into.Value, to);
+                    Require((string)into.Value.Name == binding.Name && (int)task.Value.DelegationState == 0 &&
+                        prior == latest && latest.Version.Contains(':'));
+                    token.ThrowIfCancellationRequested();
+                    modified = true;
+                    using var moved = new Lease(task.Value.Move(into.Value));
+                    string movedId = moved.Value.EntryID;
+                    Require(!string.IsNullOrWhiteSpace(movedId));
+                    using var result = new Lease(session.Value.GetItemFromID(movedId, to.StoreId));
+                    RemoteItem savedTask = Read(result.Value, to, movedId, binding.Id);
+                    Require(savedTask.Data == (desired with { SourceId = binding.Id }) && savedTask.MyDay == prior.MyDay &&
+                        remaining!.SetEquals(ReadFolderIds(target.Value, token)));
+                    return new(Delivery.Verified, savedTask);
+                }
                 if (change.Delete)
                 {
                     VerifyTask(task.Value, key);
@@ -187,10 +247,16 @@ internal static class OutlookWrite
                 if (comparison.HasConflict) return new(Delivery.Conflict, latest);
                 desired = comparison.Resolve()!;
                 if (desired == latest.Data) return new(Delivery.Verified, latest);
+                desired.ValidateOutlook();
+                // A new due date earlier than an existing start can implicitly change the start.
+                if (latest.Data.DueDate != desired.DueDate)
+                {
+                    DateTime start = task.Value.StartDate;
+                    Require(start.Date == NoDate || desired.DueDate is { } due && due >= DateOnly.FromDateTime(start));
+                }
                 token.ThrowIfCancellationRequested();
                 modified = true;
-                if (latest.Data.Title != desired.Title) task.Value.Subject = desired.Title;
-                if (latest.Data.Completed != desired.Completed) task.Value.Complete = desired.Completed;
+                SetTaskFields(task.Value, latest.Data, desired);
                 task.Value.Save();
                 Require((string)task.Value.EntryID == id);
             }
@@ -204,8 +270,7 @@ internal static class OutlookWrite
                     !(bool)task.Value.Complete && ((DateTime)task.Value.DueDate).Date == new DateTime(4501, 1, 1));
                 token.ThrowIfCancellationRequested();
                 modified = true;
-                task.Value.Subject = desired.Title;
-                task.Value.ReminderSet = false;
+                SetTaskFields(task.Value, null, desired);
                 task.Value.Save();
                 id = task.Value.EntryID;
                 Require(!string.IsNullOrWhiteSpace(id));

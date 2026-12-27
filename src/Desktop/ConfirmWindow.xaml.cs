@@ -33,6 +33,7 @@ internal partial class ConfirmWindow : Window
             PlaceLabel.Visibility = Place.Visibility = Visibility.Collapsed;
             if (data.Notes == null) Details.Visibility = Visibility.Collapsed;
             Schedule.Text = data.Completed ? "已完成" : "未完成";
+            if (data.Priority != null) Schedule.Text += $"  ·  优先级{ReminderText.Priority(data.Priority)}";
             if (data.DueDate is { } date) Schedule.Text += $"  ·  {date:yyyy/M/d} 截止";
             if (data.RemindAt is { } remind) Schedule.Text += $"\n{remind.LocalDateTime:yyyy/M/d HH:mm:ss} 提醒";
             Hint.Text = "保存后会从 Outlook 读回这条待办。手机同步结果请在手机核对。";
@@ -41,6 +42,7 @@ internal partial class ConfirmWindow : Window
         {
             var fields = new List<string>();
             if (before.Title != data.Title) fields.Add("标题");
+            if (before.Priority != data.Priority) fields.Add("优先级");
             if (before.Completed != data.Completed) fields.Add("完成状态");
             if (before.When != data.When) fields.Add("时间");
             if (before.Location != data.Location) fields.Add("地点");
@@ -51,6 +53,22 @@ internal partial class ConfirmWindow : Window
             if (before.Title != data.Title) Changes.Text += $"\n原标题「{before.Title}」";
         }
         else Changes.Visibility = Visibility.Collapsed;
+        if (change.MoveTo != null && change.Baseline is { } original)
+        {
+            Heading.Text = original.When == null ? "移动一条待办" : "移动一条日程";
+            Summary.Text = original.Title;
+            Changes.Visibility = Details.Visibility = Schedule.Visibility = Visibility.Collapsed;
+            Hint.Text = original == change.Data ? "只移动这条记录。请核对上方的原位置和新位置。" :
+                "本次仅移动原记录。其他修改保存在目标位置的本机草稿中，需另行确认。";
+            if (original.When != null) Hint.Text += "\n若不支持直接移动，将先复制并核对，再删除原日程。";
+            Approve.Content = "确认移动";
+        }
+        if (approval == null && change.Delete)
+        {
+            Hint.Text = "删除会同步到其他设备。确认后有 10 秒可以撤销。";
+            Approve.Content = "确认删除";
+            Approve.Background = Palette.Color("#D92435");
+        }
         if (approval == null) return;
         automated = true;
         ShowInTaskbar = true;

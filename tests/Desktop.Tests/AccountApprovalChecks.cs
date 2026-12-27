@@ -75,7 +75,7 @@ internal static class AccountApprovalChecks
         owner.Access.Grant([list, calendar], false, true);
         check(Blocked("task_create", new { title = "fixture" }), "Read permission does not grant write");
         Grant();
-        check(Blocked("task_create", new { title = "fixture", dueDate = day }) &&
+        check(!Blocked("task_create", new { title = "fixture", dueDate = day }) &&
             Blocked("task_create", new { title = "fixture", notes = "text" }) &&
             Blocked("task_create", new { title = "fixture", sourceId = calendar.Id }) &&
             Blocked("task_delete", new { id = "anything", ifVersion = "v1" }),

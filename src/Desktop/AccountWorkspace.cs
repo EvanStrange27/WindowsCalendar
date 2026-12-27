@@ -14,6 +14,7 @@ internal sealed partial class AccountWorkspace : IDisposable
     private ChangeQueue? queue;
     private readonly Dictionary<string, SourceBinding> taskSources = [];
     private readonly Dictionary<string, string> taskNames = [];
+    private readonly HashSet<string> movableLists = [];
     private Dictionary<string, string> memoryListIds = [];
     internal SourceBinding? TaskSource { get; private set; }
     internal string? CloudHint { get; set; }
@@ -22,6 +23,17 @@ internal sealed partial class AccountWorkspace : IDisposable
     internal AccountScope Access => Permissions.Scope;
     internal bool CanOpenTasks => taskSources.Count > 0 && taskSources.Values.All(Queue.IsCurrent);
     internal bool CanOpenCalendars => selection != null && visible.Count > 0 && visible.Values.All(Queue.IsCurrent);
+
+    internal bool CanMoveList(string? id) => id != null && movableLists.Contains(id);
+
+    internal (bool Edit, bool Delete, bool Move) CalendarActions(string id)
+    {
+        if (selection == null || !Guid.TryParseExact(id, "N", out var key) ||
+            Queue.Item(key) is not { Value.Deleted: false, Value.Link: { Missing: false, Base.Editable: true } } row ||
+            Queue.Outstanding.Any(o => o.Change.ItemId == key) || Queue.Drafts.Any(d => d.ItemId == key)) return default;
+        var calendar = selection.Visible.Single(c => visible[c.Id].Id == row.Value.Data.SourceId);
+        return (calendar.CanWrite, calendar.CanDelete, selection.Visible.Any(calendar.CanMoveTo));
+    }
 
     internal HashSet<string> TaskToggleTargets()
     {
@@ -138,7 +150,8 @@ internal sealed partial class AccountWorkspace : IDisposable
             if (!Active()) return;
             DisplayTasks();
             refreshPanel();
-        }, (attempt, ct) => reader.SaveAsync(folders[attempt.Target.Identity], attempt, ct), async ct =>
+        }, (attempt, ct) => reader.SaveAsync(folders[attempt.Target.Identity], attempt, ct,
+            attempt.Destination is { } dest ? folders[dest.Identity] : null), async ct =>
         {
             var results = new List<(SourceBinding Source, IReadOnlyList<RemoteItem> Items)>();
             foreach (var source in targets)
@@ -151,7 +164,22 @@ internal sealed partial class AccountWorkspace : IDisposable
             foreach (var (source, items) in results)
                 Queue.Refresh(source, source.Identity, items, DateTimeOffset.UtcNow);
         }, targets.SingleOrDefault(t => t == TaskSource)?.Id)
-        { DisplayNames = targets.ToDictionary(t => t.Id, t => taskNames[t.Id]) };
+        {
+            MoveTargets = targets.ToDictionary(t => t.Id, t => targets.Where(other =>
+                folders[t.Identity].CanMoveTo(folders[other.Identity])).Select(other => other.Id).ToArray()),
+            Deletable = targets.Select(t => t.Id).ToArray(),
+            DisplayNames = targets.ToDictionary(t => t.Id, t => taskNames[t.Id]),
+            LoadTaskNotes = onlySource != null ? null : async (id, ct) =>
+            {
+                if (!Active() || Queue.Item(id)?.Value.Link is not { Missing: false, Base: var original } ||
+                    targets.SingleOrDefault(s => s.Id == original.Data.SourceId) is not { } source ||
+                    !Queue.IsCurrent(source)) throw new ChangeRejected("FORBIDDEN");
+                var notes = await reader.ReadTaskNotesAsync(folders[source.Identity], original, ct);
+                if (!Active() || !Queue.IsCurrent(source) || Queue.Item(id)?.Value.Link?.Base != original)
+                    throw new ChangeRejected("CONFLICT");
+                return notes;
+            }
+        };
     }
 
     internal void DetachOutlook()
@@ -166,6 +194,7 @@ internal sealed partial class AccountWorkspace : IDisposable
         foreach (var list in taskSources.Values) Queue.Suspend(list);
         taskSources.Clear();
         taskNames.Clear();
+        movableLists.Clear();
         TaskSource = null;
         book.ClearOutlookSnapshot();
     }
@@ -212,7 +241,8 @@ internal sealed partial class AccountWorkspace : IDisposable
                 names.Add(key, label);
                 tasks.AddRange(result.Tasks.Select(item =>
                     new Todo(Guid.NewGuid().ToString("N"), item.Title, item.DueDate, item.Completed, List: label,
-                        SourceId: key, RemindAt: item.RemindAt, UnresolvedReminder: item.UnresolvedReminder)));
+                        SourceId: key, RemindAt: item.RemindAt, UnresolvedReminder: item.UnresolvedReminder,
+                        Priority: item.Priority, MyDay: item.MyDay)));
             }
             book.DisplayOutlookSnapshot(Summary(names), tasks, lists: names);
             return;
@@ -224,6 +254,7 @@ internal sealed partial class AccountWorkspace : IDisposable
             var source = Queue.Bind(SourceKind.Outlook, folder.Identity, folder.Name);
             taskSources.Add(folder.Identity, source);
             taskNames.Add(source.Id, Label(folder));
+            if (folders.Any(folder.CanMoveTo)) movableLists.Add(source.Id);
             if (folder.Identity == batch.Selection.DefaultIdentity) TaskSource = source;
             return (source, items: pair.Second.ForSync(source));
         }).ToArray();
@@ -242,7 +273,7 @@ internal sealed partial class AccountWorkspace : IDisposable
         {
             var d = row.Value.Data;
             return new Todo(row.Id.ToString("N"), d.Title, d.DueDate, d.Completed, checked((int)row.Revision),
-                taskNames[d.SourceId], d.Notes, d.RemindAt, d.SourceId, d.UnresolvedReminder);
+                taskNames[d.SourceId], d.Notes, d.RemindAt, d.SourceId, d.UnresolvedReminder, d.Priority, row.Value.Link?.Base.MyDay);
         });
         book.DisplayOutlookSnapshot(Summary(taskNames), tasks, StatusFor(taskSources.Values), new(taskNames));
     }
