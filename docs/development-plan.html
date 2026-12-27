@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.25 · 本机预览、账户顺序与只读复核。</strong> 在干净提交 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/f2c8e14bd54966bad26e218e1d5fa1a8ee18a4c5">f2c8e14</a> 上执行一次 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>。自带运行时的 x64 预览通过，<code>0.1.3+f2c8e14bd54966bad26e218e1d5fa1a8ee18a4c5</code> 已按原路径、原模式重启。用 <code>Get-FileHash</code>、<code>Get-Process</code> 和 <code>wcal.exe system status --json</code> 核对文件、单实例、授权与原有连接，确认新布局出现在选择器中，保留原布局。按用户要求交换两个已保存账户的显示顺序，加密备份后逐字段核对，未更改各自的日历范围或默认新增目标。只读检查发现此前被拦截的是多种显示提醒、附带的结构化地点和重复实例，已覆盖本次样本。补验时运行单独的隔离演示窗口，四栏时间线右击日期与新建页、提醒事项的时间一致。未对真实来源发出修改，也未读取真实备忘录。下一步仅在明确测试范围内进行跨设备写回验收。无需因本次验收文档重启或重新打包。</p>
 <p><strong>P6.25 · 按完整原件移动 iCloud 重复系列。</strong> 接续 <code>df395a9</code>。在「编辑 → 整个系列 → 日历」中可跨已连接的可写目标移动完整系列，单次与其他字段变更分开提交。源和目标分别核对目录权限、原始文档、强版本、发生键、系列规则与全部例外。操作有同组草稿、同 UID 冲突或结果不明时不重发。<code>dotnet run --project tests/&lt;项目&gt; -c Debug --no-restore</code> 通过 ICloud.Tests 531、Storage.Tests 168、Desktop.Tests 991 项，另导出桌面渲染。未对实际账户做移动。下一步核对打包清单、原安装与预览验证。</p>
 <p><strong>P6.25 · 离线演示的重复日程浏览。</strong> 接续 <code>c8dd62d</code>，共享原时区下的重复规则计算。日历、时段详情与摘要显示各次时间，离线演示不复制数据库行，修改与删除显示整组范围。服务端提供的实例和订阅不再展开。同步预览包说明。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 984 项。沿用同一个隔离数据库复测跨年每十天重复及点击第二次的详情，结果正确。下一步核对跨账户移动与复杂规则的能力边界，执行本机预览。</p>
 <p><strong>P6.25 · 日历、提醒事项和备忘录独立窗口。</strong> 接续 <code>97523aa</code>。在有授权的 Mac 上通过 SSH 与「系统事件」核对三款原生应用的窗口、侧栏与工具栏尺寸。Windows 实现共用本机数据、主题、隐私状态和写入队列。加入第六种组合、备忘录本机加密编辑及按账户打开 iCloud，重做日程详情、新建与编辑页面，提供彩色时段预览、日期弹窗和时间滚轮。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 979 项，同项目 <code>--no-build -- --render-reminders</code> 成功导出虚构数据界面。独立演示进程中实测月历跨周拖动、待办排序、备忘录重开与跨年时间联动。发现演示日程保存了重复规则但没有展开后续日期，下一步修正并复测，再生成预览。云端写入和真实备忘录仍未测试。</p>
@@ -2274,6 +2275,13 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.25 · 本机预览、账户顺序与只读复核</h4>
+<ul>
+<li><input checked="" disabled="" type="checkbox"> 预览 ZIP 的 SHA-256 为 <code>50A60B0279FF0EC8F190102482A591CFFD305D2A3000525E9F6D2E38FB95BD72</code>。同一轮完成编译和解压验收，零警告、零错误。通过 80 项契约、128 项核心、101 项 Outlook、531 项 iCloud、991 项 WPF、41 项离线账户、168 项存储和 83 项更新检查。CLI 与 MCP、Codex 隔离注册、模拟授权与撤销、草稿恢复、托盘、启动器和运行时检查通过。</li>
+<li><input checked="" disabled="" type="checkbox"> 已检查编辑与审批窗口，无待发或结果不明的写入。原目录 503 个文件与旧包一致。备份需要替换的 13 个文件，从设置正常退出，另新增两个工作进程模块，505 个文件与新包一致。使用 <code>--restart --settings</code> 启动单实例，原有账户模式、快捷方式、面板、字体、布局、原 Outlook 进程和五个 MCP 连接进程保留。两类原授权来源都已读取，13 项已授权工具及审批选项未变。确认第六种布局可选，收起菜单、关闭设置后应用继续运行。</li>
+<li><input checked="" disabled="" type="checkbox"> 本机已保存的两个日历账户顺序对调，提醒事项按登录身份匹配，使用原加密备份在内存中核对所有字段。只读对照已选日历中的日程，当前样本均能进入编辑，重复项均能识别整组编辑与移动条件。未向仓库写入账号、记录、配置、截图或设备路径。</li>
+<li><input disabled="" type="checkbox"> 真实新建、移动、系列编辑、清单变更与跨设备回传未实测。未读取实际云端备忘录。真实桌面层在不同显示器与缩放比例下的拖动体验仍待用户评估。</li>
+</ul>
 <h4>P6.25 · 按完整原件移动 iCloud 重复系列</h4>
 <ul>
 <li><input checked="" disabled="" type="checkbox"> 模拟已改期实例发起的同账户、跨账户和拒绝原生移动后的完整系列复制。目标删掉排除日期、篡改例外、版本变化、未选择整个系列、存在草稿、复制无回执等情形都保留原件。删除回执丢失时须核对目标和原路径。验证发送记录不会自动重放，确认后重新读取两侧。531 项 iCloud、168 项存储、991 项桌面检查通过。</li>
@@ -2309,7 +2317,8 @@ git push origin &quot;refs/tags/$tag&quot;
 <h4>P6.25 · 空白区域按实际日期新建日程</h4>
 <ul>
 <li><input checked="" disabled="" type="checkbox"> 月历逐格、双栏右侧跨天和今天溢出、紧凑摘要、长日程续栏、滚动列表日期锚点均通过合成布局测试。</li>
-<li><input disabled="" type="checkbox"> 新建表单接收时间线起点、双击打开完整版本和真实设备鼠标手感待验证。</li>
+<li><input checked="" disabled="" type="checkbox"> 后续在隔离窗口实际双击打开三款完整窗口，见本页「日历、提醒事项和备忘录独立窗口」。</li>
+<li><input checked="" disabled="" type="checkbox"> 另用虚构数据运行隔离演示，仅将兼容面板加入任务栏。周一在四栏时间线的周三列右击，菜单显示目标日期 12 月 30 日 12:30，新建页带入 12:30–13:30，切换到提醒事项后到期日和提醒时刻对应。关闭空表单后右击待办项目与空白处，确认两种菜单各自生效。从一级菜单选「列表」，立即出现所属清单，单击后显示备注输入框和工具栏。演示已正常退出。</li>
 </ul>
 <h4>P6.25 · 待办行、手动排序与统一菜单</h4>
 <ul>
