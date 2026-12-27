@@ -145,7 +145,7 @@ internal partial class EventSheet
         if (Approve != null) return Approve(change);
         if (session!.Local && !change.Delete) return true;
         if (session.Local)
-            return MessageBox.Show(this, $"删除「{change.Data.Title}」？", "删除日程", MessageBoxButton.YesNo,
+            return MessageBox.Show(this, LocalSeries ? $"删除「{change.Data.Title}」的整个系列？" : $"删除「{change.Data.Title}」？", "删除日程", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
         string name = session.Name(change.Data.SourceId);
         if (change.MoveTo is { } to) name += "  →  " + session.Name(to);

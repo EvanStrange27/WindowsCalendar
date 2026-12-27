@@ -14,7 +14,7 @@ internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bo
     bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false,
     ItemCommand Command = ItemCommand.Details, DateOnly? Due = null, bool PickDate = false,
     TaskPriority? Priority = null, string? Destination = null, TimeOnly? Clock = null, bool AllDay = false, string? SeedTitle = null, string? SeedNotes = null,
-    TimeSpan? Duration = null)
+    TimeSpan? Duration = null, DateTime? Occurrence = null)
 {
     internal bool Direct => Id != null && (Command != ItemCommand.Details || Completed != null);
 }

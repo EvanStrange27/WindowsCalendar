@@ -13,9 +13,10 @@ internal sealed partial class App
     private void ShowSheet(EditorSession? session, EditorRequest request)
     {
         if (eventSheet != null) { eventSheet.Activate(); return; }
-        var appointment = book.Events.FirstOrDefault(item => item.Id == request.Id);
+        var events = book.DisplayEvents(request.Occurrence ?? request.Day ?? DateTime.Today);
+        var appointment = DemoSeries.Resolve(events, request);
         if (!request.NewEvent && appointment == null) return;
-        var sheet = new EventSheet(session, request, appointment, book.Events)
+        var sheet = new EventSheet(session, request, appointment, events)
         {
             Interaction = interaction.Token,
             Backup = () => { if (book.Demo) store!.CreateRecoveryPoint(); else accounts?.Backup(); },
@@ -39,7 +40,7 @@ internal sealed partial class App
         {
             if (exiting || state.Privacy || !book.Demo && state.Paused) return;
             if (sheet.NextAppointment is { } next && book.Events.Any(item => item.Id == next))
-                FromDesktop(new(Id: next));
+                FromDesktop(new(Id: next, Occurrence: sheet.NextOccurrence));
             else if (sheet.RequestedReminder is { } seed)
             {
                 void OtherTask() => FromDesktop(new(Day: seed.Day, NewTask: true, Clock: seed.Time,

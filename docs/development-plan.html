@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.25 · 离线演示的重复日程浏览。</strong> 接续 <code>c8dd62d</code>，共享原时区下的重复规则计算。日历、时段详情与摘要显示各次时间，离线演示不复制数据库行，修改与删除显示整组范围。服务端提供的实例和订阅不再展开。同步预览包说明。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 984 项。沿用同一个隔离数据库复测跨年每十天重复及点击第二次的详情，结果正确。下一步核对跨账户移动与复杂规则的能力边界，执行本机预览。</p>
 <p><strong>P6.25 · 日历、提醒事项和备忘录独立窗口。</strong> 接续 <code>97523aa</code>。在有授权的 Mac 上通过 SSH 与「系统事件」核对三款原生应用的窗口、侧栏与工具栏尺寸。Windows 实现共用本机数据、主题、隐私状态和写入队列。加入第六种组合、备忘录本机加密编辑及按账户打开 iCloud，重做日程详情、新建与编辑页面，提供彩色时段预览、日期弹窗和时间滚轮。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 979 项，同项目 <code>--no-build -- --render-reminders</code> 成功导出虚构数据界面。独立演示进程中实测月历跨周拖动、待办排序、备忘录重开与跨年时间联动。发现演示日程保存了重复规则但没有展开后续日期，下一步修正并复测，再生成预览。云端写入和真实备忘录仍未测试。</p>
 <p><strong>P6.25 · 私有备忘录的隔离通道。</strong> 接续 <code>9840968</code>，在固定版本的本机 Python 工作进程里新增备忘录操作。列表仅请求元数据，用户点开后读取一条正文。写入要求本机已验证的会话、私有资料、受支持的纯文本与原版本，核对目标并读回。锁定条目不返回摘要或正文。<code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code> 通过 518 项，<code>.tools/reminders-py/Scripts/python.exe -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 30 项，包括调用真实 SDK 序列化并在网络适配器之前模拟失败。尚未读取或修改实际笔记。下一步将三款桌面窗口和手动读取入口接入主应用。</p>
 <p><strong>P6.25 · 编辑系列与保留例外。</strong> 承接 <code>c1cdce2</code>。普通日程可原位增加重复，已有系列区分单次和整个系列。整组调整走独立的发送记录，核验原件、稳定标识、强版本、原始例外与修改后规则。在旧例外会丢失、同组有草稿或不明写入时拦截。支持 DURATION、RDATE 和同组单次取消。执行 <code>dotnet run --project tests/&lt;项目&gt; -c Debug --no-restore</code>，ICloud.Tests 507、Storage.Tests 162、Core.Tests 128、Desktop.Tests 784 项通过。没有真实写入。下一步制作日程详情与编辑界面并接入两种作用范围。</p>
@@ -2271,12 +2272,17 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.25 · 离线演示的重复日程浏览</h4>
+<ul>
+<li><input checked="" disabled="" type="checkbox"> 在相同离线演示会话中重开，12 月 31 日 23:59 到 1 月 1 日 00:59 的每十天系列在 1 月 10、20、30 日与各自次日均可见。点击第 2 次显示 10 日到 11 日，编辑显示整组提示和原首日，取消后回到第 2 次详情。WPF 984 项通过。</li>
+<li><input disabled="" type="checkbox"> 以上是虚构数据。账户路径的单次和系列变更使用模拟服务验证，尚无本轮真实写入或跨设备验证。</li>
+</ul>
 <h4>P6.25 · 日历、提醒事项和备忘录独立窗口</h4>
 <ul>
 <li><input checked="" disabled="" type="checkbox"> Mac 上只核对窗口结构和控件尺寸。日历采用 180 点侧栏和月历导航，提醒事项采用 280 点侧栏和智能列表，备忘录采用文件夹、列表和正文三栏。三款 Windows 完整窗口均可从相应小组件空白处双击打开。</li>
 <li><input checked="" disabled="" type="checkbox"> 979 项隔离 WPF 检查通过，覆盖六种组合、日周月年、单次与系列入口、时间滚轮、本机存档和模拟 iCloud 窗口。隔离鼠标测试只给兼容面板增加任务栏可见性。跨周拖过四日后保存，从中间一天拖动保留偏移，取消后沿用原日期。右击摘要的明天和月历的指定日将相应日期带到新建页。选择次年元旦同步移动结束日，时间滚轮从 23 时拖到 23:59 后保留一小时并跨年，Esc 先收起弹层。</li>
 <li><input checked="" disabled="" type="checkbox"> 实测待办单击展开、直接切换卡片大小的菜单、在独立窗口将第三条拖到第一条并联动小组件。本机备忘录新建后输入标题、正文与标签，关闭并点击小组件重新打开，三项保留。</li>
-<li><input disabled="" type="checkbox"> 演示验证发现自定每十天重复的日程只显示了首次，需验证下月后续日期。未在真实 iCloud 账户读写笔记或修改日程，未验证手机同步、真实桌面层和跨显示器拖动。</li>
+<li><input disabled="" type="checkbox"> 演示首次验证发现自定每十天重复只显示了首次，已在后续复测中修正。未在真实 iCloud 账户读写笔记或修改日程，未验证手机同步、真实桌面层和跨显示器拖动。</li>
 </ul>
 <h4>P6.25 · 私有备忘录的隔离通道</h4>
 <ul>

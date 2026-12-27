@@ -17,7 +17,9 @@ internal partial class EventSheet
 
     private void DisplayDetails()
     {
-        var span = baseline.When!;
+        var span = LocalSeries && appointment is { Recurring: true } occurrence
+            ? new EventSpan(occurrence.Start, occurrence.End, occurrence.Zone ?? DemoWorkspace.Zone, occurrence.AllDay)
+            : baseline.When!;
         var from = span.AllDay ? span.Start.Date : span.Start.LocalDateTime;
         var end = span.AllDay ? span.End.Date.AddDays(-1) : span.End.LocalDateTime;
         Headline.Text = baseline.Title;
@@ -107,11 +109,11 @@ internal partial class EventSheet
                 FontSize = 11.5, Foreground = Palette.Color("#898990"), VerticalAlignment = VerticalAlignment.Top,
                 Margin = new(1, i * step - 8, 0, -10) });
         }
-        var visible = events.Where(e => e.Id != appointment!.Id).Append(appointment!);
+        var visible = events.Where(e => e.Id != appointment!.Id || e.Start != appointment.Start).Append(appointment!);
         foreach (var lane in CalendarTimeline.Arrange(visible, lower, lower.AddHours(hours), step, 12))
         {
             var entry = lane.Item;
-            bool selected = entry.Id == appointment!.Id;
+            bool selected = entry.Id == appointment!.Id && entry.Start == appointment.Start;
             string hex = entry.Accent ?? session?.CalendarColors?.GetValueOrDefault(entry.SourceId) ??
                 (entry.SourceId == DemoWorkspace.Life ? "#FF375F" : "#279BF5");
             var color = ((SolidColorBrush)Palette.Color(hex)).Color;
@@ -137,6 +139,7 @@ internal partial class EventSheet
             {
                 if (Busy || !DiscardChanges()) return;
                 NextAppointment = entry.Id;
+                if (session?.Local == true) NextOccurrence = CalendarTimeline.Start(entry);
                 Done();
             };
             var track = new Grid { Margin = new(53, 0, 7, 0) };

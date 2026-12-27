@@ -79,7 +79,7 @@ internal partial class CalendarWindow
     private bool CanDrag(Appointment item)
     {
         if (!Active || item.SourceId.StartsWith("ics:", StringComparison.Ordinal)) return false;
-        return book.Demo || accounts?.CanOpenCalendars == true && accounts.CalendarActions(item.Id).Edit;
+        return book.Demo ? !item.Recurring : accounts?.CanOpenCalendars == true && accounts.CalendarActions(item.Id).Edit;
     }
 
     internal void PreviewRange(DateTime anchor, DateTime cursor, Appointment? item, bool resize, bool byDate = false)

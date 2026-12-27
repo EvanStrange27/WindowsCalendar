@@ -45,6 +45,8 @@ internal partial class EventSheet : Window
     internal bool ReminderAvailable { get => Reminder.IsEnabled; set => Reminder.IsEnabled = value; }
     internal ReminderSeed? RequestedReminder { get; private set; }
     internal string? NextAppointment { get; private set; }
+    internal DateTime? NextOccurrence { get; private set; }
+    private bool LocalSeries => session?.Local == true && appointment?.Options?.Repeat != null;
     internal Action? Backup { get; init; }
     internal Action<string>? Unsubscribe { get; init; }
     internal Func<string, CancellationToken, Task<bool>>? WaitForUndo { get; init; }
@@ -246,6 +248,11 @@ internal partial class EventSheet : Window
         Scope.Visibility = ScopeHint.Visibility = Visible(remote?.SeriesMaster != null);
         ScopeHint.Text = series ? "从系列首次发生日开始修改。保留已单独改期和取消的日期。" :
             "这里只改选中的一次。要调整重复条件，请选择「整个系列」。";
+        if (LocalSeries)
+        {
+            ScopeHint.Visibility = Visibility.Visible;
+            ScopeHint.Text = "离线演示按整个系列编辑，开始日期为首次发生日。";
+        }
         var choices = session == null || !canEdit ? [baseline.SourceId] :
             New ? session.WritableCalendars : session.Destinations(original);
         var sources = choices.Distinct().Select(id => new SourceChoice(id, session?.Name(id) ?? appointment!.SourceName,
@@ -281,9 +288,9 @@ internal partial class EventSheet : Window
         CompactTitle.Visibility = Visible(!New);
         Delete.Visibility = Visible(!New && !editing && (isSubscription || canEdit &&
             (session!.Local || session.Deletable.Contains(baseline.SourceId))));
-        Delete.Content = isSubscription ? "取消订阅此日历" : remote?.Recurring == true ? "仅删除此次日程" : "删除日程";
-        SourceNotice.Visibility = Visible(!canEdit || New && baseline.SourceId == "");
-        SourceNotice.Text = canEdit ? "请选择要保存到的日历。" :
+        Delete.Content = isSubscription ? "取消订阅此日历" : remote?.Recurring == true ? "仅删除此次日程" : LocalSeries ? "删除整个系列" : "删除日程";
+        SourceNotice.Visibility = Visible(!canEdit || New && baseline.SourceId == "" || LocalSeries && !editing);
+        SourceNotice.Text = LocalSeries && !editing ? "离线演示中的修改应用于整个系列。" : canEdit ? "请选择要保存到的日历。" :
             isSubscription ? "这是只读订阅。取消订阅只影响本机。" :
             session == null ? "只读预览。请在设置中启用日历的本机加密保存后重新读取。" :
             session.Queue.Drafts.Any(d => d.ItemId == original.ItemId) ? "已有待编辑草稿。请在日程与草稿窗口继续。" :

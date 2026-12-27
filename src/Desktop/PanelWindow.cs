@@ -151,7 +151,7 @@ internal sealed partial class PanelWindow : Window
             CalendarCoverage.Partial => "本次有日程未显示",
             _ => null
         };
-        var entries = book.Events.Select(e => new Entry(state.Privacy ? "忙碌" :
+        var entries = book.DisplayEvents(rendered).Select(e => new Entry(state.Privacy ? "忙碌" :
             e.Recurring && e.Holiday == HolidayKind.None ? "↻ " + e.Title : e.Title,
             e.AllDay ? e.Start.Date : e.Start.LocalDateTime, e.AllDay ? e.End.Date : e.End.LocalDateTime,
             e.AllDay, new Source(e.SourceId, state.Privacy ? "日历" : e.SourceName,
@@ -182,7 +182,7 @@ internal sealed partial class PanelWindow : Window
                     else DayDetails(day, entries);
                 }, item =>
                 {
-                    if (!state.Privacy && (book.Demo || !state.Paused)) Edit?.Invoke(new(Id: item.Id));
+                    if (!state.Privacy && (book.Demo || !state.Paused)) Edit?.Invoke(new(Id: item.Id, Occurrence: book.Demo ? item.Start : null));
                 },
                 delta => { month = month.AddMonths(delta); RefreshView(); }, menu, dark,
                 showMonthDots: !state.Privacy && !book.Demo && book.Events.Count > 0,
@@ -194,12 +194,14 @@ internal sealed partial class PanelWindow : Window
                     if (state.Privacy) return;
                     bool available = CanBrowseCalendar && !IsSubscription(item);
                     var eventItem = book.Events.First(e => e.Id == item.Id);
-                    (bool Edit, bool Delete, bool Move) actions = book.Demo ? (true, true, true) :
+                    (bool Edit, bool Delete, bool Move) actions = book.Demo ?
+                        (eventItem.Options?.Repeat == null ? (true, true, true) : default) :
                         available ? accounts!.CalendarActions(item.Id) : default;
                     ItemMenus.Attach(button, item.Id, eventItem.Revision, item.Title, item.Source.Scope, true,
                         actions.Edit, actions.Delete, actions.Move, request =>
                         {
-                            if (available || !request.Direct && !state.Privacy && !state.Paused) Edit?.Invoke(request);
+                            if (available || !request.Direct && !state.Privacy && !state.Paused)
+                                Edit?.Invoke(book.Demo ? request with { Occurrence = item.Start } : request);
                         }, active: () => !state.Privacy && (!available || CanBrowseCalendar));
                 });
             var size = CalendarCard.Sizes[(int)variant];

@@ -108,6 +108,24 @@ internal static partial class ReminderChecks
             Options: new(Repeat: "FREQ=DAILY;INTERVAL=10")).WithAlarms(30, 60);
         var id = workspace.Apply(new(Guid.NewGuid(), Guid.NewGuid(), 0, data), start).Change.ItemId.ToString("N");
         var movie = book.Events.Single(e => e.Id == id) with { Accent = "#0989F7" };
+        var displayed = book.DisplayEvents(day);
+        var next = new EditorRequest(Id: id, Occurrence: start.LocalDateTime.AddDays(10));
+        var later = DemoSeries.Resolve(displayed, next);
+        check(later is { Recurring: true } && later.SeriesId == id && later.Start == start.AddDays(10) &&
+            later.End - later.Start == TimeSpan.FromMinutes(151) && book.Events.Count(e => e.Id == id) == 1,
+            "Only the display repeats the local series, preserving its duration and stable row");
+        check(DemoSeries.Resolve(displayed, next with { Occurrence = day.AddDays(9) }) == null,
+            "A removed occurrence cannot silently open another date");
+        var nextSheet = new EventSheet(session, next, later, displayed);
+        check(nextSheet.Schedule.Text.Contains("2月10日") && nextSheet.Delete.Content.ToString() == "删除整个系列",
+            "A later slot shows its own date and the explicit demo delete scope");
+        nextSheet.BeginEdit();
+        check(nextSheet.ScopeHint.Visibility == Visibility.Visible && nextSheet.Build().Data == data,
+            "Local edit clearly targets the original series, without shifting it to the second occurrence");
+        nextSheet.Close();
+        var real = new CalendarBook(false, DateOnly.FromDateTime(day));
+        real.DisplayCalendarSnapshot([later!], 0, new(2031, 1, 1), new(2031, 12, 1));
+        check(ReferenceEquals(real.DisplayEvents(day), real.Events), "Never expand provider slots or subscriptions a second time");
         var overlap = new Appointment("read", "领取资料", start, start, "ics:demo", "社区活动", Accent: "#FFB806",
             Location: "https://example.invalid/info", Notes: string.Join("\n", Enumerable.Repeat("在指定的时间内携带凭证到场。", 6)),
             Zone: "UTC", UnresolvedReminder: true) { Options = new(First: 15, Second: 60, Third: 360) };

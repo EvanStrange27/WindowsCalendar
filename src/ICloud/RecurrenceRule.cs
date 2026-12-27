@@ -15,7 +15,8 @@ public static class RecurrenceRule
             Generate(rule, wall, wall, wall.AddTicks(1), allDay, zone, 1) is [var first] && first == wall;
     }
 
-    internal static IReadOnlyList<DateTime>? Generate(string rule, DateTime start, DateTime from, DateTime until,
+    /// <summary>Expand wall-clock starts in [from, until). Null means the rule or range could not be verified.</summary>
+    public static IReadOnlyList<DateTime>? Generate(string rule, DateTime start, DateTime from, DateTime until,
         bool allDay, TimeZoneInfo zone, int limit)
     {
         if (from >= until || limit < 0 || allDay && start.TimeOfDay != TimeSpan.Zero ||

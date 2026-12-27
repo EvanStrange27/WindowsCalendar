@@ -168,8 +168,14 @@ internal partial class CalendarWindow : Window
         wheel = 0;
         if (period != View) timeline = null;
         View = period;
+        int previousYear = SelectedDay.Year;
         SelectedDay = Limit(day);
         miniMonth = MonthStart(SelectedDay);
+        if (book.Demo && previousYear != SelectedDay.Year)
+        {
+            LoadVisibleEvents();
+            RenderSearch();
+        }
         RenderMini();
         RenderPage();
     }
@@ -209,11 +215,14 @@ internal partial class CalendarWindow : Window
             today = current;
         }
         RenderSources();
-        events = book.Events.Where(e => !hidden.Contains(e.SourceId)).ToArray();
+        LoadVisibleEvents();
         RenderMini();
         RenderSearch();
         RenderPage();
     }
+
+    private void LoadVisibleEvents() =>
+        events = book.DisplayEvents(SelectedDay).Where(e => !hidden.Contains(e.SourceId)).ToArray();
 
     private void ToggleSidebar()
     {
@@ -441,7 +450,7 @@ internal partial class CalendarWindow : Window
                 GoTo(Start(item));
                 if (!item.AllDay) timeline?.ScrollToVerticalOffset(Math.Max(0, Start(item).TimeOfDay.TotalHours - 1) * Hour);
             }
-            edit(request);
+            edit(book.Demo && item.Recurring ? request with { Occurrence = Start(item) } : request);
         }
         string caption = $"{item.Title}\n{item.SourceName} · {TimeLabel(item)}";
         var button = Clickable(content, caption, () => Open(new(Id: item.Id, Revision: item.Revision)));
@@ -453,7 +462,7 @@ internal partial class CalendarWindow : Window
         void PrepareMenu()
         {
             if (button.ContextMenu != null || !IsCurrent()) return;
-            (bool Edit, bool Delete, bool Move) actions = book.Demo ? (true, true, true) :
+            (bool Edit, bool Delete, bool Move) actions = book.Demo ? (!item.Recurring, !item.Recurring, !item.Recurring) :
                 accounts?.CanOpenCalendars == true && !item.SourceId.StartsWith("ics:", StringComparison.Ordinal)
                     ? accounts.CalendarActions(item.Id) : default;
             ItemMenus.Attach(button, item.Id, item.Revision, item.Title, item.SourceId, true,
