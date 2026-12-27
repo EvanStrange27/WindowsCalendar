@@ -17,7 +17,7 @@ internal partial class NotesWindow
         cloudAccount = null;
         cloudId = cloudHandle = cloudFolder = null;
         accountCollapsed = false;
-        cloudUncertain = false;
+        hasCatalog = archiveFailed = cloudUncertain = false;
         cloudRows.Clear();
         cloudFolders = [];
         ShowCloudSearch(false);
@@ -97,16 +97,22 @@ internal partial class NotesWindow
     {
         if (cloudWriting) return false;
         if (!CloudDirty) return true;
+        if (draftKey != null && Snapshot()?.Drafts.Any(d => d.Key == draftKey && d.Title == CloudTitle.Text &&
+            d.Body == CloudBody.Text.ReplaceLineEndings("\n") && d.Uncertain == cloudUncertain) == true)
+        {
+            ClearCloudSelection();
+            return true;
+        }
         CancelCloudRefresh();
         MessageBoxResult answer;
         confirmingCloud = true;
         try
         {
-            answer = MessageBox.Show(this, "当前文字尚未保存到 iCloud。要把它作为新备忘录保存在本机吗？\n" +
+            answer = MessageBox.Show(this, "当前文字尚未保存到 iCloud。要保留加密草稿吗？\n" +
                 "选择“否”将放弃这些修改。", "备忘录", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
         }
         finally { confirmingCloud = false; if (syncAfterApproval) _ = Dispatcher.BeginInvoke(ResumeCloudSync); }
-        if (answer == MessageBoxResult.Cancel || answer == MessageBoxResult.Yes && ImportCurrent() == null) return false;
+        if (answer == MessageBoxResult.Cancel || answer == MessageBoxResult.Yes && (archive != null ? !SaveDraft() : ImportCurrent() == null)) return false;
         ClearCloudSelection();
         return true;
     }
@@ -123,9 +129,16 @@ internal partial class NotesWindow
 
     internal async Task BrowseCloudAsync(ReminderAccount account)
     {
-        if (CloudBusy || cloudManager?.CanReadNotes != true || !account.Live ||
+        if (CloudBusy || (archive == null ? cloudManager?.CanReadNotes != true || !account.Live : cloudManager?.Active != true) ||
             account.Saved?.Account is not { } identity || !ReleaseCloudInput() || !EnterCloud()) return;
         ResetCloud();
+        if (archive != null)
+        {
+            ShowArchive(account, identity);
+            if (CloudConnected) await RefreshCloudAsync();
+            else { CloudEmptyText.Text = hasCatalog ? "选择已存档的备忘录" : "等待联网同步"; UpdateCloudSyncLabel(); }
+            return;
+        }
         cloudAccount = account;
         cloudId = identity;
         DrawCloudSources();
@@ -141,6 +154,7 @@ internal partial class NotesWindow
             }
             return;
         }
+        hasCatalog = true;
         cloudFolders = result.Folders;
         cloudRows = result.Rows.ToList();
         CompleteCloudSync();
@@ -151,11 +165,29 @@ internal partial class NotesWindow
 
     internal async Task SelectCloudNoteAsync(string id)
     {
-        if (CloudBusy || !CloudConnected || !ReleaseCloudInput()) { DrawCloudRows(); return; }
+        if (CloudBusy || !CanBrowse || !ReleaseCloudInput()) { DrawCloudRows(); return; }
         if (cloudRows.FirstOrDefault(n => n.Id == id) is not { } item) return;
         CancelCloudRefresh();
         if (item.Locked) { ClearCloudSelection("已锁定 · 请在原设备查看"); return; }
-        if (cloudHandle == null) return;
+        if (Snapshot()?.Opened.FirstOrDefault(n => NotesArchive.SameVersion(n, item)) is { } cached)
+        {
+            PresentCloudNote(cached);
+            if (CloudConnected) _ = RefreshCloudAsync();
+            return;
+        }
+        if (CloudConnected && cloudHandle == null && archive != null)
+        {
+            var account = cloudAccount;
+            var folder = cloudFolder;
+            await RefreshCloudAsync();
+            if (closed || CloudBusy || CloudDirty || account != cloudAccount || folder != cloudFolder ||
+                cloudRefresh != null || !CanBrowse || cloudRows.Find(n => n.Id == id) is not { Locked: false }) return;
+        }
+        if (!CloudConnected || cloudHandle == null)
+        {
+            ClearCloudSelection("这条备忘录尚未存档，请联网后打开。");
+            return;
+        }
         ClearCloudSelection("正在读取备忘录…");
         var result = await RequestCloudAsync(new("open", cloudHandle, id));
         if (result?.Selected is { } note)
@@ -171,12 +203,12 @@ internal partial class NotesWindow
     }
 
     private IEnumerable<CloudFolder> CloudDestinations(bool create) =>
-        cloudFolders.Where(f => !f.Trash && (create || f.Id != (cloudCreating ?? cloudNote?.Folder)))
+        cloudFolders.Where(f => !f.Trash && (archive == null || f.IsPrivate) && (create || f.Id != (cloudCreating ?? cloudNote?.Folder)))
             .OrderByDescending(f => f.IsDefault).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase);
 
     private void PickCloudFolder(bool create, LocalNote? copy = null)
     {
-        if (!CloudAvailable || !create && !CloudMove.IsEnabled) return;
+        if (!(create ? CloudNew.IsEnabled : CloudMove.IsEnabled)) return;
         var choices = CloudDestinations(create).ToArray();
         var preferred = choices.FirstOrDefault(f => f.Id == cloudFolder) ??
             choices.FirstOrDefault(f => f.IsDefault) ?? (choices.Length == 1 ? choices[0] : null);
@@ -193,7 +225,7 @@ internal partial class NotesWindow
             string name = NotesCloudText.FolderPath(target, directory);
             menu.Add(name, "\uE8B7", async () =>
             {
-                if (!CloudConnected || cloudAccount != owner || cloudId != identity || cloudMenu != menu) return;
+                if (!CanBrowse || cloudAccount != owner || cloudId != identity || cloudMenu != menu) return;
                 if (create) NewCloudNote(target.Id, copy);
                 else if (cloudCreating != null)
                 {
@@ -211,7 +243,7 @@ internal partial class NotesWindow
 
     internal void NewCloudNote(string id, LocalNote? copy = null)
     {
-        if (!CloudAvailable || !cloudFolders.Any(f => !f.Trash && f.Id == id) || !ReleaseCloudInput()) return;
+        if (!CloudNew.IsEnabled || !CloudDestinations(true).Any(f => f.Id == id) || !ReleaseCloudInput()) return;
         CancelCloudRefresh();
         cloudFolder = id;
         ShowCloudSearch(false);
@@ -222,6 +254,11 @@ internal partial class NotesWindow
 
     internal async Task WriteCloudAsync(string action, string? destination = null)
     {
+        if (Offline)
+        {
+            if (action is "create" or "update" && CanDraft) SaveDraft();
+            return;
+        }
         if (!CloudAvailable) return;
         CancelCloudRefresh();
         var item = cloudNote;
@@ -263,7 +300,7 @@ internal partial class NotesWindow
             title != null && (CloudTitle.Text.Trim() != title || CloudBody.Text.ReplaceLineEndings("\n") != body)) return;
         var result = await RequestCloudAsync(query);
         if (result?.Selected is not { } saved) return;
-        RememberCloudNote(saved);
+        RememberCloudNote(saved, written: true);
         if (action is "move" or "restore" or "create") cloudFolder = saved.Folder;
         if (action == "trash") { ClearCloudSelection(); DrawCloudRows(); }
         else PresentCloudNote(saved);
@@ -300,6 +337,7 @@ internal partial class NotesWindow
             if (!CloudVisible || stop.IsCancellationRequested) return null;
             string code = e is ReminderException ex ? ex.Code : query.Mutation ? "uncertain" : "network";
             if (code == "uncertain") cloudUncertain = true;
+            if (archive != null && code is "network" or "cloud" or "rate") cloudSyncError = CloudError(code);
             if (code == "conflict" && query.Mutation) cloudConflict = true;
             CloudStatus.Text = CloudError(code);
         }
@@ -310,7 +348,7 @@ internal partial class NotesWindow
             if (!closed)
             {
                 CloudControls();
-                if (!CloudConnected && !CloudDirty && CloudVisible) LeaveCloud();
+                if (!CanBrowse && !CloudDirty && CloudVisible) { if (archive != null) ResetCloud(); else LeaveCloud(); }
                 if (syncAfterApproval) _ = Dispatcher.BeginInvoke(ResumeCloudSync);
             }
         }

@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.27 · 备忘录和统一外观。** 接续 `c57c358`。账户窗口默认选择 iCloud 账户 1，加密存档替代本机入口，旧文件保留。支持离线草稿、版本检查、保留元数据的编辑、局部修改、单独检查移至最近删除和新建文件夹。三窗统一工具栏和文字大小，重绘备忘录工具图标并检查设置浅深色。执行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false`、Desktop.Tests.dll（另用 `--render-reminders` 检查虚构界面），1240 项通过。Python `-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 34 项通过，`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 24 个工具的 94 项通过。未改公共接口。下一步合并构建和验证，备份并原位更新，再用获准的随机测试笔记核对真实写入。
+
 **P6.27 · 桌面和更新。** 接续 `eafb20a`。精简托盘，增加日期直达、整点避让、窗口小图标与日期绘制，设置使用分组导航。手动检查可确认下载、验签、备份变化的文件并重启。用仓库 SDK 运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和隔离的 Desktop.Tests.dll，通过 1220 项。运行 `dotnet run --project tests/Updater.Tests` 与 Core.Tests（同样使用隔离目录、关闭 NuGetAudit），93 和 128 项通过。WindowsCalendar.exe --check-installation 返回 0。旧的 UI 自动化找不到分页控件，已补页签导航，等预览复测。未对真实安装执行正式版升级。下一步接入备忘录离线存档、云端编辑和文件夹，统一三窗样式，执行预览。
 
 **P6.26 · 本机预览验收完成。** 在干净提交 [996b538](https://github.com/EvanStrange27/WindowsCalendar/commit/996b53854f3c8cf74cfdf081e15f01f4993a6cca) 上执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，x64 自包含预览通过。用 `Get-FileHash` 核对两个 ZIP 和逐件文件，备份 10 件后从设置退出，更新并以原账户模式 `--restart --settings` 启动。核对 `Get-Process`、`wcal.exe system status --json`、`wcal.exe describe --json` 与新建 stdio 会话的 `tools/list`、`system_status`。原有自动批准选项、13 项已开放工具、连接、面板和 Outlook 均保留。桌面 3 个快捷方式已实际创建并分别从资源管理器入口验证。原程序仍常驻。备忘录授权未启用，提醒事项和日历的旧局部授权未扩展。没有发布正式包或打标签。仅补验收记录无需再次构建和重启。

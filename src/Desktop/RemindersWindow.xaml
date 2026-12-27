@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:WindowsCalendar.Desktop"
         Title="提醒事项" Width="933" Height="623" MinWidth="700" MinHeight="446"
-        FontSize="13" Language="zh-CN">
+        FontSize="14" Language="zh-CN">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -111,7 +111,7 @@
     </Grid.ColumnDefinitions>
     <Grid x:Name="Sidebar" Background="{DynamicResource MacSidebar}">
       <Grid.RowDefinitions>
-        <RowDefinition Height="56"/>
+        <RowDefinition Height="58"/>
         <RowDefinition Height="232"/>
         <RowDefinition Height="7"/>
         <RowDefinition Height="*"/>
@@ -141,7 +141,7 @@
     </GridSplitter>
     <Grid Grid.Column="2">
       <Grid.RowDefinitions>
-        <RowDefinition Height="52"/>
+        <RowDefinition Height="58"/>
         <RowDefinition Height="53"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
@@ -180,14 +180,14 @@
               HorizontalAlignment="Right" VerticalAlignment="Bottom" AutomationProperties.Name="新建提醒事项"/>
     </Grid>
     <StackPanel Grid.ColumnSpan="3" HorizontalAlignment="Left" VerticalAlignment="Top" Orientation="Horizontal">
-      <local:MacLights Width="88" Height="52" HorizontalAlignment="Left"/>
+      <local:MacLights Width="88" Height="58" HorizontalAlignment="Left"/>
       <Button x:Name="ToggleSidebar" Style="{StaticResource MacGlyph}" ToolTip="隐藏边栏" AutomationProperties.Name="显示或隐藏边栏">
         <Path Data="M3,2 H17 Q19,2 19,4 V14 Q19,16 17,16 H3 Q1,16 1,14 V4 Q1,2 3,2 Z M7,2 V16"
               Width="20" Height="18" Stroke="{DynamicResource MacMuted}" StrokeThickness="1.45"/>
       </Button>
     </StackPanel>
     <Border Grid.ColumnSpan="3" x:Name="Suspended" Background="{DynamicResource MacMain}" Visibility="Collapsed"
-            Panel.ZIndex="2" Margin="0,52,0,0">
+            Panel.ZIndex="2" Margin="0,58,0,0">
       <TextBlock x:Name="StateLabel" Foreground="{DynamicResource MacMuted}" FontSize="17"
                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
     </Border>

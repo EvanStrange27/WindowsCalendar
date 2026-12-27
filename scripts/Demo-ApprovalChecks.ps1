@@ -21,7 +21,7 @@ function Get-FixtureControl($Window, [string]$Name) {
     $control = $Window.FindFirst([Windows.Automation.TreeScope]::Descendants, $match)
     if (!$control -and $Window.Current.Name -eq 'WindowsCalendar · 设置与布局') {
         $tab = switch -Regex ($Name) {
-            '^(OpacityChoice|ScaleChoice|ThemeChoice|LayoutChoice)$' { 'LayoutTab' }
+            '^(OpacityChoice|ScaleChoice|ThemeChoice|LayoutChoice|Reset)$' { 'LayoutTab' }
             '^(Pause|Private|LockPosition|Through|Compat)$' { 'GeneralTab' }
             '^(AllowChanges|AutoApprove|AutoApproveDeletes|SelectAllApprovals|Editor|Requests|Activity|Assistants)$' { 'AutomationTab' }
             '^Update$' { 'UpdateTab' }
@@ -153,8 +153,7 @@ function Test-DemoApprovals {
     if (!$status.autoApprove -or !$status.autoApproveDeletes -or $all.Current.ToggleState -ne 'On') {
         throw 'Select all did not enable both demo approvals'
     }
-    $privacy = (Get-FixtureControl $settings Private).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-    $privacy.Toggle()
+    (Get-FixtureControl $settings Private).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     Start-Sleep -Milliseconds 200
     if ((Get-FixtureControl $settings Activity).Current.IsEnabled -or
         (Test-ReadCall 'system_status' @{}).access -ne 'disabled') { throw 'Privacy did not suspend access' }
@@ -165,7 +164,7 @@ function Test-DemoApprovals {
     if ([Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children, $condition)) {
         throw 'History remained open under privacy'
     }
-    $privacy.Toggle()
+    (Get-FixtureControl $settings Private).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
     Start-Sleep -Milliseconds 200
     if ((Test-ReadCall 'system_status' @{}).access -ne 'read') { throw 'Privacy restored write access' }
     Switch-FixturePermission

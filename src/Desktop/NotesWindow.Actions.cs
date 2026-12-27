@@ -238,8 +238,9 @@ internal partial class NotesWindow
 
     private void FolderPrompt(NotesFolder? existing = null)
     {
+        if (CloudVisible) { _ = CreateCloudFolderAsync(); return; }
         if (!LeaveCloud() || !SaveLocal() || !store.Available) return;
-        var prompt = new NamePrompt(existing == null ? "新建文件夹" : "重命名文件夹", "在我的电脑上", existing?.Name ?? "")
+        var prompt = new NamePrompt(existing == null ? "新建文件夹" : "重命名文件夹", "离线演示", existing?.Name ?? "")
         {
             Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
@@ -258,6 +259,7 @@ internal partial class NotesWindow
 
     private void DrawFolders()
     {
+        if (archive != null) return;
         FolderRows.Children.Clear();
         SmartFolders.Children.Clear();
         var counts = store.Notes.Where(n => n.Deleted == null).GroupBy(n => n.FolderId).ToDictionary(g => g.Key, g => g.Count());

@@ -32,6 +32,7 @@ public sealed class AutomationRequests
     public bool AutoApprove => scope?.AutoApprove ?? demoAutoApprove;
     public bool AutoApproveDeletes => scope?.AutoApproveDeletes ?? demoAutoApproveDeletes;
     public bool HasAutomaticApprovals => AutoApprove || AutoApproveDeletes;
+    public bool HasActiveRequests => draining || waiting.Count != 0 || checking.Count != 0 || undoWindow.Count != 0;
     public long Generation { get; private set; }
     public event Action? ApprovalRequested;
     public event Action? PreauthorizedRequested;

@@ -16,6 +16,22 @@ internal static partial class ReminderChecks
     {
         var directory = Directory.CreateDirectory($"artifacts/reminder-ui-{Guid.NewGuid():N}").FullName;
         Run((ok, test) => { if (!ok) throw new InvalidOperationException(test); }, directory);
+        using var updates = new UpdateCheck();
+        var settings = new SettingsWindow(new(), new(false, new DateOnly(2031, 1, 1)), true, () => { },
+            () => { }, () => { }, () => { }, () => { }, updates, default);
+        MacFrame.Theme(settings, false);
+        Picture(directory, "settings", (FrameworkElement)settings.Content, 754, 536);
+        settings.UpdateTab.IsChecked = true;
+        Picture(directory, "settings-update", (FrameworkElement)settings.Content, 754, 536);
+        settings.GeneralTab.IsChecked = true;
+        MacFrame.Theme(settings, true);
+        Picture(directory, "settings-general-dark", (FrameworkElement)settings.Content, 754, 536);
+        settings.Close();
+        var icons = new StackPanel { Orientation = Orientation.Horizontal, Background = System.Windows.Media.Brushes.Gray };
+        foreach (var app in AppLauncher.All)
+            icons.Children.Add(new Image { Source = CalendarIcon.Draw(new(2026, 12, 28), 256, app.App),
+                Width = 120, Height = 120, Margin = new(8) });
+        Picture(directory, "window-icons", icons, 408, 136);
         Console.WriteLine(directory);
     }
 

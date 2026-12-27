@@ -199,6 +199,15 @@ internal partial class CalendarWindow : Window
 
     internal void GoTo(DateTime day) => ChangePeriod(View, day);
 
+    internal void OpenToday()
+    {
+        if (!Active) return;
+        var instant = DateTime.Now;
+        ChangePeriod(Period.Day, instant.Date);
+        scrolledTo = Math.Max(0, instant.TimeOfDay.TotalHours - 2) * Hour;
+        timeline?.ScrollToVerticalOffset(scrolledTo.Value);
+    }
+
     internal void ChangePeriod(Period period, DateTime day)
     {
         if (!Active) return;
@@ -222,7 +231,7 @@ internal partial class CalendarWindow : Window
         StopDrag();
         dark = Palette.ResolveDark(state.Theme);
         MacFrame.Theme(this, dark);
-        Resources["CalendarSidebar"] = Palette.Color(dark ? "#28282A" : "#F1EFF0");
+        Resources["CalendarSidebar"] = Resources["MacSidebar"];
         Resources["CalendarRed"] = Red;
         ToolActive(ShowSidebar, Sidebar.Visibility == Visibility.Visible);
         if (!Active)

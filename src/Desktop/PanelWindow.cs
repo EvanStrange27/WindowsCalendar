@@ -277,13 +277,24 @@ internal sealed partial class PanelWindow : Window
 
     private NotesCard CreateNotesCard()
     {
-        var result = new NotesCard(notes, dark, state.Privacy, state.Opacity,
-            (id, create) => { if (!state.Privacy) NoteRequested?.Invoke(id, create); });
+        WindowsCalendar.ICloud.Reminders.CloudNote[]? archived = null;
+        var owner = accounts?.Reminders?.DisplayOrder().FirstOrDefault(a => a.Number == 1).Account?.Saved?.Account;
+        if (!state.Privacy && !state.Paused && owner != null && notes.Archive != null)
+        {
+            try { archived = notes.Archive.Load(owner).Rows; }
+            catch (Exception e) when (App.IsStorageError(e)) { }
+        }
+        var result = new NotesCard(notes, dark, state.Privacy, state.Opacity, (id, create) =>
+        {
+            if (state.Privacy || !book.Demo && (state.Paused ||
+                accounts?.Reminders?.DisplayOrder().FirstOrDefault(a => a.Number == 1).Account?.Saved?.Account != owner)) return;
+            NoteRequested?.Invoke(id, create);
+        }, archived);
         BindFullWindow(result, FullApp.Notes);
         var menu = new AppMenu();
         if (!state.Privacy)
         {
-            menu.Add("新建备忘录", "\uE70F", () => NoteRequested?.Invoke(null, true), notes.Available);
+            menu.Add("新建备忘录", "\uE70F", () => NoteRequested?.Invoke(null, true), notes.Available || archived != null);
             menu.Add("打开备忘录", "\uE8A5", () => FullRequested?.Invoke(FullApp.Notes, null));
             menu.Divide();
         }

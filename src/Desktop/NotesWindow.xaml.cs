@@ -26,11 +26,12 @@ internal partial class NotesWindow : Window
     partial void BeforeLeaveCloud(ref bool cancel);
     partial void FlushCloud(ref bool cancel);
 
-    internal NotesWindow(NotesStore store)
+    internal NotesWindow(NotesStore store, NotesArchive? archive = null)
     {
+        this.archive = archive;
         this.store = store;
         InitializeComponent();
-        MacFrame.Prepare(this, 64);
+        MacFrame.Prepare(this, 58);
         saveTimer.Tick += (_, _) => SaveLocal();
         Editor.TextChanged += (_, _) =>
         {
@@ -117,7 +118,8 @@ internal partial class NotesWindow : Window
         SetupMenus();
         ConfigureCloud(Sources);
         SetGallery(false);
-        RefreshData();
+        if (archive == null) RefreshData();
+        else ConfigureAccountOnly();
         store.Changed += RefreshData;
         Closing += (_, e) => { if (!Flush()) e.Cancel = true; };
         Closed += (_, _) =>
@@ -142,6 +144,7 @@ internal partial class NotesWindow : Window
 
     internal bool LeaveCloud()
     {
+        if (archive != null) return false;
         if (!CloudVisible) return true;
         bool cancel = false;
         BeforeLeaveCloud(ref cancel);
@@ -286,7 +289,7 @@ internal partial class NotesWindow : Window
 
     internal void RefreshData()
     {
-        if (closed || applying || opening) return;
+        if (closed || applying || opening || archive != null) return;
         if (!dirty && !pending && !CloudVisible)
         {
             var rows = Selection();

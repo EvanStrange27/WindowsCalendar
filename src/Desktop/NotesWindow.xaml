@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:WindowsCalendar.Desktop"
         Title="备忘录" Width="1180" Height="780" MinWidth="760" MinHeight="400"
-        FontSize="15" Language="zh-CN" TextOptions.TextFormattingMode="Ideal">
+        FontSize="14" Language="zh-CN" TextOptions.TextFormattingMode="Ideal">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -11,18 +11,21 @@
       </ResourceDictionary.MergedDictionaries>
       <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource MacTool}">
         <Setter Property="Foreground" Value="{DynamicResource MacText}"/>
-        <Setter Property="MinWidth" Value="41"/>
-        <Setter Property="Height" Value="39"/>
-        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="MinWidth" Value="34"/>
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="FontSize" Value="14"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="24"
+              <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="17"
                       Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}"
                       BorderThickness="{TemplateBinding BorderThickness}">
                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
               </Border>
               <ControlTemplate.Triggers>
+                <Trigger Property="HorizontalContentAlignment" Value="Stretch">
+                  <Setter TargetName="Face" Property="CornerRadius" Value="8"/>
+                </Trigger>
                 <Trigger Property="IsMouseOver" Value="True">
                   <Setter TargetName="Face" Property="Background" Value="{DynamicResource MacHover}"/>
                 </Trigger>
@@ -44,8 +47,8 @@
         <Setter Property="BorderThickness" Value="0"/>
       </Style>
       <Style x:Key="RoundTool" TargetType="Button" BasedOn="{StaticResource Tool}">
-        <Setter Property="Height" Value="42"/>
-        <Setter Property="MinWidth" Value="42"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="MinWidth" Value="34"/>
         <Setter Property="Background" Value="{DynamicResource NotesToolFill}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource MacBorder}"/>
         <Setter Property="BorderThickness" Value="1"/>
@@ -69,7 +72,7 @@
         <Setter Property="StrokeLineJoin" Value="Round"/>
         <Setter Property="StrokeStartLineCap" Value="Round"/>
         <Setter Property="StrokeEndLineCap" Value="Round"/>
-        <Setter Property="StrokeThickness" Value="1.8"/>
+        <Setter Property="StrokeThickness" Value="1.65"/>
         <Setter Property="SnapsToDevicePixels" Value="False"/>
       </Style>
       <Style x:Key="Folder" TargetType="Button" BasedOn="{StaticResource Tool}">
@@ -77,13 +80,13 @@
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="Margin" Value="12,0"/>
         <Setter Property="Padding" Value="14,0"/>
-        <Setter Property="Height" Value="43"/>
-        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="FontSize" Value="14"/>
       </Style>
       <Style x:Key="Section" TargetType="Button" BasedOn="{StaticResource Folder}">
         <Setter Property="Margin" Value="12,15,12,0"/>
         <Setter Property="Foreground" Value="{DynamicResource MacMuted}"/>
-        <Setter Property="Height" Value="38"/>
+        <Setter Property="Height" Value="32"/>
         <Setter Property="FontWeight" Value="Medium"/>
       </Style>
       <Style x:Key="PaneDivider" TargetType="GridSplitter">
@@ -115,7 +118,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="ListBoxItem">
-              <Border x:Name="Row" Padding="20,8,16,9" CornerRadius="20" Background="Transparent" Margin="13,1">
+              <Border x:Name="Row" Padding="20,8,16,9" CornerRadius="10" Background="Transparent" Margin="13,1">
                 <ContentPresenter HorizontalAlignment="Stretch"/>
               </Border>
               <ControlTemplate.Triggers>
@@ -124,7 +127,7 @@
                 </Trigger>
                 <Trigger Property="IsSelected" Value="True">
                   <Setter TargetName="Row" Property="Background" Value="{DynamicResource NotesRowSelection}"/>
-                  <Setter Property="Foreground" Value="White"/>
+                  <Setter Property="Foreground" Value="{DynamicResource NotesSelectionInk}"/>
                 </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
                   <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource NotesGold}"/>
@@ -140,24 +143,24 @@
         <Border x:Name="Rule" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource MacBorder}"
                 Margin="0,0,0,-8" Padding="0,0,0,7">
         <StackPanel>
-          <TextBlock Text="{Binding Title}" FontSize="16.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
           <DockPanel x:Name="SnippetLine" Margin="0,2,0,0" TextElement.Foreground="{DynamicResource MacMuted}">
-            <TextBlock Text="{Binding Time}" FontSize="14" Margin="0,0,7,0"/>
-            <TextBlock Text="{Binding Preview}" FontSize="14" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Time}" FontSize="12" Margin="0,0,7,0"/>
+            <TextBlock Text="{Binding Preview}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
           <DockPanel x:Name="LocationLine" Margin="0,4,0,0" Visibility="{Binding ShowFolder}"
                      TextElement.Foreground="{DynamicResource MacMuted}">
             <TextBlock Text="&#xE8B7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center"
                        FontSize="12" Margin="0,0,5,0"/>
-            <TextBlock Text="{Binding Folder}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Folder}" FontSize="12" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
         </StackPanel>
         </Border>
         <DataTemplate.Triggers>
           <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
             <Setter TargetName="Rule" Property="BorderBrush" Value="Transparent"/>
-            <Setter TargetName="SnippetLine" Property="TextElement.Foreground" Value="White"/>
-            <Setter TargetName="LocationLine" Property="TextElement.Foreground" Value="White"/>
+            <Setter TargetName="SnippetLine" Property="TextElement.Foreground" Value="{DynamicResource NotesSelectionInk}"/>
+            <Setter TargetName="LocationLine" Property="TextElement.Foreground" Value="{DynamicResource NotesSelectionInk}"/>
           </DataTrigger>
         </DataTemplate.Triggers>
       </DataTemplate>
@@ -182,7 +185,7 @@
       <DataTemplate x:Key="NoteGroup">
         <Border BorderBrush="{DynamicResource MacBorder}" BorderThickness="0,0,0,1"
                 Margin="22,14,22,0" Padding="0,0,0,8">
-          <TextBlock Text="{Binding Name}" FontSize="18.5" FontWeight="Bold" Foreground="{DynamicResource MacText}"/>
+          <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource MacText}"/>
         </Border>
       </DataTemplate>
     </ResourceDictionary>
@@ -196,10 +199,11 @@
       <ColumnDefinition Width="*" MinWidth="300"/>
     </Grid.ColumnDefinitions>
     <Grid.RowDefinitions>
-      <RowDefinition Height="64"/>
+      <RowDefinition Height="58"/>
       <RowDefinition Height="*"/>
     </Grid.RowDefinitions>
-    <Border Grid.RowSpan="2" Background="{DynamicResource NotesSidebar}"/>
+    <Border Grid.RowSpan="2" Background="{DynamicResource MacSidebar}"/>
+    <Border Grid.Column="1" Background="{DynamicResource MacBorder}"/>
     <DockPanel Grid.Row="1" x:Name="FolderPane">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,1,0,0">
@@ -209,7 +213,7 @@
             <DockPanel>
               <TextBlock x:Name="LocalArrow" DockPanel.Dock="Right" Text="&#xE70D;" FontSize="13"
                          VerticalAlignment="Center" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"/>
-              <TextBlock Text="在我的电脑上" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="离线演示" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
           </Button>
           <StackPanel x:Name="FolderRows"/>
@@ -239,7 +243,7 @@
         <Path Style="{StaticResource Pen}" Data="M1,1 H7 V6 H1 Z M11,1 H17 V6 H11 Z M1,10 H7 V15 H1 Z M11,10 H17 V15 H11 Z"/>
       </Button>
       <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-        <TextBlock x:Name="ListTitle" FontSize="15.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="ListTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="ListCount" FontSize="14" Foreground="{DynamicResource MacMuted}" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
     </DockPanel>
@@ -269,7 +273,7 @@
           <Path x:Name="FocusShape" Style="{StaticResource Pen}" Data="M1,8 V1 H8 M1,1 L8,8 M14,14 L21,21 M14,21 H21 V14"/>
         </Button>
         <Button x:Name="Compose" Style="{StaticResource RoundTool}" Margin="9,0,0,0" ToolTip="新建备忘录  Ctrl+N" AutomationProperties.Name="新建备忘录">
-          <Path Style="{StaticResource Pen}" Data="M10,4 H4 Q1,4 1,7 V16 Q1,19 4,19 H13 Q16,19 16,16 V10 M7,13 L8,10 L17,1 L19,3 L10,12 Z"/>
+          <Path Style="{StaticResource Pen}" Width="20" Height="20" Data="M10,4 H4.5 Q1.5,4 1.5,7 V15.5 Q1.5,18.5 4.5,18.5 H13 Q16,18.5 16,15.5 V10 M7,13 L7.7,10 L16.1,1.6 Q16.9,.8 17.7,1.6 L18.4,2.3 Q19.2,3.1 18.4,3.9 L10,12.3 Z M14.7,3 L17,5.3"/>
         </Button>
       </StackPanel>
       <Border x:Name="FormatTools" Grid.Column="1" Style="{StaticResource Capsule}" HorizontalAlignment="Center">
@@ -307,7 +311,7 @@
         </Button>
         </StackPanel>
         </Border>
-        <TextBox x:Name="Search" Style="{StaticResource MacSearch}" Width="174" Height="38" FontSize="15" Tag="搜索备忘录"
+        <TextBox x:Name="Search" Style="{StaticResource MacSearch}" Width="174" Height="38" FontSize="14" Tag="搜索备忘录"
                  Visibility="Collapsed" AutomationProperties.Name="搜索本机备忘录"/>
         <Button x:Name="Find" Style="{StaticResource RoundTool}" ToolTip="搜索  Ctrl+F" AutomationProperties.Name="搜索">
           <Path Style="{StaticResource Pen}" Data="M8,1 A7,7 0 1 1 7.99,1 M13,13 L19,19"/>
@@ -326,7 +330,7 @@
         </Border>
         <TextBlock x:Name="Timestamp" DockPanel.Dock="Top" Foreground="{DynamicResource MacMuted}" FontSize="12"
                    Margin="0,12,0,4" HorizontalAlignment="Center"/>
-        <local:NotesEditor x:Name="Editor" FontSize="17" IsInactiveSelectionHighlightEnabled="True"
+        <local:NotesEditor x:Name="Editor" FontSize="15" IsInactiveSelectionHighlightEnabled="True"
                            Foreground="{DynamicResource NotesInk}" Background="Transparent"
                            BorderThickness="0" CaretBrush="{DynamicResource NotesGold}"
                            Padding="32,6,30,24" AcceptsReturn="True" IsDocumentEnabled="True"
@@ -336,7 +340,7 @@
       <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center">
         <Path Fill="{DynamicResource MacMuted}" Opacity="0.46" HorizontalAlignment="Center"
               Data="M0,9 Q0,0 9,0 H39 Q48,0 48,9 V12 H0 Z M0,15 H48 V39 Q48,48 39,48 H9 Q0,48 0,39 Z M7,22 V24 H41 V22 Z M7,29 V31 H41 V29 Z M7,36 V38 H30 V36 Z"/>
-        <TextBlock x:Name="EmptyLabel" Text="未选择备忘录" FontSize="17" FontWeight="SemiBold" Margin="0,13,0,5"
+        <TextBlock x:Name="EmptyLabel" Text="未选择备忘录" FontSize="15" FontWeight="SemiBold" Margin="0,13,0,5"
                    Foreground="{DynamicResource MacMuted}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
         <Button x:Name="CreateHere" Style="{StaticResource MacTool}" Foreground="{DynamicResource NotesGold}"
                 Content="新建备忘录" HorizontalAlignment="Center"/>
@@ -350,22 +354,23 @@
         <ColumnDefinition Width="*" MinWidth="300"/>
       </Grid.ColumnDefinitions>
       <Grid.RowDefinitions>
-        <RowDefinition Height="64"/>
+        <RowDefinition Height="58"/>
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
-      <Border Grid.Column="2" BorderBrush="{DynamicResource MacBorder}" BorderThickness="0,0,0,1"/>
+      <Border Grid.Column="1" Background="{DynamicResource MacBorder}"/>
       <DockPanel x:Name="CloudListTools" Margin="18,0,12,0">
         <Button x:Name="CloudReload" DockPanel.Dock="Right" Style="{StaticResource RoundTool}"
-                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Content="&#xE72C;"
-                ToolTip="刷新 iCloud 备忘录  Ctrl+R" AutomationProperties.Name="刷新 iCloud 备忘录"/>
+                ToolTip="刷新 iCloud 备忘录  Ctrl+R" AutomationProperties.Name="刷新 iCloud 备忘录">
+          <Path Style="{StaticResource Pen}" Width="20" Height="20" Data="M17,8 A7.3,7.3 0 1 0 17,12 M17,3 V8 H12"/>
+        </Button>
         <Button x:Name="CloudSearch" DockPanel.Dock="Right" Style="{StaticResource RoundTool}" Margin="0,0,7,0"
                 ToolTip="搜索标题与摘要  Ctrl+F" AutomationProperties.Name="搜索 iCloud 备忘录">
           <Path Style="{StaticResource Pen}" Data="M8,1 A7,7 0 1 1 7.99,1 M13,13 L19,19"/>
         </Button>
         <StackPanel VerticalAlignment="Center" Margin="0,0,7,0">
-          <TextBlock x:Name="CloudListTitle" FontSize="15.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-          <TextBlock x:Name="CloudCount" FontSize="14" Foreground="{DynamicResource MacMuted}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="CloudListTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="CloudCount" FontSize="12" Foreground="{DynamicResource MacMuted}" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
       </DockPanel>
       <Grid x:Name="CloudBrowse" Grid.Row="1" Grid.RowSpan="2">
@@ -374,7 +379,7 @@
           <RowDefinition Height="*"/>
           <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBox x:Name="CloudFind" Style="{StaticResource MacSearch}" Margin="15,3,15,6" Height="34" FontSize="15"
+        <TextBox x:Name="CloudFind" Style="{StaticResource MacSearch}" Margin="15,3,15,6" Height="34" FontSize="14"
                  Tag="搜索标题与摘要" AutomationProperties.Name="搜索 iCloud 备忘录" Visibility="Collapsed"/>
         <ListBox x:Name="CloudList" Grid.Row="1" ItemTemplate="{StaticResource NoteRow}" ItemContainerStyle="{StaticResource ListItem}"
                  BorderThickness="0" Background="Transparent" Padding="0,2,0,8" SelectedValuePath="Id"
@@ -397,15 +402,19 @@
           <Path x:Name="CloudFocusShape" Style="{StaticResource Pen}" Data="M1,8 V1 H8 M1,1 L8,8 M14,14 L21,21 M14,21 H21 V14"/>
         </Button>
         <Button x:Name="CloudNew" Style="{StaticResource RoundTool}" Margin="9,0,0,0" ToolTip="新建 iCloud 备忘录  Ctrl+N" AutomationProperties.Name="新建 iCloud 备忘录">
-          <Path Style="{StaticResource Pen}" Data="M10,4 H4 Q1,4 1,7 V16 Q1,19 4,19 H13 Q16,19 16,16 V10 M7,13 L8,10 L17,1 L19,3 L10,12 Z"/>
+          <Path Style="{StaticResource Pen}" Width="20" Height="20" Data="M10,4 H4.5 Q1.5,4 1.5,7 V15.5 Q1.5,18.5 4.5,18.5 H13 Q16,18.5 16,15.5 V10 M7,13 L7.7,10 L16.1,1.6 Q16.9,.8 17.7,1.6 L18.4,2.3 Q19.2,3.1 18.4,3.9 L10,12.3 Z M14.7,3 L17,5.3"/>
         </Button>
         <Button x:Name="CloudSave" DockPanel.Dock="Right" Style="{StaticResource RoundTool}" FontWeight="SemiBold"
                 Foreground="{DynamicResource NotesGold}" Content="保存" Padding="10,0" ToolTip="确认保存到 iCloud  Ctrl+S"/>
         <Border HorizontalAlignment="Center" Style="{StaticResource Capsule}">
           <StackPanel Orientation="Horizontal">
             <Button x:Name="CloudCopy" Style="{StaticResource CloudIcon}" Content="&#xE8C8;" ToolTip="拷贝文字到本机备忘录" AutomationProperties.Name="拷贝到本机"/>
-            <Button x:Name="CloudMove" Style="{StaticResource CloudIcon}" Content="&#xE8DE;" ToolTip="移至文件夹" AutomationProperties.Name="移至文件夹"/>
-            <Button x:Name="CloudTrash" Style="{StaticResource CloudIcon}" Content="&#xE74D;" ToolTip="移至最近删除" AutomationProperties.Name="移至最近删除"/>
+            <Button x:Name="CloudMove" Style="{StaticResource CloudIcon}" ToolTip="移至文件夹" AutomationProperties.Name="移至文件夹">
+              <Path x:Name="CloudMoveShape" Width="20" Height="20" Style="{StaticResource Pen}"/>
+            </Button>
+            <Button x:Name="CloudTrash" Style="{StaticResource CloudIcon}" ToolTip="移至最近删除" AutomationProperties.Name="移至最近删除">
+              <Path Width="20" Height="20" Style="{StaticResource Pen}" Data="M2,5 H18 M7,5 V3 Q7,1.5 8.5,1.5 H11.5 Q13,1.5 13,3 V5 M4,5 L5,17 Q5.1,18.5 7,18.5 H13 Q14.9,18.5 15,17 L16,5 M8,8 V15 M12,8 V15"/>
+            </Button>
           </StackPanel>
         </Border>
       </DockPanel>
@@ -431,10 +440,10 @@
           </Grid.RowDefinitions>
           <TextBlock x:Name="CloudStamp" HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource MacMuted}"
                      Margin="0,12,0,11" TextTrimming="CharacterEllipsis"/>
-          <TextBox x:Name="CloudTitle" Grid.Row="1" FontSize="26" FontWeight="Bold"
+          <TextBox x:Name="CloudTitle" Grid.Row="1" FontSize="22" FontWeight="Bold"
                    TextWrapping="Wrap" MaxHeight="96" MaxLength="512" AutomationProperties.Name="备忘录标题"/>
-          <TextBox x:Name="CloudBody" Grid.Row="2" FontSize="17" TextWrapping="Wrap" Margin="0,11,0,0"
-                   TextBlock.LineHeight="27"
+          <TextBox x:Name="CloudBody" Grid.Row="2" FontSize="15" TextWrapping="Wrap" Margin="0,11,0,0"
+                   TextBlock.LineHeight="23"
                    AcceptsReturn="True" MaxLength="250000" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="备忘录正文"/>
         </Grid>
         <StackPanel x:Name="CloudEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="15,0">
@@ -446,14 +455,14 @@
       <DockPanel Grid.Column="2" Grid.Row="2" Margin="24,4,16,9">
         <Button x:Name="CloudReconcile" DockPanel.Dock="Right" Style="{StaticResource MacTool}" Margin="6,0,0,0"
                 Foreground="{DynamicResource NotesGold}" Visibility="Collapsed" Content="保留副本并刷新"
-                ToolTip="将当前文字保存成本机备忘录，再读取 iCloud 中的版本"/>
+                ToolTip="保留加密草稿，再读取 iCloud 中的版本"/>
         <TextBlock x:Name="CloudStatus" VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource MacMuted}"
                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       </DockPanel>
     </Grid>
     <Grid x:Name="PageFindTools" Grid.Column="4" HorizontalAlignment="Right" VerticalAlignment="Center"
           Visibility="Collapsed" Margin="0,0,12,0">
-      <TextBox x:Name="PageFind" Style="{StaticResource MacSearch}" Height="39" Width="201" FontSize="15"
+      <TextBox x:Name="PageFind" Style="{StaticResource MacSearch}" Height="39" Width="201" FontSize="14"
                Padding="0,0,51,0" Tag="在备忘录中查找" ToolTip="查找当前备忘录  Ctrl+F"
                AutomationProperties.Name="在当前备忘录中查找"/>
       <Button x:Name="PageFindNext" Style="{StaticResource MacGlyph}" HorizontalAlignment="Right"
@@ -466,14 +475,19 @@
     <StackPanel x:Name="SideTools" Orientation="Horizontal" HorizontalAlignment="Right"
                 Margin="0,0,12,0">
       <Button x:Name="AddFolder" Style="{StaticResource RoundTool}" Margin="0,0,9,0"
-              ToolTip="在本机新建文件夹  Ctrl+Shift+N" AutomationProperties.Name="新建文件夹">
-        <Path Style="{StaticResource Pen}" Data="M1,4 Q1,2 3,2 H9 L12,5 H16 M21,15 V19 Q21,21 19,21 H3 Q1,21 1,19 V4 M1,8 H12 M19,1 A6,6 0 1 1 18.99,1 M16,7 H22 M19,4 V10"/>
+              ToolTip="新建文件夹  Ctrl+Shift+N" AutomationProperties.Name="新建文件夹">
+        <Viewbox Width="23" Height="23">
+          <Canvas Width="26" Height="26">
+            <Path Style="{StaticResource Pen}" Data="M13,7 H10.5 L8,4.5 H3.8 Q1.5,4.5 1.5,6.8 V19.5 Q1.5,22 4,22 H19 Q21.5,22 21.5,19.5 V15 M1.5,10.5 H12"/>
+            <Path Style="{StaticResource Pen}" Data="M24.7,8 A5.6,5.6 0 1 1 13.5,8 A5.6,5.6 0 1 1 24.7,8 Z M16.45,8 H21.75 M19.1,5.35 V10.65"/>
+          </Canvas>
+        </Viewbox>
       </Button>
       <Button x:Name="Sidebar" Style="{StaticResource RoundTool}" ToolTip="显示或隐藏文件夹  Ctrl+0" AutomationProperties.Name="显示或隐藏文件夹">
-        <Path Style="{StaticResource Pen}" Data="M4,1 H18 Q21,1 21,4 V14 Q21,17 18,17 H4 Q1,17 1,14 V4 Q1,1 4,1 Z M8,1 V17 M4,5 H5 M4,8 H5 M4,11 H5"/>
+        <Path Style="{StaticResource Pen}" Width="20" Height="20" Data="M4,2.5 H16 Q19,2.5 19,5.5 V14.5 Q19,17.5 16,17.5 H4 Q1,17.5 1,14.5 V5.5 Q1,2.5 4,2.5 Z M7.5,2.5 V17.5 M4,6 H4.5 M4,9 H4.5"/>
       </Button>
     </StackPanel>
-    <local:MacLights Grid.ColumnSpan="5" Width="84" Height="60" HorizontalAlignment="Left"/>
+    <local:MacLights Grid.ColumnSpan="5" Width="88" Height="58" HorizontalAlignment="Left"/>
     <Border x:Name="ErrorBanner" Grid.Row="1" Grid.ColumnSpan="5" CornerRadius="9" Visibility="Collapsed"
             Background="{DynamicResource MacSearchFill}" VerticalAlignment="Bottom" HorizontalAlignment="Center"
             Margin="12,8" Padding="13,6" MaxWidth="670">

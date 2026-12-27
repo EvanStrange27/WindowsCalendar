@@ -17,7 +17,8 @@ import wc_read as read
 import wc_session as session
 import wc_write as write
 import wc_notes as notes
-from pyicloud.services.notes.encoding import encode_new_note
+from pyicloud.services.notes.encoding import encode_new_note, replace_inline_note_text, validate_rich_document
+from pyicloud.services.notes.models.rich import NoteParagraph, NoteTextRun, RichNoteBody
 from pyicloud.services.notes.service import NotesService
 
 
@@ -358,7 +359,7 @@ class TestNotes(unittest.TestCase):
                                record_change_tag=tag, text=title + "\n\n" + body + "\n")
 
     def mock_note(self, original, confirmed=None, unsupported=False):
-        def plain(key, tag):
+        def plain(key, tag, *, existing_image=None):
             current = confirmed if confirmed and confirmed.record_change_tag == tag else original
             data = b"not-plain" if unsupported else base64.b64decode(
                 encode_new_note(current.title, notes.body_text(current)).body)
@@ -431,6 +432,64 @@ class TestNotes(unittest.TestCase):
                     self.assertRaisesRegex(session.Failure, code):
                 self.request("browse")
             self.assertFalse(self.session.sent)
+
+    def test_plain_replica_metadata(self):
+        source = self.item()
+        raw = encode_new_note(source.title, notes.body_text(source)).body
+        extended = record("Note/unit", TextDataEncrypted=write.field("ENCRYPTED_BYTES", raw, True),
+                          PaperStyleType=write.field("INT64", 2))
+        verified = []
+        with patch.object(self.service, "_require_write_note", return_value=(extended, source.folder_id)):
+            row = notes.detail(self.service, source, self.maps, verified)
+        self.assertTrue(row["editable"] and row["movable"])
+        self.assertEqual([extended], verified)
+        with patch.object(self.service, "_existing_write_fields", return_value={}), \
+                patch.object(self.service, "_submit_note_update") as submit:
+            notes.update_extended(self.service, extended, source.folder_id, "New title", "New body")
+        original, folder, fields = submit.call_args.args
+        self.assertIs(original, extended)
+        self.assertEqual(folder, source.folder_id)
+        self.assertEqual(2, fields["PaperStyleType"].value)
+        parsed = notes.validate_plain_document(base64.b64decode(fields["TextDataEncrypted"].value))
+        self.assertIn("New body", parsed.document.note.note_text)
+
+    def test_styled_body_and_move(self):
+        def data(value):
+            rich = RichNoteBody(paragraphs=(NoteParagraph(runs=(NoteTextRun(text=value, bold=True),)),))
+            return base64.b64decode(encode_new_note("First", rich).body)
+
+        source = self.item()
+        confirmed = self.item("final", body="Text")
+        def record_for(name, tag, **kwargs):
+            raw = data("Test" if tag == "start" else "Text")
+            return SimpleNamespace(fields=SimpleNamespace(get_value=lambda _: raw)), source.folder_id
+        self.enterContext(patch.object(self.service, "_require_write_note", side_effect=record_for))
+        self.enterContext(patch.object(self.service, "get", side_effect=[source, source, confirmed]))
+        row = self.request("open")["selected"]
+        self.assertTrue(row["movable"] and row["editable"] and row["inlineEdit"])
+        def change(name, *, old, new, expected_change_tag):
+            self.assertEqual("start", expected_change_tag)
+            patched = replace_inline_note_text(data("Test"), old, new)
+            doc = validate_rich_document(base64.b64decode(patched.body)).document.note
+            self.assertEqual(doc.note_text, confirmed.text)
+            self.assertEqual(doc.attribute_run, validate_rich_document(data("Text")).document.note.attribute_run)
+            self.session.sent = True
+            return SimpleNamespace(id=name, record_change_tag="final")
+        with patch.object(self.service, "replace_note_text", side_effect=change):
+            self.assertEqual(self.request("update", title="First", body="Text")["selected"]["body"], "Text")
+        for before, after in [("树", "一棵树"), ("湖边风景", "湖边"), ("BB", "BBB")]:
+            old, new = notes.text_change(before, after)
+            self.assertEqual(before.replace(old, new, 1), after)
+
+    def test_create_private_folder_readback(self):
+        key = self.maps.add("folder", "fixture-folder")
+        def create(title):
+            self.session.sent = True
+            return SimpleNamespace(id="fixture-folder")
+        with patch.object(self.service, "create_folder", side_effect=create), patch.object(notes, "catalog",
+                return_value={"folders": [dict(id=key, isPrivate=True, name="灵感", parent=None, trash=False)], "rows": []}):
+            result = notes.dispatch(self.api, "CN", "unit", dict(action="createFolder", handle=self.maps.seal(), title="灵感"))
+            self.assertEqual(result["createdFolder"], key)
 
     def test_private_selection(self):
         self.mock_note(self.item())

@@ -106,6 +106,12 @@ internal sealed class NotesStore
     private byte[]? generation;
     private string Backup => path + ".previous";
     internal event Action? Changed;
+    internal NotesArchive? Archive { get; }
+    internal NotesStore(NotesArchive archive) : this()
+    {
+        Archive = archive;
+        archive.Changed += () => Changed?.Invoke();
+    }
     internal bool Available { get; private set; }
     internal bool CanRecover { get; private set; }
     internal IReadOnlyList<NotesFolder> Folders => snapshot.Folders;

@@ -15,7 +15,49 @@
         <Setter Property="Padding" Value="13,0"/>
         <Setter Property="Height" Value="33"/>
       </Style>
+      <Style TargetType="Slider">
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Slider">
+              <Grid Margin="3,0,10,0">
+                <Border Background="{DynamicResource MacSelected}" Height="4" CornerRadius="2"/>
+                <Track x:Name="PART_Track">
+                  <Track.DecreaseRepeatButton>
+                    <RepeatButton Command="Slider.DecreaseLarge" Background="{DynamicResource MacBlue}">
+                      <RepeatButton.Template>
+                        <ControlTemplate TargetType="RepeatButton">
+                          <Grid Background="Transparent"><Border Height="4" CornerRadius="2" Margin="0,0,-8,0" Background="{TemplateBinding Background}"/></Grid>
+                        </ControlTemplate>
+                      </RepeatButton.Template>
+                    </RepeatButton>
+                  </Track.DecreaseRepeatButton>
+                  <Track.Thumb>
+                    <Thumb Width="18" Height="18" Cursor="Hand">
+                      <Thumb.Template>
+                        <ControlTemplate TargetType="Thumb">
+                          <Ellipse Fill="White" Stroke="#40000000">
+                            <Ellipse.Effect><DropShadowEffect ShadowDepth="1" BlurRadius="4" Opacity=".22"/></Ellipse.Effect>
+                          </Ellipse>
+                        </ControlTemplate>
+                      </Thumb.Template>
+                    </Thumb>
+                  </Track.Thumb>
+                  <Track.IncreaseRepeatButton>
+                    <RepeatButton Command="Slider.IncreaseLarge">
+                      <RepeatButton.Template>
+                        <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+                      </RepeatButton.Template>
+                    </RepeatButton>
+                  </Track.IncreaseRepeatButton>
+                </Track>
+              </Grid>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
       <Style x:Key="Category" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource MacText}"/>
         <Setter Property="Margin" Value="0,2"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
@@ -40,6 +82,7 @@
         </Setter>
       </Style>
       <Style TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{DynamicResource MacText}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
           <Setter.Value>
@@ -69,7 +112,7 @@
       </Style>
     </ResourceDictionary>
   </Window.Resources>
-  <Grid Background="{DynamicResource MacBar}">
+  <Grid Background="{DynamicResource MacBar}" TextElement.Foreground="{DynamicResource MacText}">
     <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border Background="{DynamicResource MacSidebar}" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource MacBorder}">
       <DockPanel Margin="12,0">
@@ -108,7 +151,7 @@
             <TextBlock Width="78" VerticalAlignment="Center" Text="外观"/>
             <ComboBox x:Name="ThemeChoice" Padding="7,5"/>
           </DockPanel>
-          <Expander x:Name="FontOptions" Header="字体" Margin="0,12,0,0">
+          <Expander x:Name="FontOptions" Header="字体" Foreground="{DynamicResource MacText}" Margin="0,12,0,0">
             <StackPanel Margin="0,2,0,0">
               <DockPanel Margin="0,8,0,0">
                 <TextBlock Width="78" VerticalAlignment="Center" Text="中文"/>
@@ -134,13 +177,13 @@
             </StackPanel>
           </Expander>
           <DockPanel Margin="0,14,0,0">
-            <TextBlock Width="78" Text="缩放"/>
-            <TextBlock x:Name="SizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right"/>
+            <TextBlock Width="78" VerticalAlignment="Center" Text="缩放"/>
+            <TextBlock x:Name="SizeText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>
             <Slider x:Name="ScaleChoice" Minimum="60" Maximum="130" TickFrequency="5" IsSnapToTickEnabled="True"/>
           </DockPanel>
           <DockPanel Margin="0,12,0,0">
-            <TextBlock Width="78" Text="不透明度" ToolTip="只调整卡片背景，保留文字和日程颜色"/>
-            <TextBlock x:Name="OpacityText" DockPanel.Dock="Right" Width="44" TextAlignment="Right"/>
+            <TextBlock Width="78" VerticalAlignment="Center" Text="不透明度" ToolTip="只调整卡片背景，保留文字和日程颜色"/>
+            <TextBlock x:Name="OpacityText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center"/>
             <Slider x:Name="OpacityChoice" Minimum="55" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
                     AutomationProperties.Name="卡片背景不透明度"/>
           </DockPanel>

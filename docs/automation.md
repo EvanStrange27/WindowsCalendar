@@ -82,7 +82,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 '{"sourceId":"sample_account","query":"读书"}' | .\wcal.exe note list --input - --json
 ```
 
-新建指定账户和私人文件夹。修改用 `patch`，传入 `body` 时需提供完整正文。只对版本、目录和文档格式均可确认的私人纯文本开放修改。删除移入最近删除。三种写入都要通过 `change_apply`，并使用同一 `requestId` 查询状态。云端结果不确定时保留回执，不自动重试。
+新建指定账户和私人文件夹。修改用 `patch`，传入 `body` 时需提供完整正文。仅修改能核对版本、目录和格式的私人笔记。纯文本可改标题和正文，支持的格式化正文可改一处能唯一定位的文字。删除单独核验可移动性，移入最近删除。离线草稿仅在桌面可用。三种写入都要通过 `change_apply`，并使用同一 `requestId` 查询状态。云端结果不确定时保留回执，不自动重试。
 
 ### 账户权限
 

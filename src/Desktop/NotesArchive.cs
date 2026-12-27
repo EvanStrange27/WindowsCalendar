@@ -1,0 +1,110 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using WindowsCalendar.ICloud.Reminders;
+
+namespace WindowsCalendar.Desktop;
+
+// Per verified account. Never persist sessions, CloudKit locators, or locked content.
+internal sealed class NotesArchive(string directory)
+{
+    internal sealed record Draft(string Key, CloudNote? Original, string? Folder, string Title, string Body,
+        bool Uncertain, DateTimeOffset Modified);
+    internal sealed record Snapshot(string Owner, CloudFolder[] Folders, CloudNote[] Rows, CloudNote[] Opened,
+        Draft[] Drafts, DateTimeOffset? Checked);
+    private const int Limit = 48 * 1024 * 1024;
+    private readonly Dictionary<string, Snapshot> memory = new();
+    internal event Action? Changed;
+
+    private static byte[] Context(string owner) => Encoding.UTF8.GetBytes("WindowsCalendar.notes.archive.1." + owner);
+    private string Location(string owner) =>
+        Path.Combine(directory, "Notes", Convert.ToHexString(SHA256.HashData(Context(owner))) + ".protected");
+
+    internal Snapshot Load(string owner)
+    {
+        if (memory.TryGetValue(owner, out var cached)) return cached;
+        var path = Location(owner);
+        Snapshot result = new(owner, [], [], [], [], null);
+        if (File.Exists(path))
+        {
+            using var file = File.OpenRead(path);
+            if (file.Length is <= 0 or > Limit) throw new InvalidDataException();
+            byte[] data = new byte[file.Length];
+            file.ReadExactly(data);
+            var bytes = ProtectedData.Unprotect(data, Context(owner), DataProtectionScope.CurrentUser);
+            try
+            {
+                result = JsonSerializer.Deserialize<Snapshot>(bytes) ?? throw new InvalidDataException();
+                if (result.Owner != owner || result.Opened.Any(n => n.Locked || !n.IsPrivate || n.Body == null) ||
+                    result.Rows.Any(n => n.Body != null || n.Locked && (n.Title.Length != 0 || n.Snippet.Length != 0)))
+                    throw new InvalidDataException();
+            }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+        }
+        return memory[owner] = result;
+    }
+
+    internal void ForgetMemory() => memory.Clear();
+
+    internal static bool SameVersion(CloudNote note, CloudNote? row) =>
+        row is { Locked: false, IsPrivate: true } && note.Id == row.Id && note.Folder == row.Folder &&
+        note.Trash == row.Trash && row.Revision != null && (note.Revision ?? note.Version) == row.Revision;
+
+    internal void Store(string owner, CloudFolder[] folders, List<CloudNote> rows, CloudNote? selected = null,
+        string? completedDraft = null, bool checkedCatalog = false)
+    {
+        var old = Load(owner);
+        var index = rows.Where(n => n.IsPrivate).ToDictionary(n => n.Id);
+        var retained = old.Opened.Where(n => n.Id != selected?.Id && SameVersion(n, index.GetValueOrDefault(n.Id)));
+        if (selected is { IsPrivate: true, Locked: false, Body: not null } && SameVersion(selected, index.GetValueOrDefault(selected.Id)))
+            retained = retained.Prepend(selected);
+        int chars = 0;
+        var next = old with
+        {
+            Checked = checkedCatalog ? DateTimeOffset.Now : old.Checked,
+            Folders = folders.Where(f => f.IsPrivate).ToArray(), Rows = index.Values.ToArray(),
+            Opened = retained.TakeWhile(n => (chars += n.Body!.Length) <= 4_000_000).Take(250).ToArray(),
+            Drafts = old.Drafts.Where(d => d.Key != completedDraft).ToArray()
+        };
+        Save(next);
+    }
+
+    internal void SaveDraft(string owner, Draft draft)
+    {
+        var old = Load(owner);
+        Save(old with { Drafts = old.Drafts.Where(d => d.Key != draft.Key).Prepend(draft).ToArray() });
+    }
+
+    internal void Discard(string owner, string key)
+    {
+        var old = Load(owner);
+        Save(old with { Drafts = old.Drafts.Where(d => d.Key != key).ToArray() });
+    }
+
+    private void Save(Snapshot next)
+    {
+        var path = Location(next.Owner);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        byte[] raw = JsonSerializer.SerializeToUtf8Bytes(next);
+        try
+        {
+            if (raw.Length >= Limit - 4096) throw new InvalidDataException();
+            var protectedBytes = ProtectedData.Protect(raw, Context(next.Owner), DataProtectionScope.CurrentUser);
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            {
+                file.Write(protectedBytes);
+                file.Flush(true);
+            }
+            File.Move(temp, path, true);
+            memory[next.Owner] = next;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(raw);
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+        Changed?.Invoke();
+    }
+}

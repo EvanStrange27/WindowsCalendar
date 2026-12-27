@@ -279,8 +279,9 @@ internal static partial class ReminderChecks
         late.SetResult(new() { Account = cn.Saved!.Account, Handle = "handle", Selected = note });
         wait(delayed);
         check(!window.CloudActive && !cn.Busy && window.CloudBody.Text.Length == 0, "Discard late reply after disconnect");
-        fake.Query = null;
         window.Close();
+        ArchiveChecks(check, manager, fake, directory, path, wait);
+        fake.Query = null;
         AutomatedNotes(check, manager, cn, fake, wait);
     }
 }

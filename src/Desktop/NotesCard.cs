@@ -4,12 +4,14 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using WindowsCalendar.Desktop.Widgets;
+using WindowsCalendar.ICloud.Reminders;
 
 namespace WindowsCalendar.Desktop;
 
 internal sealed class NotesCard : Grid
 {
-    internal NotesCard(NotesStore store, bool dark, bool privacy, double opacity, Action<string?, bool> open)
+    internal NotesCard(NotesStore store, bool dark, bool privacy, double opacity, Action<string?, bool> open,
+        CloudNote[]? archived = null)
     {
         Width = Height = 183;
         var size = new Size(183, 183);
@@ -56,7 +58,8 @@ internal sealed class NotesCard : Grid
             Fill = accent, Data = Geometry.Parse("M0,3 Q0,1 2,1 H7 L9,3 H17 Q19,3 19,5 V6 H0 Z M0,7 H19 V14 Q19,16 17,16 H2 Q0,16 0,14 Z"),
             VerticalAlignment = VerticalAlignment.Center, Margin = new(1, 0, 6, 0)
         });
-        if (!privacy && store.Available)
+        bool available = store.Available || archived != null;
+        if (!privacy && available)
         {
             var pencil = new Path
             {
@@ -70,7 +73,10 @@ internal sealed class NotesCard : Grid
             create.ToolTip = "新建备忘录";
             DockPanel.SetDock(create, Dock.Right);
             head.Children.Add(create);
-            var notes = store.Visible();
+            var notes = archived != null
+                ? archived.Where(n => !n.Locked && !n.Trash).OrderByDescending(n => n.Modified)
+                    .Select(n => (n.Id, n.Title, Preview: n.Snippet.ReplaceLineEndings(" "), Modified: n.Modified ?? DateTimeOffset.MinValue, Pinned: false)).ToList()
+                : store.Visible().Select(n => (n.Id, n.Title, n.Preview, n.Modified, n.Pinned)).ToList();
             var count = Text(notes.Count.ToString(), secondary, 13);
             count.Margin = new(6, 1, 4, 0);
             head.Children.Add(Text("备忘录", accent, 16, true));
@@ -117,12 +123,12 @@ internal sealed class NotesCard : Grid
         }
         else head.Children.Add(Text("备忘录", accent, 16, true));
         var empty = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 0, 12) };
-        var glyph = AppMenu.Symbol(privacy ? "\uE72E" : store.Available ? "\uE70B" : "\uE7BA", 29);
+        var glyph = AppMenu.Symbol(privacy ? "\uE72E" : available ? "\uE70B" : "\uE7BA", 29);
         glyph.Foreground = secondary;
         glyph.Opacity = .72;
         glyph.HorizontalAlignment = HorizontalAlignment.Center;
         empty.Children.Add(glyph);
-        var label = Text(privacy ? "隐私模式" : store.Available ? "没有备忘录" : "备忘录暂不可用", secondary, 13);
+        var label = Text(privacy ? "隐私模式" : available ? "没有备忘录" : "打开 iCloud 备忘录", secondary, 13);
         label.Margin = new(0, 8, 0, 0);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         empty.Children.Add(label);

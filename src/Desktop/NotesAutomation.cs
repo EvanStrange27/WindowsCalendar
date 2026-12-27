@@ -137,7 +137,7 @@ internal sealed class NotesAutomation(ReminderManager manager)
             folder = original.Folder;
             if (expected != null && expected != Version(original)) throw new ChangeRejected("CONFLICT");
             if (name == "note_get") return Detail(source, original, offset, canWrite);
-            if (!original.Editable || original.Version == null || folder == null) throw new ChangeRejected("READ_ONLY");
+            if (!(name == "note_delete" ? original.CanRelocate : original.Editable) || original.Version == null || folder == null) throw new ChangeRejected("READ_ONLY");
             if (expected != original.Version) throw new ChangeRejected("CONFLICT");
         }
 
@@ -200,7 +200,8 @@ internal sealed class NotesAutomation(ReminderManager manager)
                 if (row.Revision == null)
                 {
                     var check = await RequestAsync(account, owner, new("open", catalog.Handle, id), token);
-                    if (check.Selected is not { Editable: true, Trash: false, Locked: false, IsPrivate: true } live ||
+                    if (check.Selected is not { Trash: false, Locked: false, IsPrivate: true } live ||
+                        !(change.Delete ? live.CanRelocate : live.Editable) ||
                         live.Id != id || live.Folder != folder || live.Version != version) throw new ChangeRejected("CONFLICT");
                 }
             }

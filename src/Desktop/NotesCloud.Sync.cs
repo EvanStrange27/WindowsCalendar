@@ -72,6 +72,8 @@ internal partial class NotesWindow
     private void CompleteCloudSync()
     {
         lastCloudSync = DateTimeOffset.Now;
+        hasCatalog = true;
+        SaveSnapshot(complete: true);
         if (cloudSyncError != null && CloudStatus.Text == cloudSyncError) CloudStatus.Text = "";
         cloudSyncError = null;
         cloudTimer.Stop();
@@ -81,7 +83,9 @@ internal partial class NotesWindow
 
     private void UpdateCloudSyncLabel()
     {
-        if (cloudRefresh != null) CloudSyncLabel.Text = "正在同步…";
+        if (archiveFailed) CloudSyncLabel.Text = "存档失败，请检查磁盘";
+        else if (cloudRefresh != null) CloudSyncLabel.Text = "正在同步…";
+        else if (archive != null && hasCatalog && Offline) CloudSyncLabel.Text = $"离线存档 · {lastCloudSync:M/d HH:mm}";
         else if (cloudSyncError != null) CloudSyncLabel.Text = "同步失败，点按刷新重试";
         else if (lastCloudSync is { } stamp)
             CloudSyncLabel.Text = $"{CloudList.Items.Count} 条  ·  目录 {stamp:HH:mm} 已同步";
@@ -93,7 +97,7 @@ internal partial class NotesWindow
     {
         "notesUnavailable" => "此账户尚未开启新版 iCloud 备忘录，请在 Apple 设备上检查或升级备忘录。",
         "identity" or "expired" or "consent" => "会话不可用，请在设置中核对 iCloud 提醒事项的登录状态。",
-        "complex" or "readonly" => "此内容无法完整处理。请在原设备查看或编辑。",
+        "complex" or "readonly" => "无法完整保留原格式。请缩小改动范围，或在原设备编辑。",
         "lockedNote" => "已锁定，请在原设备查看。",
         "uncertain" => "保存结果待核对。请刷新列表并检查原件，勿重复提交。",
         "conflict" => "iCloud 中的原件已变化。当前编辑尚未上传。",
@@ -102,12 +106,13 @@ internal partial class NotesWindow
         _ => "iCloud 备忘录暂时无法访问。请核对登录、网页访问权限和网络。"
     };
 
-    private void RememberCloudNote(CloudNote note)
+    private void RememberCloudNote(CloudNote note, bool written = false)
     {
-        var row = note with { Body = null, Version = null, Editable = false };
+        var row = note with { Body = null, Version = null, Editable = false, Movable = false, InlineEdit = false };
         int index = cloudRows.FindIndex(n => n.Id == note.Id);
         if (index >= 0) cloudRows[index] = row;
         else cloudRows.Add(row);
+        SaveSnapshot(note, written: written);
     }
 
     private static bool MatchesCloudRow(CloudNote note, CloudNote? row) =>
@@ -120,7 +125,7 @@ internal partial class NotesWindow
     internal async Task ReconcileCloudAsync()
     {
         if (!CloudConnected || CloudBusy || cloudRefresh != null || !CloudDirty || !(cloudConflict || cloudUncertain) ||
-            ImportCurrent() == null) return;
+            (archive == null ? ImportCurrent() == null : !SaveDraft())) return;
         var id = cloudNote?.Id;
         ClearCloudSelection("副本已保存在本机，正在读取 iCloud…");
         await SyncSelectionAsync(id);
@@ -128,14 +133,23 @@ internal partial class NotesWindow
 
     // The editor stays live during both reads. Navigation and explicit saves
     // cancel this request. Recheck for typing *after* the last await as well.
-    internal Task RefreshCloudAsync() => SyncSelectionAsync(null);
+    internal async Task RefreshCloudAsync()
+    {
+        if (!CloudConnected && archive != null && Bound && cloudManager != null && cloudAccount != null && !cloudAccount.Busy)
+        {
+            try { await cloudManager.RefreshAsync(cloudAccount); }
+            catch (Exception e) when (e is OperationCanceledException or ReminderException)
+            { if (!closed && Bound) CloudStatus.Text = "暂时无法连接，已保留上次存档。"; }
+        }
+        await SyncSelectionAsync(null);
+    }
 
     private async Task SyncSelectionAsync(string? reopen)
     {
         if (closed || !CloudVisible || !CloudConnected || CloudBusy || cloudRefresh != null ||
             confirmingCloud || cloudMenu?.IsOpen == true || cloudDragged != null || cloudManager is not { } manager ||
             cloudAccount is not { } account || cloudId is not { } identity) return;
-        if (cloudHandle == null && !CloudDirty && reopen == null)
+        if (archive == null && cloudHandle == null && !CloudDirty && reopen == null)
         {
             await BrowseCloudAsync(account);
             return;
@@ -160,8 +174,11 @@ internal partial class NotesWindow
             cloudHandle = catalog.Handle;
             cloudFolders = catalog.Folders;
             cloudRows = catalog.Rows.ToList();
+            hasCatalog = true;
             if (cloudFolder != null && cloudFolders.All(f => f.Id != cloudFolder)) cloudFolder = null;
-            if (redraw) { DrawCloudRows(); DrawCloudSources(); }
+            if (redraw || archive != null) { DrawCloudRows(); DrawCloudSources(); }
+            // Evict deleted, locked or changed records even if the second read fails.
+            if (archive != null && redraw) SaveSnapshot();
             if (CloudHasNote) UpdateCloudStamp();
 
             CloudNote? newer = null;
@@ -228,6 +245,7 @@ internal partial class NotesWindow
             cloudSyncError = CloudError(code);
             if (!cloudUncertain) CloudStatus.Text = cloudConflict && CloudDirty ? CloudError("conflict") : cloudSyncError;
             if (reopen != null) CloudEmptyText.Text = "副本已保存在本机。请稍后重新打开原件。";
+            else if (!CloudHasNote && !hasCatalog) CloudEmptyText.Text = cloudSyncError;
         }
         finally
         {

@@ -27,7 +27,7 @@ internal partial class RemindersWindow : Window
         this.settings = settings;
         InitializeComponent();
         dark = Palette.ResolveDark(state.Theme);
-        MacFrame.Prepare(this, 52, dark);
+        MacFrame.Prepare(this, 58, dark);
         Card = new TaskCard(book, state, settings, accounts, preferences, full: true);
         ContentPane.Child = Card;
         Card.NavigationChanged += RenderNavigation;

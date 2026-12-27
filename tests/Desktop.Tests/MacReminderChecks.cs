@@ -103,7 +103,7 @@ internal static class MacReminderChecks
             }
             Draw("mac-reminders");
             check(view.SideWidth.ActualWidth == 280 && view.Query.ActualHeight == 32 &&
-                view.ContentPane.TranslatePoint(default, view.Surface) == new Point(281, 105) &&
+                view.ContentPane.TranslatePoint(default, view.Surface) == new Point(281, 111) &&
                 view.ContentPane.ActualWidth == 652 && view.SmartTiles.Children.Count == 6,
                 "Reminders matches the observed sidebar, toolbar and scroll area");
             check(view.Heading.Text == "全部" && view.Count.Text == "6" && Rows().Count() == 6 &&

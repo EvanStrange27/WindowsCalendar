@@ -92,7 +92,7 @@ internal sealed partial class App
         if (state.Privacy || exiting) return;
         if (notesWindow == null)
         {
-            var window = new NotesWindow(notes) { CloudUndo = WaitForUndo };
+            var window = new NotesWindow(notes, notes.Archive) { CloudUndo = WaitForUndo };
             AppLauncher.For(FullApp.Notes).Attach(window, book.Demo);
             window.SetCloud(!state.Paused ? accounts?.Reminders : null, OpenReminderAccounts);
             MacFrame.Theme(window, Palette.ResolveDark(state.Theme));
@@ -100,7 +100,11 @@ internal sealed partial class App
             notesWindow = window;
         }
         Present(notesWindow);
-        if (id != null || create) notesWindow.OpenNote(id, create);
+        if (id != null || create)
+        {
+            if (book.Demo) notesWindow.OpenNote(id, create);
+            else _ = notesWindow.DefaultAccountAsync(id, create);
+        }
     }
 
     private void RefreshFullApps()
@@ -127,6 +131,7 @@ internal sealed partial class App
             if (blocked) remindersWindow.RefreshData();
             Sync(remindersWindow, blocked, remindersWindow.RefreshData);
         }
+        if (blocked) notes.Archive?.ForgetMemory();
         if (notesWindow != null)
         {
             notesWindow.SetCloud(blocked ? null : accounts?.Reminders, OpenReminderAccounts);

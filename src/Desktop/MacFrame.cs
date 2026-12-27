@@ -24,7 +24,7 @@ internal static class MacFrame
         ("EditSecondary", "#696970", "#B7B7BF"), ("EditRule", "#D5D5DB", "#46464F"),
         ("CalendarAction", "#DF333D", "#FF696F"),
         ("NotesSidebar", "#EEEBE5", "#262628"), ("NotesFolderSelection", "#D9D6CF", "#49494D"),
-        ("NotesRowSelection", "#D9AB38", "#966C18"), ("NotesIcon", "#DDAE2E", "#F7C445"),
+        ("NotesRowSelection", "#FFE696", "#725317"), ("NotesSelectionInk", "#372700", "#FFFFFF"), ("NotesIcon", "#DDAE2E", "#F7C445"),
         ("NotesInk", "#414141", "#F2F2F4"), ("NotesToolFill", "#FAFAFA", "#323235"),
         ("NotesGold", "#AC7400", "#F9C637"), ("NotesSelected", "#FFE88D", "#715B23")
     ];

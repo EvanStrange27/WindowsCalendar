@@ -47,7 +47,7 @@ internal partial class NotesWindow
         CloudList.PreviewMouseMove += (_, e) =>
         {
             if (pressed == null || e.LeftButton != MouseButtonState.Pressed || cloudDragged != null ||
-                cloudNote is not { Editable: true } note || pressed != note.Id || CloudList.SelectedValue as string != pressed ||
+                cloudNote is not { CanRelocate: true } note || pressed != note.Id || CloudList.SelectedValue as string != pressed ||
                 !CloudAvailable || CloudDirty) return;
             var delta = e.GetPosition(CloudList) - start;
             if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
@@ -96,7 +96,7 @@ internal partial class NotesWindow
         else
         {
             menu.Add("专注模式", "\uE740", () => { if (Current()) FocusEditor(true); });
-            menu.Add("拷贝文字到本机", "\uE8C8", () => { if (Current()) CopyCloudNote(); }, CloudCopy.IsEnabled);
+            if (archive == null) menu.Add("拷贝文字到本机", "\uE8C8", () => { if (Current()) CopyCloudNote(); }, CloudCopy.IsEnabled);
             var move = menu.Add(selected.Trash ? "恢复到文件夹" : "移至文件夹", "\uE8DE", enabled: CloudMove.IsEnabled);
             var directory = cloudFolders.ToDictionary(f => f.Id);
             foreach (var folder in CloudDestinations(false))
@@ -118,7 +118,7 @@ internal partial class NotesWindow
     }
 
     private bool CanTransferCloudNote(CloudFolder folder) =>
-        CloudAvailable && !CloudDirty && cloudNote is { Editable: true } selected &&
+        CloudAvailable && !CloudDirty && cloudNote is { CanRelocate: true } selected &&
         selected.Folder != folder.Id && cloudFolders.Contains(folder) &&
         (folder.Trash ? CloudTrash.IsEnabled : CloudMove.IsEnabled);
 

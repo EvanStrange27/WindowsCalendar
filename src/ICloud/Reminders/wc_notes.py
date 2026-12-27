@@ -2,12 +2,15 @@
 import base64
 from contextlib import contextmanager
 import json
+import time
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from pyicloud.common.cloudkit import CKErrorItem, CKRecord, CKTombstoneRecord, CKZoneChangesZoneReq
 from pyicloud.services.notes._constants import NOTES_ZONE
-from pyicloud.services.notes.encoding import validate_plain_document
+from pyicloud.services.notes.encoding import encode_note_edit, inline_note_objects, validate_plain_document, validate_rich_document
+from pyicloud.services.notes.models.write import NotesWriteField
+from pyicloud.services.notes.service import _PLAIN_NOTE_FIELDS
 from pyicloud.services.notes.exceptions import (
     NoteLockedError, NoteNotFound, NoteRevisionConflict, NotesApiError, NotesAuthError, NotesError,
     NotesRateLimited, NotesWriteUncertain, NotesZoneNotFoundError,
@@ -17,7 +20,7 @@ from wc_read import opaque
 
 TRASH = "TrashFolder-CloudKit"
 DEFAULT = "DefaultFolder-CloudKit"
-WRITES = {"create", "update", "move", "trash", "restore"}
+WRITES = {"create", "update", "move", "trash", "restore", "createFolder"}
 
 
 def require(ok, error="input"):
@@ -109,7 +112,7 @@ def changes(service, types, keys, reverse):
             yield rec
 
 
-def read_detail(service, name, handles):
+def read_detail(service, name, handles, extended=None):
     # Check the same record that the SDK decodes, including read-only rich documents.
     lookup = service._lookup_note_record
     private = False
@@ -123,7 +126,7 @@ def read_detail(service, name, handles):
     with patch.object(service, "_lookup_note_record", capture):
         note = service.get(name, with_attachments=False)
     require(note.id == name, "identity")
-    return note, dict(detail(service, note, handles), isPrivate=private)
+    return note, dict(detail(service, note, handles, extended), isPrivate=private)
 
 
 def body_text(note):
@@ -136,23 +139,74 @@ def body_text(note):
     return "" if text == note.title else text
 
 
-def detail(service, note, handles):
+def detail(service, note, handles, extended=None):
     require(not note.is_locked, "lockedNote")
     result = summary(note, handles)
     result.update(body=body_text(note), editable=False, version=None)
     tag = note.record_change_tag
-    if tag and note.title and len(note.title) <= 512 and len(result["body"]) <= 250000:
+    if not tag:
+        return result
+    # Moving a record doesn't require flattening its document. Use the same
+    # privacy, revision, ancestry and linked-object checks as the SDK's move.
+    try:
+        record, source = service._require_write_note(note.id, tag, existing_image=None)
+        raw = record.fields.get_value("TextDataEncrypted")
+        if not isinstance(raw, bytes) or source != note.folder_id:
+            return result
+        links = inline_note_objects(raw)
+        result.update(movable=True, version=opaque("revision", handles.account, note.id, tag))
+        if not note.title or len(note.title) > 512 or len(result["body"]) > 250000:
+            return result
         try:
-            # The pinned SDK checks the entire folder chain, attachments and unsupported history.
-            record, source = service._require_write_note(note.id, tag)
-            raw = record.fields.get_value("TextDataEncrypted")
-            if isinstance(raw, bytes) and source == note.folder_id:
-                plain = validate_plain_document(raw)
-                if plain.document.note.note_text == note.text:
-                    result.update(editable=True, version=opaque("revision", handles.account, note.id, tag))
-        except (ValueError, NotesError):
-            pass
+            parsed = validate_plain_document(raw)
+        except ValueError:
+            # Only patch the precise changed body range. Never round-trip rich
+            # paragraphs, lists or checkboxes through a plain text encoder.
+            parsed = validate_rich_document(raw)
+            if parsed.document.note.note_text == note.text and result["body"]:
+                result.update(editable=True, inlineEdit=True)
+        else:
+            if parsed.document.note.note_text == note.text and not links:
+                # Some plain Apple notes retain replica or paper metadata rejected by
+                # update_note. Keep the SDK's validated record and preserve those fields.
+                if isinstance(record, CKRecord) and set(record.fields.keys()) - _PLAIN_NOTE_FIELDS:
+                    if record.fields.get_value("FirstAttachmentThumbnail") is not None:
+                        return result
+                    if extended is not None:
+                        extended.append(record)
+                result.update(editable=True)
+    except (ValueError, NotesError):
+        pass
     return result
+
+
+def update_extended(service, record, folder, title, body):
+    # record is the private, revision-checked snapshot validated by detail().
+    fields = service._preserved_write_fields(record, folder)
+    edit = encode_note_edit(record.fields.get_value("TextDataEncrypted"), title, body)
+    for key, value in (("TextDataEncrypted", edit.body), ("SnippetEncrypted", edit.snippet),
+                       ("TitleEncrypted", edit.title), ("ModificationDate", time.time_ns() // 1_000_000)):
+        fields[key] = NotesWriteField(value=value)
+    return service._submit_note_update(record, folder, fields)
+
+
+def text_change(before, after):
+    """Choose one unambiguous fragment, including context for insert/delete."""
+    require(before and before != after, "complex")
+    left, end = 0, min(len(before), len(after))
+    while left < end and before[left] == after[left]:
+        left += 1
+    right = 0
+    while right < end - left and before[-1 - right] == after[-1 - right]:
+        right += 1
+    for radius in (0, 1, 2, 4, 8, 16, 32, 64, 128, 256):
+        start = max(0, left - radius)
+        suffix = max(0, right - radius)
+        old = before[start:len(before) - suffix]
+        new = after[start:len(after) - suffix]
+        if old and new and before.find(old) == start and before.find(old, start + 1) < 0:
+            return old, new
+    raise Failure("complex")
 
 
 @contextmanager
@@ -181,6 +235,20 @@ def execute(service, session, handles, query):
     if action == "browse":
         return catalog(service, handles)
     require(action in WRITES or action == "open")
+    if action == "createFolder":
+        label = query.get("title")
+        require(isinstance(label, str) and 0 < len(label) <= 64 and label.strip() == label and
+                label.splitlines() == [label] and not any(ord(c) < 32 for c in label))
+        with one_write(service, session):
+            ack = service.create_folder(label)
+        try:
+            result = catalog(service, handles)
+        except Exception:
+            raise Failure("uncertain") from None
+        key = handles.add("folder", ack.id)
+        require(any(f["id"] == key and f["name"] == label and f["isPrivate"] and
+                    not f["trash"] and not f["parent"] for f in result["folders"]), "uncertain")
+        return dict(result, createdFolder=key)
     folder = None
     if action in ("move", "restore", "create"):
         folder = handles.find("folder", query.get("folder"))
@@ -191,10 +259,11 @@ def execute(service, session, handles, query):
                 isinstance(body, str) and len(body) <= 250000 and "\r" not in body and "\0" not in title + body)
     if action != "create":
         name = handles.find("note", query.get("id"))
-        original, current = read_detail(service, name, handles)
+        extended = []
+        original, current = read_detail(service, name, handles, extended)
         if action == "open":
             return dict(selected=current)
-        require(current["editable"], "readonly")
+        require(current["editable"] if action == "update" else current.get("movable"), "readonly")
         require(current["version"] == query.get("version"), "conflict")
         require(current["trash"] == (action == "restore"), "target")
         tag = original.record_change_tag
@@ -207,6 +276,12 @@ def execute(service, session, handles, query):
     with one_write(service, session):
         if action == "create":
             ack = service.create_note(title, body, folder_id=folder)
+        elif action == "update" and current.get("inlineEdit"):
+            require(title == current["title"], "complex")
+            old, new = text_change(current["body"], body.removesuffix("\n"))
+            ack = service.replace_note_text(name, old=old, new=new, expected_change_tag=tag)
+        elif action == "update" and extended:
+            ack = update_extended(service, extended[0], folder, title, body)
         elif action == "update":
             ack = service.update_note(name, title=title, text=body, expected_change_tag=tag)
         elif action == "trash":
@@ -215,7 +290,10 @@ def execute(service, session, handles, query):
             move = service.restore_note if action == "restore" else service.move_note
             ack = move(name, folder_id=folder, expected_change_tag=tag)
     require(action == "create" or (ack.id == name and ack.record_change_tag != tag), "uncertain")
-    confirmed, result = read_detail(service, ack.id, handles)
+    try:
+        confirmed, result = read_detail(service, ack.id, handles)
+    except Exception:
+        raise Failure("uncertain") from None
     require(confirmed.id == ack.id and ack.record_change_tag and confirmed.record_change_tag == ack.record_change_tag and
             confirmed.folder_id == folder and confirmed.is_deleted == (action == "trash"), "uncertain")
     if action in ("update", "create"):

@@ -121,7 +121,8 @@ internal sealed partial class App : Application
         Widgets.WidgetFonts.Apply(state.Fonts);
         AppMenu.IncludeSystemMenus();
         tray = new Tray(book.Demo);
-        notes = new NotesStore(PanelState.DirectoryFor(book.Demo));
+        notes = book.Demo ? new NotesStore(PanelState.DirectoryFor(true)) :
+            new NotesStore(new NotesArchive(PanelState.DirectoryFor(false)));
         panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts,
             new SavedConnections(PanelState.DirectoryFor(book.Demo)), notes);
         panel.FullRequested += OpenFullApp;
@@ -129,7 +130,7 @@ internal sealed partial class App : Application
         {
             if (state.Privacy || exiting || !book.Demo && state.Paused) return;
             OpenFullApp(FullApp.Calendar, null);
-            calendarWindow?.ChangePeriod(CalendarWindow.Period.Day, DateTime.Today);
+            calendarWindow?.OpenToday();
         };
         panel.NoteRequested += OpenNote;
         panel.Tasks.SortChanged += () => remindersWindow?.RefreshData();
@@ -640,7 +641,7 @@ internal sealed partial class App : Application
 
     private void Finish(bool restart, Func<bool>? install = null)
     {
-        if (exiting || install != null && (approving || confirmation != null || automation?.HasAutomaticApprovals == true)) return;
+        if (exiting || install != null && (approving || confirmation != null || automation?.HasActiveRequests == true)) return;
         if (agenda?.FlushChanges() == false)
         {
             if (state.Privacy) MessageBox.Show("有尚未保存的输入，请退出隐私模式后检查编辑器。", "WindowsCalendar");

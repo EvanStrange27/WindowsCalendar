@@ -161,10 +161,12 @@ function Test-DemoLifecycle {
         throw 'Restart lost pause, privacy or position lock'
     }
     $opacity = (Get-FixtureControl $settings OpacityChoice).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern)
+    $restoredOpacity = $opacity.Current.Value
     $through = (Get-FixtureControl $settings Through).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-    if ($opacity.Current.Value -ne 75 -or $through.Current.ToggleState -ne 'On') { throw 'Panel appearance not restored' }
+    if ($restoredOpacity -ne 75 -or $through.Current.ToggleState -ne 'On') { throw 'Panel appearance not restored' }
     Invoke-FixtureButton $settings Reset
-    if ($opacity.Current.Value -ne 100 -or $through.Current.ToggleState -ne 'Off' -or
+    if ((Get-FixtureControl $settings OpacityChoice).GetCurrentPattern([Windows.Automation.RangeValuePattern]::Pattern).Current.Value -ne 100 -or
+        (Get-FixtureControl $settings Through).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -ne 'Off' -or
         (Test-ReadCall 'system_status' @{}).access -ne 'disabled') { throw 'Layout reset changed privacy or lost input' }
     Switch-FixtureSetting Private
     Switch-FixtureSetting Pause
