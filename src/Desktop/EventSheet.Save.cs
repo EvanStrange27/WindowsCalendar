@@ -229,7 +229,8 @@ internal partial class EventSheet
             }
             if (change.WholeSeries && result.State is DispatchState.Failed or DispatchState.Conflict)
             {
-                Notice(remote?.HasExceptions == true ? "规则可能排除了已改期或取消的日期，或原件已变化。请保留这些日期并核对后再保存。" :
+                Notice(change.MoveTo != null ? "系列未移动。请核对两边的日历权限及尚未保存的系列更改。" :
+                    remote?.HasExceptions == true ? "规则可能排除了已改期或取消的日期，或原件已变化。请保留这些日期并核对后再保存。" :
                     "系列未保存。请检查开始日期和规则，或重新读取并核对原件。");
                 return;
             }

@@ -6,7 +6,7 @@ public sealed partial class ChangeQueue
     // its original source until the provider verifies the destination AND the old path.
     public Operation BeginMove(SourceBinding from, SourceBinding to, ItemChange edit, DateTimeOffset now)
     {
-        if (from.Id == to.Id || from.Kind != to.Kind || !IsCurrent(from) || !IsCurrent(to) ||
+        if (edit.WholeSeries || from.Id == to.Id || from.Kind != to.Kind || !IsCurrent(from) || !IsCurrent(to) ||
             edit.Data.SourceId != from.Id || edit.MoveTo != to.Id || edit.Delete ||
             edit.RequestId == Guid.Empty || Find(edit.RequestId) != null ||
             Item(edit.ItemId) is not { Value.Deleted: false, Value.Link: { Missing: false, Observed: null,
@@ -33,7 +33,7 @@ public sealed partial class ChangeQueue
     {
         var op = attempt.Operation;
         var change = op.Change;
-        if (attempt.Destination is not { } to || !Matches(to) || !Matches(attempt.Target) ||
+        if (change.WholeSeries || attempt.Destination is not { } to || !Matches(to) || !Matches(attempt.Target) ||
             change.MoveTo != to.Id || change.Data.SourceId != attempt.Target.Id ||
             op.State is not (DispatchState.Sending or DispatchState.NeedsReview) || Find(change.RequestId) != op ||
             Item(change.ItemId) is not { Value.Deleted: false } row ||

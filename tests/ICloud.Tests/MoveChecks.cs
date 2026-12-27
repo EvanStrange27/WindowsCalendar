@@ -7,6 +7,7 @@ internal static class MoveChecks
     internal static async Task Run(Action<bool, string> check)
     {
         await CrossAccount(check);
+        await Series(check);
         foreach (var fault in new[] { "ok", "unsupported", "not implemented", "bad copy", "stale",
             "denied", "conflict", "missing reply", "hidden destination", "different account" })
         {
@@ -50,6 +51,71 @@ internal static class MoveChecks
             }
             else check(server.Address == old && server.DeleteCount == 0 && server.PutCount == (server.AlterCopy ? 1 : 0) &&
                 result.Result == (server.AlterCopy ? Delivery.Uncertain : Delivery.Conflict), "Protect original: " + fault);
+        }
+    }
+
+    private static async Task Series(Action<bool, string> check)
+    {
+        foreach (var fault in new[] { "ok", "same account", "fallback", "unconfirmed", "lost response", "lost delete",
+            "lost exclusion", "lost override", "source changed", "stale", "no proof", "edit and move", "conflict" })
+        {
+            bool same = fault is "same account" or "fallback";
+            var origin = new FakeServer { OnlyStored = true, RegionHost = "caldav.icloud.com" };
+            var target = new FakeServer { OnlyStored = true, RegionHost = "caldav.icloud.com.cn",
+                ExpectedWritePath = FakeServer.Home + "private/" };
+            using var accounts = new ICloudAccounts();
+            await accounts.AddAsync("one", new ICloudClient("one", "fixture", false, origin), default);
+            if (!same) await accounts.AddAsync("two", new ICloudClient("two", "fixture", true, target), default);
+            var work = accounts.Calendars.Single(c => accounts.Owns("one", c.Id) && c.Name == "工作");
+            var home = accounts.Calendars.Single(c => accounts.Owns(same ? "one" : "two", c.Id) && c.Name == "生活");
+            var from = new SourceBinding("from", SourceKind.ICloud, work.Id, work.Name);
+            var to = new SourceBinding("to", SourceKind.ICloud, home.Id, home.Name);
+            var start = new DateTimeOffset(2031, 1, 2, 0, 0, 0, TimeSpan.Zero);
+            var data = new ItemData(from.Id, "轮班", "不变", When: new(start, start.AddHours(1), "UTC"),
+                Options: new(Repeat: "FREQ=DAILY;INTERVAL=10")).WithAlarms(30, 60);
+            var address = origin.Address = new Uri(work.Address, "series.ics");
+            origin.Stored = EventDocument.CreateSeries("fixture", data, start);
+            EventDocument.OccurrenceSet Original() => EventDocument.OccurrenceSet.TryRead(work, from.Id,
+                address.AbsolutePath, origin.Tag, "fixture", origin.Stored!)!;
+            const string key = "20310112T000000Z";
+            origin.Stored = Original().Change(key, data with { Title = "改期", When =
+                new(start.AddDays(11), start.AddDays(11).AddHours(2), "UTC") }, start);
+            string raw = origin.Stored = Original().Change("20310122T000000Z", null, start);
+            var prior = Original().Get(key)!;
+            var change = new ItemChange(Guid.NewGuid(), Guid.NewGuid(), 1, data, Baseline: data,
+                StrictVersion: true, MoveTo: to.Id, WholeSeries: fault != "unconfirmed");
+            if (fault == "edit and move") change = change with { Data = data with { Title = "another" } };
+            if (fault == "no proof") prior = prior with { SeriesContentTag = null };
+            if (fault == "stale") origin.Tag = "\"v2\"";
+            if (fault == "fallback") origin.RefuseMove = HttpStatusCode.MethodNotAllowed;
+            if (fault == "lost response") target.LoseResponse = true;
+            if (fault == "lost delete") origin.LoseResponse = true;
+            if (fault == "conflict") origin.Conflict = true;
+            int reads = 0;
+            target.Override = r =>
+            {
+                if (r.Method != HttpMethod.Get) return null;
+                if (fault == "source changed") origin.Tag = "\"new\"";
+                if (fault == "lost exclusion") target.Stored = raw.Replace("EXDATE:20310122T000000Z\r\n", "");
+                if (fault == "lost override" && ++reads == 2) target.Stored = raw.Replace("改期", "已覆盖");
+                return null;
+            };
+            var op = new Operation(Guid.NewGuid(), change, DispatchState.Sending, start, 1);
+            var receipt = await accounts.SaveAsync(new CalendarSelection([work, home]), new(from, op, prior, to));
+            if (fault is "ok" or "same account" or "fallback" or "lost delete")
+            {
+                check(receipt.Result == Delivery.Verified && receipt.Item is { Original: null } moved &&
+                    ICloudClient.MatchesMove(home, op, prior, moved) && moved.Data.Title == "改期" &&
+                    moved.HasExceptions && moved.SeriesMaster == (data with { SourceId = to.Id }) &&
+                    (same ? origin.MoveCount == 1 : origin.Address == null && target.Stored == raw),
+                    "Move the full series from an exception without rewriting it: " + fault);
+            }
+            else
+            {
+                check(origin.Address == address && origin.Stored == raw && origin.DeleteCount == (fault == "conflict" ? 1 : 0) &&
+                    target.PutCount <= 1 && receipt.Result == (target.PutCount == 0 ? Delivery.Conflict : Delivery.Uncertain),
+                    "Do not remove the old series on " + fault);
+            }
         }
     }
 

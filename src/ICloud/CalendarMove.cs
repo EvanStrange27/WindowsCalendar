@@ -9,9 +9,13 @@ public sealed partial class ICloudClient
         DavTransport.Child(target.Address, $"wcal-move-{op.Id:N}.ics");
 
     public static bool MatchesMove(CloudCalendar target, Operation op, RemoteItem old, RemoteItem item) =>
-        op.Change.MoveTo == item.Data.SourceId && item.Id == MoveAddress(target, op).AbsolutePath &&
-        item.UniqueId == old.UniqueId && item.Data == (old.Data with { SourceId = item.Data.SourceId }) &&
-        EventDocument.CanDelete(item);
+        op.Change.MoveTo == item.Data.SourceId && item.UniqueId == old.UniqueId && EventDocument.Strong(item.Version) &&
+        (op.Change.WholeSeries
+            ? op.Change.Data == old.SeriesMaster && op.Change.Baseline == op.Change.Data &&
+                item.Id == MoveAddress(target, op).AbsolutePath + "#" + old.OccurrenceKey &&
+                old.MatchesSeriesCopy(item, item.Data.SourceId)
+            : item.Id == MoveAddress(target, op).AbsolutePath &&
+                item.Data == (old.Data with { SourceId = item.Data.SourceId }) && EventDocument.CanDelete(item));
 
     internal async Task<DeliveryReceipt> MoveAsync(CalendarSelection selection, DeliveryAttempt attempt,
         CancellationToken ct, ICloudClient? receiver = null)
@@ -33,8 +37,10 @@ public sealed partial class ICloudClient
             change.ExpectedRevision <= 0 || change.ItemId == Guid.Empty || change.RequestId == Guid.Empty ||
             source.Kind != SourceKind.ICloud || attempt.Destination is not { Kind: SourceKind.ICloud } destination ||
             change.MoveTo != destination.Id || change.Data.SourceId != source.Id || destination.Id == source.Id ||
-            attempt.Remote is not { UniqueId: { Length: > 0 } uid } prior || prior.Data != change.Data ||
-            change.Baseline != change.Data || !EventDocument.Strong(prior.Version) || !EventDocument.CanDelete(prior))
+            attempt.Remote is not { UniqueId: { Length: > 0 } uid } prior ||
+            change.Baseline != change.Data || !EventDocument.Strong(prior.Version) ||
+            (change.WholeSeries ? !prior.CanMoveSeries || prior.SeriesMaster != change.Data || prior.Data.SourceId != source.Id
+                : prior.Data != change.Data || !EventDocument.CanDelete(prior)))
             return new(Delivery.Conflict);
 
         bool Check(CalendarSelection scope, out CloudCalendar from, out CloudCalendar to)
@@ -45,50 +51,58 @@ public sealed partial class ICloudClient
                 (from.AccountKey != to.AccountKey) == crossAccount && from.CanMoveTo(to);
         }
 
+        // Occurrence IDs include a fragment identifying the selected slot. All
+        // HTTP conditions and writes must address the enclosing resource instead.
+        var key = change.WholeSeries ? prior.OccurrenceKey : null;
+        var path = prior.Id.Split('#')[0];
+        if (prior.Id != path + (key == null ? "" : "#" + key)) return new(Delivery.Conflict);
         CloudCalendar from, to;
+        RemoteItem original;
         Uri oldPath, newPath;
         try
         {
             if (!Check(selection, out _, out _) ||
                 !Check(await Refresh(), out from, out to)) return new(Delivery.Conflict);
-            oldPath = DavTransport.Child(from.Address, prior.Id);
+            oldPath = DavTransport.Child(from.Address, path);
             newPath = MoveAddress(to, op);
-            if (oldPath.AbsolutePath != prior.Id) return new(Delivery.Conflict);
-            var current = await ReadOriginalAsync(from, source.Id, prior.Id, uid, ct, deleting: true);
-            if (current != prior || !EventDocument.CanDelete(current)) return new(Delivery.Conflict);
+            if (oldPath.AbsolutePath != path) return new(Delivery.Conflict);
+            original = await ReadOriginalAsync(from, source.Id, path, uid, ct, key);
+            if ((key == null ? original : original with { Original = null }) != prior || original.Original == null)
+                return new(Delivery.Conflict);
             ct.ThrowIfCancellationRequested();
         }
+        catch (ChangeRejected) { return new(Delivery.Conflict); }
         catch (Exception) { return new(Delivery.NotSent); }
 
         // Never send a cross-account URL, credential or conditional header to the other
         // owner. Only an explicit refusal of MOVE permits a fallback for a single owner.
         try
         {
-            using var response = crossAccount ? null : await transport.MoveAsync(from.Address, prior.Id, to.Address,
+            using var response = crossAccount ? null : await transport.MoveAsync(from.Address, path, to.Address,
                 newPath.AbsolutePath, prior.Version, ct);
             if (response == null || response.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
             {
                 // Revalidate the original before copying, and preserve the complete iCalendar
                 // document. No field projection, generated UID, overwrite or compensating delete.
                 if (!Check(await Refresh(), out _, out _) ||
-                    await ReadOriginalAsync(from, source.Id, prior.Id, uid, ct, deleting: true) != prior)
+                    await ReadOriginalAsync(from, source.Id, path, uid, ct, key) != original)
                     return new(Delivery.Conflict);
-                using var put = await sink.transport.ResourceAsync(to.Address, newPath.AbsolutePath, ct, prior.Original!);
+                using var put = await sink.transport.ResourceAsync(to.Address, newPath.AbsolutePath, ct, original.Original);
                 if ((int)put.StatusCode is >= 400 and < 500 and not 408) return new(Delivery.Conflict);
                 if (put.StatusCode != HttpStatusCode.Created) return new(Delivery.Uncertain);
                 if (!Check(await Refresh(), out _, out _)) return new(Delivery.Uncertain);
-                var copy = await sink.ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath, uid, ct, deleting: true);
+                var copy = await sink.ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath, uid, ct, key);
                 if (!MatchesMove(to, op, prior, copy) ||
-                    copy.Original?.ReplaceLineEndings() != prior.Original?.ReplaceLineEndings() ||
+                    copy.Original?.ReplaceLineEndings() != original.Original.ReplaceLineEndings() ||
                     put.Headers.ETag is { } tag && tag.ToString() != copy.Version ||
-                    await ReadOriginalAsync(from, source.Id, prior.Id, uid, ct, deleting: true) != prior)
+                    await ReadOriginalAsync(from, source.Id, path, uid, ct, key) != original)
                     return new(Delivery.Uncertain);
                 // WebDAV cannot atomically test a resource on a different server.
                 // Re-read that exact destination immediately before the conditional delete.
                 if (crossAccount && await sink.ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath,
-                    uid, ct, deleting: true) != copy) return new(Delivery.Uncertain);
+                    uid, ct, key) != copy) return new(Delivery.Uncertain);
                 ct.ThrowIfCancellationRequested();
-                using var remove = await transport.DeleteAsync(from.Address, prior.Id, prior.Version, ct,
+                using var remove = await transport.DeleteAsync(from.Address, path, prior.Version, ct,
                     crossAccount ? null : newPath, crossAccount ? null : copy.Version);
                 if (remove.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.NoContent))
                     return new(Delivery.Uncertain);
@@ -99,11 +113,11 @@ public sealed partial class ICloudClient
         finally { cache.Remove(oldPath); sink.cache.Remove(newPath); }
         try
         {
-            var moved = await sink.ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath, uid, ct, deleting: true);
-            using var old = await transport.ResourceAsync(from.Address, prior.Id, ct);
+            var moved = await sink.ReadOriginalAsync(to, destination.Id, newPath.AbsolutePath, uid, ct, key);
+            using var old = await transport.ResourceAsync(from.Address, path, ct);
             if (old.StatusCode == HttpStatusCode.NotFound && MatchesMove(to, op, prior, moved) &&
                 Check(await Refresh(), out _, out _))
-                return new(Delivery.Verified, moved);
+                return new(Delivery.Verified, key == null ? moved : moved with { Original = null });
         }
         catch (Exception) { }
         return new(Delivery.Uncertain);

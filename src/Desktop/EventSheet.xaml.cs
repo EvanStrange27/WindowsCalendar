@@ -246,7 +246,7 @@ internal partial class EventSheet : Window
         ThisOne.Background = series ? Brushes.Transparent : Brushes.White;
         Entire.Background = series ? Brushes.White : Brushes.Transparent;
         Scope.Visibility = ScopeHint.Visibility = Visible(remote?.SeriesMaster != null);
-        ScopeHint.Text = series ? "从系列首次发生日开始修改。保留已单独改期和取消的日期。" :
+        ScopeHint.Text = series ? "从首次发生日开始修改。保留已单独改期和取消的日期。" :
             "这里只改选中的一次。要调整重复条件，请选择「整个系列」。";
         if (LocalSeries)
         {
@@ -254,7 +254,7 @@ internal partial class EventSheet : Window
             ScopeHint.Text = "离线演示按整个系列编辑，开始日期为首次发生日。";
         }
         var choices = session == null || !canEdit ? [baseline.SourceId] :
-            New ? session.WritableCalendars : session.Destinations(original);
+            New ? session.WritableCalendars : session.Destinations(original with { WholeSeries = series });
         var sources = choices.Distinct().Select(id => new SourceChoice(id, session?.Name(id) ?? appointment!.SourceName,
             Palette.Color(session?.CalendarColors?.GetValueOrDefault(id) ??
                 (id == appointment?.SourceId ? appointment.Accent : null) ?? (id == DemoWorkspace.Life ? "#FE3B57" : "#37AADC")))).ToList();
@@ -307,7 +307,8 @@ internal partial class EventSheet : Window
         DetailAccent.Background = FormAccent.Background = selected.Color;
         bool moving = !New && selected.Id != baseline.SourceId;
         MoveHint.Visibility = Visible(moving);
-        MoveHint.Text = moving && session!.CrossAccount(baseline.SourceId, selected.Id)
+        MoveHint.Text = moving && series ? "移动整个系列，包括单独改期和取消的日期。请将其他修改另行保存。" :
+            moving && session!.CrossAccount(baseline.SourceId, selected.Id)
             ? "跨账户移动将复制原日程并核对后再移除原件。其他修改会保留为草稿。"
             : "将移动到所选日历。其他修改会保留为草稿。";
         if (New) SourceNotice.Visibility = Visible(selected.Id.Length == 0);

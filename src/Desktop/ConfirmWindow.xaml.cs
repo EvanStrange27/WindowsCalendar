@@ -75,7 +75,12 @@ internal partial class ConfirmWindow : Window
             Hint.Text = original == change.Data ? "只移动这条记录。请核对上方的原位置和新位置。" :
                 "本次仅移动原记录。其他修改保存在目标位置的本机草稿中，需另行确认。";
             if (original.When != null) Hint.Text += "\n跨账户或不支持直接移动时，先复制并核对，再删除原日程。";
-            Approve.Content = "确认移动";
+            if (change.WholeSeries)
+            {
+                Heading.Text = "移动整个日程系列";
+                Hint.Text = "所有日期和单独更改、取消的例外将一起移动。跨账户移动先复制并核对完整系列，再移除原件。";
+            }
+            Approve.Content = change.WholeSeries ? "移动整个系列" : "确认移动";
         }
         if (approval == null && change.Delete)
         {

@@ -18,7 +18,7 @@ public sealed partial class ICloudClient
     }
 
     private async Task<RemoteItem> ReadOriginalAsync(CloudCalendar calendar, string source, string path,
-        string uid, CancellationToken ct, bool deleting = false)
+        string uid, CancellationToken ct, string? occurrenceKey = null)
     {
         using var response = await transport.ResourceAsync(calendar.Address, path, ct);
         if ((int)response.StatusCode is 408 or 429 or >= 500)
@@ -29,6 +29,13 @@ public sealed partial class ICloudClient
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
         if (bytes.Length > 128 * 1024) throw new ChangeRejected("UNSUPPORTED");
         var original = new UTF8Encoding(false, true).GetString(bytes);
+        if (occurrenceKey != null)
+        {
+            var series = EventDocument.OccurrenceSet.TryRead(calendar, source, path, tag.ToString(), uid, original);
+            return series?.Get(occurrenceKey) is { CanMoveSeries: true } itemInSeries
+                ? itemInSeries with { Original = original }
+                : throw new ChangeRejected("CONFLICT");
+        }
         var item = EventDocument.Read(calendar, source, path, tag.ToString(), original);
         if (item.UniqueId != uid || !item.Editable) throw new ChangeRejected("CONFLICT");
         return item;
@@ -69,7 +76,7 @@ public sealed partial class ICloudClient
         var change = operation.Change;
         var desired = change.Data;
         var prior = attempt.Remote;
-        if (change.WholeSeries && (change.MoveTo != null || attempt.Destination != null || change.Delete ||
+        if (change.WholeSeries && (change.Delete ||
             !change.StrictVersion || prior == null)) return new(Delivery.Conflict);
         if (change.MoveTo != null || attempt.Destination != null) return await MoveAsync(selection, attempt, ct);
         if (change.WholeSeries || prior?.Recurring == true || prior == null && desired.Options?.Repeat != null)
@@ -111,7 +118,7 @@ public sealed partial class ICloudClient
                 path = DavTransport.Child(target.Address, prior.Id).AbsolutePath;
                 if (path != prior.Id) return new(Delivery.Conflict);
                 uid = prior.UniqueId;
-                var latest = await ReadOriginalAsync(target, source.Id, path, uid, ct, change.Delete);
+                var latest = await ReadOriginalAsync(target, source.Id, path, uid, ct);
                 if (change.StrictVersion && (latest.Version != prior.Version || latest.Data != prior.Data))
                     return new(Delivery.Conflict, latest);
                 if (change.Delete)

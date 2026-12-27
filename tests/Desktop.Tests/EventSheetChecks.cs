@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using WindowsCalendar.Core;
@@ -145,5 +146,70 @@ internal static partial class ReminderChecks
             EventSheet.SafeUrl("https://example.invalid", out _), "Open only explicit web URLs");
         if (path != null) Picture(path, "event-readonly", readOnly.Shell, 440, 778);
         readOnly.Close();
+        SeriesSheet(check, root, path);
+    }
+
+    private static void SeriesSheet(Action<bool, string> check, string root, string? path)
+    {
+        using var db = new WorkspaceStore(Path.Combine(root, "series-move.db"));
+        var queue = new ChangeQueue(db);
+        var source = queue.Bind(SourceKind.ICloud, "first", "工作");
+        var target = queue.Bind(SourceKind.ICloud, "second", "居家");
+        var day = new DateTimeOffset(2031, 1, 2, 0, 0, 0, TimeSpan.Zero);
+        var data = new ItemData(source.Id, "定期检查", When: new(day, day.AddMinutes(5), "UTC"),
+            Options: new(Repeat: "FREQ=DAILY;INTERVAL=10"));
+        var change = data with { Title = "改期的检查", When = new(day.AddDays(11), day.AddDays(11).AddMinutes(10), "UTC") };
+        var item = new RemoteItem("/fixture#20310112T000000Z", "version", change, false, UniqueId: "fixture",
+            Recurring: true, OccurrenceKey: "20310112T000000Z", SeriesMaster: data, HasExceptions: true)
+            { SeriesContentTag = new string('F', 64) };
+        queue.Refresh(source, source.Identity, [item], day);
+        queue.Refresh(target, target.Identity, [], day);
+        var row = queue.Items.Single();
+        var slot = new Appointment(row.Id.ToString("N"), change.Title, change.When!.Start, change.When.End,
+            source.Id, source.Name, Revision: (int)row.Revision, Zone: "UTC", Recurring: true, SeriesId: "fixture")
+            { Options = data.Options };
+        int sends = 0, reads = 0;
+        var session = new EditorSession(queue, [source, target], source.Id, () => true, () => { }, (attempt, _) =>
+        {
+            sends++;
+            check(attempt.Remote == item && attempt.Destination == target &&
+                attempt.Operation.Change is { WholeSeries: true } confirmed && confirmed.Data == data && confirmed.Baseline == data,
+                "The modal submits the original master, preserving the exception as the selected occurrence");
+            var copy = item with
+            {
+                Id = $"/target/wcal-move-{attempt.Operation.Id:N}.ics#{item.OccurrenceKey}", Version = "copy",
+                Data = change with { SourceId = target.Id }, SeriesMaster = data with { SourceId = target.Id }
+            };
+            return Task.FromResult(new DeliveryReceipt(Delivery.Verified, copy));
+        }, _ => { reads++; return Task.CompletedTask; })
+        {
+            MoveTargets = new System.Collections.Generic.Dictionary<string, string[]> { [source.Id] = [target.Id] },
+            WritableCalendars = [source.Id, target.Id], Deletable = [source.Id],
+            CalendarOwners = new System.Collections.Generic.Dictionary<string, string?> { [source.Id] = "一", [target.Id] = "二" },
+            DisplayNames = new System.Collections.Generic.Dictionary<string, string> { [source.Id] = "账户 1 · 工作", [target.Id] = "账户 2 · 居家" }
+        };
+        var sheet = new EventSheet(session, new(Id: slot.Id), slot, [slot]) { Approve = _ => true };
+        sheet.BeginEdit();
+        check(sheet.Scope.Visibility == Visibility.Visible && !sheet.Sources.IsEnabled && sheet.Build().Data == change,
+            "A single changed occurrence cannot move a series");
+        sheet.SwitchScope(true);
+        check(sheet.Sources.IsEnabled && sheet.Sources.Items.Count == 2 && !sheet.Dirty && sheet.Build().Data == data,
+            "Entire series enables writable destinations for a removable source and a complete document");
+        sheet.Sources.SelectedIndex = 1;
+        var desired = sheet.Build();
+        check(desired.MoveTo == target.Id && sheet.MoveHint.Text.Contains("整个系列"), "Explicit series move and exception warning");
+        if (path != null) Picture(path, "event-series-move", sheet.Shell, 440, 778);
+        var confirmation = new ConfirmWindow("iCloud", "工作 → 居家", desired);
+        check(confirmation.Heading.Text.Contains("整个") && confirmation.Approve.Content.ToString()!.Contains("整个系列"),
+            "The final confirmation cannot be mistaken for moving only one date");
+        confirmation.Close();
+        sheet.Subject.Text = "误改";
+        bool protectedEdits = false;
+        try { sheet.Build(); } catch (FormatException) { protectedEdits = true; }
+        check(protectedEdits && sends == 0, "A move cannot discard concurrent series edits");
+        sheet.Subject.Text = data.Title;
+        sheet.CommitAsync(false).GetAwaiter().GetResult();
+        check(sends == 1 && reads == 1 && queue.Outstanding.Count == 0,
+            "One delivery and one fresh snapshot after a verified series move");
     }
 }

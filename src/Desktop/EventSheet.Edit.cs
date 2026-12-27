@@ -108,7 +108,7 @@ internal partial class EventSheet
         bool promote = !New && !session.Local && baseline.Options?.Repeat == null && repeat.Value != null;
         if (series && repeat.Value == null)
             throw new FormatException("要结束整个系列，请在「自定」里设置结束重复的日期或次数。");
-        if ((promote || series) && selected.Id != baseline.SourceId)
+        if (promote && selected.Id != baseline.SourceId)
             throw new FormatException("请先单独移动原日程，再设为重复日程。");
         var zone = full || session.Local || (New || old.AllDay) && repeat.Value != null ? DemoWorkspace.Zone :
             New || old.AllDay ? "UTC" : old.Zone;
@@ -132,6 +132,8 @@ internal partial class EventSheet
             SourceId = New ? selected.Id : baseline.SourceId, When = span, Options = opts.Compact()
         }).WithAlarms(minutes);
         data.Validate();
+        if (series && selected.Id != baseline.SourceId && data != baseline)
+            throw new FormatException("请单独移动整个系列。修改其他内容后，请先保存并重新打开。");
         return original with { Data = data, Baseline = New ? null : baseline,
             MoveTo = New || selected.Id == baseline.SourceId ? null : selected.Id,
             WholeSeries = series || promote, StrictVersion = series || promote || !New };

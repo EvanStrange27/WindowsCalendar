@@ -29,7 +29,8 @@ internal sealed class EditorSession
     {
         string origin = item.Data.SourceId;
         if (!CanEdit(item) || item.ExpectedRevision == 0 ||
-            Queue.Item(item.ItemId)?.Value.Link?.Base.Recurring == true) return [origin];
+            Queue.Item(item.ItemId)?.Value.Link?.Base is { Recurring: true } repeat &&
+                (!item.WholeSeries || !repeat.CanMoveSeries || !Deletable.Contains(origin))) return [origin];
         if (Local && item.Data.When != null) return WritableCalendars;
         return [origin, .. MoveTargets.GetValueOrDefault(origin) ?? []];
     }
@@ -197,7 +198,11 @@ internal sealed class EditorSession
         ct.ThrowIfCancellationRequested();
         if (send == null || !CanEdit(change) || !change.WholeSeries)
             throw new ChangeRejected("FORBIDDEN");
-        var attempt = Queue.BeginSeries(targets[change.Data.SourceId], change, DateTimeOffset.UtcNow);
+        SourceBinding? destination = null;
+        if (change.MoveTo is { } to && (!Destinations(change).Contains(to) || !WritableCalendars.Contains(to) ||
+            !targets.TryGetValue(to, out destination) || !Queue.IsCurrent(destination)))
+            throw new ChangeRejected("FORBIDDEN");
+        var attempt = Queue.BeginSeries(targets[change.Data.SourceId], change, DateTimeOffset.UtcNow, destination);
         DeliveryReceipt result;
         try { result = await send(attempt, ct); }
         catch (Exception) { result = new(Delivery.Uncertain); }

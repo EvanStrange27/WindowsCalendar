@@ -24,6 +24,7 @@ internal static partial class EventDocument
         private readonly string path;
         private readonly string version;
         private readonly string uid;
+        private readonly string? contentTag;
 
         internal static OccurrenceSet? TryRead(CloudCalendar calendar, string source, string path,
             string version, string uid, string text)
@@ -79,6 +80,9 @@ internal static partial class EventDocument
                 else root = part;
             }
             master = root ?? throw Invalid();
+            if (CanDelete(master.Simple) && overrides.Values.All(p => CanDelete(p.Simple)))
+                contentTag = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(text.ReplaceLineEndings("\n"))));
             first = DateField(master.Fields, "DTSTART") ?? throw Invalid();
             length = EventLength(master.Fields, first, null) ?? throw Invalid();
             rule = One(master.Fields, "RRULE") ?? throw Invalid();
@@ -126,7 +130,7 @@ internal static partial class EventDocument
                 data = data with { Options = (data.Options ?? new()) with { Repeat = rule } };
                 data.Validate();
                 return new(path + "#" + key, version, data, false, UniqueId: uid, Recurring: true, OccurrenceKey: key,
-                    SeriesMaster: Master, HasExceptions: HasExceptions);
+                    SeriesMaster: Master, HasExceptions: HasExceptions) { SeriesContentTag = contentTag };
             }
             catch (Exception ex) when (ex is ChangeRejected or ArgumentException or OverflowException) { return null; }
         }

@@ -9,6 +9,20 @@ public sealed record RemoteItem(string Id, string Version, ItemData Data, bool E
     string? Original = null, string? UniqueId = null, bool Recurring = false, DateTime? CreatedAt = null,
     string? OccurrenceKey = null, ItemData? SeriesMaster = null, bool HasExceptions = false)
 {
+    // A digest of the original resource, including exceptions outside the read range.
+    // It is stored only for series that can be safely copied in their entirety.
+    public string? SeriesContentTag { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanMoveSeries => Recurring && OccurrenceKey != null && SeriesMaster != null &&
+        UniqueId is { Length: > 0 } && SeriesContentTag is { Length: 64 } && SeriesContentTag.All(char.IsAsciiHexDigit);
+
+    public bool MatchesSeriesCopy(RemoteItem copy, string destination) =>
+        CanMoveSeries && copy.CanMoveSeries && copy.SeriesContentTag == SeriesContentTag &&
+        copy.UniqueId == UniqueId && copy.OccurrenceKey == OccurrenceKey && copy.HasExceptions == HasExceptions &&
+        copy.Data == (Data with { SourceId = destination }) &&
+        copy.SeriesMaster == (SeriesMaster! with { SourceId = destination });
+
     // An expanded instance is never itself a WebDAV resource or an automation write target.
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanEditHere => Editable || Recurring && OccurrenceKey != null;

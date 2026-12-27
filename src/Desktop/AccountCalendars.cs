@@ -57,8 +57,13 @@ internal sealed partial class AccountWorkspace
                 Queue.Item(pending.Change.ItemId)?.Value.Link?.Base is not { } prior ||
                 old.items.Any(item => item.Id == prior.Id || item.UniqueId == prior.UniqueId)) continue;
             var verified = next.items.SingleOrDefault(item => ICloudClient.MatchesMove(next.calendar, pending, prior, item));
-            if (verified != null)
-                Queue.FinishMove(new(old.source, pending, prior, next.source), new(Delivery.Verified, verified));
+            if (verified == null) continue;
+            var attempt = new DeliveryAttempt(old.source, pending, prior, next.source);
+            if (pending.Change.WholeSeries)
+            {
+                if (snapshot.UnsupportedCount == 0) Queue.FinishSeries(attempt, new(Delivery.Verified, verified));
+            }
+            else Queue.FinishMove(attempt, new(Delivery.Verified, verified));
         }
         foreach (var (calendar, source, items) in incoming)
         {
@@ -73,7 +78,7 @@ internal sealed partial class AccountWorkspace
             // A rule change can move the initiating slot out of the read window.
             // Require a matching master in the same resource before resolving a lost reply.
             foreach (var pending in Queue.Outstanding.Where(o => o.Change.Data.SourceId == source.Id &&
-                o.State == DispatchState.NeedsReview && o.Change.WholeSeries))
+                o.State == DispatchState.NeedsReview && o.Change.WholeSeries && o.Change.MoveTo == null))
             {
                 if (Queue.Item(pending.Change.ItemId)?.Value.Link?.Base is not { UniqueId: { } uid } prior) continue;
                 var path = prior.Id.Split('#')[0];

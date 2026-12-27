@@ -205,7 +205,7 @@ internal static class DeliveryChecks
                 Options: new(Repeat: "FREQ=DAILY"));
             const string key = "20310101T000000Z";
             var prior = new RemoteItem("/fixture#" + key, "v1", data, false, UniqueId: "fixture",
-                Recurring: true, OccurrenceKey: key, SeriesMaster: data);
+                Recurring: true, OccurrenceKey: key, SeriesMaster: data) { SeriesContentTag = new string('A', 64) };
             var another = prior with { Id = "/fixture#20310102T000000Z", OccurrenceKey = "20310102T000000Z",
                 Data = data with { When = new(now.AddDays(1), now.AddDays(1).AddHours(1), "UTC") } };
             queue.Refresh(seriesCalendar, seriesCalendar.Identity, [prior, another], now);
@@ -227,6 +227,36 @@ internal static class DeliveryChecks
             var result = queue.FinishSeries(attempt with { Operation = op },
                 new(Delivery.Verified, Series: new("/fixture", "fixture", "v2", edit.Data)));
             Check(result.State == DispatchState.Confirmed, "Verified series receipt leaves no outstanding write");
+
+            var destination = queue.Bind(SourceKind.ICloud, "series-target", "另一账户");
+            queue.Refresh(destination, destination.Identity, [], now);
+            var move = new ItemChange(Guid.NewGuid(), sibling.Id, sibling.Revision, data, Baseline: data,
+                StrictVersion: true, MoveTo: destination.Id, WholeSeries: true);
+            try { queue.BeginMove(seriesCalendar, destination, move, now); throw new Exception("Ordinary move accepted a series"); }
+            catch (ChangeRejected) { passed++; }
+            try { queue.BeginSeries(seriesCalendar, move with { Data = edit.Data }, now, destination); throw new Exception("Series field edits could be lost"); }
+            catch (ChangeRejected) { passed++; }
+            queue.SaveDraft(new(Guid.NewGuid(), row.Id, row.Revision, row.Value.Data));
+            try { queue.BeginSeries(seriesCalendar, move, now, destination); throw new Exception("A sibling has an unfinished draft"); }
+            catch (ChangeRejected) { passed++; }
+            queue.DiscardDraft(row.Id);
+            var moving = queue.BeginSeries(seriesCalendar, move, now, destination);
+            var moved = another with
+            {
+                Id = $"/dest/wcal-move-{moving.Operation.Id:N}.ics#{another.OccurrenceKey}",
+                Version = "new", Data = another.Data with { SourceId = destination.Id },
+                SeriesMaster = data with { SourceId = destination.Id }
+            };
+            var wrong = queue.FinishSeries(moving, new(Delivery.Verified, moved with { SeriesContentTag = new string('B', 64) }));
+            Check(wrong.State == DispatchState.NeedsReview && queue.BeginNext(seriesCalendar.Id, now) == null,
+                "A different series body cannot complete the move or permit automatic retries");
+            Check(queue.FinishSeries(moving with { Operation = wrong }, new(Delivery.Verified, moved)).State ==
+                DispatchState.Confirmed, "Only the selected slot, full series content and destination prove the move");
+            queue.Refresh(seriesCalendar, seriesCalendar.Identity, [], now);
+            queue.Refresh(destination, destination.Identity, [moved], now);
+            Check(queue.Items.Single(r => r.Value.Link?.Base == moved).Value.Data == moved.Data &&
+                queue.Item(row.Id)!.Value.Link?.Missing == true && queue.Item(sibling.Id)!.Value.Link?.Missing == true,
+                "After refreshing, only the target shows the moved series");
         }
         return passed;
     }
