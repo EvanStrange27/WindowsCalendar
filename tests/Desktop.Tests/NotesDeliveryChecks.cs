@@ -112,14 +112,28 @@ internal static partial class ReminderChecks
         check(window.CloudTitle.Text == "湖畔" && window.CloudBody.Text.StartsWith("骑行") && window.CloudBody.CaretIndex == 0,
             "Return within the heading moves its suffix into the body without losing any text");
         window.CloudTitle.Text = note.Title;
-        window.CloudBody.Text = "☐ 看日出";
+        window.CloudBody.Text = "看日出";
         window.CloudBody.Select(0, 0);
         window.CloudCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        check(window.CloudBody.Text == "☑ 看日出", "Checklist toggling works even with the caret before the marker");
+        var paragraph = (System.Windows.Documents.Paragraph)window.CloudBody.Document.Blocks.FirstBlock!;
+        var control = (CheckBox)((System.Windows.Documents.InlineUIContainer)paragraph.Inlines.FirstInline!).Child;
+        control.IsChecked = true;
+        check(window.CloudBody.Text == "看日出" && window.CloudBody.Capture().Lines.Single() is { Kind: 103, Done: true },
+            "A real check control toggles a native checklist item without changing the visible text");
         window.CloudBody.Text = note.Body!;
         window.CloudBody.CaretIndex = window.CloudBody.Text.Length;
         window.CloudCheck.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        check(window.CloudBody.Text.Contains("☐ "), "Checklist tool inserts a marker into the current paragraph");
+        check(window.CloudBody.Capture().Lines.Last().Kind == 103 && window.CanSubmit,
+            "Paragraph style changes alone trigger autosave");
+        window.CloudBody.Text = note.Body!;
+        window.CloudBody.CaretIndex = window.CloudBody.Text.Length;
+        window.CloudTable.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var table = window.CloudBody.Blocks().Single();
+        table.Cells.First().Text = "听风";
+        table.Resize(1, 0);
+        check(window.CloudBody.Capture().Objects.Single().Cells is { Length: 3 } cells &&
+            cells[0][0] == "听风" && table.Cells.Count() == 6 && window.CanSubmit,
+            "Table cells and row count can change without inserting tabs");
         window.CloudBody.Text = note.Body!;
         blocked = new();
         window.CloudTitle.Text = note.Title + " ";

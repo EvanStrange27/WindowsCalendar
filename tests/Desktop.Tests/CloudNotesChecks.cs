@@ -284,6 +284,7 @@ internal static partial class ReminderChecks
         manager.Notes = null;
         ArchiveChecks(check, manager, fake, directory, path, wait);
         DeliveryChecks(check, manager, fake, directory, path, wait);
+        RichNotesChecks(check, directory);
         fake.Query = null;
         AutomatedNotes(check, manager, cn, fake, wait);
     }

@@ -1,8 +1,10 @@
 # 开发交接
 
-_2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../README.md)_
+_2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](../README.md)_
 
 ## ▶️ 当前进度
+
+**P6.30 · 桌面富文本和加密队列。** 接续 `472a8c5`。正文改用可编辑段落、勾选框、单元格与媒体控件。草稿、离线预览和发送回执保留样式与媒体。仅改表格时保留原始正文字节，其他段落变更时保留跨段样式。`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> --no-restore` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1385 项，另用 `--render-reminders` 检查虚构数据宽窄窗口。`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 46 项。`node scripts/Build-Docs.cjs` 更新离线版。临时笔记的控件写入、移入最近删除与恢复和旧样本只读结果见验收。接下来复核持续编辑与单元格格式，更新本机预览，结束时将同一条临时笔记移入最近删除。
 
 **P6.30 · 快捷方式反馈与定位。** 接续 `0b11a10`。用系统桌面目录、Shell 属性和目标参数核对既有入口。设置按钮现在补齐缺项，保留同名文件，明确显示新建、已有、失败结果并可在资源管理器中选中图标。`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> --no-restore` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1369 项。`node scripts/Build-Docs.cjs` 更新离线版。新版真实按钮和定位仍待原位安装后验证，下一步接入备忘录编辑器、自动存稿及队列。
 

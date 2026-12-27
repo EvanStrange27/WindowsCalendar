@@ -10,7 +10,7 @@ namespace WindowsCalendar.Desktop;
 internal sealed partial class NotesArchive(string? directory)
 {
     internal sealed record Draft(string Key, CloudNote? Original, string? Folder, string Title, string Body,
-        bool Uncertain, DateTimeOffset Modified);
+        bool Uncertain, DateTimeOffset Modified, CloudPaper? Paper = null);
     internal sealed record Snapshot(string Owner, CloudFolder[] Folders, CloudNote[] Rows, CloudNote[] Opened,
         Draft[] Drafts, DateTimeOffset? Checked)
     {
@@ -65,15 +65,22 @@ internal sealed partial class NotesArchive(string? directory)
             .Select(n => n with { Pinned = index[n.Id].Pinned, SyncedAt = checkedCatalog ? now : n.SyncedAt });
         if (selected is { Locked: false, Body: not null } && (directory == null || SameVersion(selected, index.GetValueOrDefault(selected.Id))))
             retained = retained.Prepend(selected with { SyncedAt = now });
-        int chars = 0;
         var next = old with
         {
             Checked = checkedCatalog ? now : old.Checked,
             Folders = folders.Where(f => f.IsPrivate || directory == null).ToArray(), Rows = index.Values.ToArray(),
-            Opened = retained.TakeWhile(n => (chars += n.Body!.Length) <= 4_000_000).Take(250).ToArray(),
+            Opened = Retain(retained),
             Drafts = old.Drafts.Where(d => d.Key != completedDraft).ToArray()
         };
         Save(next);
+    }
+
+    private static CloudNote[] Retain(IEnumerable<CloudNote> confirmed)
+    {
+        int chars = 0;
+        long media = 0;
+        return confirmed.Take(250).TakeWhile(n =>
+            (chars += n.Body!.Length) <= 4_000_000 && (media += n.Paper?.MediaBytes ?? 0) <= 16 * 1024 * 1024).ToArray();
     }
 
     internal void SaveDraft(string owner, Draft draft)

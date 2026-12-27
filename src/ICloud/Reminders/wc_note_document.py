@@ -66,13 +66,13 @@ def _parts(note):
         text = raw[pos:end].decode("utf-16-le")
         pos = end
         need((text == OBJECT) if run.HasField("attachment_info") else OBJECT not in text, "objectRange")
-        while "\n" in text:
-            part, _, text = text.partition("\n")
+        fragments = text.split("\n")
+        for part in fragments[:-1]:
             line.append((part + "\n", run))
             yield line
             line = []
-        if text:
-            line.append((text, run))
+        if fragments[-1]:
+            line.append((fragments[-1], run))
     need(pos == len(raw))
     if line:
         yield line
@@ -163,6 +163,7 @@ def normalize(paper, body):
 @dataclass(repr=False)
 class Page:
     proto: pb.NoteStoreProto
+    raw: bytes
     compressed: bool
     heading: bool
     gap: bool
@@ -188,7 +189,7 @@ def read(raw, owner, name, title):
     header, parts = parts[:count], parts[count:] or [[]]
     links = {}
     lines = [_line(line, owner, name, links) for line in parts]
-    return Page(doc, compressed, heading, gap, title, lines, header, parts, links)
+    return Page(doc, raw, compressed, heading, gap, title, lines, header, parts, links)
 
 
 def empty(title):
@@ -340,14 +341,6 @@ def _coalesce(parts):
         yield previous
 
 
-def _original(parts):
-    for text, run in parts:
-        copy = pb.AttributeRun()
-        copy.CopyFrom(run)
-        copy.length = _units(text)
-        yield copy
-
-
 def _touch_styles(note, ranges):
     if not ranges:
         return
@@ -376,6 +369,10 @@ def _touch_styles(note, ranges):
 
 
 def encode(page, title, lines, links, creating=False):
+    # A table may be the only change. Keep the device's exact compression, history
+    # and run boundaries in that case, including spans that cross paragraphs.
+    if not creating and title == page.title and lines == page.lines and links == page.links:
+        return page.raw
     doc = pb.NoteStoreProto()
     doc.CopyFrom(page.proto)
     note = doc.document.note
@@ -394,17 +391,32 @@ def encode(page, title, lines, links, creating=False):
     target = header + body + terminal
     need(target and len(target.encode("utf-8")) <= codec.MAX_INLINE_NOTE_BYTES, "limit")
     runs, changed = [], []
+    carry = None
+
+    def keep(parts):
+        nonlocal carry
+        for text, run in parts:
+            if carry is run:
+                runs[-1].length += _units(text)
+            else:
+                copy = pb.AttributeRun()
+                copy.CopyFrom(run)
+                copy.length = _units(text)
+                runs.append(copy)
+                carry = run
+
     if page.heading:
         old = page.header[0]
         sep = "\n" if header.endswith("\n") else ""
         if title + sep == "".join(text for text, _ in old):
-            runs.extend(_original(old))
+            keep(old)
         else:
             runs.extend(_coalesce(_styled(old, plain_line(title, 0), sep, links, heading=True)))
         if header.endswith("\n\n"):
             if len(page.header) == 2:
-                runs.extend(_original(page.header[1]))
+                keep(page.header[1])
             else:
+                carry = None
                 runs.append(pb.AttributeRun(length=1, paragraph_style=pb.ParagraphStyle(style_type=BODY)))
     pos = _units(header)
     origins = _origins(list(map(line_text, page.lines)), list(map(line_text, lines)))
@@ -415,8 +427,9 @@ def encode(page, title, lines, links, creating=False):
         parts = page.parts[origin] if origin is not None else []
         unchanged = origin is not None and line == page.lines[origin]
         if unchanged and fragment == "".join(text for text, run in parts):
-            runs.extend(_original(parts))
+            keep(parts)
         else:
+            carry = None
             runs.extend(_coalesce(_styled(parts, line, br, links)))
             if end > pos and not unchanged:
                 changed.append((pos, end))

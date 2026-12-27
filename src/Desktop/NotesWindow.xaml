@@ -46,6 +46,68 @@
         </Setter>
         <Setter Property="BorderThickness" Value="0"/>
       </Style>
+      <Style x:Key="CloudCheckStyle" TargetType="CheckBox">
+        <Setter Property="Focusable" Value="True"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="CheckBox">
+              <Grid Width="26" Height="24" Background="Transparent">
+                <Ellipse x:Name="Ring" HorizontalAlignment="Left" Width="19" Height="19"
+                         Stroke="{DynamicResource MacMuted}" StrokeThickness="1.35" Fill="Transparent"/>
+                <Path x:Name="Tick" Data="M4.6,11.9 L8.2,15.5 L14.6,8.6" StrokeThickness="1.9" Stroke="White"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Hidden"/>
+              </Grid>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource NotesGold}"/>
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                  <Setter TargetName="Ring" Property="Stroke" Value="#DDAB2F"/>
+                  <Setter TargetName="Ring" Property="Fill" Value="#DDAB2F"/>
+                  <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="Ring" Property="Opacity" Value=".68"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="CloudCell" TargetType="TextBox">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="TextBox">
+              <Border BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"
+                      Background="{TemplateBinding Background}">
+                <Grid>
+                  <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                  <Border x:Name="FocusRing" IsHitTestVisible="False" BorderBrush="{DynamicResource NotesGold}"/>
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="FocusRing" Property="BorderThickness" Value="1.4"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="CloudAttachment" TargetType="Button">
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="Transparent" CornerRadius="8">
+                <ContentPresenter/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".85"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
       <Style x:Key="RoundTool" TargetType="Button" BasedOn="{StaticResource Tool}">
         <Setter Property="Height" Value="41"/>
         <Setter Property="MinWidth" Value="41"/>
@@ -428,13 +490,13 @@
         </StackPanel>
         <Border x:Name="CloudInsert" Grid.Column="1" HorizontalAlignment="Center" Style="{StaticResource Capsule}">
           <StackPanel Orientation="Horizontal">
-            <Button x:Name="CloudCheck" Style="{StaticResource CloudIcon}" ToolTip="核对清单 · 插入或切换勾选标记" AutomationProperties.Name="核对清单">
+            <Button x:Name="CloudCheck" Style="{StaticResource CloudIcon}" ToolTip="核对清单  Ctrl+Shift+L" AutomationProperties.Name="核对清单">
               <Path Style="{StaticResource Pen}" Width="24" Height="24" Data="M2,5 L4.7,7.6 L9,2.6 M13,5.5 H22 M5.5,13.6 A3.6,3.6 0 1 1 5.49,13.6 M13,17.2 H22"/>
             </Button>
-            <Button x:Name="CloudTable" Style="{StaticResource CloudIcon}" ToolTip="插入文本表格" AutomationProperties.Name="插入文本表格">
+            <Button x:Name="CloudTable" Style="{StaticResource CloudIcon}" ToolTip="插入表格" AutomationProperties.Name="插入表格">
               <Path Style="{StaticResource Pen}" Width="24" Height="24" Data="M4,3.5 H20 Q22.5,3.5 22.5,6 V18 Q22.5,20.5 20,20.5 H4 Q1.5,20.5 1.5,18 V6 Q1.5,3.5 4,3.5 Z M2,9 H22 M2,14.8 H22 M12,4 V20"/>
             </Button>
-            <Button x:Name="CloudInsertLink" Style="{StaticResource CloudIcon}" ToolTip="插入链接或文本" AutomationProperties.Name="插入链接或文本">
+            <Button x:Name="CloudInsertLink" Style="{StaticResource CloudIcon}" ToolTip="插入图片、附件或链接" AutomationProperties.Name="插入图片、附件或链接">
               <Path Style="{StaticResource Pen}" Width="24" Height="24" Data="M20.6,10.5 L11.4,19.7 A5.6,5.6 0 0 1 3.5,11.8 L13,2.4 A3.8,3.8 0 0 1 18.4,7.8 L9.3,16.9 A2,2 0 0 1 6.5,14.1 L15,5.6"/>
             </Button>
             <Button x:Name="CloudFormat" Style="{StaticResource CloudIcon}" ToolTip="段落与列表" AutomationProperties.Name="段落与列表">
@@ -508,10 +570,8 @@
               </Style>
             </TextBlock.Style>
           </TextBlock>
-          <TextBox x:Name="CloudBody" Grid.Row="2" FontSize="17" TextWrapping="Wrap" Margin="0,14,0,0"
-                   TextBlock.LineHeight="26" SpellCheck.IsEnabled="False"
-                   AcceptsReturn="True" AcceptsTab="True" MaxLength="250000" VerticalScrollBarVisibility="Auto"
-                   AutomationProperties.Name="备忘录正文"/>
+          <local:CloudEditor x:Name="CloudBody" Grid.Row="2" FontSize="17" Margin="0,12,0,0"
+                             SpellCheck.IsEnabled="False" AutomationProperties.Name="备忘录正文"/>
         </Grid>
         <StackPanel x:Name="CloudEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="15,0">
           <Path Data="M2,6 H34 M8,13 H27 M8,19 H27 M8,25 H20 M5,1 H31 Q35,1 35,5 V32 Q35,36 31,36 H5 Q1,36 1,32 V5 Q1,1 5,1 Z"

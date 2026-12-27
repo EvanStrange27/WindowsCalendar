@@ -35,7 +35,7 @@ internal partial class NotesWindow
         cloudAccount.Batch?.Account == cloudId;
     private bool CloudHasNote => cloudNote != null || cloudCreating != null;
     private bool CloudDirty => CloudHasNote && !CloudBody.IsReadOnly &&
-        (CloudTitle.Text != (cloudNote?.Title ?? "") || CloudBody.Text.ReplaceLineEndings("\n") != (cloudNote?.Body ?? ""));
+        (CloudTitle.Text != (cloudNote?.Title ?? "") || !CloudBody.Matches(cloudNote));
     private bool CloudBusy => cloudRequest != null;
     private bool CloudAvailable => CanBrowse && hasCatalog && !CloudBusy && !cloudUncertain && !cloudConflict;
 
@@ -53,7 +53,9 @@ internal partial class NotesWindow
             await SelectCloudNoteAsync(item.Id);
         };
         CloudTitle.TextChanged += (_, _) => CloudEdited();
-        CloudBody.TextChanged += (_, _) => CloudEdited();
+        CloudBody.Edited += CloudEdited;
+        CloudBody.Problem += text => CloudStatus.Text = text;
+        CloudBody.SaveRequested += async item => await SaveAttachmentAsync(item);
         ConfigureTextInput();
         ConfigureCloudTools();
         CloudReconcile.Click += async (_, _) => await ReconcileCloudAsync();
@@ -296,8 +298,9 @@ internal partial class NotesWindow
         var selectedId = cloudNote?.Id ?? previewId;
         if (!cloudLoading && CloudDirty && !cloudConflict && !cloudUncertain && selectedId != null)
         {
+            string sample = CloudBody.Capture().Readable();
             var preview = new CloudNote(selectedId, cloudCreating ?? cloudNote?.Folder, CloudTitle.Text,
-                CloudBody.Text[..Math.Min(300, CloudBody.Text.Length)], DateTimeOffset.Now, false, false,
+                sample[..Math.Min(300, sample.Length)], DateTimeOffset.Now, false, false,
                 Pinned: cloudRows.Find(n => n.Id == selectedId)?.Pinned == true);
             visible = visible.Where(n => n.Id != selectedId).Prepend(preview);
         }
@@ -362,8 +365,8 @@ internal partial class NotesWindow
         cloudNote = null;
         ClearPageFind();
         CloudTitle.Clear();
-        CloudBody.Clear();
-        foreach (var field in new[] { CloudTitle, CloudBody })
+        CloudBody.Load("", null);
+        foreach (var field in new System.Windows.Controls.Primitives.TextBoxBase[] { CloudTitle, CloudBody })
         {
             field.IsUndoEnabled = false;
             field.IsUndoEnabled = true;
@@ -428,21 +431,29 @@ internal partial class NotesWindow
         cloudNote = note;
         cloudCreating = createIn;
         CloudTitle.Text = note?.Title ?? "";
-        CloudBody.Text = note?.Body ?? "";
+        CloudBody.Load(note?.Body ?? "", note?.Paper);
         // WPF text undo must never reveal the previous account or previous selection.
-        foreach (var field in new[] { CloudTitle, CloudBody })
+        foreach (var field in new System.Windows.Controls.Primitives.TextBoxBase[] { CloudTitle, CloudBody })
         {
             field.IsUndoEnabled = false;
             field.IsUndoEnabled = true;
             field.IsReadOnly = note != null && (!note.Editable || note.Trash || note.InlineEdit && field == CloudTitle);
-            field.Select(0, 0);
         }
+        CloudTitle.Select(0, 0);
+        CloudBody.Select(0, 0);
         CloudBody.ScrollToHome();
         UpdateCloudStamp();
         CloudStatus.Text = note is { Trash: true } ? "最近删除 · 恢复到文件夹后可继续编辑。" :
-            note is { Editable: false, CanRelocate: true } ? "正文含特殊内容。可移动或移至最近删除。" :
-            note is { Editable: false } ? "此内容无法安全改写，请在原设备编辑。" :
-            note is { InlineEdit: true } ? "可修改正文中的一处文字，保留其他格式。" :
+            note is { Editable: false } ? note.Issue switch
+            {
+                "history" => "无法核实这篇备忘录的编辑历史，当前只读。",
+                "objectRange" => "附件位置与原文不一致，当前只读。",
+                "size" => "这篇备忘录超出当前可编辑长度。",
+                "shared" => "共享备忘录的编辑权限未核实。",
+                "external" => "正文单独存储在 iCloud，当前只能查看。",
+                "metadata" => "无法核实原件的属性或文件夹权限，当前只读。",
+                _ => "此版本仅可查看。联网打开后会重新检查编辑权限。"
+            } :
             "";
         cloudLoading = false;
         CloudControls();

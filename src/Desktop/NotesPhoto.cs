@@ -34,7 +34,7 @@ internal static class NotesPhoto
     internal static bool Invalid(Exception error) => NotesStore.IsFileError(error) || error is
         ArgumentException or FormatException or System.Runtime.InteropServices.COMException;
 
-    internal static FrameworkElement View(byte[] bytes, bool loading)
+    internal static FrameworkElement View(byte[] bytes, bool loading, bool cloud = false)
     {
         try
         {
@@ -62,11 +62,11 @@ internal static class NotesPhoto
                 Source = image, MaxHeight = 325, MaxWidth = 460, Margin = new(0, 5, 0, 5),
                 Tag = bytes, StretchDirection = StretchDirection.DownOnly, Stretch = Stretch.Uniform
             };
-            System.Windows.Automation.AutomationProperties.SetName(photo, "本机照片");
+            System.Windows.Automation.AutomationProperties.SetName(photo, cloud ? "备忘录图片" : "本机照片");
             photo.Loaded += (_, _) =>
             {
                 if (Window.GetWindow(photo) is NotesWindow window)
-                    photo.MaxWidth = Math.Clamp(window.Editor.ActualWidth - 85, 125, 640);
+                    photo.MaxWidth = Math.Clamp((cloud ? window.CloudBody.ActualWidth : window.Editor.ActualWidth) - 85, 125, 640);
             };
             return photo;
         }

@@ -12,20 +12,32 @@ public sealed record CloudFolder(string Id, string Name, string? Parent, bool Tr
 public sealed record CloudNote(string Id, string? Folder, string Title, string Snippet,
     DateTimeOffset? Modified, bool Locked, bool Trash, string? Body = null, string? Version = null, bool Editable = false,
     string? Revision = null, bool IsPrivate = false, bool Movable = false, bool InlineEdit = false,
-    bool Pinned = false, DateTimeOffset? SyncedAt = null)
+    bool Pinned = false, DateTimeOffset? SyncedAt = null, CloudPaper? Paper = null, string? Issue = null)
 {
     [JsonIgnore] public bool CanRelocate => (Editable || Movable) && !Locked && Version != null;
     public override string ToString() => nameof(CloudNote);
 }
 
 public sealed record NotesQuery(string Action, string? Handle = null, string? Id = null,
-    string? Version = null, string? Folder = null, string? Title = null, string? Body = null)
+    string? Version = null, string? Folder = null, string? Title = null, string? Body = null,
+    bool Structured = false, CloudPaper? Paper = null, string? Piece = null, string? PieceVersion = null)
 {
     [JsonIgnore] public bool Mutation => Action is "create" or "update" or "move" or "trash" or "restore" or "createFolder";
     public override string ToString() => nameof(NotesQuery);
 
     internal void Validate()
     {
+        if (Action == "asset")
+        {
+            if (!Structured || !Key(Id) || !Key(Version) || !Key(Piece) || !Key(PieceVersion) ||
+                Handle is not { Length: > 0 and < 800000 } || Paper != null || Folder != null || Title != null || Body != null)
+                throw new ReminderException("input");
+            return;
+        }
+        if (Piece != null || PieceVersion != null || Paper != null &&
+            (!Structured || Action is not ("create" or "update") || Body == null || !Paper.Valid(Body, true)) ||
+            Structured && Action is ("create" or "update") && Paper == null)
+            throw new ReminderException("input");
         if (Action == "createFolder")
         {
             if (Handle is not { Length: > 0 and < 800000 } || Id != null || Version != null || Folder != null ||
@@ -56,15 +68,24 @@ public sealed class CloudNotesResult
     public CloudNote[] Rows { get; init; } = [];
     public string? CreatedFolder { get; init; }
     public CloudNote? Selected { get; init; }
+    public byte[]? Asset { get; init; }
 
     internal void Validate(string account, NotesQuery query)
     {
+        if (query.Action == "asset")
+        {
+            if (Account != account || !NotesQuery.Key(account) || Handle is not { Length: > 0 and < 800000 } ||
+                Asset is not { Length: > 0 and <= 20971520 } || Selected != null || CreatedFolder != null ||
+                Rows is not { Length: 0 } || Folders is not { Length: 0 }) throw new ReminderException("incomplete");
+            return;
+        }
         static bool Bad(CloudNote row) => row == null || !NotesQuery.Key(row.Id) ||
             row.Folder != null && !NotesQuery.Key(row.Folder) || row.Title is not { Length: <= 16384 } ||
             row.Snippet is not { Length: <= 1200 } ||
             row.Revision != null && !NotesQuery.Key(row.Revision) ||
+            row.Paper != null && (row.Body == null || !row.Paper.Valid(row.Body, false)) ||
             row.Locked && (row.Title.Length != 0 || row.Snippet.Length != 0 || row.Body != null || row.Revision != null);
-        if (!NotesQuery.Key(Account) || Account != account || Handle is not { Length: > 0 and < 800000 } ||
+        if (Asset != null || !NotesQuery.Key(Account) || Account != account || Handle is not { Length: > 0 and < 800000 } ||
             Rows == null || Folders == null || Rows.Length > 4000 || Folders.Length > 1000 ||
             Rows.Any(r => Bad(r) || r.Body != null || r.Editable || r.Movable || r.InlineEdit || r.Version != null) ||
             Folders.Any(f => f == null || !NotesQuery.Key(f.Id) || string.IsNullOrWhiteSpace(f.Name) ||
@@ -79,9 +100,10 @@ public sealed class CloudNotesResult
                 Bad(row) || row.InlineEdit && !row.Editable || (row.Editable || row.Movable ? !NotesQuery.Key(row.Version) ||
                     row.Revision != null && row.Version != row.Revision : row.Version != null) ||
                 query.Id != null && row.Id != query.Id || query.Folder != null && row.Folder != query.Folder ||
+                query.Paper != null && !query.Paper.Same(row.Paper, receipt: true) ||
                 query.Mutation && (row.Trash != (query.Action == "trash") || row.Version != null && row.Version == query.Version ||
                     query.Title != null && (row.Title != query.Title || row.Body !=
-                        (query.Body!.EndsWith('\n') ? query.Body[..^1] : query.Body)))))
+                        (query.Paper == null && query.Body!.EndsWith('\n') ? query.Body[..^1] : query.Body)))))
             throw new ReminderException(query.Mutation ? "uncertain" : "incomplete");
     }
 }

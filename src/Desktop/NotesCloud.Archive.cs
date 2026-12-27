@@ -62,7 +62,7 @@ internal partial class NotesWindow
         {
             draftKey ??= Guid.NewGuid().ToString("N");
             archive.SaveDraft(cloudId, new(draftKey, cloudNote, cloudCreating, CloudTitle.Text,
-                CloudBody.Text.ReplaceLineEndings("\n"), cloudUncertain, DateTimeOffset.Now));
+                CloudBody.Text, cloudUncertain, DateTimeOffset.Now, CloudBody.Capture()));
             DrawCloudSources();
             if (cloudUncertain) CloudStatus.Text = CloudError("uncertain");
             return true;
@@ -82,7 +82,7 @@ internal partial class NotesWindow
         cloudLoading = true;
         draftKey = draft.Key;
         CloudTitle.Text = draft.Title;
-        CloudBody.Text = draft.Body;
+        CloudBody.Load(draft.Body, draft.Paper);
         cloudLoading = false;
         openingDraft = true;
         cloudUncertain = draft.Uncertain;

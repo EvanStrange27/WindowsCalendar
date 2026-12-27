@@ -160,7 +160,7 @@ internal partial class NotesWindow
             CloudNote? newer = null;
             if (changed && !CloudDirty && row is { Locked: false })
             {
-                var opened = await manager.NotesAsync(account, identity, new("open", cloudHandle, id), stop.Token);
+                var opened = await manager.NotesAsync(account, identity, new("open", cloudHandle, id, Structured: true), stop.Token);
                 if (!Live()) return;
                 cloudHandle = opened.Handle;
                 newer = opened.Selected;

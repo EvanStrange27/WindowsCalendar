@@ -22,18 +22,13 @@ internal partial class NotesWindow
             menu.Add("刷新备忘录", "\uE72C", async () => await RefreshCloudAsync());
             ShowToolsMenu(CloudReload, menu);
         };
-        CloudCheck.Click += (_, _) => ListParagraph("☐ ");
+        CloudCheck.Click += (_, _) => CloudBody.ParagraphFormat(103, true);
         CloudFormat.Click += (_, _) => ShowToolsMenu(CloudFormat, FormatMenu());
-        CloudTable.Click += (_, _) =>
-        {
-            var menu = new AppMenu();
-            menu.Add("两列文本表格", "\uE80A", () => InsertTable(2));
-            menu.Add("三列文本表格", "\uE80A", () => InsertTable(3));
-            ShowToolsMenu(CloudTable, menu);
-        };
+        CloudTable.Click += (_, _) => CloudBody.InsertTable();
         CloudInsertLink.Click += (_, _) =>
         {
             var menu = new AppMenu();
+            AddAttachments(menu);
             menu.Add("粘贴网页链接", "\uE71B", PasteLink);
             menu.Add("插入文本文件…", "\uE8A5", InsertFile);
             menu.Add("插入当前时间", "\uE823", () => InsertBody(DateTime.Now.ToString("yyyy年M月d日 HH:mm")));
@@ -56,8 +51,12 @@ internal partial class NotesWindow
                 if (!CloudBody.IsReadOnly)
                 {
                     if (CloudFormat.Visibility != Visibility.Visible) AddFormats(menu);
-                    if (CloudTable.Visibility != Visibility.Visible) menu.Add("插入文本表格", "\uE80A", () => InsertTable(2));
-                    if (CloudInsertLink.Visibility != Visibility.Visible) menu.Add("粘贴网页链接", "\uE71B", PasteLink);
+                    if (CloudTable.Visibility != Visibility.Visible) menu.Add("插入表格", "\uE80A", () => CloudBody.InsertTable());
+                    if (CloudInsertLink.Visibility != Visibility.Visible)
+                    {
+                        AddAttachments(menu);
+                        menu.Add("粘贴网页链接", "\uE71B", PasteLink);
+                    }
                 }
                 if (CloudMove.IsEnabled) AddMoves(menu);
                 if (CloudTrash.IsEnabled)
@@ -68,19 +67,6 @@ internal partial class NotesWindow
             }
             else menu.Add("新建备忘录", "\uE70F", () => PickCloudFolder(true), CloudNew.IsEnabled);
             ShowToolsMenu(CloudMore, menu);
-        };
-        CloudBody.PreviewKeyDown += (_, e) =>
-        {
-            if (composing || e.Key != Key.Enter || Keyboard.Modifiers != ModifierKeys.None || CloudBody.IsReadOnly ||
-                CloudBody.SelectionLength != 0) return;
-            int at = CloudBody.CaretIndex;
-            string previous = CloudBody.Text[..at];
-            string line = previous[(previous.LastIndexOf('\n') + 1)..];
-            var marker = Marker(line, out int number);
-            if (marker.Length == 0) return;
-            e.Handled = true;
-            if (line == marker) { CloudBody.Select(at - marker.Length, marker.Length); InsertBody(""); }
-            else InsertBody("\r\n" + (number > 0 ? $"{number + 1}. " : marker == "☑ " ? "☐ " : marker));
         };
     }
 
@@ -141,66 +127,79 @@ internal partial class NotesWindow
 
     private void AddFormats(AppMenu menu)
     {
-        menu.Add("核对清单", "\uE73A", () => ListParagraph("☐ "));
-        menu.Add("项目符号列表", "\uE8FD", () => ListParagraph("• "));
-        menu.Add("短划线列表", "\uE738", () => ListParagraph("– "));
-        menu.Add("编号列表", "\uE8FD", () => ListParagraph("1. "));
-        menu.Add("移除列表标记", "\uE8E6", () => ListParagraph(""));
+        menu.Add("标题", "\uE8D2", () => CloudBody.ParagraphFormat(0));
+        menu.Add("小标题", "\uE8D2", () => CloudBody.ParagraphFormat(1));
+        menu.Add("正文", "\uE8D2", () => CloudBody.ParagraphFormat(3));
+        menu.Add("等宽", "\uE943", () => CloudBody.ParagraphFormat(4));
+        menu.Divide();
+        menu.Add("粗体   Ctrl+B", "\uE8DD", () => CloudBody.Format(1));
+        menu.Add("斜体   Ctrl+I", "\uE8DB", () => CloudBody.Format(2));
+        menu.Add("下划线   Ctrl+U", "\uE8DC", () => CloudBody.Format(4));
+        menu.Add("删除线", "\uEDE0", () => CloudBody.Format(8));
+        menu.Divide();
+        menu.Add("核对清单", "\uE73A", () => CloudBody.ParagraphFormat(103, true));
+        menu.Add("项目符号列表", "\uE8FD", () => CloudBody.ParagraphFormat(100, true));
+        menu.Add("短划线列表", "\uE738", () => CloudBody.ParagraphFormat(101, true));
+        menu.Add("编号列表", "\uE8FD", () => CloudBody.ParagraphFormat(102, true));
+        menu.Add("插入三列表格", "\uE80A", () => CloudBody.InsertTable(3));
     }
 
-    private static string Marker(string line, out int number)
+    private void AddAttachments(AppMenu menu)
     {
-        number = 0;
-        foreach (var prefix in new[] { "☐ ", "☑ ", "• ", "– " })
-            if (line.StartsWith(prefix, StringComparison.Ordinal)) return prefix;
-        int dot = line.IndexOf(". ", StringComparison.Ordinal);
-        if (dot is > 0 and < 8 && line[..dot].All(char.IsAsciiDigit) &&
-            int.TryParse(line[..dot], out int value) && value > 0)
-        {
-            number = value;
-            return line[..(dot + 2)];
-        }
-        return "";
+        menu.Add("插入图片…", "\uEB9F", () => PickAttachment(true));
+        menu.Add("附加文件…", "\uE723", () => PickAttachment(false));
+        menu.Divide();
     }
 
-    private void ListParagraph(string marker)
+    private void PickAttachment(bool image)
     {
-        if (!CloudHasNote || CloudBody.IsReadOnly) return;
-        var text = CloudBody.Text;
-        int start = CloudBody.SelectionStart, stop = start + CloudBody.SelectionLength;
-        int lineStart = text[..start].LastIndexOf('\n') + 1;
-        if (stop > start && text[stop - 1] == '\n') stop--;
-        int end = text.IndexOf('\n', stop);
-        if (end < 0) end = text.Length;
-        if (end > lineStart && text[end - 1] == '\r') end--;
-        var lines = text[lineStart..end].ReplaceLineEndings("\n").Split('\n');
-        int offset = 0;
-        for (int i = 0; i < lines.Length; i++)
+        var picker = new Microsoft.Win32.OpenFileDialog
         {
-            string old = Marker(lines[i], out _);
-            string next = marker switch
+            Title = image ? "插入图片" : "附加文件", Multiselect = true, CheckFileExists = true, AddToRecent = false,
+            Filter = image ? "图片|*.jpg;*.jpeg;*.png" : "所有文件|*.*"
+        };
+        var owner = cloudId;
+        var target = cloudNote?.Id ?? previewId;
+        if (picker.ShowDialog(this) != true || owner != cloudId || target != (cloudNote?.Id ?? previewId) ||
+            !CloudVisible || !CanBrowse || !CloudHasNote || CloudBody.IsReadOnly) return;
+        foreach (var file in picker.FileNames) CloudBody.AddFile(file);
+    }
+
+    private async System.Threading.Tasks.Task SaveAttachmentAsync(CloudPiece item)
+    {
+        var target = cloudNote;
+        var owner = cloudId;
+        var name = Path.GetFileName(item.Name ?? "附件");
+        var picker = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "附件另存为", FileName = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)),
+            Filter = "所有文件|*.*", AddToRecent = false, OverwritePrompt = true
+        };
+        bool Here() => !closed && CloudVisible && CanBrowse && owner == cloudId && target?.Id == cloudNote?.Id;
+        try
+        {
+            if (picker.ShowDialog(this) != true || !Here()) return;
+            var data = item.Data;
+            if (data == null)
             {
-                "☐ " when old == "☐ " => "☑ ",
-                "1. " => $"{i + 1}. ",
-                _ => marker
-            };
-            if (i == 0) offset = next.Length - old.Length;
-            lines[i] = next + lines[i][old.Length..];
+                if (owner == null || target?.Version == null || !CloudConnected || cloudManager == null ||
+                    cloudAccount == null || cloudHandle == null || item.Version == null)
+                {
+                    CloudStatus.Text = "请联网后再下载附件原件。";
+                    return;
+                }
+                var result = await cloudManager.NotesAsync(cloudAccount, owner,
+                    new("asset", cloudHandle, target.Id, target.Version, Structured: true,
+                        Piece: item.Key, PieceVersion: item.Version), default);
+                data = result.Asset;
+            }
+            if (data != null && Here()) await File.WriteAllBytesAsync(picker.FileName, data);
         }
-        bool single = CloudBody.SelectionLength == 0;
-        CloudBody.Select(lineStart, end - lineStart);
-        InsertBody(string.Join("\r\n", lines));
-        if (single)
-            CloudBody.Select(Math.Clamp(start + offset, lineStart, CloudBody.Text.Length), 0);
-    }
-
-    private void InsertTable(int columns)
-    {
-        var header = columns == 2 ? "项目\t内容" : "项目\t内容\t备注";
-        var start = CloudBody.SelectionStart;
-        bool newline = start > 0 && CloudBody.Text[start - 1] != '\n';
-        InsertBody((newline ? "\r\n" : "") + header + "\r\n" + new string('\t', columns - 1));
-        CloudBody.CaretIndex = Math.Max(0, CloudBody.CaretIndex - columns + 1);
+        catch (Exception ex) when (App.IsStorageError(ex) || ex is ReminderException or OperationCanceledException or ArgumentException)
+        {
+            if (Here()) CloudStatus.Text = ex is ReminderException { Code: "limit" } ? "暂不支持下载超过 20 MiB 的附件。" :
+                "附件未保存。请确认网络、文件位置和备忘录版本。";
+        }
     }
 
     private void InsertBody(string text)
@@ -208,7 +207,7 @@ internal partial class NotesWindow
         if (!CloudHasNote || CloudBody.IsReadOnly) return;
         int start = CloudBody.SelectionStart;
         int kept = CloudBody.Text.Length - CloudBody.SelectionLength;
-        if (text.ReplaceLineEndings("\r\n").Length + kept > CloudBody.MaxLength)
+        if (text.ReplaceLineEndings("\n").Length + kept > CloudBody.MaxLength)
         {
             CloudStatus.Text = "文字过长，未插入。请分段粘贴。";
             return;
@@ -224,13 +223,13 @@ internal partial class NotesWindow
         {
             var text = Clipboard.GetText().Trim();
             if (text.Length <= 4096 && !text.Any(char.IsControl) && Uri.TryCreate(text, UriKind.Absolute, out var url) &&
-                url.Scheme is "https" or "http" && url.UserInfo.Length == 0) InsertBody(text);
+                url.Scheme is "https" or "http" && url.UserInfo.Length == 0) CloudBody.InsertLink(text);
             else CloudStatus.Text = "请先拷贝网页链接。";
         }
         catch (System.Runtime.InteropServices.ExternalException) { CloudStatus.Text = "剪贴板正忙。"; }
     }
 
-    private string FullText => CloudTitle.Text + (CloudBody.Text.Length > 0 ? "\r\n" + CloudBody.Text : "");
+    private string FullText => CloudTitle.Text + (CloudBody.Text.Length > 0 ? "\r\n" + CloudBody.Capture().Readable().ReplaceLineEndings("\r\n") : "");
 
     private void CopyText()
     {

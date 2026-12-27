@@ -16,7 +16,7 @@ internal partial class NotesWindow : Window
     private bool pending, dirty, applying, opening, grouping, switching, gallery, closed;
     private double sidebarWidth = 280, listWidth = 340;
     private bool editorOnly, foldersShown = true, searchingNotes;
-    private TextBox? lastCloudMatch;
+    private bool? lastCloudMatch;
     private bool CloudVisible => CloudContent.Visibility == Visibility.Visible;
     private bool HasPage => current != null || pending;
     private bool Writable => store.Available && !CloudVisible && HasPage && current?.Deleted == null;
@@ -470,20 +470,31 @@ internal partial class NotesWindow : Window
 
     private bool FindInCloudText(string query, bool next)
     {
-        bool Match(TextBox box, int start)
+        bool Match(bool title, int start)
         {
-            int index = box.Text.IndexOf(query, start, StringComparison.OrdinalIgnoreCase);
+            string text = title ? CloudTitle.Text : CloudBody.Text;
+            int index = text.IndexOf(query, Math.Min(start, text.Length), StringComparison.OrdinalIgnoreCase);
             if (index < 0) return false;
-            if (lastCloudMatch != box) lastCloudMatch?.Select(0, 0);
-            lastCloudMatch = box;
-            box.Select(index, query.Length);
-            int line = box.GetLineIndexFromCharacterIndex(index);
-            if (line >= 0) box.ScrollToLine(line);
+            lastCloudMatch = title;
+            if (title)
+            {
+                CloudBody.Select(0, 0);
+                CloudTitle.Select(index, query.Length);
+                int line = CloudTitle.GetLineIndexFromCharacterIndex(index);
+                if (line >= 0) CloudTitle.ScrollToLine(line);
+            }
+            else
+            {
+                CloudTitle.Select(0, 0);
+                CloudBody.Select(index, query.Length);
+                CloudBody.ScrollToCaret();
+            }
             return true;
         }
-        var first = next && lastCloudMatch != null ? lastCloudMatch : CloudTitle;
-        return Match(first, next ? first.SelectionStart + first.SelectionLength : 0) ||
-            Match(first == CloudTitle ? CloudBody : CloudTitle, 0) || next && Match(first, 0);
+        bool first = !next || lastCloudMatch != false;
+        int offset = first ? CloudTitle.SelectionStart + CloudTitle.SelectionLength :
+            CloudBody.SelectionStart + CloudBody.SelectionLength;
+        return Match(first, next ? offset : 0) || Match(!first, 0) || next && Match(first, 0);
     }
 
     private void Shortcut(object sender, KeyEventArgs e)

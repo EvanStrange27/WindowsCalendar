@@ -131,7 +131,7 @@ internal partial class NotesWindow
         if (local?.Opened.FirstOrDefault(n => n.Id == id && (staged || NotesArchive.SameVersion(n, item))) is { } cached)
         {
             PresentCloudNote(cached);
-            if (staged || !CloudConnected || cached.Editable ||
+            if (staged || !CloudConnected || cached.Editable && !cached.InlineEdit ||
                 cloudId != null && inspected.Contains((cloudId, id, cached.Revision))) return;
         }
         if (CloudConnected && cloudHandle == null && archive != null)
@@ -224,7 +224,7 @@ internal partial class NotesWindow
         CloudControls();
         try
         {
-            var result = await cloudManager.NotesAsync(cloudAccount, cloudId, new("open", cloudHandle, id), stop.Token);
+            var result = await cloudManager.NotesAsync(cloudAccount, cloudId, new("open", cloudHandle, id, Structured: true), stop.Token);
             if (closed || stop.IsCancellationRequested || !CloudConnected || !CloudVisible) return null;
             cloudHandle = result.Handle;
             CloudStatus.Text = "";

@@ -22,12 +22,14 @@ internal static class NotesCloudText
         return string.Join(" / ", names);
     }
 
-    internal static string? Problem(string title, string body)
+    internal static string? Problem(string title, string body, CloudPaper? paper = null)
     {
         if (string.IsNullOrWhiteSpace(title) || title.Length > 512 || title.Any(c =>
             char.IsControl(c) || c is '\u2028' or '\u2029' or '\uFFFC') ||
-            body.Any(c => c < ' ' && c is not ('\t' or '\n') || c is '\u007F' or '\uFFFC'))
-            return "请使用单行标题和纯文本正文，移除控制字符或附件占位符。";
+            body.Any(c => c < ' ' && c is not ('\t' or '\n') || c == '\u007F' || c == '\uFFFC' && paper == null))
+            return "请使用单行标题，移除正文中的无效字符。";
+        if (paper != null && !paper.Valid(body, true))
+            return paper.MediaBytes > CloudPaper.MaxBytes ? "本次新增的附件总计不能超过 8 MiB。" : "附件或表格不完整，已保留当前输入。";
         // The private plain-text format includes a title, a blank separator
         // and a terminating line feed. The SDK limits the full UTF-8 document.
         int size = Encoding.UTF8.GetByteCount(title) + 1;

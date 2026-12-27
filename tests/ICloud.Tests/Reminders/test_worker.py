@@ -516,6 +516,22 @@ class TestNotes(unittest.TestCase):
         self.assertNotEqual(final.proto.document.note.timestamp, result.proto.document.note.timestamp)
         self.assertEqual(final.proto.document.note.note_text, result.proto.document.note.note_text)
 
+    def test_multi_paragraph_native_run_noop(self):
+        from copy import deepcopy
+        rec = self.device_record(body="香蕉🍌\n梨\n西瓜", rich=True)
+        doc = nd._document(rec.fields.get_value("TextDataEncrypted"))
+        runs = doc.document.note.attribute_run
+        runs[1].length += runs[2].length
+        del runs[2]
+        raw = gzip.compress(doc.SerializeToString(), mtime=12345)
+        page = nd.read(raw, "unit", "fixture", "晨间")
+        lines = deepcopy(page.lines)
+        self.assertEqual(nd.encode(page, "晨间", lines, {}), raw)
+        lines[-1]["runs"][0]["text"] += "🍉"
+        readback = nd.read(nd.encode(page, "晨间", lines, {}), "unit", "fixture", "晨间")
+        self.assertEqual(runs[1], readback.proto.document.note.attribute_run[1])
+        self.assertEqual(lines, readback.lines)
+
     def test_rich_line_boundaries(self):
         from copy import deepcopy
         for text in ("", "\n", "\n\n", "示例\n", "中文🙂\n\n空白段\n", "表情🙂\t📙"):

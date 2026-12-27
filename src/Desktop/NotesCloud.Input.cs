@@ -9,7 +9,7 @@ internal partial class NotesWindow
 
     private void ConfigureTextInput()
     {
-        foreach (var field in new[] { CloudTitle, CloudBody })
+        foreach (var field in new System.Windows.Controls.Primitives.TextBoxBase[] { CloudTitle, CloudBody })
         {
             // Do not transmit an intermediate IME candidate during a long pause.
             field.AddHandler(TextCompositionManager.PreviewTextInputStartEvent,
@@ -36,7 +36,7 @@ internal partial class NotesWindow
         };
         CloudBody.PreviewKeyDown += (_, e) =>
         {
-            if (composing || Keyboard.Modifiers != ModifierKeys.None || e.Key is not (Key.Up or Key.Back) ||
+            if (e.Handled || !CloudBody.IsKeyboardFocused || composing || Keyboard.Modifiers != ModifierKeys.None || e.Key is not (Key.Up or Key.Back) ||
                 CloudBody.SelectionLength != 0 || CloudBody.CaretIndex != 0 || CloudTitle.IsReadOnly) return;
             e.Handled = true;
             CloudTitle.Focus();
@@ -70,9 +70,9 @@ internal partial class NotesWindow
         string first = split < 0 ? clean : clean[..split];
         bool useHeading = start + first.Length <= CloudTitle.MaxLength && !first.Any(char.IsControl);
         string prefix = useHeading ? (split < 0 ? "" : clean[(split + 1)..]) + suffix : clean;
-        string insert = prefix.ReplaceLineEndings("\r\n");
+        string insert = prefix.ReplaceLineEndings("\n");
         int caret = insert.Length - (useHeading ? suffix.Length : 0);
-        if (insert.Length > 0 && CloudBody.Text.Length > 0) insert += "\r\n";
+        if (insert.Length > 0 && CloudBody.Text.Length > 0) insert += "\n";
         if (CloudBody.Text.Length + insert.Length > CloudBody.MaxLength)
         {
             CloudStatus.Text = "文字过长，未插入。请分段粘贴。";

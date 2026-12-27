@@ -8,33 +8,37 @@ internal sealed partial class NotesArchive
     // Id is local until a create is acknowledged. Key identifies one immutable
     // submission, including when a later edit is already waiting for that Id.
     internal sealed record Change(string Key, string Id, string Action, CloudNote? Original, string? Folder,
-        string Title, string Body, DateTimeOffset Modified, bool Sent = false)
+        string Title, string Body, DateTimeOffset Modified, bool Sent = false, CloudPaper? Paper = null)
     {
         internal bool Valid => Guid.TryParseExact(Key, "N", out _) && Guid.TryParseExact(Id, "N", out _) &&
             Action is "create" or "update" or "move" or "trash" or "restore" or "createFolder" &&
             (Original == null ? Action is "create" or "createFolder" : Original.Id == Id && !Original.Locked) &&
-            (Folder == null || Guid.TryParseExact(Folder, "N", out _)) && Title != null && Body != null;
+            (Folder == null || Guid.TryParseExact(Folder, "N", out _)) && Title != null && Body != null &&
+            (Paper == null || Text && Paper.Valid(Body, true));
 
         internal bool Text => Action is "create" or "update";
 
         internal NotesQuery Query(string handle) => new(Action, handle, Original?.Id, Original?.Version,
             Action is "create" or "restore" or "move" ? Folder : null, Text || Action == "createFolder" ? Title : null,
-            Text ? NotesCloudText.ForWrite(Body) : null);
+            Text ? Paper == null ? NotesCloudText.ForWrite(Body) : Body : null,
+            Structured: Paper != null || Action is "move" or "trash" or "restore", Paper: Paper?.WithoutPreviews());
 
         internal CloudNote Display(CloudNote? previous)
         {
             var note = previous ?? Original ?? new CloudNote(Id, Folder, Title, "", Modified, false, false,
                 Body, null, Editable: true, IsPrivate: true);
             if (!Text) return note with { Folder = Folder, Trash = Action == "trash" };
-            var snippet = Body.Length > 300 ? Body[..300] : Body;
-            return note with { Modified = Modified, Title = Title, Body = Body, Snippet = snippet.ReplaceLineEndings(" ") };
+            string preview = Paper?.Readable() ?? Body;
+            var snippet = preview.Length > 300 ? preview[..300] : preview;
+            return note with { Modified = Modified, Title = Title, Body = Body, Paper = Paper,
+                Snippet = snippet.ReplaceLineEndings(" ") };
         }
 
         public override string ToString() => Action;
     }
 
     internal static CloudNote Row(CloudNote note) => note with
-    { Body = null, Version = null, SyncedAt = null, Editable = false, Movable = false, InlineEdit = false };
+    { Body = null, Paper = null, Issue = null, Version = null, SyncedAt = null, Editable = false, Movable = false, InlineEdit = false };
 
     // Never overwrite a confirmed version with its optimistic projection. This
     // keeps a pull, a delayed acknowledgement and a restart interchangeable.
@@ -63,16 +67,16 @@ internal sealed partial class NotesArchive
     }
 
     internal Change Enqueue(string owner, string action, CloudNote? original, string? destination,
-        string title, string body, string? draft)
+        string title, string body, string? draft, CloudPaper? paper = null)
     {
         var old = Load(owner);
         string key = Guid.NewGuid().ToString("N");
-        var item = new Change(key, original?.Id ?? key, action, original, destination, title, body, DateTimeOffset.Now);
+        var item = new Change(key, original?.Id ?? key, action, original, destination, title, body, DateTimeOffset.Now, Paper: paper);
         var changes = old.Outbox.ToList();
         int previous = changes.FindLastIndex(c => c.Id == item.Id);
         if (previous >= 0 && changes[previous] is { Text: true, Sent: false } edit && item.Text)
         {
-            item = edit with { Title = title, Body = body, Modified = item.Modified };
+            item = edit with { Title = title, Body = body, Paper = paper, Modified = item.Modified };
             changes[previous] = item;
         }
         else changes.Add(item);
@@ -111,12 +115,14 @@ internal sealed partial class NotesArchive
             SyncedAt = DateTimeOffset.Now
         };
         var retained = old.Opened.Where(n => n.Id != saved.Id).Prepend(saved);
-        int size = 0;
         Save(old with
         {
             Rows = old.Rows.Where(n => n.Id != saved.Id).Prepend(Row(saved)).ToArray(),
-            Opened = retained.TakeWhile(n => (size += n.Body!.Length) <= 4_000_000).Take(250).ToArray(),
-            Outbox = rest.Select(c => c.Id != change.Id ? c : c with { Id = saved.Id, Original = saved }).ToArray()
+            Opened = Retain(retained),
+            Outbox = rest.Select(c => c.Id != change.Id ? c : c with
+            {
+                Id = saved.Id, Original = saved, Paper = c.Paper?.Rebase(change.Paper, saved.Paper)
+            }).ToArray()
         });
     }
 
@@ -133,7 +139,7 @@ internal sealed partial class NotesArchive
                 var first = g.First();
                 var last = g.Last();
                 return new Draft(first.Key, first.Original, first.Action == "create" ? first.Folder : null,
-                    last.Title, last.Body, uncertain, last.Modified);
+                    last.Title, last.Body, uncertain, last.Modified, last.Paper);
             }).ToArray();
         var keep = old.Outbox.Where(c => !Affected(c)).ToList();
         if (undo && change.Action == "trash" && change.Original is { } original)

@@ -223,11 +223,12 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
             await BrowseAsync(account, owner);
             return null;
         }
-        var result = await manager.NotesAsync(account, owner, new("open", handles[owner], change.Id), token);
+        var result = await manager.NotesAsync(account, owner, new("open", handles[owner], change.Id, Structured: change.Query(handles[owner]).Structured), token);
         if (result.Selected is not { Locked: false, IsPrivate: true, Version: not null } found ||
             found.Id != change.Id || found.Version == change.Original.Version ||
             found.Trash != (change.Action == "trash") ||
             found.Folder != (change.Action == "update" ? change.Original.Folder : change.Folder)) return null;
+        if (change.Paper != null && !change.Paper.Same(found.Paper, receipt: true)) return null;
         return found.Title == change.Title && (found.Body == change.Body ||
             change.Action == "trash" && change.Original.Body == null) ? result : null;
     }

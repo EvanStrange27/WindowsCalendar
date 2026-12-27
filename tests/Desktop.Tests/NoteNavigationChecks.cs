@@ -23,8 +23,17 @@ internal static partial class ReminderChecks
             return new(Key(), (folder ?? home).Id, title, body.Split('\n')[0],
                 DateTimeOffset.Now.AddDays(-days).AddMinutes(-8), false, false, body, v, true, v, true, true);
         }
-        var favorite = Sample("周末骑行路线", "从滨河公园出发，沿南岸骑行。\n\n09:30  咖啡店集合\n10:00  到达观景台\n12:00  湖边野餐\n\n随身物品\n☑ 头盔和水壶\n☐ 防晒衣\n☐ 相机与备用电池", 0);
-        CloudNote[] examples = [favorite, Sample("露台花园", "薄荷和迷迭香可以一起种吗", 1),
+        var table = new CloudPiece(Key(), "table", "表格", Key(),
+            [["时间", "行程"], ["09:30", "咖啡店集合"], ["10:00", "到达观景台"], ["12:00", "湖边野餐"]]);
+        var rich = new CloudPaper([
+            new([new("从滨河公园出发，沿南岸骑行。")]), new([]),
+            new([new("当天安排")], 1), new([new(CloudPaper.Marker, Piece: table.Key)]),
+            new([new("随身物品")], 1), new([new("头盔和水壶")], 103, true),
+            new([new("防晒衣")], 103), new([new("相机与备用电池")], 103),
+            new([]), new([new("参考  "), new("沿岸骑行地图", 4, Link: "https://example.org/route")])
+        ], [table]);
+        var favorite = Sample("周末骑行路线", rich.Text, 1) with { Pinned = true, Paper = rich };
+        CloudNote[] examples = [favorite, Sample("露台花园", "薄荷和迷迭香可以一起种吗", 0),
             Sample("给春天的歌单", "选几首适合在路上听的歌", 2), Sample("书架上的新书", "建筑、城市与设计", 4),
             Sample("早餐清单", "酸奶、蓝莓、全麦面包", 8), Sample("照片整理", "按年份和地点归档", 14),
             Sample("南方的小城", "在老街找一家小茶馆", 20, travel), Sample("夏夜", "风吹过了窗台", 42, personal)];
@@ -79,6 +88,9 @@ internal static partial class ReminderChecks
             page.Arrange(new Rect(size));
             page.UpdateLayout();
         }
+        check(!view.CanSubmit && view.CloudBody.Capture().Same(rich) &&
+            view.CloudBody.Blocks().Single().Cells.Last().Text == "湖边野餐",
+            "Opening a formatted device document is lossless and never queues a write");
         Fit(1180, 728);
         Fit(760, 400);
         var viewport = WidgetChecks.Children(view.CloudList).OfType<ScrollContentPresenter>().First();

@@ -23,14 +23,16 @@ internal partial class NotesWindow
             return !leaving && start || (archive != null ? SaveDraft() : ImportCurrent() != null);
         if (cloudSync == null || cloudAccount == null || cloudId == null) return false;
         var title = CloudTitle.Text;
-        var body = CloudBody.Text.ReplaceLineEndings("\n");
+        var current = CloudBody.Capture();
+        string body = current.Text;
+        var paper = current.Plain && cloudNote?.Paper == null ? null : current;
         if (string.IsNullOrWhiteSpace(title))
         {
-            if (cloudCreating != null && string.IsNullOrWhiteSpace(body)) return true;
+            if (cloudCreating != null && string.IsNullOrWhiteSpace(body) && current.Plain) return true;
             if (!leaving && start && CloudTitle.IsKeyboardFocused) return true;
             title = "新建备忘录";
         }
-        if (NotesCloudText.Problem(title, body) is { } problem)
+        if (NotesCloudText.Problem(title, body, paper) is { } problem)
         {
             if (leaving && archive != null && SaveDraft()) return true;
             CloudStatus.Text = problem;
@@ -40,7 +42,7 @@ internal partial class NotesWindow
         {
             CancelCloudRefresh();
             var edit = cloudSync.Archive.Enqueue(cloudId, cloudCreating == null ? "update" : "create",
-                cloudNote, cloudCreating, title, body, draftKey);
+                cloudNote, cloudCreating, title, body, draftKey, paper);
             draftKey = previewId = cloudCreating = null;
             openingDraft = false;
             cloudNote = edit.Display(cloudNote);
@@ -125,6 +127,7 @@ internal partial class NotesWindow
             {
                 // Do not replace Text, clear undo or reset the caret on an echo.
                 // A later keystroke can already be on screen or in the outbox.
+                CloudBody.Rebase(edit.Paper, saved.Paper);
                 cloudNote = preview.Opened.FirstOrDefault(n => n.Id == saved.Id) ?? saved;
                 if (cloudFolder != null) cloudFolder = cloudNote.Folder;
             }
