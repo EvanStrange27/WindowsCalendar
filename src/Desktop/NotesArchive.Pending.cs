@@ -34,7 +34,7 @@ internal sealed partial class NotesArchive
     }
 
     internal static CloudNote Row(CloudNote note) => note with
-    { Body = null, Version = null, Editable = false, Movable = false, InlineEdit = false };
+    { Body = null, Version = null, SyncedAt = null, Editable = false, Movable = false, InlineEdit = false };
 
     // Never overwrite a confirmed version with its optimistic projection. This
     // keeps a pull, a delayed acknowledgement and a restart interchangeable.
@@ -54,6 +54,8 @@ internal sealed partial class NotesArchive
             }
             if (rows.GetValueOrDefault(change.Id)?.Locked == true) continue;
             var view = change.Display(opened.GetValueOrDefault(change.Id));
+            // Pin changes do not bump the note version. A delayed edit cannot undo one.
+            if (rows.TryGetValue(view.Id, out var row)) view = view with { Pinned = row.Pinned };
             rows[view.Id] = Row(view);
             if (view.Body != null) opened[view.Id] = view;
         }
@@ -103,7 +105,11 @@ internal sealed partial class NotesArchive
             return;
         }
 
-        var saved = result.Selected!;
+        var saved = result.Selected! with
+        {
+            Pinned = old.Rows.FirstOrDefault(n => n.Id == change.Id)?.Pinned == true,
+            SyncedAt = DateTimeOffset.Now
+        };
         var retained = old.Opened.Where(n => n.Id != saved.Id).Prepend(saved);
         int size = 0;
         Save(old with

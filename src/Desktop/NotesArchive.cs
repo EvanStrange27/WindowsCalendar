@@ -60,13 +60,15 @@ internal sealed partial class NotesArchive(string? directory)
     {
         var old = Load(owner);
         var index = rows.Where(n => n.IsPrivate || directory == null).ToDictionary(n => n.Id);
-        var retained = old.Opened.Where(n => n.Id != selected?.Id && SameVersion(n, index.GetValueOrDefault(n.Id)));
+        var now = DateTimeOffset.Now;
+        var retained = old.Opened.Where(n => n.Id != selected?.Id && SameVersion(n, index.GetValueOrDefault(n.Id)))
+            .Select(n => n with { Pinned = index[n.Id].Pinned, SyncedAt = checkedCatalog ? now : n.SyncedAt });
         if (selected is { Locked: false, Body: not null } && (directory == null || SameVersion(selected, index.GetValueOrDefault(selected.Id))))
-            retained = retained.Prepend(selected);
+            retained = retained.Prepend(selected with { SyncedAt = now });
         int chars = 0;
         var next = old with
         {
-            Checked = checkedCatalog ? DateTimeOffset.Now : old.Checked,
+            Checked = checkedCatalog ? now : old.Checked,
             Folders = folders.Where(f => f.IsPrivate || directory == null).ToArray(), Rows = index.Values.ToArray(),
             Opened = retained.TakeWhile(n => (chars += n.Body!.Length) <= 4_000_000).Take(250).ToArray(),
             Drafts = old.Drafts.Where(d => d.Key != completedDraft).ToArray()

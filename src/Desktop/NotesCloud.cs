@@ -297,13 +297,15 @@ internal partial class NotesWindow
         if (!cloudLoading && CloudDirty && !cloudConflict && !cloudUncertain && selectedId != null)
         {
             var preview = new CloudNote(selectedId, cloudCreating ?? cloudNote?.Folder, CloudTitle.Text,
-                CloudBody.Text[..Math.Min(300, CloudBody.Text.Length)], DateTimeOffset.Now, false, false);
+                CloudBody.Text[..Math.Min(300, CloudBody.Text.Length)], DateTimeOffset.Now, false, false,
+                Pinned: cloudRows.Find(n => n.Id == selectedId)?.Pinned == true);
             visible = visible.Where(n => n.Id != selectedId).Prepend(preview);
         }
         var rows = visible.Where(n => cloudFolder == null ? !n.Trash : n.Folder == cloudFolder)
             .Where(n => n.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
                 n.Snippet.Contains(query, StringComparison.CurrentCultureIgnoreCase))
-            .OrderBy(n => alphabetical ? n.Title : "", StringComparer.CurrentCultureIgnoreCase)
+            .OrderByDescending(n => n.Pinned && !n.Trash)
+            .ThenBy(n => alphabetical ? n.Title : "", StringComparer.CurrentCultureIgnoreCase)
             .ThenByDescending(n => n.Modified)
             .Select(n =>
             {
@@ -311,7 +313,7 @@ internal partial class NotesWindow
                 string time = date is { } modified ? ListDate(modified) : "";
                 return new NoteRow(n.Id, n.Locked ? "已锁定" : n.Title.Length == 0 ? "无标题" : n.Title,
                     n.Locked ? "在原设备解锁" : n.Snippet.Length == 0 ? "无附加文本" : n.Snippet.ReplaceLineEndings(" "),
-                    "", time, GroupFor(n.Modified),
+                    "", time, n.Pinned && !n.Trash ? "置顶" : GroupFor(n.Modified),
                     n.Folder is { } id ? names.GetValueOrDefault(id, "") : "",
                     cloudFolder == null ? Visibility.Visible : Visibility.Collapsed);
             }).ToList();
@@ -452,8 +454,11 @@ internal partial class NotesWindow
     {
         var folder = cloudFolders.FirstOrDefault(f => f.Id == (cloudCreating ?? cloudNote?.Folder));
         string name = folder?.Trash == true ? "最近删除" : folder?.Name ?? "iCloud";
-        string? date = cloudNote?.Modified?.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese);
-        CloudStamp.Text = name + "   " + (date ?? (cloudCreating == null ? "" : "新建备忘录"));
-        CloudTitle.ToolTip = CloudStamp.Text;
+        var confirmed = cloudNote?.SyncedAt;
+        CloudStamp.Text = confirmed?.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese) ?? "";
+        CloudStamp.Visibility = confirmed.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        string? modified = cloudNote?.Modified?.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese);
+        CloudStamp.ToolTip = CloudTitle.ToolTip = name + (confirmed.HasValue ? " · 最近同步 " + CloudStamp.Text : "") +
+            (modified == null ? "" : " · 修改于 " + modified);
     }
 }

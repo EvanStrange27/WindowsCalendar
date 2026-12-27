@@ -98,6 +98,22 @@ def catalog(service, handles):
                 rows[row.id] = dict(summary(row, handles, rec.recordChangeTag),
                                     isPrivate=service._is_private_record(rec))
             require(len(rows) <= 4000, "limit")
+    # A pin belongs to the account, not the content revision. Read this tiny
+    # index in the same metadata pass, never one lookup per note.
+    pins = {}
+    for rec in changes(service, ["Note_UserSpecific"], ["Note", "IsPinned"], False):
+        if isinstance(rec, CKTombstoneRecord) or rec.deleted:
+            pins.pop(rec.recordName, None)
+        elif isinstance(rec, CKRecord) and rec.recordType == "Note_UserSpecific" and service._is_private_record(rec):
+            target = getattr(rec.fields.get_value("Note"), "recordName", None)
+            if rec.fields.get_value("IsPinned") == 1 and target in rows:
+                pins[rec.recordName] = target
+            else:
+                pins.pop(rec.recordName, None)
+            require(len(pins) <= 4000, "limit")
+    for name in pins.values():
+        if not rows[name]["trash"] and rows[name]["isPrivate"]:
+            rows[name]["pinned"] = True
     return dict(folders=list(folders.values()), rows=list(rows.values()))
 
 

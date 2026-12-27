@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.30 · 置顶分组与最近同步。** 从 `fb3b027` 新开 `codex/p630-rich-notes`。核对 Git 分支和远端默认分支后一致。读取独立的私人置顶索引，打开、预览和写入回执保留置顶。时间来自该版本的成功核对。运行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 39 项，`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录>` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1366 项，`node scripts/Build-Docs.cjs` 生成离线版。默认账户只读核对结果见验收。接下来实现原生样式、清单、表格及媒体的往返，尚未写入真实测试笔记或更新预览。
+
 **v0.1.4 · 正式版准备。** 接续 `4d90708`，汇总 P6.23 至 P6.29。用 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote` 和 GitHub Releases API 核对工作分支领先 main 38 个提交，远端没有同名版本。核对发布公钥、源码范围并更新版本与说明，运行 `node scripts/Build-Docs.cjs`。按本次要求跳过测试。下一步快进 main，创建带注释的标签，在 Windows 本机构建、签署清单并上传五件资产。
 
 **P6.29 · 已原位更新并验证桌面冷启动。** 程序提交 [4474734](https://github.com/EvanStrange27/WindowsCalendar/commit/447473411660f184c1786f64f497fd429494c59a)。从干净分支执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，全部通过。用 `Get-FileHash` 和 ZIP 清单逐件核对两版各 507 件，检查编辑窗口、待处理操作和占用，备份 9 件并从设置正常退出。原位更换 9 件，复核安装及 `--check-installation`。从开发环境以 `--restart --settings` 启动，确认首进程交给资源管理器。再次核对两份本机备份，原重定向目录的 18 件文件完整移入本机备份区。

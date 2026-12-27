@@ -426,6 +426,18 @@ class TestNotes(unittest.TestCase):
             with self.assertRaisesRegex(session.Failure, "pagination"):
                 self.request("browse")
 
+    def test_catalog_reads_pin_index_without_loading_bodies(self):
+        a, b, c = (record("Note/" + label) for label in "abc")
+        def pin(note, flag, key):
+            return record("Note_UserSpecific/" + key, Note=write.reference(note.recordName),
+                          IsPinned=write.field("INT64", flag))
+        page = SimpleNamespace(moreComing=False, records=[a, b, c, pin(a, 1, "first"), pin(b, 1, "second"),
+                                                        pin(b, 0, "second"), pin(c, 0, "last")])
+        with patch.object(self.service.raw, "changes", return_value=[page]) as changes:
+            rows = self.request("browse")["rows"]
+            self.assertEqual([True, False, False], [row.get("pinned", False) for row in rows])
+            self.assertEqual({"Note", "IsPinned"}, set(changes.call_args.kwargs["zone_req"].desiredKeys))
+
     def test_notes_provider_errors(self):
         for error, code in [(notes.NotesZoneNotFoundError, "notesUnavailable"), (notes.NotesAuthError, "consent"),
                             (notes.NotesRateLimited, "rate"), (notes.NotesApiError, "cloud")]:

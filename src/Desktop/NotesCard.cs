@@ -74,8 +74,8 @@ internal sealed class NotesCard : Grid
             DockPanel.SetDock(create, Dock.Right);
             head.Children.Add(create);
             var notes = archived != null
-                ? archived.Where(n => !n.Locked && !n.Trash).OrderByDescending(n => n.Modified)
-                    .Select(n => (n.Id, n.Title, Preview: n.Snippet.ReplaceLineEndings(" "), Modified: n.Modified ?? DateTimeOffset.MinValue, Pinned: false)).ToList()
+                ? archived.Where(n => !n.Locked && !n.Trash).OrderByDescending(n => n.Pinned).ThenByDescending(n => n.Modified)
+                    .Select(n => (n.Id, n.Title, Preview: n.Snippet.ReplaceLineEndings(" "), Modified: n.Modified ?? DateTimeOffset.MinValue, n.Pinned)).ToList()
                 : store.Visible().Select(n => (n.Id, n.Title, n.Preview, n.Modified, n.Pinned)).ToList();
             var count = Text(notes.Count.ToString(), secondary, 13);
             count.Margin = new(6, 1, 4, 0);

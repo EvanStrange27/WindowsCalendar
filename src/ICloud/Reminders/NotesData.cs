@@ -11,7 +11,8 @@ public sealed record CloudFolder(string Id, string Name, string? Parent, bool Tr
 
 public sealed record CloudNote(string Id, string? Folder, string Title, string Snippet,
     DateTimeOffset? Modified, bool Locked, bool Trash, string? Body = null, string? Version = null, bool Editable = false,
-    string? Revision = null, bool IsPrivate = false, bool Movable = false, bool InlineEdit = false)
+    string? Revision = null, bool IsPrivate = false, bool Movable = false, bool InlineEdit = false,
+    bool Pinned = false, DateTimeOffset? SyncedAt = null)
 {
     [JsonIgnore] public bool CanRelocate => (Editable || Movable) && !Locked && Version != null;
     public override string ToString() => nameof(CloudNote);

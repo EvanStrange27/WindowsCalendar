@@ -47,6 +47,7 @@ internal partial class NotesWindow
         {
             inspected.Add((cloudId, note.Id, note.Revision));
             var data = cloudSync.Archive.Load(cloudId);
+            note = note with { Pinned = data.Rows.FirstOrDefault(r => r.Id == note.Id)?.Pinned == true };
             cloudSync.Archive.Store(cloudId, data.Folders,
                 data.Rows.Where(r => r.Id != note.Id).Prepend(NotesArchive.Row(note)).ToList(), note);
             if (Snapshot() is { } preview) cloudRows = preview.Rows.ToList();

@@ -36,7 +36,7 @@ internal static partial class ReminderChecks
         var note = new CloudNote(Key(), home.Id, "周末骑行路线", "从滨河公园出发", DateTimeOffset.Now, false, false,
             "从滨河公园出发，沿南岸骑行。\n\n09:30  咖啡店集合\n10:00  到达观景台\n12:00  野餐", Key(), true);
         note = note with { Revision = note.Version };
-        var extra = new CloudNote(Key(), work.Id, "书架上的新书", "建筑与城市", DateTimeOffset.Now.AddDays(-1), false, false);
+        var extra = new CloudNote(Key(), work.Id, "书架上的新书", "建筑与城市", DateTimeOffset.Now.AddDays(-1), false, false, Pinned: true);
         var locked = new CloudNote(Key(), work.Id, "", "", DateTimeOffset.Now.AddDays(-4), true, false);
         var calls = new List<string>();
         string? fail = null;
@@ -67,6 +67,8 @@ internal static partial class ReminderChecks
         wait(window.BrowseCloudAsync(cn));
         check(calls.SequenceEqual(["browse"]) && window.CloudActive && window.CloudList.Items.Count == 3 &&
             window.CloudBody.Text.Length == 0, "Read metadata only after selection");
+        check(window.CloudList.Items.Groups?[0] is System.Windows.Data.CollectionViewGroup { Name: "置顶", ItemCount: 1 },
+            "An older iCloud pin is first even if a newer note exists");
         var duplicate = work with { Id = Key() };
         var child = work with { Id = Key(), Parent = work.Id, Name = "街景" };
         var paths = new[] { work, child, duplicate }.ToDictionary(f => f.Id);
@@ -78,6 +80,8 @@ internal static partial class ReminderChecks
         wait(window.SelectCloudNoteAsync(note.Id));
         check(window.CloudBody.Text.ReplaceLineEndings("\n") == note.Body && !window.CloudTitle.IsReadOnly &&
             !window.CanSubmit && !window.CloudBody.CanUndo, "Load just one supported text note");
+        check(window.CloudStamp.Visibility == Visibility.Visible && window.CloudStamp.Text.Contains('年') &&
+            window.CloudStamp.ToolTip.ToString()!.Contains("最近同步"), "Confirmed sync time is shown above the heading");
         var openedMenu = window.CloudRowMenu(note.Id)!;
         var oldMove = openedMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "移至文件夹"));
         check(window.Sources.Children.OfType<Button>().Count(b => b.AllowDrop) == folders.Length &&
@@ -164,7 +168,7 @@ internal static partial class ReminderChecks
         wait(window.CopyLocalToCloudAsync(cn));
         check(calls.Skip(before).SequenceEqual(["browse"]) && window.CanSubmit && window.CloudMove.IsEnabled &&
             window.CloudTitle.Text == "读书会" && window.CloudBody.Text == "带一本喜欢的书。" &&
-            window.CloudStamp.Text.Contains(home.Name) && notes.Notes.Count == 1,
+            window.CloudStamp.ToolTip.ToString()!.Contains(home.Name) && window.CloudStamp.Visibility == Visibility.Collapsed && notes.Notes.Count == 1,
             "Copy a local note into a reviewable default-folder draft without writing to iCloud");
         wait(window.RefreshCloudAsync());
         check(calls[^1] == "browse" && window.CanSubmit && window.CloudBody.Text == "带一本喜欢的书。",

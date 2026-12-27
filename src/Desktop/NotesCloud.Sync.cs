@@ -153,6 +153,8 @@ internal partial class NotesWindow
             hasCatalog = true;
             if (cloudFolder != null && cloudFolders.All(f => f.Id != cloudFolder)) cloudFolder = null;
             if (redraw) { DrawCloudRows(); DrawCloudSources(); }
+            if (!changed && selected != null && catalog.Opened.FirstOrDefault(n => n.Id == selected.Id) is { } known)
+                cloudNote = selected with { Pinned = known.Pinned, SyncedAt = known.SyncedAt };
             if (CloudHasNote) UpdateCloudStamp();
 
             CloudNote? newer = null;
@@ -187,7 +189,7 @@ internal partial class NotesWindow
                     int start = CloudBody.SelectionStart, length = CloudBody.SelectionLength;
                     double offset = CloudBody.VerticalOffset;
                     RememberCloudNote(newer);
-                    PresentCloudNote(newer);
+                    PresentCloudNote(Snapshot()?.Opened.FirstOrDefault(n => n.Id == id) ?? newer);
                     if (selected != null)
                     {
                         titleStart = Math.Min(titleStart, CloudTitle.Text.Length);
