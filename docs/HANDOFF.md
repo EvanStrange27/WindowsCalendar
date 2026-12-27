@@ -4,7 +4,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**v0.1.3 · 累计更新准备。** 从 `ccf32c0` 汇总 P6.19 至 P6.22，新增订阅的系统代理和域名选项移到链接输入区下方。已执行 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote` 和 `git rev-list --left-right --count origin/main...HEAD`。工作分支领先 10 个提交，远端未占用新版本。独立登录工具不进入运行包或配套源码包。本次按维护者要求免测发布，只构建、签署并核对上传结果。发布后另行开发提醒事项。
+**[v0.1.3 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.3)**　标签与发布时的 main 指向 [c7b6b77](https://github.com/EvanStrange27/WindowsCalendar/commit/c7b6b775003c5b799031c28eafa596a9da3fe2c9)。累计 P6.19 至 P6.22，新增订阅的代理选项在链接输入区下方。工作区核对后将 main 快进，执行 `git tag -a v0.1.3`、`pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName` 及单标签推送。GitHub API 上传草稿后核对五件回执及 SHA-256，原样公开。匿名 Latest 已指向该版本。按要求免测，未下载或运行候选验收。已切回工作分支继续开发，下一步接入提醒事项和四种筛选，仅更新本机预览。
 
 **P6.22 · 已原位更新并重启到 [745a46e](https://github.com/EvanStrange27/WindowsCalendar/commit/745a46e49d436f65908ee8903ec84dc7a3c6e73d) 预览版。** 新增订阅选择系统代理后预选「由代理解析域名」，旧订阅维持原有选择。指定链接在隔离窗口添加和恢复时均成功。仅对可信代理启用，详见[同步约定](sync-contracts.md)和[验收清单](acceptance.md)。
 
@@ -14,7 +14,7 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 **P6.20 · 待办与跨日历移动。** 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
-**P6.19 · 节假日和订阅** 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。
+**P6.19 · 节假日和订阅** 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。本项已随 v0.1.3 发布。
 
 **用户已要求从本次起每个候选版本在发布前最多验收一轮。** 按[本机发布流程](release.md)生成候选资产，上传草稿后下载一次，执行 `scripts/Test-Release.ps1 -Directory $download -VerifyApps`。不在打包前另跑测试，不重复检查同一候选包或公开下载。日常预览只运行一次 `New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。
 
