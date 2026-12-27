@@ -67,6 +67,28 @@ internal static class AgendaChecks
     private static void Startup(DirectoryInfo directory, Action<bool, string> check)
     {
         var folder = directory.CreateSubdirectory("启动 应用").FullName;
+        check(!DesktopStartup.IsRedirected(folder) && !Directory.EnumerateFileSystemEntries(folder).Any(),
+            "An ordinary profile needs no handoff and the empty write probe is removed");
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        const string relative = @"WindowsCalendar\User\probe.tmp";
+        var requested = Path.Combine(local, relative);
+        var redirected = Path.Combine(local, @"Packages\Example.Test_123\LocalCache\Local", relative);
+        check(DesktopStartup.IsPackageCopy(requested, @"\\?\" + redirected) &&
+            DesktopStartup.IsPackageCopy(requested, redirected.ToUpperInvariant()),
+            "The same LocalAppData name can write into a package's private cache");
+        check(!DesktopStartup.IsPackageCopy(requested, @"\\?\" + requested) &&
+            !DesktopStartup.IsPackageCopy(requested, redirected + ".other") &&
+            !DesktopStartup.IsPackageCopy(requested, redirected.Replace("LocalCache", "Backups")),
+            "Do not reroute ordinary, unrelated or backup paths");
+        check(DesktopStartup.ExplorerArguments([]) == DesktopStartup.ViaExplorer &&
+            DesktopStartup.ExplorerArguments(["--restart", "--settings", "--calendar", "untrusted"]) ==
+                DesktopStartup.ViaExplorer + " --restart --settings" &&
+            AppLauncher.All.All(app => DesktopStartup.ExplorerArguments([app.Argument]) ==
+                DesktopStartup.ViaExplorer + " " + app.Argument),
+            "Explorer preserves the panel, restart and individual shortcuts using known arguments only");
+        check(DesktopStartup.ExplorerArguments([DesktopStartup.ViaExplorer, "--notes"]) == null &&
+            DesktopStartup.ExplorerArguments(["--demo"]) == null,
+            "No repeated handoff or transition from an isolated demo to an account");
         var executable = Environment.ProcessPath!;
         var desktop = directory.CreateSubdirectory("快捷方式").FullName;
         var conflict = Path.Combine(desktop, "日历.lnk");

@@ -64,7 +64,7 @@ internal sealed partial class App : Application
         using var gate = new Mutex(false, DesktopPipe.Name(demo),
             new NamedWaitHandleOptions { CurrentSessionOnly = true, CurrentUserOnly = true });
         bool acquired;
-        try { acquired = gate.WaitOne(args.Contains("--restart") ? 5000 : 0); }
+        try { acquired = gate.WaitOne(args.Contains("--restart") || args.Contains(DesktopStartup.ViaExplorer) ? 5000 : 0); }
         catch (AbandonedMutexException) { acquired = true; }
         if (!acquired)
         {
@@ -84,6 +84,14 @@ internal sealed partial class App : Application
 
         try
         {
+            // Only the first account instance touches storage. An existing writer
+            // always receives the request through the pipe, even across launchers.
+            if (!demo && DesktopStartup.IsRedirected(PanelState.DirectoryFor(false)))
+            {
+                if (DesktopStartup.Relaunch(args)) return 0;
+                MessageBox.Show("当前环境把应用数据重定向到了独立目录。请从 Windows 桌面或文件资源管理器打开 WindowsCalendar，原配置已保留。", "WindowsCalendar");
+                return 1;
+            }
             var book = new CalendarBook(demo, DateOnly.FromDateTime(DateTime.Today));
             var state = PanelState.Load(book);
             using var store = demo ? new WorkspaceStore(Path.Combine(PanelState.DirectoryFor(true), "workspace.sqlite")) : null;

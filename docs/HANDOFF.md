@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.29 · 桌面快捷方式与账户目录。** 接续 `c814ad2`。通过 `GetFinalPathNameByHandle` 对照桌面和开发环境，确认原安装程序相同，数据写进了不同目录。退出状态下验证加密配置、备份及队列后恢复桌面资料。用资源管理器打开主快捷方式，核对设置和 `wcal.exe system status --json`，结果见验收。新增首次启动写入位置检查，命中包缓存时仅向桌面转交一次。用 `dotnet build` 和隔离宿主验证实际转交和临时文件清理。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 及 Desktop.Tests.dll，1364 项通过。运行 `node scripts/Build-Docs.cjs`。下一步合并打包验证，原位更新后对照开发环境和桌面冷启动，检查账户、订阅与窗口。未修改接口或真实账户记录。
+
 **P6.28 · 本机已升级，指定原件已复核。** 程序提交 [d22663d](https://github.com/EvanStrange27/WindowsCalendar/commit/d22663d0c0ccba8b7b9ba2384ab21199149c43f4)。从干净分支执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 一次，构建和验证通过。用 `Get-FileHash` 和 ZIP 清单核对旧版 506 件、新版 507 件。核对账户状态、待处理数、文件占用及只读窗口，备份 12 件，正常关闭只读预览并从设置退出。原位替换 12 件、新增 1 件，安装自检通过后以原路径 `--restart --settings` 重启。原先面板可见，磁盘记录为隐藏，正常退出按可见状态写回。通过托盘隐藏再恢复，复核可见性与保存的设置均与升级前一致。未退出 Outlook，未改网络，未打标签或发版。
 
 用 `Get-Process`、`wcal.exe system status --json`、`wcal.exe describe --json`、新建 stdio 的 `tools/list` 和 `system_status` 核对单实例、原账户模式、连接及权限。安装版 CLI 的 `note list`、`note get` 和 MCP 的 `note_list`、`note_get` 按原标识及当前版本只读复查，均返回可写。独立只读会话核对加密备份，全部原字段相同。备份和四份回执只在本机保留，已核对 Windows 当前用户可解密。备忘录窗口关闭期间，从托盘执行「全局同步」，核对日历、提醒事项和备忘录目录的读取时间均已更新。窗口保持关闭，3 分钟定时刷新再次更新目录。打开安装版备忘录，默认账户已展开，指定笔记标题及正文与备份一致，编辑、移动和移至最近删除可用，三栏与专注模式均无保存按钮和同步进度。未再次修改真实记录。
