@@ -30,7 +30,21 @@ internal partial class SettingsWindow : Window
         this.updates = updates;
         this.stopping = stopping;
         InitializeComponent();
-        MaxHeight = SystemParameters.WorkArea.Height - 20;
+        MacFrame.Prepare(this, 53, Palette.ResolveDark(state.Theme));
+        AccountTab.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
+        foreach (System.Windows.Controls.RadioButton category in Navigation.Children)
+            category.Checked += (_, _) =>
+            {
+                Heading.Text = category.Content.ToString();
+                for (int i = 0; i < Pages.Children.Count; i++)
+                    Pages.Children[i].Visibility = Navigation.Children[i] == category ? Visibility.Visible : Visibility.Collapsed;
+                PageScroll.ScrollToTop();
+            };
+        Brand.Source = CalendarIcon.Draw(DateOnly.FromDateTime(DateTime.Today), 96);
+        var full = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(App).Assembly.Location).ProductVersion ?? version;
+        BuildInfo.Text = full.Length > version.Length + 8 ? full[..(version.Length + 8)] : full;
+        BuildInfo.ToolTip = full;
+        UpdateStatus.Text = demo ? "离线演示不会连接网络。" : "从 GitHub 检查稳定版。安装前会核对签名，保留本机数据和设置。";
         RestoreHeadline(desktop);
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
             "默认后台刷新日历和待办，iCloud 日历每 2 分钟，提醒事项每 3 分钟，Outlook 每 1 分钟。关闭窗口后继续读取并保留共享。可在「自动化权限」中设置 MCP 和 CLI 自动批准。";
@@ -141,6 +155,8 @@ internal partial class SettingsWindow : Window
         Compat.Checked += ApplyCompatibility;
         Compat.Unchecked += ApplyCompatibility;
         Update.Click += (_, _) => CheckNow();
+        InstallUpdate.Click += InstallClicked;
+        Closed += (_, _) => { dismissed = true; download?.Cancel(); };
         Reset.Click += (_, _) => reset();
         Restart.Click += (_, _) => restart();
         Exit.Click += (_, _) => exit();
@@ -197,6 +213,7 @@ internal partial class SettingsWindow : Window
 
     internal void Sync()
     {
+        MacFrame.Theme(this, Palette.ResolveDark(state.Theme));
         syncing = true;
         LayoutChoice.SelectedIndex = state.Layout;
         ThemeChoice.SelectedIndex = (int)state.Theme;
@@ -230,10 +247,13 @@ internal partial class SettingsWindow : Window
 
     internal async void CheckNow()
     {
+        UpdateTab.IsChecked = true;
         if (!Update.IsEnabled) return;
+        InstallUpdate.Visibility = Visibility.Collapsed;
         Update.IsEnabled = false;
         UpdateStatus.Text = "正在检查…";
         UpdateStatus.Text = await updates.CheckAsync(demo, stopping);
+        if (!dismissed && !demo && updates.Available != null) InstallUpdate.Visibility = Visibility.Visible;
         Update.IsEnabled = true;
     }
 }

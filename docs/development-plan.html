@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.27 · 桌面和更新。</strong> 接续 <code>eafb20a</code>。精简托盘，增加日期直达、整点避让、窗口小图标与日期绘制，设置使用分组导航。手动检查可确认下载、验签、备份变化的文件并重启。用仓库 SDK 运行 <code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; -p:NuGetAudit=false</code> 和隔离的 Desktop.Tests.dll，通过 1220 项。运行 <code>dotnet run --project tests/Updater.Tests</code> 与 Core.Tests（同样使用隔离目录、关闭 NuGetAudit），93 和 128 项通过。WindowsCalendar.exe --check-installation 返回 0。旧的 UI 自动化找不到分页控件，已补页签导航，等预览复测。未对真实安装执行正式版升级。下一步接入备忘录离线存档、云端编辑和文件夹，统一三窗样式，执行预览。</p>
 <p><strong>P6.26 · 本机预览验收完成。</strong> 在干净提交 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/996b53854f3c8cf74cfdf081e15f01f4993a6cca">996b538</a> 上执行一次 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，x64 自包含预览通过。用 <code>Get-FileHash</code> 核对两个 ZIP 和逐件文件，备份 10 件后从设置退出，更新并以原账户模式 <code>--restart --settings</code> 启动。核对 <code>Get-Process</code>、<code>wcal.exe system status --json</code>、<code>wcal.exe describe --json</code> 与新建 stdio 会话的 <code>tools/list</code>、<code>system_status</code>。原有自动批准选项、13 项已开放工具、连接、面板和 Outlook 均保留。桌面 3 个快捷方式已实际创建并分别从资源管理器入口验证。原程序仍常驻。备忘录授权未启用，提醒事项和日历的旧局部授权未扩展。没有发布正式包或打标签。仅补验收记录无需再次构建和重启。</p>
 <p><strong>下一步</strong>　在第二个账户可访问新版备忘录后再核对其目录。对照 Apple 设备验证跨设备到达和格式保真，真实写入需遵守约定范围。此轮以 iPad 参考图和此前留存的 Mac 交互测量为准，本轮未能重新连接 Mac。云端置顶、复杂文档编辑、共享与日历邀请收件箱尚未实现。</p>
 <p><strong>P6.26 · 三个桌面入口和账户自动化。</strong> 接续 <code>29b4b2b</code>。日历、提醒事项和备忘录以用户提供的 iPad 布局为主，改为独立任务栏窗口和桌面入口。请求、账户读写与审批仍由同一桌面进程处理。日历显示偏好单独加密保存。账户授权覆盖隐藏及日后接入的来源，旧局部权限保持原范围。提醒事项接入任务工具，备忘录增加六项工具，桌面保留版本冲突输入。独立图标由本机提供，仓库只含随日期绘制的日历图标代码，不打包 Apple 资源。</p>
@@ -970,19 +971,14 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <td>重置布局不删账户、缓存和草稿</td>
 </tr>
 <tr>
-<td>新增日程／待办</td>
-<td>唤起编辑器并预选已绑定的目标</td>
-<td>目标无效时先选来源</td>
+<td>隐私、暂停／恢复</td>
+<td>隐藏详情或暂停读取</td>
+<td>恢复后重新核对连接</td>
 </tr>
 <tr>
-<td>立即同步、暂停／恢复、查看状态</td>
-<td>显示 iCloud、Outlook 各自状态和待办队列</td>
-<td>暂停时仍可本地编辑。恢复先读后写。暂停期间「立即同步」需明确选择一次同步</td>
-</tr>
-<tr>
-<td>设置、隐私模式、打开日志文件夹</td>
-<td>打开对应页面或切换显示</td>
-<td>日志默认脱敏，缺目录时按需创建</td>
+<td>自动化权限、设置与布局</td>
+<td>管理授权、布局、通用、账户与订阅、自动化及软件更新</td>
+<td>审批与最近操作在自动化页，三款应用保留独立快捷方式</td>
 </tr>
 <tr>
 <td>检查更新…</td>
@@ -1555,14 +1551,14 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 &amp; $wcal mcp serve --stdio --demo
 </code></pre>
 <p>演示初始开放七项只读查询。数据为虚构样例，<code>mode=demo</code> 时 ready 表示演示数据可读。隐私模式及未授权账户只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。当前用内置 JSON 和 stdio 实现工具协议，支持 2025-06-18 与 2025-11-25。</p>
-<p><strong>演示审批</strong>　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」，重新发现工具后可见全部 18 项，含删除。默认逐条批准，点「稍后处理」可从托盘重新打开。可分别勾选「自动批准 MCP 和 CLI 修改请求」与「自动批准删除请求」。演示删除保存后十秒内可在编辑器中撤销。撤权、隐私、暂停和退出取消未批准申请。演示区的写权限和两项自动批准都不会在重启后恢复。</p>
+<p><strong>演示审批</strong>　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」，重新发现工具后可见全部 18 项，含删除。默认逐条批准，点「稍后处理」可从「设置与布局 → 自动化」重新打开。可分别勾选「自动批准 MCP 和 CLI 修改请求」与「自动批准删除请求」。演示删除保存后十秒内可在编辑器中撤销。撤权、隐私、暂停和退出取消未批准申请。演示区的写权限和两项自动批准都不会在重启后恢复。</p>
 <p>静态 <code>wcal describe --json</code> 总是列出本机契约，实际权限见 <code>system_status</code> 返回的 <code>data.availableTools</code>。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。<code>localSaved</code> 只表示已保存到演示区。演示刷新只重新读取本机数据。</p>
 <p>要在独立的新演示实例中执行双端回归，运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code>。脚本仅控制它自己启动的演示窗口，逐条核对两端预览、审批、拒绝、撤权、冲突、重试、删除和重读。加 <code>-ExerciseCodex</code> 可另测隔离的本机 Codex 客户端。需要 Node.js 和 Codex CLI，不调用模型。</p>
 <p>测试未授权账户时，请使用未保存连接和自动化权限的独立测试环境。先启动无参数的桌面实例，再显式运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked</code>。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。</p>
 <p>演示现在会保留编辑过的内容。在独立 PowerShell 进程先设置 <code>$env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString(&#39;N&#39;)</code>，再从同一进程启动演示、CLI 和测试。它们将使用另一个演示目录和通信管道，不改变账户会话。需要可复现的样例时使用新的会话值。草稿不出现在查询结果里，只有保存的修改才会更新版本并清除旧分页游标。</p>
 <p><strong>Codex 实测。</strong> 安装本机 Codex CLI 和 Node.js 后，保持演示窗口运行，执行 <code>node scripts/Test-Codex.mjs</code>，也可追加解压后的目录。脚本新建隔离的 CODEX_HOME，注册演示 stdio 进程，用 app-server 的临时会话发现工具并查状态、虚构待办和日程。不会调用模型或修改日常配置。此脚本使用实验接口，不属于默认构建。</p>
 <h4>在电脑上核对结果</h4>
-<p>在托盘或设置打开「最近操作」，查看本机最近 20 条已登记的修改申请。列表按申请时间排列，显示动作、状态、来源类型和请求号前八位。短编号只是识别提示，工具查状态仍用完整的 <code>requestId</code>。列表不会显示标题、清单名、地点或备注。待批准的请求可从此窗口打开。隐私模式和暂停会关闭该窗口。</p>
+<p>在「设置与布局 → 自动化」打开「最近操作」，查看本机最近 20 条已登记的修改申请。列表按申请时间排列，显示动作、状态、来源类型和请求号前八位。短编号只是识别提示，工具查状态仍用完整的 <code>requestId</code>。列表不会显示标题、清单名、地点或备注。待批准的请求可从此窗口打开。隐私模式和暂停会关闭该窗口。</p>
 <p>演示区和账户区分开保存回执。重启后仍可从本机查看结果，旧的未批准申请显示已取消。早期版本没有记录的时间和操作类型会显示为未知。此列表没有远程查询或批准接口。来源读回只表示已在对应服务或 Outlook 本机接口核对，手机同步另行确认。</p>
 <p><strong>隔离重启测试</strong>　在 Windows 交互会话运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle</code>。脚本只启动新的随机演示会话，验证第二次启动转发、锁定、暂停、隐私、重启、草稿、撤回的申请、同一 MCP 进程再次查询和退出后的离线错误。可加 <code>-PreviewDirectory &lt;解压目录&gt;</code> 复验本机 ZIP。测试不会关闭其他正在运行的桌面实例。</p>
 <h4>iCloud 备忘录</h4>
@@ -1746,7 +1742,7 @@ codex mcp get windowscalendar
 <li><strong>默认关闭。</strong> 托盘中可以启用只读，限定来源及返回字段。写权限单独开启。授权对两个本地入口共同生效。显示「本机同一用户下有权限的程序可能使用这些接口」。不能仅凭客户端自报的名字识别 Codex 或 Dot。</li>
 <li><strong>只预览。</strong> 调用任一创建、编辑、完成、恢复或删除工具只会创建短期预览。服务端解析目标，保存原始版本、实际来源、规范化差异、授权范围和过期时间，返回摘要与随机 <code>previewId</code>，有效期建议 5 分钟。不同 CLI 进程能在同一授权范围内继续使用它。</li>
 <li><strong>提交请求。</strong> 两种审批方式都要调用 <code>change_apply</code>，登记 <code>requestId</code> 与预览号。审批方式由桌面决定，客户端无法通过参数改变。</li>
-<li><strong>检查审批方式。</strong> 预览的 <code>approval=local</code> 表示提交后需本人在电脑上确认。收到 <code>awaitingApproval</code> 时可从托盘打开审批。<code>approval=preauthorized</code> 表示提交后由桌面自动批准。收到 <code>queued</code> 或 <code>checking</code> 时用原 <code>requestId</code> 调用 <code>change_status</code> 查询结果。</li>
+<li><strong>检查审批方式。</strong> 预览的 <code>approval=local</code> 表示提交后需本人在电脑上确认。收到 <code>awaitingApproval</code> 时可从设置中的「自动化」打开审批。<code>approval=preauthorized</code> 表示提交后由桌面自动批准。收到 <code>queued</code> 或 <code>checking</code> 时用原 <code>requestId</code> 调用 <code>change_status</code> 查询结果。</li>
 <li><strong>核对后写入。</strong> 二次检查权限、来源、当前版本和字段可写性。变化则终止旧预览，重新查询。操作流水与本地修改同事务落盘，沿用同一个 <code>operationId</code>。相同请求和内容重试返回已知状态，不生成第二条。一个预览只允许一次提交。相同请求号换内容报 <code>IDEMPOTENCY_MISMATCH</code>。</li>
 <li><strong>结果分级。</strong> <code>outlookSaved</code> 和 <code>icloudConfirmed</code> 分别表示 Outlook 和 iCloud 保存后读回成功。<code>outlookDeleted</code> 或 <code>icloudDeleted</code> 表示已核对对应来源的删除结果，不返回 <code>version</code>。演示删除仍返回 <code>localSaved</code>。<code>checking</code> 或 <code>needsReview</code> 时只查询，不重复提交。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。</li>
 </ol>
@@ -1911,7 +1907,7 @@ codex mcp get windowscalendar
 <h2>Windows 本地打包与 GitHub 更新</h2>
 <p><em>Windows x64 自包含 ZIP · <a href="#plan">主方案</a> · <a href="#tests">更新故障演练</a></em></p>
 <hr>
-<p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。首版提供签名更新清单和手动解压安装。应用只检查版本，不下载或替换正在运行的程序。可执行文件没有 Authenticode 签名。</p>
+<p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。v0.1.3 及以前手动解压安装。P6.27 开发预览支持确认后下载和安装更高的正式版。可执行文件没有 Authenticode 签名。</p>
 <p><strong>从 P6.19 起，同一候选版本发布前最多验收一轮。</strong> 正式包在下载草稿后统一验收。本机预览用一次打包命令完成验证。无需事先单独跑构建测试，也不在发布后重新下载和重复演练。应用内的手动检查更新和用户自行验签功能保持不变。</p>
 <h3>Windows 本机预览</h3>
 <h4>每轮开发结束时更新运行中的预览</h4>
@@ -2008,7 +2004,8 @@ git push origin &quot;refs/tags/$tag&quot;
 <p>此命令核对五件资产、源码标签和签名，使用本机更新校验器展开运行包，在隔离目录演练切换和重开。离线测试和桌面、托盘、CLI、MCP、Codex 验证在同一轮内执行，运行测试复用这一份已验签的程序。无需在本机候选、下载草稿、公开版之间重复运行。通过后将原草稿发布为 Latest，保留发布回执。失败时保留草稿，修复后只补验受影响部分。资产变化需核对新资产，禁止覆盖已发布的标签和二进制。</p>
 <p>独立验签时可从可信来源取得脚本，仅传 <code>-Directory</code> 校验签名、运行包及文件摘要。维护者单独使用 <code>-CheckSource</code> 时还会核对标签源码和隔离切换，不启动包内程序。这两种用法不属于额外发布步骤。签名清单只覆盖运行包。</p>
 <h3>🛰️ 托盘和设置中的更新</h3>
-<p>共同入口为「检查更新…」。默认手动检查，可开启每天一次检查，启动后错峰执行。后台只通知，下载和安装需要用户确认。用户可稍后提醒或跳过某一版本，手动检查仍可看到该版本。</p>
+<p>P6.27 在托盘和「设置与布局 → 软件更新」共用手动检查。只接受更高版本的稳定发行，演示不联网。点击「下载并安装」确认后，核对 GitHub 标签提交、资产大小、可用摘要和内置公钥签名。下载只访问允许的 HTTPS 主机，限制跳转、时间和字节数。可在校验前取消。</p>
+<p>安装前保留未保存编辑和未完成审批的退出保护。已验签暂存目录中的辅助进程核对原实例、启动时间与安装位置，等原进程正常退出，持有同一单实例锁后仅替换签名清单内变化的文件。旧文件保留在安装目录同级的更新目录中。文件占用会阻止切换。以新程序离线检查 WPF 资源并重启，替换或自检失败则回退。本流程不迁移账户数据库。以下的独立数据槽、断电恢复和联网前健康握手属于后续目标。</p>
 <p><strong>查询地址</strong>　<a href="https://api.github.com/repos/EvanStrange27/WindowsCalendar/releases/latest">GitHub 最新稳定版 API</a> 与 <a href="https://github.com/EvanStrange27/WindowsCalendar/releases">Release 列表</a>。仅访问公开资源，发送可辨识的 User-Agent，复用 ETag 做条件请求。下载只解析该次响应中名称精确匹配的资产。不能从 main、任意分支、源代码压缩包或网页中的最新标签推断可升级版本。<sup><a href="#release-ref-3">[3]</a></sup></p>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -2053,7 +2050,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <p><code>src/Updater</code> 与数据源分离，不访问 Outlook、iCloud 或账户数据库。校验器接收可信发布方公钥和单独取得的发行元数据。先对原始 UTF-8 字节执行 <a href="https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.rsa.verifydata?view=net-10.0">RSA-PSS 验签</a>，使用 SHA-256。成功后解析严格 JSON。未提供可信公钥时拒绝继续，不能从下载内容导入信任。</p>
 <p>第一版清单字段为 <code>schema</code>、<code>repository</code>、<code>version</code>、<code>commit</code>、<code>architecture</code>、<code>name</code>、<code>bytes</code>、<code>sha256</code>、<code>minUpdater</code> 和 <code>files</code>。文件列表逐项包含 <code>path</code>、<code>bytes</code>、<code>sha256</code>。校验仓库、正式版本、标签提交、架构、包名、大小、可选的 GitHub 摘要与升级方向。当前限制为清单 2 MiB、包 512 MiB、4096 个文件、单文件 256 MiB、展开总量 1 GiB。</p>
 <p>展开时只接受精确匹配的普通文件，逐项限制实际输出并核对摘要。拒绝重复路径、Windows 保留名、越界路径、链接与重解析点。暂存后核对应用二进制的架构、版本与提交。参见 <a href="https://learn.microsoft.com/en-us/dotnet/standard/io/zip-tar-best-practices">.NET 归档处理建议</a>。</p>
-<p>离线测试使用虚构输入和内存中的临时密钥，不输出签名或密钥。预览 ZIP 未签署，正式包只在草稿验收时验证发行清单和压缩文件，未启用在线替换路径。</p>
+<p>离线测试使用虚构输入和内存中的临时密钥，不输出签名或密钥。预览 ZIP 未签署，正式包只在草稿验收时验证发行清单和压缩文件，正式发布前不以真实安装作为测试目标。</p>
 <h4>P5.3 隔离切换和回滚演练</h4>
 <p><code>ActivationJournal</code> 在一个受控目录中用同一编号选择暂存程序和配套数据。调用者需先停写、验证包和副本，健康检查只能操作候选副本。独占锁保护事务，指针只含格式、编号、版本、提交和失败版本上限。写入同目录临时文件并刷盘，随后替换指针。用户内容仍在独立数据库内。</p>
 <p>试运行前记录可回退的旧版本。遇到取消、超时、迁移异常或检查失败，恢复旧指针。进程中断后再次打开会先检查旧版及配套数据库，再恢复并阻止重试相同或更低的版本。指针损坏或旧文件缺失时停止，保留两份目录。通过检查后才提交新指针，之后不会自动恢复旧快照。</p>

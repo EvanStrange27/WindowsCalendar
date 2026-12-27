@@ -238,7 +238,7 @@ internal sealed partial class PanelWindow : Window
                             if (display.Visible(item.Source.Scope) && (available || !request.Direct && !state.Privacy && !state.Paused))
                                 Edit?.Invoke(book.Demo ? request with { Occurrence = item.Start } : request);
                         }, active: () => !state.Privacy && display.Visible(item.Source.Scope) && (!available || CanBrowseCalendar));
-                });
+                }, openToday: () => TodayRequested?.Invoke());
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
             widget.Root.Height = size.Height;
@@ -272,6 +272,8 @@ internal sealed partial class PanelWindow : Window
         tasks.Render();
         state.Position(this);
     }
+
+    internal event Action? TodayRequested;
 
     private NotesCard CreateNotesCard()
     {

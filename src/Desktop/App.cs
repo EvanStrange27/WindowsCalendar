@@ -45,6 +45,16 @@ internal sealed partial class App : Application
     private static int Main(string[] args)
     {
         System.Windows.Forms.Application.SetHighDpiMode(System.Windows.Forms.HighDpiMode.PerMonitorV2);
+        if (args.FirstOrDefault() == "--apply-update") return UpdateHelper.Run(args);
+        if (args is ["--check-installation"])
+        {
+            // Exercise the installed runtime and WPF resources without opening user data or any provider.
+            using var check = new UpdateCheck();
+            var test = new SettingsWindow(new(), new CalendarBook(true, DateOnly.FromDateTime(DateTime.Today)), false,
+                () => { }, () => { }, () => { }, () => { }, () => { }, check, default);
+            test.Close();
+            return 0;
+        }
         bool demo = args.Contains("--demo");
         using var gate = new Mutex(false, DesktopPipe.Name(demo),
             new NamedWaitHandleOptions { CurrentSessionOnly = true, CurrentUserOnly = true });
@@ -115,6 +125,12 @@ internal sealed partial class App : Application
         panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts,
             new SavedConnections(PanelState.DirectoryFor(book.Demo)), notes);
         panel.FullRequested += OpenFullApp;
+        panel.TodayRequested += () =>
+        {
+            if (state.Privacy || exiting || !book.Demo && state.Paused) return;
+            OpenFullApp(FullApp.Calendar, null);
+            calendarWindow?.ChangePeriod(CalendarWindow.Period.Day, DateTime.Today);
+        };
         panel.NoteRequested += OpenNote;
         panel.Tasks.SortChanged += () => remindersWindow?.RefreshData();
         notes.Changed += panel.RefreshNotes;
@@ -132,11 +148,8 @@ internal sealed partial class App : Application
                 agenda?.RefreshList();
                 RefreshActivity();
             };
-            tray.AddItem("新建日程…", () => OpenAgenda(new(NewEvent: true)));
-            tray.AddItem("新建待办…", () => OpenAgenda(new(NewTask: true)));
             tray.AddItem("日程、待办与草稿…", () => OpenAgenda(new()));
             BindRequests(new AutomationRequests(workspace));
-            tray.AddItem("自动化审批…", () => ShowApproval(true));
             tray.Separator();
         }
         tray.Toggle += Toggle;
@@ -147,9 +160,6 @@ internal sealed partial class App : Application
             settings?.RestoreHeadline(panel.OnDesktop);
         };
         tray.AddItem("显示 / 隐藏面板", Toggle);
-        tray.AddItem("日历", () => OpenFullApp(FullApp.Calendar, null));
-        tray.AddItem("提醒事项", () => OpenFullApp(FullApp.Reminders, null));
-        tray.AddItem("备忘录", () => OpenFullApp(FullApp.Notes, null));
         tray.AddItem("锁定位置", () => { state.Locked = !state.Locked; settings?.Sync(); Save(); }, () => state.Locked);
         tray.AddItem("点击穿透", () => { state.ClickThrough = !state.ClickThrough; Refresh(); }, () => state.ClickThrough);
         tray.AddItem("重置布局", Reset);
@@ -166,20 +176,9 @@ internal sealed partial class App : Application
                 if (kind == SourceKind.Outlook) OpenOutlook();
                 if (kind == SourceKind.Reminders) OpenReminderAccounts();
             };
-            tray.AddItem("新建日程…", () => OpenFromPanel(new(NewEvent: true)));
-            tray.AddItem("新建待办…", () =>
-            {
-                if (!AccountActive()) return;
-                void OutlookTask() => OpenFromPanel(new(NewTask: true));
-                if (accounts!.ReminderUI is { CanCreate: true } ui)
-                    ui.Create(null, null, TaskFilter.All, accounts.CanOpenTasks ? OutlookTask : null);
-                else OutlookTask();
-            });
             tray.AddItem("自动化权限…", OpenAccess);
-            tray.AddItem("自动化审批…", () => ShowApproval(true));
             accounts!.Access.PermissionsChanged += () => Dispatcher.BeginInvoke(RefreshAuthorization);
         }
-        tray.AddItem("最近操作…", OpenActivity);
         tray.AddItem("设置与布局…", OpenSettings);
         tray.AddItem("检查更新…", () => { OpenSettings(); settings!.CheckNow(); });
         tray.Separator();
@@ -258,7 +257,7 @@ internal sealed partial class App : Application
         var today = DateOnly.FromDateTime(DateTime.Today);
         if (exiting || today == iconDay) return;
         iconDay = today;
-        if (calendarWindow != null) calendarWindow.Icon = CalendarIcon.Draw(today, 256);
+        if (calendarWindow != null) AppLauncher.ChangeDate(calendarWindow, today);
         if (!book.Demo)
             AppLauncher.RefreshCalendar(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 Environment.ProcessPath!, PanelState.DirectoryFor(false), today);
@@ -610,6 +609,7 @@ internal sealed partial class App : Application
             settings = new SettingsWindow(state, book, panel.OnDesktop, Refresh, Reset,
                 TogglePrivacy, () => Finish(false), () => Finish(true), updates, stopping.Token,
                 book.Demo ? null : StartupShortcut.ForCurrentUser());
+            settings.InstallRequested = start => { Finish(false, start); return exiting; };
             settings.Closed += (_, _) => settings = null;
             settings.OutlookRequested += OpenOutlook;
             settings.ICloudRequested += OpenICloud;
@@ -638,9 +638,9 @@ internal sealed partial class App : Application
         }
     }
 
-    private void Finish(bool restart)
+    private void Finish(bool restart, Func<bool>? install = null)
     {
-        if (exiting) return;
+        if (exiting || install != null && (approving || confirmation != null || automation?.HasAutomaticApprovals == true)) return;
         if (agenda?.FlushChanges() == false)
         {
             if (state.Privacy) MessageBox.Show("有尚未保存的输入，请退出隐私模式后检查编辑器。", "WindowsCalendar");
@@ -658,6 +658,7 @@ internal sealed partial class App : Application
             return;
         }
         if (!panel.Tasks.CloseInline() || accounts?.ReminderUI?.CanExit() == false || accountEditor?.FlushChanges() == false || !Save()) return;
+        if (install != null && !install()) return;
         exiting = true;
         eventSheet?.FinishExit();
         interaction.Cancel();

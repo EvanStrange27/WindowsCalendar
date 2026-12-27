@@ -116,7 +116,7 @@ try {
                 continue
             }
             if ($deps.libraries[$library].type -ne 'project' -or
-                $name -cnotin $app,'Core','OutlookTasks','ICloud','Storage' -or $library -cne "$name/$version") {
+                $name -cnotin $app,'Core','OutlookTasks','ICloud','Storage','Updater' -or $library -cne "$name/$version") {
                 throw "Unreviewed dependency $library"
             }
             $files += "$name.dll"
@@ -191,7 +191,7 @@ $requirement
 
 更新和源码
 本应用的可执行文件没有 Authenticode 签名。请从下方发行页下载，并按 SHA256SUMS.txt 核对压缩包。
-「检查更新」不会自动替换程序。更新时请退出旧版，手动解压新版并从新目录启动。
+在「软件更新」检查更高的正式版，确认后验签、安装并重启。请提前保存编辑，断开使用原程序的 MCP 或 CLI。
 若已开启「登录 Windows 时自动启动」，请先在旧版取消勾选，再从新版重新开启。
 发行页  https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v$version
 对应源码  https://github.com/EvanStrange27/WindowsCalendar/tree/v$version
@@ -202,8 +202,8 @@ $requirement
 WindowsCalendar $version · Windows x64 本地预览
 
 $requirement 请先解压全部文件。
-双击 Start-Demo.cmd 打开离线演示，仅使用虚构数据。点待办的加号或从托盘新建，点标题展开备注和工具栏。
-双击月历、待办或备忘录空白处打开完整窗口。可在账户模式设置中创建三个应用的桌面快捷方式。也可从托盘打开，在设置中选「月历、备忘录和双栏摘要」。
+双击 Start-Demo.cmd 打开离线演示，仅使用虚构数据。点待办的加号新建，点标题展开备注和工具栏。
+双击月历、待办或备忘录空白处打开完整窗口。可在账户模式设置中创建三个应用的桌面快捷方式。在设置中选「月历、备忘录和双栏摘要」。
 演示日程按整个系列编辑。备忘录小组件仅展示本机笔记。完整窗口中点选 iCloud 账户后才加载云端目录。
 演示记录与草稿保存在当前 Windows 用户的本机目录，关闭后仍保留。请勿录入私人内容。
 直接打开 WindowsCalendar.exe 进入账户预览模式。首次仅允许状态诊断。请在「自动化权限」中选择共享范围。
@@ -235,8 +235,8 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
 供本地 MCP 客户端启动的命令为 .\wcal.exe mcp serve --stdio --demo
 从「设置与布局 → 连接 Codex 与 Dot」复制本机路径与参数。完整操作、排查与移除步骤见 Assistants.txt。
 要试用 18 个工具，请在演示设置勾选「允许 CLI 和 MCP 申请修改演示区」。可分别选择自动批准修改和删除。
-审批窗口可稍后处理，从托盘「自动化审批」重新打开。重启后恢复只读。localSaved 仅表示离线演示已保存。
-在托盘或设置打开「最近操作」，用请求号前八位核对结果。来源已读回时，手机仍可能在同步。
+审批窗口可稍后处理，从「设置与布局 → 自动化」重新打开。重启后恢复只读。localSaved 仅表示离线演示已保存。
+在「设置与布局 → 自动化」打开「最近操作」，用请求号前八位核对结果。来源已读回时，手机仍可能在同步。
 暂停读取会断开账户连接。重启仍保留隐私、暂停和位置锁定。恢复后自动连接已记住的来源，核对通过后恢复已保存的授权。
 设置可更改不透明度。开启点击穿透后，从托盘右键菜单关闭穿透或重置布局即可恢复点击。
 

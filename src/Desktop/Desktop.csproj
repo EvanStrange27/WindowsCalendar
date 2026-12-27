@@ -13,6 +13,7 @@
     <InternalsVisibleTo Include="Desktop.Tests" />
     <Content Include="../../third-party/WinMacCalendar/*" Link="third-party/WinMacCalendar/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Core/Core.csproj" />
+    <ProjectReference Include="../Updater/Updater.csproj" />
     <ProjectReference Include="../Storage/Storage.csproj" />
     <ProjectReference Include="../ICloud/ICloud.csproj" />
     <ProjectReference Include="../OutlookTasks/OutlookTasks.csproj" />

@@ -125,7 +125,7 @@ public sealed partial class CalendarCard
         layout.RowDefinitions.Add(new RowDefinition());
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        layout.Children.Add(Tap(DateMark(), "今天的全部日程", () => openDay(now.Date), radius: 6, horizontalAlignment: HorizontalAlignment.Left));
+        layout.Children.Add(Tap(DateMark(), "在日历中查看今天", openToday, radius: 6, horizontalAlignment: HorizontalAlignment.Left));
         int last = continuationEnd.HasValue ? 1 : 0;
         double axis = last == 1 && end < 10 ? 25 : AxisWidth;
         var allDay = today.Where(e => e.AllDay).ToList();

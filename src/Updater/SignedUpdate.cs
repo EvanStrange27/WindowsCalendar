@@ -38,6 +38,7 @@ internal sealed partial class SignedUpdate
     private readonly UpdateManifest manifest;
     public Version Version { get; }
     public string Commit => manifest.Commit;
+    internal IReadOnlyList<PackageFile> Files => manifest.Files;
     public int FileCount => manifest.Files.Length;
     private SignedUpdate(UpdateManifest value, Version version) => (manifest, Version) = (value, version);
 

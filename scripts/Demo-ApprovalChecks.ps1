@@ -19,6 +19,19 @@ function Get-FixtureControl($Window, [string]$Name) {
     if (!$desktop -or $desktop.HasExited -or $Window.Current.ProcessId -ne $desktop.Id) { throw 'Wrong fixture process' }
     $match = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $Name)
     $control = $Window.FindFirst([Windows.Automation.TreeScope]::Descendants, $match)
+    if (!$control -and $Window.Current.Name -eq 'WindowsCalendar · 设置与布局') {
+        $tab = switch -Regex ($Name) {
+            '^(OpacityChoice|ScaleChoice|ThemeChoice|LayoutChoice)$' { 'LayoutTab' }
+            '^(Pause|Private|LockPosition|Through|Compat)$' { 'GeneralTab' }
+            '^(AllowChanges|AutoApprove|AutoApproveDeletes|SelectAllApprovals|Editor|Requests|Activity|Assistants)$' { 'AutomationTab' }
+            '^Update$' { 'UpdateTab' }
+        }
+        if ($tab) {
+            $category = Get-FixtureControl $Window $tab
+            $category.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            $control = $Window.FindFirst([Windows.Automation.TreeScope]::Descendants, $match)
+        }
+    }
     if (!$control) { throw "Missing demo control $Name" }
     return $control
 }

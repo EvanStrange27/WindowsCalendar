@@ -43,4 +43,5 @@ if (args.Length != 0) throw new ArgumentException("Unknown check mode");
 ManifestChecks.Run(Check);
 ArchiveChecks.Run(Check);
 await ActivationChecks.Run(Check);
+await InstallChecks.Run(Check);
 Console.WriteLine($"Passed {checks} offline update checks");

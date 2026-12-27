@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace WindowsCalendar.Core;
 
+public sealed record StableRelease(string Tag, long Bytes, string? Digest);
+
 /// <summary>Shared, manual, anonymous metadata check. Never downloads or executes assets.</summary>
 public sealed class UpdateCheck : IDisposable
 {
@@ -15,6 +17,8 @@ public sealed class UpdateCheck : IDisposable
     private readonly HttpClient http;
     private EntityTagHeaderValue? etag;
     private string? cached;
+    private StableRelease? cachedRelease;
+    public StableRelease? Available { get; private set; }
     private DateTimeOffset? lastSuccess;
     private DateTimeOffset retryAt;
     private int checking;
@@ -34,6 +38,7 @@ public sealed class UpdateCheck : IDisposable
         if (Interlocked.Exchange(ref checking, 1) != 0) return "正在检查更新，请稍候。";
         try
         {
+            Available = null;
             if (DateTimeOffset.UtcNow < retryAt) return Limited();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
@@ -63,7 +68,7 @@ public sealed class UpdateCheck : IDisposable
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.NotModified)
             {
-                if (cached != null && etag != null) return Success(cached);
+                if (cached != null && etag != null) { Available = cachedRelease; return Success(cached); }
                 continue; // Once without cached metadata.
             }
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -81,6 +86,7 @@ public sealed class UpdateCheck : IDisposable
             if (response.StatusCode != HttpStatusCode.OK) return Failure(response);
             var release = await ReadAsync(response, ct).ConfigureAwait(false);
             cached = Summarize(release);
+            cachedRelease = Available;
             etag = response.Headers.ETag;
             return Success(cached);
         }
@@ -91,7 +97,7 @@ public sealed class UpdateCheck : IDisposable
         JsonElement.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false),
             new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 32 });
 
-    private static string Summarize(JsonElement release)
+    private string Summarize(JsonElement release)
     {
         if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean())
             return $"已忽略草稿或预发布版，{Empty}";
@@ -110,7 +116,11 @@ public sealed class UpdateCheck : IDisposable
                 matches[0].GetProperty("size").GetInt64() <= 0)
                 return $"稳定版 {tag} 的 {expected} 缺失或异常，无法安装。请查看官方发行页 {Releases}";
         }
-        return $"发现稳定版 {tag}。请从官方发行页手动下载并核对文件。{Releases}";
+        var zip = assets.Single(a => a.GetProperty("name").ValueEquals("WindowsCalendar-win-x64.zip"));
+        long size = zip.GetProperty("size").GetInt64();
+        if (size > 536870912) throw new JsonException();
+        Available = new(tag, size, zip.TryGetProperty("digest", out var hash) ? hash.GetString() : null);
+        return $"发现稳定版 {tag}，约 {size / 1048576d:0.0} MB。下载后将验证签名并重新启动应用。";
     }
 
     private string Failure(HttpResponseMessage response)

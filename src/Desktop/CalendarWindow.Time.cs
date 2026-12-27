@@ -248,8 +248,12 @@ internal partial class CalendarWindow
         return column;
     }
 
+    internal static bool TickObscured(double hourPosition, double nowPosition) =>
+        Math.Abs(hourPosition - nowPosition) < 21; // two 20-DIP line boxes plus a pixel of clearance
+
     private void ShowCurrentTime(Grid column, Grid labels)
     {
+        var ticks = labels.Children.OfType<Border>().ToArray();
         var now = new Grid { IsHitTestVisible = false, Height = 8, VerticalAlignment = VerticalAlignment.Top };
         now.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center, Background = Red });
         now.Children.Add(new Border { Background = Red, Height = 7, Width = 7, CornerRadius = new(4), HorizontalAlignment = HorizontalAlignment.Left });
@@ -258,7 +262,7 @@ internal partial class CalendarWindow
         text.HorizontalAlignment = HorizontalAlignment.Center;
         var box = new Border
         {
-            Height = 19, Width = Gutter - 2, Child = text, Background = (Brush)Resources["MacMain"],
+            Height = 20, Width = Gutter - 2, Child = text,
             VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left
         };
         labels.Children.Add(box);
@@ -268,6 +272,8 @@ internal partial class CalendarWindow
             double position = instant.TimeOfDay.TotalHours * Hour;
             now.Margin = new Thickness(0, Math.Clamp(position - 4, 0, TimelineHeight - 8), 0, 0);
             box.Margin = new Thickness(0, position, 0, 0);
+            foreach (var tick in ticks)
+                tick.Visibility = TickObscured(tick.Margin.Top, position) ? Visibility.Hidden : Visibility.Visible;
             text.Text = instant.ToString("HH:mm");
         };
         updateNow();

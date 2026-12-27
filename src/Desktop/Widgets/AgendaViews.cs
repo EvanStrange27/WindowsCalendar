@@ -547,7 +547,7 @@ public sealed partial class CalendarCard
         if (wide) columns.ColumnDefinitions.Add(new ColumnDefinition());
 
         var left = new DockPanel { Margin = new Thickness(0, 0, wide ? 10 : 0, 0), ClipToBounds = true };
-        Dock(left, Tap(DateMark(), "今天的全部日程", () => openDay(now.Date), radius: 6, horizontalAlignment: HorizontalAlignment.Left));
+        Dock(left, Tap(DateMark(), "在日历中查看今天", openToday, radius: 6, horizontalAlignment: HorizontalAlignment.Left));
 
         var todayAll = Day(now.Date).ToList();
         var days = wide ? ListDays() : null;

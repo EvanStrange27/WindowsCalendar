@@ -1,7 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
-using System.Windows.Media.Imaging;
 
 namespace WindowsCalendar.Desktop;
 
@@ -70,30 +69,58 @@ internal sealed record AppLauncher(FullApp App, string Name, string Argument)
         catch (Exception e) when (IconError(e)) { }
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, WindowIcons> Icons = new();
+
+    private byte[] LoadIcon(string path, DateOnly day)
+    {
+        if (App == FullApp.Calendar) return CalendarIcon.Encode(day);
+        try
+        {
+            if (File.Exists(path) && new FileInfo(path).Length is > 0 and <= 2 * 1024 * 1024)
+            {
+                var bytes = File.ReadAllBytes(path);
+                _ = WindowIcons.Decode(bytes);
+                return bytes;
+            }
+        }
+        catch (Exception e) when (IconError(e)) { }
+        return CalendarIcon.Encode(day, App);
+    }
+
+    private string EnsureIcon(string directory, DateOnly day)
+    {
+        var path = IconPath(directory);
+        if (!File.Exists(path))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            file.Write(CalendarIcon.Encode(day, App));
+        }
+        return path;
+    }
+
+    internal static void ChangeDate(Window window, DateOnly day)
+    {
+        var source = CalendarIcon.Encode(day);
+        window.Icon = WindowIcons.Decode(source);
+        if (Icons.TryGetValue(window, out var icons)) icons.Apply(source);
+    }
+
     internal void Attach(Window window, bool demo)
     {
         window.ShowInTaskbar = true;
-        var icon = IconPath(PanelState.DirectoryFor(demo));
-        try
-        {
-            if (App == FullApp.Calendar)
-                window.Icon = CalendarIcon.Draw(DateOnly.FromDateTime(DateTime.Today), 256);
-            else if (File.Exists(icon))
-            {
-                using var stream = File.OpenRead(icon);
-                if (stream.Length > 2 * 1024 * 1024) throw new InvalidDataException();
-                var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                window.Icon = decoder.Frames.MaxBy(f => f.PixelWidth);
-            }
-        }
-        catch (Exception e) when (IconError(e))
-        {
-            // A missing or damaged user icon must never prevent the window opening.
-        }
-        string? resource = window.Icon == null || !File.Exists(icon) ? null : icon + ",0";
+        string directory = PanelState.DirectoryFor(demo);
+        var day = DateOnly.FromDateTime(DateTime.Today);
+        var path = IconPath(directory);
+        try { if (!demo) EnsureIcon(directory, day); }
+        catch (Exception e) when (IconError(e)) { }
+        var source = LoadIcon(path, day);
+        window.Icon = WindowIcons.Decode(source);
+        string? resource = File.Exists(path) ? path + ",0" : null;
         window.SourceInitialized += (_, _) =>
         {
             var handle = new WindowInteropHelper(window).Handle;
+            Icons.Add(window, new WindowIcons(window, source));
             string command = $"\"{Environment.ProcessPath}\" {(demo ? "--demo " : "")}{Argument}";
             WindowIdentity.Set(handle, Identity(demo), Name, command, resource);
             HwndSource.FromHwnd(handle)?.AddHook(Cleanup);
@@ -119,6 +146,7 @@ internal sealed record AppLauncher(FullApp App, string Name, string Argument)
             string path = Path.Combine(desktop, entry.Name + ".lnk");
             try
             {
+                if (entry.App != FullApp.Calendar) entry.EnsureIcon(directory, day);
                 if (File.Exists(path))
                 {
                     if (new FileInfo(path).LinkTarget == null && WindowIdentity.Shortcut(path) == entry.Identity(false) &&

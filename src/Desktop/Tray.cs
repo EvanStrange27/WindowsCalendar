@@ -35,10 +35,10 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
     {
         var glyph = text switch
         {
-            "新建日程…" => "\uE787", "新建待办…" => "\uE73A", "日程、待办与草稿…" => "\uE70F",
+            "日程、待办与草稿…" => "\uE70F",
             "显示 / 隐藏面板" => "\uE7F4", "锁定位置" => "\uE72E", "点击穿透" => "\uE962",
             "重置布局" => "\uE7A7", "隐私模式" => "\uED1A", "暂停读取" => "\uE769",
-            "设置与布局…" => "\uE713", "最近操作…" => "\uE81C", "检查更新…" => "\uE895",
+            "设置与布局…" => "\uE713", "自动化权限…" => "\uEA18", "检查更新…" => "\uE895",
             "重启应用" => "\uE777", "退出" => "\uE7E8", _ => "\uEA18"
         };
         var item = menu.Add(text, glyph, action, destructive: text == "退出");

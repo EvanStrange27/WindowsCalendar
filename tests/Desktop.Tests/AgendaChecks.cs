@@ -9,6 +9,9 @@ internal static class AgendaChecks
 {
     internal static void Run(Action<bool, string> check)
     {
+        check(CalendarWindow.TickObscured(4 * 56, (3 + 52 / 60d) * 56) &&
+            CalendarWindow.TickObscured(0, 0) && CalendarWindow.TickObscured(24 * 56, 24 * 56 - 1) &&
+            !CalendarWindow.TickObscured(56, 84), "Hide a whole overlapping hour label including midnight and restore it afterwards");
         var state = new PanelState();
         var settingsBook = new CalendarBook(true, new DateOnly(2031, 10, 1));
         using var updates = new UpdateCheck();
@@ -112,7 +115,8 @@ internal static class AgendaChecks
             var handle = new System.Windows.Interop.WindowInteropHelper(app).EnsureHandle();
             check(WindowIdentity.Read(handle) == launcher.Identity(true) && app.ShowInTaskbar &&
                 System.Windows.Shell.WindowChrome.GetWindowChrome(app).GlassFrameThickness.Left > 0 &&
-                (launcher.App != FullApp.Calendar || app.Icon != null) &&
+                app.Icon != null && WindowIcons.Read(handle, 0) != 0 && WindowIcons.Read(handle, 1) != 0 &&
+                WindowIcons.Read(handle, 2) == WindowIcons.Read(handle, 0) &&
                 WindowIdentity.Shortcut(Path.Combine(desktop, launcher.Name + ".lnk")) == launcher.Identity(false),
                 "Window and shortcut have stable per-app identities");
             app.Close();

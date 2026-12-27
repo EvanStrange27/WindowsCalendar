@@ -64,7 +64,7 @@ function Test-BuiltPreview {
         } finally { $archive.Dispose() }
     } finally { $stream.Dispose() }
     foreach ($name in 'WindowsCalendar.exe','WindowsCalendar.dll','wcal.exe','wcal.dll',
-        'Core.dll','Storage.dll','ICloud.dll','OutlookTasks.dll') {
+        'Core.dll','Storage.dll','ICloud.dll','OutlookTasks.dll','Updater.dll') {
         if ((Get-Item -LiteralPath "$target/$name").VersionInfo.ProductVersion -cne "$AppVersion+$Revision") {
             throw "Build revision mismatch in $name"
         }
@@ -89,7 +89,7 @@ function Test-PackagedApps {
         Copy-Item -LiteralPath "tests/Desktop.Tests/bin/Release/net10.0-windows/$name" -Destination $test
     }
     # The test host itself uses the build SDK. Only copy the package's application and storage DLLs.
-    foreach ($name in 'WindowsCalendar.dll','Core.dll','Storage.dll','ICloud.dll','OutlookTasks.dll',
+    foreach ($name in 'WindowsCalendar.dll','Core.dll','Storage.dll','ICloud.dll','OutlookTasks.dll','Updater.dll',
         'Microsoft.Data.Sqlite.dll','SQLitePCLRaw.core.dll','SQLitePCLRaw.provider.winsqlite3.dll') {
         Copy-Item -LiteralPath "$target/$name" -Destination $test
     }
