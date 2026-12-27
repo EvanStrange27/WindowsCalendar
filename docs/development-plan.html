@@ -218,6 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.26 · 本机预览验收完成。</strong> 在干净提交 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/996b53854f3c8cf74cfdf081e15f01f4993a6cca">996b538</a> 上执行一次 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，x64 自包含预览通过。用 <code>Get-FileHash</code> 核对两个 ZIP 和逐件文件，备份 10 件后从设置退出，更新并以原账户模式 <code>--restart --settings</code> 启动。核对 <code>Get-Process</code>、<code>wcal.exe system status --json</code>、<code>wcal.exe describe --json</code> 与新建 stdio 会话的 <code>tools/list</code>、<code>system_status</code>。原有自动批准选项、13 项已开放工具、连接、面板和 Outlook 均保留。桌面 3 个快捷方式已实际创建并分别从资源管理器入口验证。原程序仍常驻。备忘录授权未启用，提醒事项和日历的旧局部授权未扩展。没有发布正式包或打标签。仅补验收记录无需再次构建和重启。</p>
+<p><strong>下一步</strong>　在第二个账户可访问新版备忘录后再核对其目录。对照 Apple 设备验证跨设备到达和格式保真，真实写入需遵守约定范围。此轮以 iPad 参考图和此前留存的 Mac 交互测量为准，本轮未能重新连接 Mac。云端置顶、复杂文档编辑、共享与日历邀请收件箱尚未实现。</p>
 <p><strong>P6.26 · 三个桌面入口和账户自动化。</strong> 接续 <code>29b4b2b</code>。日历、提醒事项和备忘录以用户提供的 iPad 布局为主，改为独立任务栏窗口和桌面入口。请求、账户读写与审批仍由同一桌面进程处理。日历显示偏好单独加密保存。账户授权覆盖隐藏及日后接入的来源，旧局部权限保持原范围。提醒事项接入任务工具，备忘录增加六项工具，桌面保留版本冲突输入。独立图标由本机提供，仓库只含随日期绘制的日历图标代码，不打包 Apple 资源。</p>
 <p><code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 24 工具、94 项样例。<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 在虚构账户上通过 CLI 和 MCP 读写、审批与撤权测试。使用 <code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; -p:NuGetAudit=false</code> 并运行 Desktop.Tests 与 <code>--render-reminders</code>，通过 1219 项 WPF 检查及虚构数据渲染。在 Windows 11 独立演示会话中核实三个窗口标识、阴影、快捷方式再次激活与缩放。下一步用同一干净提交生成并验证本机预览，保留原授权与连接。未以自动化接口写入真实账户。</p>
 <p><strong>P6.26 · iCloud 备忘录核验。</strong> 接续 <code>b6517d4</code>。目录保留默认文件夹、私有范围与不透明版本，区分尚无数据区、会话、限速和读写失败。运行 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 31 项。用隔离的 .NET 探针依次调用正式客户端的 browse、create、open、update、trash 和再次读回，实际范围见验收。下一步接入按账户授权、CLI 和 MCP，再验证界面及预览。</p>
@@ -2078,6 +2080,8 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<p><strong>P6.26 · 已安装的自包含预览</strong>　<code>0.1.3+996b53854f3c8cf74cfdf081e15f01f4993a6cca</code> 通过单轮打包验证。契约 94、核心 128、Outlook 101、iCloud 531、WPF 1219、离线账户 41、存储 168、更新 83 项通过。另通过演示 CLI 与 MCP、Codex 临时配置、生命周期、按账户授权读写和启动器测试。两版各 505 个程序文件已按清单核对。正常退出后原位更换 10 个文件，逐件复核、原路径重启，确认单实例、原连接均就绪，无排队或待核对操作。检查加密配置摘要、面板布局、原快捷方式和 Outlook 进程无变化。</p>
+<p>从设置创建并实开日历、提醒事项、备忘录快捷方式，核对启动参数、图标资源、窗口与快捷方式的三个独立标识和 DWM 阴影。日历图标包含当天星期和日期，已订阅的中国大陆节假日可见。账户权限窗口中三类应用分别有两个账户行，保留旧版横线和未勾选的备忘录权限。CLI 静态契约共 24 项，MCP 实际工具清单和原有 13 项一致。未代替用户勾选权限。新权限在既有客户端中可能需重连 stdio 才可发现。</p>
 <p><strong>P6.26 · 窗口与自动化</strong>　在隔离目录模拟跨年、星期和日号变化，读回 10 档分辨率的图标及快捷方式，验证同名冲突、移除后不重建、分组和重复打开。Windows 11 通过 <code>--demo --calendar</code>、<code>--demo --reminders</code> 和 <code>--demo --notes</code> 核对三个 HWND 及独立 AppUserModelID。DWM 三窗均启用，在白底上检查共用窗口样式的侧边阴影由深到浅。最小化后再次启动恢复同一日历窗口，宽度可从 1180 改为 1090，设置内正常退出。未更改系统时间或电源状态。虚构数据覆盖日程浮窗、多屏边缘定位、全局显示过滤、休班标记、提醒事项分组、备忘录目录和版本冲突。账户测试覆盖旧权限不扩大、分应用授权、写入和删除分开、受限正文与双接口回执，未替用户新增权限。</p>
 <p><strong>P6.26 · 两个 iCloud 备忘录账户</strong>　经授权仅核对目录和专门测试项。第一个账户在系统默认私人文件夹新建一条纯文本备忘录，分进程重读、修改、复核同一标识和新版本，再移入最近删除，重新读取目录和测试项确认。第二个账户的服务返回 <code>ZONE_NOT_FOUND</code>，未创建条目。未打开其他笔记正文，未清空最近删除。以上证据仅覆盖服务端，尚未核对 iPad、Mac 上的到达时间或显示效果。</p>
 <div class="table-box" tabindex="0"><table>

@@ -4,6 +4,10 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.26 · 本机预览验收完成。** 在干净提交 [996b538](https://github.com/EvanStrange27/WindowsCalendar/commit/996b53854f3c8cf74cfdf081e15f01f4993a6cca) 上执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，x64 自包含预览通过。用 `Get-FileHash` 核对两个 ZIP 和逐件文件，备份 10 件后从设置退出，更新并以原账户模式 `--restart --settings` 启动。核对 `Get-Process`、`wcal.exe system status --json`、`wcal.exe describe --json` 与新建 stdio 会话的 `tools/list`、`system_status`。原有自动批准选项、13 项已开放工具、连接、面板和 Outlook 均保留。桌面 3 个快捷方式已实际创建并分别从资源管理器入口验证。原程序仍常驻。备忘录授权未启用，提醒事项和日历的旧局部授权未扩展。没有发布正式包或打标签。仅补验收记录无需再次构建和重启。
+
+**下一步**　在第二个账户可访问新版备忘录后再核对其目录。对照 Apple 设备验证跨设备到达和格式保真，真实写入需遵守约定范围。此轮以 iPad 参考图和此前留存的 Mac 交互测量为准，本轮未能重新连接 Mac。云端置顶、复杂文档编辑、共享与日历邀请收件箱尚未实现。
+
 **P6.26 · 三个桌面入口和账户自动化。** 接续 `29b4b2b`。日历、提醒事项和备忘录以用户提供的 iPad 布局为主，改为独立任务栏窗口和桌面入口。请求、账户读写与审批仍由同一桌面进程处理。日历显示偏好单独加密保存。账户授权覆盖隐藏及日后接入的来源，旧局部权限保持原范围。提醒事项接入任务工具，备忘录增加六项工具，桌面保留版本冲突输入。独立图标由本机提供，仓库只含随日期绘制的日历图标代码，不打包 Apple 资源。
 
 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 24 工具、94 项样例。`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 在虚构账户上通过 CLI 和 MCP 读写、审批与撤权测试。使用 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 并运行 Desktop.Tests 与 `--render-reminders`，通过 1219 项 WPF 检查及虚构数据渲染。在 Windows 11 独立演示会话中核实三个窗口标识、阴影、快捷方式再次激活与缩放。下一步用同一干净提交生成并验证本机预览，保留原授权与连接。未以自动化接口写入真实账户。
