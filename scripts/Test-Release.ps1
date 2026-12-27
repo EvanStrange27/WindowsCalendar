@@ -47,7 +47,7 @@ try {
     if ($manifest.version -cne $version -or $manifest.commit -cne $revision) { throw 'Wrong source tag' }
     $temp = [IO.Path]::GetTempFileName()
     try {
-        git archive --format=zip "--prefix=WindowsCalendar-$version/" -o $temp $revision
+        git archive --format=zip "--prefix=WindowsCalendar-$version/" -o $temp $revision -- . ':(exclude)probes/icloud-reminders'
         if ((Get-FileHash -LiteralPath $temp).Hash -cne $hashes['WindowsCalendar-Source.zip']) {
             throw 'Source archive does not match the tag'
         }

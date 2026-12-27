@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**v0.1.3 · 累计更新准备。** 从 `ccf32c0` 汇总 P6.19 至 P6.22，新增订阅的系统代理和域名选项移到链接输入区下方。已执行 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote` 和 `git rev-list --left-right --count origin/main...HEAD`。工作分支领先 10 个提交，远端未占用新版本。独立登录工具不进入运行包或配套源码包。本次按维护者要求免测发布，只构建、签署并核对上传结果。发布后另行开发提醒事项。
+
 **P6.22 · 已原位更新并重启到 [745a46e](https://github.com/EvanStrange27/WindowsCalendar/commit/745a46e49d436f65908ee8903ec84dc7a3c6e73d) 预览版。** 新增订阅选择系统代理后预选「由代理解析域名」，旧订阅维持原有选择。指定链接在隔离窗口添加和恢复时均成功。仅对可信代理启用，详见[同步约定](sync-contracts.md)和[验收清单](acceptance.md)。
 
 **P6.21 · 桌面快捷操作。** 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见[使用说明](../README.md)和[验收清单](acceptance.md)。

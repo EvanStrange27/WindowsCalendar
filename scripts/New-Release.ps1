@@ -16,7 +16,8 @@ try {
     }
     Assert-ReleaseSource
     if (![Security.Cryptography.CngKey]::Exists($KeyName)) { throw 'Missing Windows release key' }
-    $paths = git ls-tree -r --name-only HEAD
+    # The standalone login probe is outside the product. Keep the source archive and its verifier in sync.
+    $paths = git ls-tree -r --name-only HEAD | Where-Object { !$_.StartsWith('probes/icloud-reminders/', [StringComparison]::Ordinal) }
     foreach ($path in $paths) {
         if ($path -cnotmatch '^(?:\.gitignore|\.gitattributes|AGENTS\.md|GLOSSARY\.md|README\.md|global\.json|Directory\.Build\.props|WindowsCalendar\.slnx|(?:contracts|docs|scripts|src|tests|third-party)/[A-Za-z0-9_./-]+(?:\.(?:cs|csproj|xaml|json|ps1|md|html|cjs|mjs|txt|LICENSE)|/LICENSE))$' -or
             $path -match '(?:^|/)(?:bin|obj|private|secrets|logs)/|\.secrets\.|\.local\.') {
@@ -35,7 +36,7 @@ try {
     $dir = (New-Item -ItemType Directory -Path (Join-Path (Split-Path $built.Archive) 'release')).FullName
     $name = 'WindowsCalendar-win-x64.zip'
     Copy-Item -LiteralPath $built.Archive -Destination "$dir/$name"
-    git archive --format=zip "--prefix=WindowsCalendar-$version/" "-o" "$dir/WindowsCalendar-Source.zip" $revision
+    git archive --format=zip "--prefix=WindowsCalendar-$version/" "-o" "$dir/WindowsCalendar-Source.zip" $revision -- . ':(exclude)probes/icloud-reminders'
     $files = foreach ($file in ($built.Files.Keys | Sort-Object)) {
         $item = Get-Item -LiteralPath (Join-Path $built.Stage $file)
         [ordered]@{path=$file; bytes=$item.Length; sha256=$built.Files[$file]}

@@ -70,7 +70,7 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 | 发行资产 | 作用 |
 |---|---|
 | `WindowsCalendar-win-x64.zip` | 固定名称。含桌面应用、CLI 与 MCP 入口、运行时、依赖、许可和说明 |
-| `WindowsCalendar-Source.zip` | 与标签匹配、可重建的软件源码、脚本及第三方声明，使用跟踪文件白名单导出 |
+| `WindowsCalendar-Source.zip` | 与标签匹配、可重建的软件源码、脚本及第三方声明，使用跟踪文件白名单导出，排除独立的 probes/icloud-reminders 登录验证工具 |
 | `update.json` 和 `update.json.sig` | 版本、仓库、提交、架构、安装包名、字节数、SHA-256、兼容性和清单签名 |
 | `SHA256SUMS.txt` | 对包、源码和清单文件逐个给出 SHA-256，供独立核对。文件自身不纳入清单 |
 

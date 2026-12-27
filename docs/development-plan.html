@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>v0.1.3 · 累计更新准备。</strong> 从 <code>ccf32c0</code> 汇总 P6.19 至 P6.22，新增订阅的系统代理和域名选项移到链接输入区下方。已执行 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code>、<code>git ls-remote</code> 和 <code>git rev-list --left-right --count origin/main...HEAD</code>。工作分支领先 10 个提交，远端未占用新版本。独立登录工具不进入运行包或配套源码包。本次按维护者要求免测发布，只构建、签署并核对上传结果。发布后另行开发提醒事项。</p>
 <p><strong>P6.22 · 已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/745a46e49d436f65908ee8903ec84dc7a3c6e73d">745a46e</a> 预览版。</strong> 新增订阅选择系统代理后预选「由代理解析域名」，旧订阅维持原有选择。指定链接在隔离窗口添加和恢复时均成功。仅对可信代理启用，详见<a href="#sync">同步约定</a>和<a href="#tests">验收清单</a>。</p>
 <p><strong>P6.21 · 桌面快捷操作。</strong> 待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见<a href="#start">使用说明</a>和<a href="#tests">验收清单</a>。</p>
 <p><strong>独立实验 · iCloud 提醒事项只读验证通过。</strong> 见 <a href="https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders">PyiCloud 验证工具</a>。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。</p>
@@ -1876,7 +1877,7 @@ pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -Verify
 </tr>
 <tr>
 <td><code>WindowsCalendar-Source.zip</code></td>
-<td>与标签匹配、可重建的软件源码、脚本及第三方声明，使用跟踪文件白名单导出</td>
+<td>与标签匹配、可重建的软件源码、脚本及第三方声明，使用跟踪文件白名单导出，排除独立的 probes/icloud-reminders 登录验证工具</td>
 </tr>
 <tr>
 <td><code>update.json</code> 和 <code>update.json.sig</code></td>
@@ -2206,6 +2207,10 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>v0.1.3 · 发布范围</h4>
+<ul>
+<li>「节假日与 ICS 订阅」的新增订阅代理和域名解析选项移到滚动内容末尾。各订阅行内设置和默认值保持。仅核对代码、版本、发布密钥的公钥指纹和打包范围。本次按要求跳过候选验收，以下预览结果只对应各自的提交。</li>
+</ul>
 <h4>独立实验 · iCloud 提醒事项只读验证</h4>
 <ul>
 <li>Windows x64、Python 3.12、PyiCloud 2026.12.4。9 项隔离测试通过，覆盖双区请求、分页和已删除清单、写入拦截、地区和身份核对、双重认证、会话过期、DPAPI 文件损坏与跨区隔离、缺少数据区和旧版服务。另用模拟响应走通两区登录窗口。</li>
