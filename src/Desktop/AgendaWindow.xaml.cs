@@ -298,7 +298,7 @@ internal partial class AgendaWindow : Window
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
         var suffix = status != null ? "  ·  " + StateText(status.State)
-            : recurring ? "  ·  重复 · 只读" : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
+            : recurring ? workspace.CanEdit(change) ? "  ·  重复 · 仅此一次" : "  ·  重复 · 只读" : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
         content.Children.Add(new TextBlock { Text = details + "  ·  " + workspace.Name(data.SourceId) + suffix,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Foreground = Palette.Color("#66666E"), FontSize = 12, Margin = new Thickness(0, 3, 0, 0) });
@@ -363,7 +363,7 @@ internal partial class AgendaWindow : Window
         {
             var item = draft ?? workspace.Edit(id);
             if (workspace.Pending(item.ItemId) is { State: DispatchState.Conflict } conflict &&
-                workspace.Queue.Item(item.ItemId)?.Value.Link?.Observed is { Editable: true })
+                workspace.Queue.Item(item.ItemId)?.Value.Link?.Observed is { CanEditHere: true })
                 item = workspace.ReopenConflict(conflict);
             LoadForm(item);
         }
@@ -404,7 +404,7 @@ internal partial class AgendaWindow : Window
         var data = item.Data;
         bool calendar = data.When != null;
         bool newItem = item.ExpectedRevision == 0;
-        Heading.Text = IsRecurring(item) ? "查看重复日程" : (newItem ? "新建" : "编辑") + (calendar ? "日程" : "待办");
+        Heading.Text = IsRecurring(item) ? workspace.CanEdit(item) ? "编辑此次日程" : "查看重复日程" : (newItem ? "新建" : "编辑") + (calendar ? "日程" : "待办");
         bool choosing = newItem && data.SourceId.Length == 0;
         sourceIds = newItem ? calendar ? workspace.WritableCalendars : workspace.TaskLists : workspace.Destinations(item);
         if (!choosing && !sourceIds.Contains(data.SourceId)) sourceIds = [data.SourceId];
@@ -425,7 +425,9 @@ internal partial class AgendaWindow : Window
         TaskFields.Visibility = calendar ? Visibility.Collapsed : Visibility.Visible;
         Subject.Text = data.Title;
         Place.Text = data.Location ?? "";
-        ReminderInfo.Text = ReminderText.Describe(data.ReminderMinutes, data.UnresolvedReminder);
+        ReminderInfo.Text = data.Options?.First != null
+            ? string.Join(" · ", data.Alarms().Select(m => ReminderText.Describe(m, false)))
+            : ReminderText.Describe(data.ReminderMinutes, data.UnresolvedReminder);
         ReminderInfo.Visibility = ReminderInfo.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         bool outlook = !calendar && !workspace.Local;
         Notes.IsReadOnly = outlook || !Fields.IsEnabled;
@@ -521,6 +523,8 @@ internal partial class AgendaWindow : Window
                 full ? "00:00" : EndTime.Text);
             if (!point && until <= from) throw new FormatException("结束时间需晚于开始时间。");
             if (Source.SelectedIndex < 0) throw new ChangeRejected("TARGET_REQUIRED");
+            if (full != old.When!.AllDay && old.Alarms().Length > 0)
+                throw new FormatException("切换全天前，请在日程详情中先核对提醒。");
             var zone = DemoWorkspace.Zone;
             if (!workspace.Local && !full)
             {
@@ -664,7 +668,7 @@ internal partial class AgendaWindow : Window
                 };
                 Protect(backup);
             }
-            else if (result.State == DispatchState.Conflict && workspace.Queue.Item(id)?.Value.Link?.Observed is { Editable: true })
+            else if (result.State == DispatchState.Conflict && workspace.Queue.Item(id)?.Value.Link?.Observed is { CanEditHere: true })
             {
                 LoadForm(workspace.ReopenConflict(result));
                 Message.Text = "版本冲突。已保留草稿，再次保存时可核对差异。";

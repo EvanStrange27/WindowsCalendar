@@ -12,8 +12,9 @@ public sealed partial class ICloudClient
     {
         string uid = CreationUid(operation);
         return operation.Change.ExpectedRevision == 0 && !operation.Change.Delete &&
-            item.Id == DavTransport.Child(target.Address, uid + ".ics").AbsolutePath &&
-            item.UniqueId == uid && item.Editable && item.Data == operation.Change.Data;
+            item.Id == DavTransport.Child(target.Address, uid + ".ics").AbsolutePath +
+                (operation.Change.Data.Options?.Repeat == null ? "" : "#" + EventDocument.StartKey(operation.Change.Data.When!)) &&
+            item.UniqueId == uid && item.CanEditHere && item.Data == operation.Change.Data;
     }
 
     private async Task<RemoteItem> ReadOriginalAsync(CloudCalendar calendar, string source, string path,
@@ -22,7 +23,7 @@ public sealed partial class ICloudClient
         using var response = await transport.ResourceAsync(calendar.Address, path, ct);
         if ((int)response.StatusCode is 408 or 429 or >= 500)
             throw new CalDavException("暂时无法核对原日程。", true, DavTransport.RetryDelay(response));
-        if (response.StatusCode != HttpStatusCode.OK || deleting && response.Headers.Contains("Schedule-Tag") ||
+        if (response.StatusCode != HttpStatusCode.OK || response.Headers.Contains("Schedule-Tag") ||
             response.Headers.ETag is not { IsWeak: false, Tag: not "*" } tag)
             throw new ChangeRejected("CONFLICT");
         var bytes = await response.Content.ReadAsByteArrayAsync(ct);
@@ -69,6 +70,8 @@ public sealed partial class ICloudClient
         var desired = change.Data;
         var prior = attempt.Remote;
         if (change.MoveTo != null || attempt.Destination != null) return await MoveAsync(selection, attempt, ct);
+        if (prior?.Recurring == true || prior == null && desired.Options?.Repeat != null)
+            return await SaveOccurrenceAsync(selection, attempt, ct);
         if (source.Kind != SourceKind.ICloud || operation.State != DispatchState.Sending ||
             operation.Id == Guid.Empty || change.ItemId == Guid.Empty || change.RequestId == Guid.Empty ||
             change.Data.SourceId != source.Id || change.Data.When == null ||

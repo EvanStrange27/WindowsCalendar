@@ -49,8 +49,9 @@ public sealed class ItemMerge
 
         if (Local == null || Latest == null) return Pick(ChangeField.Deletion, Baseline, Local, Latest);
         // Start, end, all-day boundaries and associated alarm must move as a unit.
-        static (EventSpan? When, DateOnly? DueDate, DateTimeOffset? RemindAt, int? ReminderMinutes, bool UnresolvedReminder)
-            Schedule(ItemData d) => (d.When, d.DueDate, d.RemindAt, d.ReminderMinutes, d.UnresolvedReminder);
+        static (EventSpan? When, DateOnly? DueDate, DateTimeOffset? RemindAt, int? ReminderMinutes, bool UnresolvedReminder,
+            CalendarOptions? Options) Schedule(ItemData d) =>
+            (d.When, d.DueDate, d.RemindAt, d.ReminderMinutes, d.UnresolvedReminder, d.Options);
         var timing = Pick(ChangeField.Schedule, Schedule(Baseline), Schedule(Local), Schedule(Latest));
         return Latest with
         {
@@ -60,7 +61,7 @@ public sealed class ItemMerge
             Priority = Pick(ChangeField.Priority, Baseline.Priority, Local.Priority, Latest.Priority),
             Completed = Pick(ChangeField.Completion, Baseline.Completed, Local.Completed, Latest.Completed),
             When = timing.When, DueDate = timing.DueDate, RemindAt = timing.RemindAt,
-            ReminderMinutes = timing.ReminderMinutes, UnresolvedReminder = timing.UnresolvedReminder
+            ReminderMinutes = timing.ReminderMinutes, UnresolvedReminder = timing.UnresolvedReminder, Options = timing.Options
         };
     }
 }

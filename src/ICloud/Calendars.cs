@@ -131,7 +131,14 @@ public sealed record CloudEvent(CloudCalendar Calendar, string Title, DateTimeOf
     DateTimeOffset End, bool AllDay, int? ReminderMinutes = null, bool UnresolvedReminder = false,
     bool Recurring = false)
 {
-    internal string? SeriesZone { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SeriesZone { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? Notes { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? Location { get; internal init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public CalendarOptions? Options { get; internal init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public HolidayKind Holiday { get; internal init; }
     [System.Text.Json.Serialization.JsonIgnore]

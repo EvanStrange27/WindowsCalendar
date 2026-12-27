@@ -441,13 +441,14 @@ internal static class CalendarEditorChecks
             view.Events.Single(e => e.Title == "many").UnresolvedReminder, "Untracked read projects alarms safely");
         owner.ReadCalendars(selected, Pump(client.ReadForSyncAsync(selected, from, from.AddDays(5))), day, day.AddDays(5));
         var window = new AgendaWindow(owner.CalendarEditor(client, selected, () => true, () => { }), owner.Backup);
-        foreach (var (title, label) in new[] { ("early", "提前 15 分钟"), ("start", "开始时提醒"), ("many", "核对") })
+        foreach (var (title, label) in new[] { ("early", "提前 15 分钟"), ("start", "开始时提醒"), ("many", "提前 15 分钟") })
         {
             var entry = book.Events.Single(e => e.Title == title);
             window.Open(new(entry.Id));
-            check(!window.Save.IsEnabled && !window.Fields.IsEnabled && window.Notes.Text.Length == 0 &&
+            check(window.Save.IsEnabled && window.Fields.IsEnabled && window.Notes.Text.Length == 0 &&
                 window.ReminderInfo.Visibility == Visibility.Visible && window.ReminderInfo.Text.Contains(label) &&
-                entry.UnresolvedReminder == (title == "many"), "Alarm label and locked original: " + title);
+                entry.UnresolvedReminder == (title == "many") && (title != "many" || entry.Options is { First: 15, Second: 15 }),
+                "Display alerts preserved, editable original: " + title);
         }
         window.Open(new(book.Events.Single(e => e.Title == "none").Id));
         check(window.Fields.IsEnabled && window.ReminderInfo.Visibility == Visibility.Collapsed && server.PutCount == 0,

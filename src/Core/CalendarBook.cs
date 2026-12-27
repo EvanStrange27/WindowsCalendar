@@ -11,6 +11,8 @@ public sealed record Appointment(string Id, string Title, DateTimeOffset Start, 
     [System.Text.Json.Serialization.JsonIgnore]
     public HolidayKind Holiday { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
+    public CalendarOptions? Options { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public string? DayMarkColor { get; init; }
 }
 

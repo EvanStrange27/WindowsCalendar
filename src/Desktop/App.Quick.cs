@@ -96,7 +96,7 @@ internal sealed partial class App
             else accounts!.Backup();
             if (ct.IsCancellationRequested) return;
             if (result.State is DispatchState.Confirmed or DispatchState.LocalOnly) return;
-            if (result.State == DispatchState.Conflict && session.Queue.Item(edit.ItemId)?.Value.Link?.Observed is { Editable: true })
+            if (result.State == DispatchState.Conflict && session.Queue.Item(edit.ItemId)?.Value.Link?.Observed is { CanEditHere: true })
                 session.ReopenConflict(result);
             MessageBox.Show(result.State switch
             {

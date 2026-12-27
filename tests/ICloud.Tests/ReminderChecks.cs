@@ -25,7 +25,7 @@ internal static class ReminderChecks
             var item = SimpleEvent.Parse(calendar, text)!;
             check(item.ReminderMinutes == minutes && !item.UnresolvedReminder && remote.Data.ReminderMinutes == minutes &&
                 !remote.Data.UnresolvedReminder && remote.Data.Notes == null && remote.Data.Title == "Review" &&
-                !remote.Editable && remote.Original == text, "Single display alarm retained read-only");
+                remote.Editable && remote.Original == text, "Single display alarm can be preserved on edit");
         }
         foreach (string value in new[] {
             "TRIGGER:-P1D", "TRIGGER:-P1W", "TRIGGER:-P1DT1H", "TRIGGER:-PT1H30S",
@@ -48,16 +48,32 @@ internal static class ReminderChecks
                 "Multiple, non-display or incomplete alarms require review");
         check(SimpleEvent.Parse(calendar, Add("BEGIN:VALARM\r\n" + valid + "END:VALARM\r\n")) == null &&
             SimpleEvent.Parse(calendar, Add("END:VALARM\r\n")) == null, "Reject misnested alarm");
+        var one = Read(Add(valid));
+        check(Read(EventDocument.Create("copy", one.Data, start)).Data == one.Data, "Explicit alarm survives creation");
+        string twoText = Add(valid.Replace("END:VALARM", "X-WR-ALARMUID:kept\r\nEND:VALARM") +
+            Alarm("TRIGGER:-PT1H")).Replace("END:VEVENT",
+            "X-APPLE-STRUCTURED-LOCATION;X-ADDRESS=\"test:location\":geo:1,2\r\nLOCATION:旧地点\r\nEND:VEVENT");
+        var two = Read(twoText);
+        check(two.Editable && two.Data.Alarms().SequenceEqual([5, 60]) && EventDocument.CanDelete(two),
+            "Known display alarms and structured location can be preserved");
+        var updated = two.Data with { Notes = "event notes", Title = "changed" };
+        var changed = EventDocument.Patch(two, updated, start);
+        check(Read(changed).Data == updated && changed.Contains("X-WR-ALARMUID:kept") &&
+            changed.Contains("geo:1,2") && changed.Contains("DESCRIPTION:only within alarm"),
+            "Never accidentally edit the nested DESCRIPTION or UID");
+        updated = (updated with { Location = "新地点", Options = updated.Options! with
+            { Url = "https://example.invalid/page", TravelMinutes = 15 } }).WithAlarms(30, 5, 0);
+        changed = EventDocument.Patch(two, updated, start);
+        check(Read(changed).Data == updated && !changed.Contains("geo:1,2") && changed.Contains("X-WR-ALARMUID:kept"),
+            "Changing a structured location removes only stale coordinates and retains the unchanged alarm");
+        check(!EventDocument.Patch(Read(changed), updated.WithAlarms(), start).Contains("VALARM"),
+            "Clear all three alerts explicitly");
+        check(!Read(Add(valid + valid + valid + valid)).Editable &&
+            !Read(Add(Alarm("TRIGGER:-PT5M", "EMAIL"))).Editable, "Unsupported alarm types stay protected");
         try
         {
-            EventDocument.Create("copy", Read(Add(valid)).Data, start);
-            throw new Exception("Alarm was silently rewritten");
-        }
-        catch (ChangeRejected e) { check(e.Code == "UNSUPPORTED", "Alarm cannot be copied as an ordinary event"); }
-        try
-        {
-            EventDocument.Create("copy", Read(Add(valid + valid)).Data, start);
-            throw new Exception("Multiple alarms were lost");
+            EventDocument.Create("copy", one.Data with { UnresolvedReminder = true, ReminderMinutes = null }, start);
+            throw new Exception("Unresolved alarm was lost");
         }
         catch (ChangeRejected e) { check(e.Code == "UNSUPPORTED", "Unresolved alarms cannot be rewritten"); }
     }

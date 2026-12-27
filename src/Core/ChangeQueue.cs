@@ -15,11 +15,36 @@ public sealed record EventSpan(DateTimeOffset Start, DateTimeOffset End, string 
         start < until && (start == end ? start >= from : end > from);
 }
 
+// Desktop-only fields keep the original single-alarm projection used by v1 intact.
+// Additional display alarms are stored by value so that immutable draft comparisons work.
+public sealed record CalendarOptions(string? Url = null, int? TravelMinutes = null, string? Repeat = null,
+    int? First = null, int? Second = null, int? Third = null)
+{
+    public CalendarOptions? Compact() => this == new CalendarOptions() ? null : this;
+}
+
 public sealed record ItemData(string SourceId, string Title, string? Notes = null,
     DateOnly? DueDate = null, bool Completed = false, DateTimeOffset? RemindAt = null,
     EventSpan? When = null, string? Location = null, int? ReminderMinutes = null, bool UnresolvedReminder = false,
-    TaskPriority? Priority = null)
+    TaskPriority? Priority = null, CalendarOptions? Options = null)
 {
+    public int[] Alarms() => new[] { ReminderMinutes ?? Options?.First, Options?.Second, Options?.Third }
+        .OfType<int>().ToArray();
+
+    public ItemData WithAlarms(params int[] minutes)
+    {
+        if (minutes.Length > 3) throw new ChangeRejected("INVALID_INPUT");
+        bool single = minutes.Length == 1 && When?.AllDay == false;
+        var options = (Options ?? new()) with
+        {
+            First = single || minutes.Length == 0 ? null : minutes[0],
+            Second = minutes.Length < 2 ? null : minutes[1],
+            Third = minutes.Length < 3 ? null : minutes[2]
+        };
+        return this with { ReminderMinutes = single ? minutes[0] : null,
+            UnresolvedReminder = !single && minutes.Length != 0, Options = options.Compact() };
+    }
+
     // Outlook stores a date and a separate, zone-less local clock. Validate before preview
     // and again at delivery, including after a local time zone change.
     public void ValidateOutlook()
@@ -44,9 +69,19 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
             throw new ChangeRejected("INVALID_INPUT");
         if (When is null)
         {
-            if (Location != null || ReminderMinutes != null) throw new ChangeRejected("INVALID_INPUT");
+            if (Location != null || ReminderMinutes != null || Options != null) throw new ChangeRejected("INVALID_INPUT");
             return;
         }
+        if (Options is { } options &&
+            (options.TravelMinutes is < 1 or > 10080 || options.Repeat is { } rule &&
+                (rule.Length > 256 || rule.Any(char.IsControl)) ||
+            options.Url is { } url && (url.Length > 2048 || url.Any(char.IsControl) ||
+                !Uri.TryCreate(url, UriKind.Absolute, out var link) || link.Scheme is not ("http" or "https") ||
+                link.UserInfo.Length != 0) ||
+            Alarms().Any(a => a is < 0 or > 40320) ||
+            options.First != null && (!UnresolvedReminder || options.Second == null && !When.AllDay) ||
+            options.First == null && options.Second != null || options.Second == null && options.Third != null))
+            throw new ChangeRejected("INVALID_INPUT");
         if (Completed || DueDate.HasValue || RemindAt.HasValue || When.End < When.Start ||
             !TimeZoneInfo.TryFindSystemTimeZoneById(When.Zone, out var zone))
             throw new ChangeRejected("INVALID_INPUT");

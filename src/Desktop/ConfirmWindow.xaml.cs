@@ -26,7 +26,14 @@ internal partial class ConfirmWindow : Window
                 : span.IsPoint ? $"{span.Start.LocalDateTime:yyyy/M/d HH:mm:ss}（本地时间）"
                 : $"{span.Start.LocalDateTime:yyyy/M/d HH:mm:ss} 至 {span.End.LocalDateTime:yyyy/M/d HH:mm:ss}（本地时间）";
             Place.Text = data.Location ?? "无地点";
-            if (data.ReminderMinutes is { } minutes) Schedule.Text += $"\n提前 {minutes} 分钟提醒";
+            foreach (int minutes in data.Alarms()) Schedule.Text += minutes == 0 ? "\n开始时提醒" : $"\n提前 {minutes} 分钟提醒";
+            if (data.Options?.TravelMinutes is { } travel) Schedule.Text += $"\n行程时间 {travel} 分钟";
+            if (data.Options?.Url is { } url) Place.Text += "\n" + url;
+            if (data.Options?.Repeat != null)
+            {
+                if (change.ExpectedRevision > 0) Heading.Text = change.Delete ? "仅删除此次日程" : "仅更改此次日程";
+                else Schedule.Text += "\n重复规则 " + data.Options.Repeat;
+            }
             Hint.Text = "只向上方 iCloud 日历写入这一条日程，不发送邀请。";
         }
         else
@@ -49,7 +56,9 @@ internal partial class ConfirmWindow : Window
             if (before.Location != data.Location) fields.Add("地点");
             if (before.Notes != data.Notes) fields.Add("备注");
             if (before.DueDate != data.DueDate) fields.Add("截止日期");
-            if (before.RemindAt != data.RemindAt || before.ReminderMinutes != data.ReminderMinutes) fields.Add("提醒");
+            if (before.RemindAt != data.RemindAt || !before.Alarms().SequenceEqual(data.Alarms())) fields.Add("提醒");
+            if (before.Options?.Url != data.Options?.Url) fields.Add("网址");
+            if (before.Options?.TravelMinutes != data.Options?.TravelMinutes) fields.Add("行程时间");
             Changes.Text = "本次修改" + string.Join("、", fields);
             if (before.Title != data.Title) Changes.Text += $"\n原标题「{before.Title}」";
         }

@@ -227,10 +227,17 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
                     continue;
                 }
                 occurrencesLeft -= occurrences.Count;
+                var writable = verified == null ? null : EventDocument.OccurrenceSet.TryRead(calendar, calendar.Id,
+                    address.AbsolutePath, tag, uid, original);
                 foreach (var (key, item) in occurrences)
                 {
                     events.Add(item);
                     if (verified == null) continue;
+                    if (writable?.Get(key, item) is { } occurrence)
+                    {
+                        verified[calendar.Id].Add(occurrence);
+                        continue;
+                    }
                     var span = new EventSpan(item.Start, item.End, item.SeriesZone ?? "UTC", item.AllDay);
                     var data = new ItemData(calendar.Id, item.Title, When: span, UnresolvedReminder: item.UnresolvedReminder);
                     verified[calendar.Id].Add(new RemoteItem(address.AbsolutePath + "#" + key, tag, data, false,

@@ -6,7 +6,13 @@ public enum SourceKind { Outlook, ICloud, Reminders }
 public sealed record SourceBinding(string Id, SourceKind Kind, string Identity, string Name,
     DateTimeOffset? LastFullRead = null);
 public sealed record RemoteItem(string Id, string Version, ItemData Data, bool Editable,
-    string? Original = null, string? UniqueId = null, bool Recurring = false, DateTime? CreatedAt = null);
+    string? Original = null, string? UniqueId = null, bool Recurring = false, DateTime? CreatedAt = null,
+    string? OccurrenceKey = null)
+{
+    // An expanded instance is never itself a WebDAV resource or an automation write target.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool CanEditHere => Editable || Recurring && OccurrenceKey != null;
+}
 public sealed record RemoteLink(RemoteItem Base, RemoteItem? Observed = null, bool Missing = false);
 
 public sealed partial class ChangeQueue
@@ -51,7 +57,10 @@ public sealed partial class ChangeQueue
                 remote.Data.SourceId != binding.Id || (remote.Data.When == null) != (binding.Kind == SourceKind.Outlook) ||
                 !incoming.TryAdd(remote.Id, remote)) throw new ChangeRejected("CONFLICT");
             if (remote.Recurring && remote.Editable) throw new ChangeRejected("READ_ONLY");
-            if (remote.Editable) remote.Data.Validate();
+            if (remote.OccurrenceKey is { } key && (binding.Kind != SourceKind.ICloud || !remote.Recurring ||
+                key.Length is not (8 or 16) || !remote.Id.EndsWith("#" + key, StringComparison.Ordinal) ||
+                remote.Data.Options?.Repeat == null)) throw new ChangeRejected("READ_ONLY");
+            if (remote.CanEditHere) remote.Data.Validate();
         }
 
         var previous = sources[binding.Id];

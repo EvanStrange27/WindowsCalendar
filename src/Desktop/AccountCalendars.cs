@@ -91,7 +91,7 @@ internal sealed partial class AccountWorkspace
                 calendar.DisplayName, when.AllDay, calendar.DisplayColor, checked((int)row.Revision),
                 item.Location, item.Notes, item.ReminderMinutes, when.Zone, item.UnresolvedReminder,
                 row.Value.Link?.Base.Recurring == true,
-                row.Value.Link?.Base.Recurring == true ? row.Value.Link.Base.UniqueId : null);
+                row.Value.Link?.Base.Recurring == true ? row.Value.Link.Base.UniqueId : null) { Options = item.Options };
         });
         book.DisplayCalendarSnapshot(local.OrderBy(e => e.Start), unsupported, from, until, StatusFor(visible.Values));
     }

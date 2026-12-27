@@ -14,7 +14,7 @@ public sealed partial class ChangeQueue
             drafts.ContainsKey(change.ItemId) || Outstanding.Any(o => o.Change.ItemId == change.ItemId ||
                 o.Change.Data.SourceId == target.Id && o.State == DispatchState.Sending) ||
             Item(change.ItemId) is not { Value.Deleted: false, Value.Link: { Missing: false, Observed: null,
-                Base: { Editable: true, Recurring: false } remote } } row ||
+                Base: { CanEditHere: true } remote } } row ||
             row.Revision != change.ExpectedRevision || row.Value.Data != change.Data ||
             change.Data != change.Baseline || remote.Data != change.Data)
             throw new ChangeRejected("CONFLICT");
@@ -34,7 +34,7 @@ public sealed partial class ChangeQueue
             (o.Change.ItemId == change.ItemId && o.Change.ExpectedRevision < change.ExpectedRevision))) return null;
         if (Item(change.ItemId) is not { Value.Deleted: false } row) return null;
         var link = row.Value.Link;
-        if (link is { Missing: true } or { Base.Editable: false } or { Observed.Editable: false } ||
+        if (link is { Missing: true } or { Base.CanEditHere: false } or { Observed.CanEditHere: false } ||
             (change.ExpectedRevision == 0) != (link == null)) return null;
         var active = Update(op with { State = DispatchState.Sending, Attempts = op.Attempts + 1 });
         return new DeliveryAttempt(target, active, link?.Base);
@@ -113,7 +113,7 @@ public sealed partial class ChangeQueue
         if (!IsCurrent(source) || Find(requestId) is not { State: DispatchState.NeedsReview } operation ||
             operation.Change.Data.SourceId != source.Id || operation.Change.ExpectedRevision == 0 ||
             operation.Change.MoveTo != null || operation.Change.Delete || Item(operation.Change.ItemId)?.Value.Link is not
-                { Missing: false, Observed: { } latest } link || !latest.Editable ||
+                { Missing: false, Observed: { } latest } link || !latest.CanEditHere ||
             !MatchesChange(operation.Change, link.Base, latest)) return false;
         var attempt = new DeliveryAttempt(source, operation, link.Base);
         return FinishDelivery(attempt, new(Delivery.Verified, latest), now).State == DispatchState.Confirmed;
@@ -124,7 +124,7 @@ public sealed partial class ChangeQueue
         if (!IsCurrent(source) || Find(requestId) is not { State: DispatchState.Conflict } operation ||
             operation.Change.Data.SourceId != source.Id || operation.Change.ExpectedRevision == 0 ||
             operation.Change.Delete || Item(operation.Change.ItemId) is not
-                { Value.Link: { Missing: false, Observed: { Editable: true } latest } link } row ||
+                { Value.Link: { Missing: false, Observed: { CanEditHere: true } latest } link } row ||
             drafts.ContainsKey(row.Id) || Outstanding.Count(op => op.Change.ItemId == row.Id) != 1)
             throw new ChangeRejected("CONFLICT");
         var draft = operation.Change with { RequestId = Guid.NewGuid(),

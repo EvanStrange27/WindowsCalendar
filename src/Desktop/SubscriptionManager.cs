@@ -318,7 +318,8 @@ internal sealed class SubscriptionManager : IDisposable
         ct.ThrowIfCancellationRequested();
         feed.Events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
             e.Title, e.Start, e.End, feed.Id, feed.Setting.Name + " · 订阅", e.AllDay, e.Calendar.DisplayColor,
-            Recurring: e.Recurring, SeriesId: e.SeriesId) { Holiday = e.Holiday }).ToArray();
+            Location: e.Location, Notes: e.Notes, Zone: e.SeriesZone, Recurring: e.Recurring, SeriesId: e.SeriesId)
+            { Holiday = e.Holiday, Options = e.Options }).ToArray();
         feed.Start = DateOnly.FromDateTime(start);
         feed.Until = DateOnly.FromDateTime(until);
         feed.Skipped = snapshot.UnsupportedCount;

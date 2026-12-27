@@ -28,7 +28,8 @@ internal sealed class EditorSession
     internal string[] Destinations(ItemChange item)
     {
         string origin = item.Data.SourceId;
-        if (!CanEdit(item) || item.ExpectedRevision == 0) return [origin];
+        if (!CanEdit(item) || item.ExpectedRevision == 0 ||
+            Queue.Item(item.ItemId)?.Value.Link?.Base.Recurring == true) return [origin];
         if (Local && item.Data.When != null) return WritableCalendars;
         return [origin, .. MoveTargets.GetValueOrDefault(origin) ?? []];
     }
@@ -86,7 +87,7 @@ internal sealed class EditorSession
         if (edit.ExpectedRevision == 0)
             return source.Kind == SourceKind.Outlook || WritableCalendars.Contains(source.Id);
         return Queue.Item(edit.ItemId) is
-            { Value.Deleted: false, Value.Link: { Base.Editable: true, Missing: false } } row &&
+            { Value.Deleted: false, Value.Link: { Base.CanEditHere: true, Missing: false } } row &&
             row.Value.Data.SourceId == source.Id;
     }
 
@@ -118,6 +119,7 @@ internal sealed class EditorSession
         else if (request.Command == ItemCommand.Duplicate && data.When is { } span &&
                  WritableCalendars.Contains(data.SourceId))
         {
+            if (data.Options is { } options) data = data with { Options = (options with { Repeat = null }).Compact() };
             if (!Local && !span.AllDay)
                 data = data with { When = new(span.Start.ToUniversalTime(), span.End.ToUniversalTime(), "UTC") };
             edit = new(Guid.NewGuid(), Guid.NewGuid(), 0, data);

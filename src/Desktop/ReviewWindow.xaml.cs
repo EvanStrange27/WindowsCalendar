@@ -62,7 +62,10 @@ internal partial class ReviewWindow : Window
                 : $"{w.Start:yyyy/M/d HH:mm} 至 {w.End:yyyy/M/d HH:mm}  {w.Zone}"
             : data.DueDate?.ToString("yyyy/M/d 截止") ?? "无截止日期";
         if (data.RemindAt != null) schedule += $"  {data.RemindAt:yyyy/M/d HH:mm} 提醒";
-        if (data.ReminderMinutes != null) schedule += $"  提前 {data.ReminderMinutes} 分钟提醒";
+        foreach (int minutes in data.Alarms()) schedule += $"  提前 {minutes} 分钟提醒";
+        if (data.Options?.Url is { } url) schedule += $"  {url}";
+        if (data.Options?.TravelMinutes is { } travel) schedule += $"  行程时间 {travel} 分钟";
+        if (data.Options?.Repeat is { } rule) schedule += $"  {rule}";
         return field switch
         {
             ChangeField.Priority => ReminderText.Priority(data.Priority),

@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.25 · 带提醒日程及单次重复编辑。** 在 `7eaf0a8` 后支持最多三条相对开始时间的显示提醒、地点、网址、行程时间和可核实系列的单次改期与取消。执行 `dotnet run --project tests/ICloud.Tests -c Debug --no-restore`、同命令换用 `tests/Core.Tests` 和 `tests/Desktop.Tests`，分别通过 487、128、755 项。原提醒锁定断言已按新规则改为验证保留。下一步统一新建、详情和空白处入口。未写入真实日程。
+
 **P6.25 · 跨账户移动日程。** 从 `988c11b` 继续。桌面可以在两份已连接的 iCloud 账户间移动普通日程，两边分别验证权限、版本和原件。`dotnet run --project tests/ICloud.Tests -c Debug --no-restore` 通过 472 项，`dotnet build src/Desktop -c Debug --no-restore` 零警告。模拟跨地区、同地区、拒绝、冲突和丢响应，未做真实写入。接下来处理提醒和重复日程。
 
 **P6.24 · 已原位更新至 [79d21fc](https://github.com/EvanStrange27/WindowsCalendar/commit/79d21fc42d514f18739aed68dfc8e9f99980562e) 本机预览。** 运行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，单轮验收通过。备份 12 个旧文件，安装后逐项核对全部 503 个文件并正常重启一次。已通过设置为匹配的旧版账户启用独立编辑凭据，复核两个账户的显示、周期读取、指定订阅的单独周期和原有自动化权限。手机已确认原生分区，样本已清理。详见[验收记录](acceptance.md)。正式版仍为 v0.1.3。未验证共享、购物清单与手机闹钟实际响铃。

@@ -83,7 +83,8 @@ public sealed class DemoWorkspace
             if (value.When is { } when)
                 events.Add(new(id, value.Title, when.Start, when.End, value.SourceId, SourceName(value.SourceId),
                     when.AllDay, Revision: revision, Location: value.Location, Notes: value.Notes,
-                    ReminderMinutes: value.ReminderMinutes, Zone: when.Zone));
+                    ReminderMinutes: value.ReminderMinutes, Zone: when.Zone, UnresolvedReminder: value.UnresolvedReminder)
+                    { Options = value.Options });
             else
                 tasks.Add(new(id, value.Title, value.DueDate, value.Completed, revision, SourceName(value.SourceId),
                     value.Notes, value.RemindAt, Priority: value.Priority, CreatedAt: row.Value.CreatedAt));

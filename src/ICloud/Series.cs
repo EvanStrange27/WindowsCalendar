@@ -6,7 +6,8 @@ namespace WindowsCalendar.ICloud;
 // RFC 4791 §9.6.5. Prefer server expansion. No occurrence is a writable resource.
 internal static partial class EventDocument
 {
-    private static List<List<Line>>? Components(string text, bool subscription = false)
+    private static List<List<Line>>? Components(string text, bool subscription = false,
+        Dictionary<List<Line>, List<DisplayAlarm>>? alarms = null)
     {
         var events = new List<List<Line>>();
         var stack = new Stack<string>();
@@ -28,6 +29,11 @@ internal static partial class EventDocument
                     events.Add([]);
                 }
                 else if (!IgnoredComponent(parent, type, subscription)) return null;
+                if (alarms != null && parent == "VEVENT" && type == "VALARM")
+                {
+                    if (!alarms.TryGetValue(events[^1], out var list)) alarms[events[^1]] = list = [];
+                    if (list.Count < 4) list.Add(new DisplayAlarm());
+                }
                 stack.Push(type);
             }
             else if (line.Name == "END")
@@ -39,6 +45,8 @@ internal static partial class EventDocument
                 if (line.Raw.Length != 0) return null;
             }
             else if (parent == "VEVENT") events[^1].Add(line);
+            else if (parent == "VALARM" && alarms != null && stack.Skip(1).FirstOrDefault() == "VEVENT")
+                alarms[events[^1]][^1].Add(line.Head.Split(';'), line.Value);
             else if (subscription && parent == "VCALENDAR" && line.Name == "METHOD" &&
                 line.Value.Equals("CANCEL", StringComparison.OrdinalIgnoreCase)) return null;
         }

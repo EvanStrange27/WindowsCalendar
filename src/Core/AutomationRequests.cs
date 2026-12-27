@@ -148,6 +148,7 @@ public sealed class AutomationRequests
     public bool CanModify(string id) =>
         Guid.TryParseExact(id, "N", out var key) && Queue.Item(key) is
             { Value.Deleted: false, Value.Link: { Missing: false, Base: { Editable: true, Recurring: false } } } row &&
+        (row.Value.Data.When == null || !row.Value.Data.UnresolvedReminder && row.Value.Data.ReminderMinutes == null) &&
         scope?.CanWrite(row.Value.Data.SourceId) == true && Queue.Source(row.Value.Data.SourceId) is { } source &&
         Queue.IsCurrent(source) && !Queue.Outstanding.Any(o => o.Change.ItemId == key);
 

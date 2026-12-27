@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.25 · 带提醒日程及单次重复编辑。</strong> 在 <code>7eaf0a8</code> 后支持最多三条相对开始时间的显示提醒、地点、网址、行程时间和可核实系列的单次改期与取消。执行 <code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code>、同命令换用 <code>tests/Core.Tests</code> 和 <code>tests/Desktop.Tests</code>，分别通过 487、128、755 项。原提醒锁定断言已按新规则改为验证保留。下一步统一新建、详情和空白处入口。未写入真实日程。</p>
 <p><strong>P6.25 · 跨账户移动日程。</strong> 从 <code>988c11b</code> 继续。桌面可以在两份已连接的 iCloud 账户间移动普通日程，两边分别验证权限、版本和原件。<code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code> 通过 472 项，<code>dotnet build src/Desktop -c Debug --no-restore</code> 零警告。模拟跨地区、同地区、拒绝、冲突和丢响应，未做真实写入。接下来处理提醒和重复日程。</p>
 <p><strong>P6.24 · 已原位更新至 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/79d21fc42d514f18739aed68dfc8e9f99980562e">79d21fc</a> 本机预览。</strong> 运行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，单轮验收通过。备份 12 个旧文件，安装后逐项核对全部 503 个文件并正常重启一次。已通过设置为匹配的旧版账户启用独立编辑凭据，复核两个账户的显示、周期读取、指定订阅的单独周期和原有自动化权限。手机已确认原生分区，样本已清理。详见<a href="#tests">验收记录</a>。正式版仍为 v0.1.3。未验证共享、购物清单与手机闹钟实际响铃。</p>
 <p><strong>P6.24 · 旧版提醒事项与连接页面。</strong> 在 <code>a5275e6</code> 后为旧版私人清单接入独立的 CalDAV 条件写入。用本机授权账户的临时记录核对新建、修改、过期版本拒绝、完成、恢复、删除与清理。修正旧版日期尾部累计分钟的解析。两种 iCloud 连接使用同一清单行和账户编号规则，移除连接相互独立。执行 <code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code>、<code>dotnet run --project tests/Desktop.Tests -c Debug --no-build</code> 与 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>，分别通过 448、755、18 项。另用 <code>--render-reminders</code> 检视窗口。本机复核结果见本轮预览记录。</p>
@@ -1294,8 +1295,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P3.3 · 手动接入日程编辑</h4>
 <p>日程内容默认只在内存中显示。勾选加密保存后才把所选日历的原件和版本交给本机队列。默认每两分钟读取一次，编辑期间暂停。撤销本次选择、离开连接、隐私或暂停会阻止继续操作，已加密的本机副本仍保留。</p>
 <p>新建时可从已读取的可写日历中选择，已有默认日历时先选中它，没有默认时等待用户选择。普通修改仍在原日历，移动可在桌面菜单选择目标，表单移动另行核对两个位置。发送前复核名称、权限和身份。桌面按本地时间显示，保留原日程的时区及未改动的秒值。全天最后一天的界面日期包含在内，提交时使用次日零点作为排他上界。确认窗口不默认同意写入。新增丢失回执后，重新读取时只有路径、UID 和字段同时吻合才能自动确认，不会因同名认领或再次发送。</p>
-<h4>P3.4 · 只读重复实例</h4>
-<p>对有唯一系列标识和强版本的重复资源，用 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-9.6.5">CalDAV expand</a> 在同一时间窗内请求服务端展开。按原资源路径与 RECURRENCE-ID 区分实例，首例无该属性时取起始值。只显示与时间窗相交的未取消实例。展开结果仅保留只读投影，不参与回写，不触发提醒或邀请。</p>
+<h4>P3.4 与 P6.25 · 重复实例和单次编辑</h4>
+<p>对有唯一系列标识和强版本的重复资源，用 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-9.6.5">CalDAV expand</a> 在同一时间窗内请求服务端展开。按原资源路径与 RECURRENCE-ID 区分实例，首例无该属性时取起始值。只显示与时间窗相交的未取消实例。展开结果本身只读。桌面单次编辑另需用原件证明规则、实例键、时间与标题一致。</p>
+<p>可验证的系列按 UID、强版本和原发生键再次读取。单次修改在原资源中写入或替换指定 RECURRENCE-ID 的例外，取消一次用 EXDATE，同时移除该次例外。保留原规则、时区组件和其他实例，不向展开行发 DELETE。写前回读并解析候选，按 If-Match 提交，写后再读。失权、邀请、歧义、无法验证的例外或规则继续保护。CLI 与 MCP 不能修改重复实例。</p>
 <p>每本日历一次最多处理 64 个系列，每批 8 个资源，每个系列最多 512 个实例，总上限 4096。若原资源版本变化、响应不完整或服务限流，停止本次读取。实机已验证一组固定间隔日程的显示结果，未单独确认服务器对展开请求的支持程度。</p>
 <h4>P6.13 · 服务器未展开时的本地计算</h4>
 <p>服务器返回有效实例时优先采用，支持 UTC、系统可识别的命名时区和全天日期。若展开请求返回 400、415 或 501，或服务器仍返回与原件一致的重复规则和时间字段，则在已核对路径、强 ETag 和系列 UID 的完整原件上计算。每组只采用一种结果。缺少响应、错版或标识冲突不能触发本地补算。</p>
@@ -1325,14 +1327,14 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P6.20 · 桌面移动</h4>
 <p>编辑器的原来源和移动目标分别保存。用户选择已核对的可写日历，可跨 iCloud 账户，原日历还需有移出权限。移动不改默认目标，不转交其他账户的凭据。确认移动原件时，其他字段修改留作草稿。目标身份核对成功后，原本机条目和草稿一起改绑，不合并同名条目。发送中断不会重发。CLI 和 MCP 普通更新不接受更换来源。</p>
 <ul>
-<li>iCloud 仅对普通、非邀请、无提醒的可编辑对象，核对 UID、强 ETag、内容与权限。按 <a href="https://www.rfc-editor.org/rfc/rfc4918.html#section-9.9">WebDAV MOVE</a> 指定唯一新路径、If-Match 和禁止覆盖，遵守 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2.1">CalDAV 的 UID 约束</a>。核对目标的原 UID、字段及旧位置消失后确认。</li>
+<li>iCloud 仅对非邀请、非重复的可编辑对象，核对 UID、强 ETag、内容与权限。按 <a href="https://www.rfc-editor.org/rfc/rfc4918.html#section-9.9">WebDAV MOVE</a> 指定唯一新路径、If-Match 和禁止覆盖，遵守 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2.1">CalDAV 的 UID 约束</a>。核对目标的原 UID、字段及旧位置消失后确认。</li>
 <li>跨账户移动时，两份登录分别重新发现各自的日历，不跨服发送凭据或移动命令。在目标账户用 If-None-Match 创建完整副本，读回原文和版本，重新核对原件，再次读取目标，再用原版本有条件删除原件。跨服无法保证原子性，结果不明时须检查两处。</li>
 <li>同一账户只有 405 或 501 明确不支持 MOVE 时，才用 If-None-Match 条件创建完整原件。核对新副本的原文、强版本及原日程最新版本，删除时同时提交原件的 If-Match 和副本的 WebDAV If 条件。内容不符、响应不明或失权时停止，可能同时留下两份。不得根据标题删除或自动补发。权限拒绝、412 和超时不进入备用流程。</li>
 <li>Outlook 只在原账户同一存储的两个个人任务目录之间调用 Move。核对原目录、目标目录、普通任务、变更键与已保存版本，按返回的条目标识在新位置读取并检查原位置移出。无法确认时保留待核对状态。</li>
 </ul>
-<h4>P3.5 · 提醒只读显示</h4>
-<p>对普通定时日程，仅读取一组可确认的 <code>VALARM</code> 显示提醒。其触发时间须相对开始时刻，精度为整分钟，范围为开始时至提前 40320 分钟。支持小时、分钟和能整除为分钟的秒数。不会取提醒文字当作日程备注，也不会在 Windows 生成通知。存在提醒时禁用日程编辑，保留原始内容。</p>
-<p>多重提醒、重复触发、绝对时间、全天、相对结束、重复实例以及无法识别的结构不能直接化成提前分钟数。此时提示在原日历核对。按周或自然日的时长可能跨越夏令时变化，也不直接换算。参见 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.3.6">RFC 5545 时长</a>、<a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.6.6">提醒组件</a> 和 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.6.3">触发器</a>。</p>
+<h4>P3.5 与 P6.25 · 日程的显示提醒</h4>
+<p>桌面支持一至三组可确认的 <code>VALARM</code> 显示提醒。其触发时间须相对开始时刻，精度为整分钟，范围为开始时至提前 40320 分钟。支持小时、分钟和能整除为分钟的秒数。不会取提醒文字当作日程备注，也不会在 Windows 生成通知。编辑正文不触碰嵌套提醒的文字和标识，明确改动提醒时保留未改各项。更换地点时清除旧的结构化坐标。自动化维持原权限范围。</p>
+<p>多重和全天提醒在桌面分行显示，v1 单提醒字段不返回推测值。重复触发、绝对时间、相对结束以及无法识别的结构不能直接化成提前分钟数。此时提示在原日历核对。按周或自然日的时长可能跨越夏令时变化，也不直接换算。参见 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.3.6">RFC 5545 时长</a>、<a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.6.6">提醒组件</a> 和 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.6.3">触发器</a>。</p>
 <h4>P4.3 账户审批时的版本核对</h4>
 <p>助手修改现有项目必须传回预览的原版本。手动或自动批准后只刷新目标来源。有效期、来源、访问范围或版本变化会中止。适配器在提交前再次核对版本和原字段，自动化操作禁止静默合并。iCloud 保持强 ETag 条件写入，Outlook 仍有最终读取与保存之间的竞争窗口。请求编号、状态和原件保存在当前用户的受保护存储中。已提交且结果不明的请求不得因重试或恢复连接重新发出。</p>
 <h4>P4.4 主动刷新</h4>
@@ -2236,6 +2238,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.25 · 带提醒日程及单次重复编辑</h4>
+<ul>
+<li><input checked="" disabled="" type="checkbox"> 用只读 CalDAV 快照复核，原先受提醒及结构化地点影响的普通日程、可验证的固定间隔实例均通过本机编辑资格检查。只统计类型，未保存账户或原件。</li>
+<li><input checked="" disabled="" type="checkbox"> 模拟普通提醒和多重提醒、内嵌备注与标识、清除提醒、编辑地点时移除旧坐标。模拟创建系列、原时区改期、再改同一次、删除例外、412、丢响应、禁止邀请和复杂规则。仅向系列原件提交有条件 PUT。</li>
+<li><input disabled="" type="checkbox"> 手机显示、真实系列写入和闹钟响铃仍待另行授权验证。</li>
+</ul>
 <h4>P6.25 · 跨账户移动日程</h4>
 <ul>
 <li><input checked="" disabled="" type="checkbox"> 两个隔离的 CalDAV 模拟端各用自己的连接。验证完整原件、首次写入条件、源版本、目标二次核对、原件消失及不重试。复制后任一侧有变化均停止移除原件。</li>

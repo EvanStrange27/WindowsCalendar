@@ -32,10 +32,10 @@ internal sealed partial class AccountWorkspace : IDisposable
     internal (bool Edit, bool Delete, bool Move) CalendarActions(string id)
     {
         if (selection == null || !Guid.TryParseExact(id, "N", out var key) ||
-            Queue.Item(key) is not { Value.Deleted: false, Value.Link: { Missing: false, Base.Editable: true } } row ||
+            Queue.Item(key) is not { Value.Deleted: false, Value.Link: { Missing: false, Base.CanEditHere: true } } row ||
             Queue.Outstanding.Any(o => o.Change.ItemId == key) || Queue.Drafts.Any(d => d.ItemId == key)) return default;
         var calendar = selection.Visible.Single(c => visible[c.Id].Id == row.Value.Data.SourceId);
-        return (calendar.CanWrite, calendar.CanDelete, selection.Visible.Any(calendar.CanMoveTo));
+        return (calendar.CanWrite, calendar.CanDelete, !row.Value.Link.Base.Recurring && selection.Visible.Any(calendar.CanMoveTo));
     }
 
     internal HashSet<string> TaskToggleTargets()
