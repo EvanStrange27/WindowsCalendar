@@ -4,7 +4,9 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**v0.1.4 · 正式版准备。** 接续 `4d90708`，汇总 P6.23 至 P6.29。用 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote` 和 GitHub Releases API 核对工作分支领先 main 38 个提交，远端没有同名版本。核对发布公钥、源码范围并更新版本与说明，运行 `node scripts/Build-Docs.cjs`。按本次要求跳过测试。下一步快进 main，创建带注释的标签，在 Windows 本机构建、签署清单并上传五件资产。
+**[v0.1.4 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.4)**　发布时的 main 和标签均指向 [fb3b027](https://github.com/EvanStrange27/WindowsCalendar/commit/fb3b027114df1e3a8bfe0a84ad37d0e9dbafc374)，汇总 P6.23 至 P6.29。核对 `git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote` 和发布公钥后，执行 `git merge --ff-only codex/p0-desktop`、`git push origin main`、`git tag -a v0.1.4`。打包中共享工作区切换了分支，脚本在签名前停止。用 `git worktree add` 隔离 main，遇到运行时资源路径过长，以 `git worktree move` 缩短目录后执行 `pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName`。仅推送该标签，使用 GitHub API 上传草稿并核对五件资产，再原样发布。匿名 Latest、提交、文件名、大小、摘要及下载地址已核对。
+
+按本次要求免测，未下载、运行或安装正式包。已保留本机构建产物、原预览及并行工作的分支。用 `node scripts/Build-Docs.cjs` 更新离线阅读版。上次本机预览实测见下方 P6.29，后续有更高版本时再核对正式版应用内升级。
 
 **P6.29 · 已原位更新并验证桌面冷启动。** 程序提交 [4474734](https://github.com/EvanStrange27/WindowsCalendar/commit/447473411660f184c1786f64f497fd429494c59a)。从干净分支执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，全部通过。用 `Get-FileHash` 和 ZIP 清单逐件核对两版各 507 件，检查编辑窗口、待处理操作和占用，备份 9 件并从设置正常退出。原位更换 9 件，复核安装及 `--check-installation`。从开发环境以 `--restart --settings` 启动，确认首进程交给资源管理器。再次核对两份本机备份，原重定向目录的 18 件文件完整移入本机备份区。
 
