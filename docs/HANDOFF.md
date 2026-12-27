@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.25 · 空白区域按实际日期新建日程。** 接续 `19296c1`。按月格、摘要实际标题、滚动日程列表和时间线绘图区解析鼠标日期。时间线额外记录 15 分钟粒度的起点。已分离窗口拖动阈值与双击入口。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 780 项。下一步扩展用户补充的复杂重复条件，接入日程表单与三个完整窗口，未执行真实写入。
+
 **P6.25 · 待办行、手动排序与统一菜单。** 接续 `7fb78dd`。组件在一级菜单切换中、大和列表，支持选择、展开备注、横向工具栏、清单与空分区操作。手动排序预览插入位置，按可见分组持久化。本机菜单与托盘共用一套模板。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 773 项，追加 `--no-build -- --render-reminders` 核看隔离图，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 20 项。未写真实账户。下一步按各日历视图解析日期，补完整窗口与预览机交互验证。
 
 **P6.25 · 账户级清单接入和列表操作。** 接续 `884fedb`。新增账户默认接入个人清单，自动跟进新增清单，保留旧隐藏选择和独立的助手权限。新版私人清单增加创建、改名、建空分区与有条件删除。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 765 项，`dotnet run --project tests/ICloud.Tests -c Debug --no-restore` 通过 491 项，隔离环境 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 19 项。通过经授权的 SSH 读取了三款 Mac 应用的窗口结构和控件尺寸。暂未向真实账户写入。下一步接入菜单、待办行和完整窗口。

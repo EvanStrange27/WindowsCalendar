@@ -302,6 +302,7 @@ public sealed partial class CalendarCard
     private Canvas Plot(DateTime date, List<Entry> entries, int start, int end, bool current, double gutter = 0)
     {
         var canvas = new Canvas { ClipToBounds = true, Background = Brushes.Transparent };
+        plots.Add((canvas, date.Date, start, end));
         canvas.SizeChanged += (_, _) => DrawTimeline(canvas, date, entries, start, end, current, gutter);
         return canvas;
     }

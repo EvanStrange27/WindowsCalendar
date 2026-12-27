@@ -611,6 +611,7 @@ public sealed partial class CalendarCard
                 var label = Text("明天", 12.5, muted, FontWeights.SemiBold);
                 label.Height = 15.2;
                 label.Margin = new Thickness(0, 0, 0, 3);
+                dayHeadings.Add((label, tomorrowDay));
                 list.Children.Add(label);
                 budget -= label.Height + label.Margin.Bottom;
                 var tomorrowUnits = BuildDisplayUnits(tomorrowItems, collapseAllDayThreshold: 2);
@@ -700,6 +701,7 @@ public sealed partial class CalendarCard
                         {
                             var collapseLabel = Text(DayName(day), 13, muted, FontWeights.SemiBold);
                             collapseLabel.Margin = new Thickness(0, labelTop, 0, 3);
+                            dayHeadings.Add((collapseLabel, day));
                             right.Children.Add(collapseLabel);
                             right.Children.Add(MoreIndicator(group, day));
                         }
@@ -708,6 +710,7 @@ public sealed partial class CalendarCard
 
                     var label = Text(DayName(day), 13, muted, FontWeights.SemiBold);
                     label.Margin = new Thickness(0, labelTop, 0, 3);
+                    dayHeadings.Add((label, day));
                     right.Children.Add(label);
                     budget -= labelHeight;
                     firstFuture = false;
@@ -725,6 +728,8 @@ public sealed partial class CalendarCard
                 }
             }
 
+            rightSummary = right;
+            rightStartsToday = todayShownLeft < todayUnits.Count;
             Grid.SetColumn(right, 1);
             columns.Children.Add(right);
         }
@@ -844,6 +849,7 @@ public sealed partial class CalendarCard
                     {
                         var summaryCap = Caption(DayName(day), Dates.LunarDate(day), AgendaCaptionSize, false, AgendaCaptionHeight);
                         summaryCap.Margin = new Thickness(0, sectionGap, 0, 4.5);
+                        dayHeadings.Add((summaryCap, day));
                         firstPage.Children.Add(summaryCap);
                         firstPage.Children.Add(MoreIndicator(items, day, agenda: true));
                     }
@@ -855,6 +861,7 @@ public sealed partial class CalendarCard
             {
                 var caption = Caption(today ? day.ToString("M月d日 dddd", Dates.Chinese) : DayName(day), Dates.LunarDate(day), AgendaCaptionSize, today, AgendaCaptionHeight);
                 caption.Margin = new Thickness(0, groups > 0 ? sectionGap : 0, 0, 4.5);
+                dayHeadings.Add((caption, day));
                 firstPage.Children.Add(caption);
                 used += gapH + captionHeight;
 
@@ -898,6 +905,7 @@ public sealed partial class CalendarCard
                 // Subsequent pages inside the ScrollViewer render full groups
                 var caption = Caption(DayName(day), Dates.LunarDate(day), AgendaCaptionSize, false, AgendaCaptionHeight);
                 caption.Margin = new Thickness(0, sectionGap, 0, 4.5);
+                dayHeadings.Add((caption, day));
                 scroll.Children.Add(caption);
                 foreach (var unit in units)
                     scroll.Children.Add(RenderListUnit(day, unit, showLocation: true));

@@ -24,6 +24,7 @@ internal static class WidgetChecks
     internal static void Run(Action<bool, string> check, string? path = null)
     {
         DateOutlines(check);
+        DayTargets(check);
         DateColumn(check, new DateTime(2026, 12, 27), "冬月十九", true);
         DateColumn(check, new DateTime(2025, 8, 12), "闰六月十九", true);
         DateColumn(check, new DateTime(2026, 12, 28), "星期一", false);
@@ -166,6 +167,46 @@ internal static class WidgetChecks
                 local.Bounds == face.GetGlyphOutline(face.CharacterToGlyphMap[digit], 100, 100).Bounds &&
                 local.Bounds != stroke.Bounds;
         }), "A local typeface supplies the date outlines while the built-in strokes remain available");
+    }
+
+    private static void DayTargets(Action<bool, string> check)
+    {
+        var now = new DateTime(2031, 1, 30, 8, 0, 0);
+        var source = new Source("test", "Example", "#3766CC");
+        CalendarCard Make(Variant variant, params Entry[] entries)
+        {
+            var card = new CalendarCard(variant, now, now, entries, _ => { }, _ => { }, _ => { }, () => { });
+            var size = CalendarCard.Sizes[(int)variant];
+            card.Root.Measure(size);
+            card.Root.Arrange(new Rect(size));
+            card.Root.UpdateLayout();
+            return card;
+        }
+        var month = Make(Variant.Month);
+        var dates = Children(month.Root).OfType<Button>().Where(b => b.Tag is DateTime).ToArray();
+        check(dates.Length == 31 && dates.All(b =>
+            month.Hit(b.TranslatePoint(new(b.ActualWidth / 2, b.ActualHeight / 2), month.Root)).Day == (DateTime)b.Tag),
+            "Month menu uses every actual day cell through the last week");
+        var upcoming = new Entry("Next", now.AddDays(1), now.AddDays(1).AddHours(1), false, source);
+        var weekend = upcoming with { Start = now.AddDays(3), End = now.AddDays(3).AddHours(1) };
+        var summary = Make(Variant.Summary, upcoming, weekend);
+        check(summary.Hit(new(88, 161)).Day == now.Date && summary.Hit(new(286, 22)).Day == now.Date.AddDays(1) &&
+            summary.Hit(new(286, 156)).Day == now.Date.AddDays(3), "Both actual future sections and today in a wide summary");
+        var busy = Make(Variant.Summary, Enumerable.Range(0, 9).Select(i =>
+            new Entry("Spill", now.AddHours(i), now.AddHours(i + 1), false, source)).ToArray());
+        check(busy.Hit(new(310, 35)).Day == now.Date, "Spill from today retains its date on the right");
+        var compact = Make(Variant.Compact, upcoming);
+        check(compact.Hit(new(60, 22)).Day == now.Date && compact.Hit(new(60, 145)).Day == now.Date.AddDays(1),
+            "Compact tomorrow preview below today's heading");
+        var timeline = Make(Variant.Week, upcoming);
+        check(timeline.Hit(new(101, 132)).Day == now.Date && timeline.Hit(new(775, 132)).Day == now.Date.AddDays(3) &&
+            timeline.Hit(new(775, 132)).Clock is { } clock && clock.Minute % 15 == 0, "Future column and clock interval");
+        var extended = Make(Variant.Week, new Entry("Long", now, now.AddHours(12), false, source));
+        check(extended.Hit(new(300, 132)).Day == now.Date && extended.Hit(new(783, 132)).Day == now.Date.AddDays(2),
+            "Timeline continuation of today does not advance the day");
+        var agenda = Make(Variant.Agenda, upcoming, weekend);
+        check(agenda.Hit(new(230, 24)).Day == now.Date && agenda.Hit(new(230, 371)).Day == now.Date.AddDays(3),
+            "Agenda blank space follows the last visible group");
     }
 
     private static void DateColumn(Action<bool, string> check, DateTime date, string expected, bool lunar, bool wide = false)

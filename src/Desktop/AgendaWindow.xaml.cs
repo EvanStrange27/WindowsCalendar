@@ -13,7 +13,7 @@ namespace WindowsCalendar.Desktop;
 internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bool NewTask = false,
     bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false,
     ItemCommand Command = ItemCommand.Details, DateOnly? Due = null, bool PickDate = false,
-    TaskPriority? Priority = null, string? Destination = null)
+    TaskPriority? Priority = null, string? Destination = null, TimeOnly? Clock = null)
 {
     internal bool Direct => Id != null && (Command != ItemCommand.Details || Completed != null);
 }

@@ -6,7 +6,7 @@ using WindowsCalendar.Desktop.Widgets;
 
 namespace WindowsCalendar.Desktop;
 
-internal sealed class PanelWindow : Window
+internal sealed partial class PanelWindow : Window
 {
     private readonly CalendarBook book;
     private readonly PanelState state;
@@ -64,7 +64,11 @@ internal sealed class PanelWindow : Window
             e.Handled = true;
             menu();
         };
-        MouseLeftButtonDown += DragPanel;
+        MouseLeftButtonDown += BeginPanelDrag;
+        MouseMove += DragPanel;
+        PreviewMouseLeftButtonUp += (_, _) => dragFrom = null;
+        BindFullWindow(tasks, FullApp.Reminders);
+        Closed += (_, _) => singleClick.Stop();
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
             if (new WindowInteropHelper(this).Handle != 0) state.Position(this);
@@ -85,9 +89,19 @@ internal sealed class PanelWindow : Window
             Connect?.Invoke(kind);
     }
 
-    private void DragPanel(object sender, MouseButtonEventArgs e)
+    private Point? dragFrom;
+    private void BeginPanelDrag(object sender, MouseButtonEventArgs e)
     {
-        if (state.Locked || e.LeftButton != MouseButtonState.Pressed) return;
+        dragFrom = state.Locked || e.ClickCount != 1 || Interactive(e.OriginalSource, this) ? null : e.GetPosition(this);
+    }
+
+    private void DragPanel(object sender, MouseEventArgs e)
+    {
+        if (dragFrom is not { } start || state.Locked || e.LeftButton != MouseButtonState.Pressed || Mouse.Captured != null) return;
+        var movement = e.GetPosition(this) - start;
+        if (Math.Abs(movement.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(movement.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        dragFrom = null;
         Dragging = true;
         try { DragMove(); }
         finally { Dragging = false; }
@@ -158,7 +172,11 @@ internal sealed class PanelWindow : Window
             var connect = !book.Demo && !state.Privacy && !state.Paused && book.EventsReadAt == null &&
                 variant is Variant.Summary or Variant.Agenda or Variant.ShortTimeline or Variant.Week;
             var widget = new CalendarCard(variant, month, rendered, entries,
-                day => DayDetails(day, entries), item =>
+                day =>
+                {
+                    if (variant == Variant.Month && FullRequested != null) DeferDay(day, entries);
+                    else DayDetails(day, entries);
+                }, item =>
                 {
                     if (CanBrowseCalendar && !IsSubscription(item)) Edit?.Invoke(new(Id: item.Id));
                     else DayDetails(item.Start.Date, [item]);
@@ -185,6 +203,8 @@ internal sealed class PanelWindow : Window
             var size = CalendarCard.Sizes[(int)variant];
             widget.Root.Width = size.Width;
             widget.Root.Height = size.Height;
+            BindDayMenu(widget);
+            if (variant == Variant.Month) BindFullWindow(widget.Root, FullApp.Calendar, widget);
             Place(widget.Root, x, y);
         }
         switch (state.Layout)

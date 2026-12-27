@@ -118,6 +118,7 @@ public sealed partial class CalendarCard
         Action<Button, Entry>? entryMenu = null)
     {
         this.now = now;
+        shownMonth = new DateTime(month.Year, month.Month, 1);
         this.emptyDay = emptyDay;
         this.entries = entries;
         this.openDay = openDay;
@@ -382,6 +383,7 @@ public sealed partial class CalendarCard
             VerticalAlignment = VerticalAlignment.Stretch
         };
 
+        monthCells = grid;
         for (int i = 0; i < weeks * 7; i++)
         {
             var date = firstCell.AddDays(i);
@@ -473,6 +475,7 @@ public sealed partial class CalendarCard
             string dayType = mark == null ? "" : symbol == "休" ? " · 休息日" : " · 补班日";
             var button = Tap(cell, date.ToString("M月d日") + lunarSuffix + dayType +
                 (calendars.Count > 0 ? " · " + names : ""), () => openDay(date), radius: 5);
+            button.Tag = date;
             button.Opacity = date.Month == month.Month ? 1 : 0.36;
             grid.Children.Add(button);
         }
