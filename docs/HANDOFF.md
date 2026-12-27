@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.23 · 分地区保存连接。** 从 `abac2fd` 继续，加入设置入口、登录与验证码、逐区导入与忘记、清单选择、三分钟刷新、暂停和隐私清理。只有主程序持有账户状态，按清单另授自动化只读权。执行 `dotnet build src/Desktop --no-restore -c Debug`、`dotnet run --project tests/Desktop.Tests --no-restore -c Debug`，通过 654 项隔离桌面检查。接下来对接提醒事项专用菜单和详情，完成预览更新后在实际桌面导入两份本机登录。
+
 **P6.23 · PyiCloud 连接与读写。** 从 `e711430` 继续。执行 `pwsh -NoProfile -File src/ICloud/Reminders/Install.ps1` 安装独立运行时，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 13 项离线检查通过，`dotnet build src/ICloud -c Debug --no-restore` 通过。本地隔离 .NET 宿主从两个地区原加密会话导入并各启新进程读回，真实 CloudKit 临时记录验证和清理见[验收](acceptance.md)。已更新预览文件清单、源码归档白名单与许可。下一步是主程序加密持久化、任务入口和预览原位更新。
 
 **P6.23 · 四个待办筛选。** 从 `3e68ed8` 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、`dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false`、核心、Outlook、桌面检查和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 均通过。新源接入、预览打包和本机重启待后续一起完成。

@@ -37,6 +37,7 @@ internal sealed partial class App : Application
     private readonly AccountConnections? connections;
     private readonly SubscriptionManager? subscriptions;
     private SubscriptionsWindow? subscriptionWindow;
+    private ReminderAccountsWindow? reminderAccounts;
     private bool exiting;
     private bool restarting;
 
@@ -99,6 +100,7 @@ internal sealed partial class App : Application
             connections = new AccountConnections(saved, CreateICloud, CreateOutlook, UpdateConnectionHint);
             subscriptions = new SubscriptionManager(saved, book);
             subscriptions.Changed += RefreshAccount;
+            accounts.Reminders!.Changed += RefreshAccount;
         }
         accounts?.EnableRefresh(UseAccount);
         service = new ReadService(book, scope: accounts?.Access);
@@ -198,7 +200,7 @@ internal sealed partial class App : Application
             agenda?.FlushChanges();
             accountEditor?.FlushChanges();
             SetPermission(false);
-            connections?.SetActive(false);
+            SetConnectionsActive();
             Save();
         };
         var server = new PipeHost(book.Demo, (request, token) =>
@@ -406,9 +408,27 @@ internal sealed partial class App : Application
     private void SetConnectionsActive()
     {
         var active = AccountActive();
-        if (!active) subscriptionWindow?.Close();
+        if (!active)
+        {
+            subscriptionWindow?.Close();
+            reminderAccounts?.Close();
+        }
+        if (accounts?.Reminders is { } reminders) _ = reminders.SetActiveAsync(active);
         connections?.SetActive(active);
         if (subscriptions != null) _ = subscriptions.SetActiveAsync(active);
+    }
+
+    private void OpenReminderAccounts()
+    {
+        if (!AccountActive() || accounts?.Reminders == null) return;
+        if (reminderAccounts == null)
+        {
+            reminderAccounts = new ReminderAccountsWindow(accounts.Reminders) { Owner = settings };
+            reminderAccounts.Closed += (_, _) => reminderAccounts = null;
+        }
+        reminderAccounts.Show();
+        reminderAccounts.WindowState = WindowState.Normal;
+        reminderAccounts.Activate();
     }
 
     private void OpenSubscriptions()
@@ -514,6 +534,7 @@ internal sealed partial class App : Application
             settings.Closed += (_, _) => settings = null;
             settings.OutlookRequested += OpenOutlook;
             settings.ICloudRequested += OpenICloud;
+            settings.RemindersButton.Click += (_, _) => OpenReminderAccounts();
             settings.SubscriptionsButton.Click += (_, _) => OpenSubscriptions();
             settings.EditorRequested += () => OpenAgenda(new());
             settings.Automation.Click += (_, _) => OpenAccess();
@@ -547,7 +568,7 @@ internal sealed partial class App : Application
             else { agenda.Show(); agenda.Activate(); }
             return;
         }
-        if (sendingQuick)
+        if (sendingQuick || accounts?.Reminders?.Writing == true)
         {
             MessageBox.Show("正在保存桌面操作，请稍后再退出。", "WindowsCalendar");
             return;
@@ -556,7 +577,7 @@ internal sealed partial class App : Application
         exiting = true;
         interaction.Cancel();
         SetPermission(false);
-        connections?.SetActive(false);
+        SetConnectionsActive();
         restarting = restart;
         Shutdown();
     }

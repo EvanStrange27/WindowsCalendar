@@ -11,6 +11,12 @@ internal sealed record SavedICloud(string Account, string Password, bool Mainlan
     public override string ToString() => nameof(SavedICloud);
 }
 
+internal sealed record SavedReminders(string Region, string Account, string Session, string[] Visible,
+    bool Refresh, Dictionary<string, string> Sections)
+{
+    public override string ToString() => nameof(SavedReminders);
+}
+
 internal sealed record SavedOutlook(string Identity, bool Track, string[]? Additional = null,
     string? DefaultIdentity = null)
 {
@@ -42,6 +48,18 @@ internal sealed class SavedConnections(string directory)
     internal void SaveOrder(string[] ids) => Save(ordering, ids);
     private readonly string subscriptions = Path.Combine(directory, "subscriptions.secrets.dpapi");
     private const int MaxBytes = 1024 * 1024;
+
+    private string ReminderPath(string region) => region is "CN" or "US"
+        ? Path.Combine(directory, $"reminders-{region}.secrets.dpapi") : throw new ArgumentException(nameof(region));
+    internal bool HasReminders(string region) => File.Exists(ReminderPath(region));
+    internal SavedReminders? LoadReminders(string region)
+    {
+        var value = Load<SavedReminders>(ReminderPath(region));
+        if (value != null && value.Region != region) throw new InvalidDataException();
+        return value;
+    }
+    internal void SaveReminders(SavedReminders value) => Save(ReminderPath(value.Region), value);
+    internal void ForgetReminders(string region) => Forget(ReminderPath(region));
 
     internal bool HasICloud => File.Exists(cloud);
     internal bool HasOutlook => File.Exists(outlook);
@@ -82,6 +100,11 @@ internal sealed class SavedConnections(string directory)
             (!rule.AutoApproveDeletes || rule.Sources.Any(s => s.Delete)) &&
             rule.Sources.DistinctBy(s => s.Id).Count() == rule.Sources.Length &&
             rule.Sources.Where(s => s.Kind == SourceKind.Outlook).GroupBy(s => s.Name).All(g => g.Count() == 1)) return;
+        if (value is SavedReminders { Region: "CN" or "US", Session.Length: > 0 and < 800000,
+                Visible: not null, Sections: not null } r && Guid.TryParseExact(r.Account, "N", out _) &&
+            r.Visible.All(id => Guid.TryParseExact(id, "N", out _)) && r.Visible.Distinct().Count() == r.Visible.Length &&
+            r.Sections.All(p => Guid.TryParseExact(p.Key, "N", out _) &&
+                !string.IsNullOrWhiteSpace(p.Value) && p.Value.Length <= 64 && !p.Value.Any(char.IsControl))) return;
         if (value is SavedOutlook o)
         {
             string[] ids = [o.Identity, .. o.Additional ?? []];

@@ -163,6 +163,7 @@ internal static class Program
         WidgetChecks.Run(Check);
         PlacementChecks.Run(Check);
         AccountWorkspaceChecks.Run(Check);
+        ReminderChecks.Run(Check);
         Console.WriteLine($"Passed {checks} isolated WPF checks");
     }
 }

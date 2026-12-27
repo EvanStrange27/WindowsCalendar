@@ -1,0 +1,78 @@
+<Window x:Class="WindowsCalendar.Desktop.ReminderAccountsWindow" x:ClassModifier="internal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="WindowsCalendar · iCloud 提醒事项" Width="470" SizeToContent="Height" ResizeMode="CanMinimize"
+    WindowStartupLocation="CenterScreen" Background="#F2F2F7" FontFamily="{DynamicResource CalendarTextFont}" FontSize="14">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="EditingControls.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+      <Style TargetType="Button" BasedOn="{StaticResource DialogButton}">
+        <Setter Property="Padding" Value="13,7"/>
+      </Style>
+      <Style x:Key="Hint" TargetType="TextBlock">
+        <Setter Property="TextWrapping" Value="Wrap"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="#62626A"/>
+        <Setter Property="LineHeight" Value="20"/>
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="22,19,22,21">
+      <TextBlock Text="iCloud 提醒事项" FontWeight="SemiBold" FontSize="22"/>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,5,0,14" Text="两个地区可同时连接。选中的个人清单会出现在「待办」中。需要与助手共享时，请单独设置自动化权限。"/>
+      <Border Background="White" CornerRadius="13" Padding="15,12">
+        <StackPanel>
+          <DockPanel>
+            <TextBlock VerticalAlignment="Center" Text="账户地区"/>
+            <ComboBox x:Name="Region" HorizontalAlignment="Right" Width="185" SelectedIndex="0" AutomationProperties.Name="账户地区">
+              <ComboBoxItem Content="中国大陆"/>
+              <ComboBoxItem Content="美国"/>
+            </ComboBox>
+          </DockPanel>
+          <TextBlock x:Name="Summary" Margin="0,12,0,0" TextWrapping="Wrap" LineHeight="22"/>
+          <ProgressBar x:Name="Working" Height="3" Margin="0,8,0,0" IsIndeterminate="True" Visibility="Collapsed"/>
+          <TextBlock x:Name="Problem" Foreground="#BB2630" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+          <StackPanel x:Name="Selection" Visibility="Collapsed">
+            <Separator Margin="0,9,0,8" Background="#E4E4E8"/>
+            <TextBlock Text="显示的清单" FontWeight="SemiBold"/>
+            <StackPanel x:Name="Lists" Margin="0,3,0,10"/>
+            <CheckBox x:Name="AutoRefresh" Content="每 3 分钟自动刷新" Margin="0,2,0,10"/>
+            <Button x:Name="Apply" HorizontalAlignment="Left" Content="应用选择"/>
+          </StackPanel>
+          <DockPanel x:Name="SavedButtons" Margin="0,10,0,0">
+            <Button x:Name="Reload" Content="重新读取"/>
+            <Button x:Name="Forget" Content="忘记此连接…" Foreground="#C32932" HorizontalAlignment="Right"/>
+          </DockPanel>
+        </StackPanel>
+      </Border>
+      <Border Background="White" CornerRadius="13" Padding="15,13" Margin="0,12,0,0">
+        <StackPanel>
+          <StackPanel x:Name="Installation" Visibility="Collapsed">
+            <TextBlock Text="安装可选组件" FontWeight="SemiBold"/>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,10" Text="准备 64 位 Python 3.12，在 PowerShell 7.5 运行以下命令。依赖安装在当前 Windows 用户的独立环境。"/>
+            <TextBox x:Name="InstallCommand" IsReadOnly="True" Padding="6" TextWrapping="Wrap"/>
+            <Button x:Name="Detect" Content="重新检测" Margin="0,8,0,0" HorizontalAlignment="Left"/>
+          </StackPanel>
+          <StackPanel x:Name="SignIn">
+            <Button x:Name="Adopt" Content="导入本机登录" HorizontalAlignment="Left" Margin="0,0,0,5"/>
+            <TextBlock x:Name="ImportNote" Style="{StaticResource Hint}" Text="使用本机验证工具已保存的加密会话，保留原登录。"/>
+            <Expander x:Name="Credentials" Header="使用 Apple 账户登录" Margin="0,10,0,0">
+              <StackPanel>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,5" Text="使用 Apple 账户密码。日历的 App 专用密码仅用于日历。"/>
+                <TextBlock Text="电子邮件或电话号码"/>
+                <TextBox x:Name="LoginName" Padding="7" Margin="0,4,0,8" MaxLength="256" AutomationProperties.Name="Apple 账户"/>
+                <TextBlock Text="密码"/>
+                <PasswordBox x:Name="Secret" Padding="7" Margin="0,4,0,10" MaxLength="256" AutomationProperties.Name="Apple 账户密码"/>
+                <Button x:Name="Connect" Content="登录并验证" HorizontalAlignment="Left"/>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="登录会话由当前 Windows 用户加密保存。登录信息直接交给本机 PyiCloud 组件，密码不会保存。新版个人清单支持编辑普通提醒事项，旧版只读。"/>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

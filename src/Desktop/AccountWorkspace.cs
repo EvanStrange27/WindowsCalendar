@@ -1,5 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
+using WindowsCalendar.ICloud.Reminders;
 using WindowsCalendar.OutlookTasks;
 using WindowsCalendar.Storage;
 
@@ -19,6 +20,7 @@ internal sealed partial class AccountWorkspace : IDisposable
     internal SourceBinding? TaskSource { get; private set; }
     internal string? CloudHint { get; set; }
     internal string? OutlookHint { get; set; }
+    internal ReminderManager? Reminders { get; }
     internal AccountPermissions Permissions { get; }
     internal AccountScope Access => Permissions.Scope;
     internal bool CanOpenTasks => taskSources.Count > 0 && taskSources.Values.All(Queue.IsCurrent);
@@ -45,12 +47,14 @@ internal sealed partial class AccountWorkspace : IDisposable
             !blocked.Contains(row.Id)).Select(row => row.Id.ToString("N")).ToHashSet();
     }
 
-    internal AccountWorkspace(CalendarBook book, Func<WorkspaceStore> open, SavedConnections? saved = null)
+    internal AccountWorkspace(CalendarBook book, Func<WorkspaceStore> open, SavedConnections? saved = null,
+        IRemindersClient? reminderClient = null)
     {
         if (book.Demo) throw new InvalidOperationException();
         this.book = book;
         this.open = open;
         Permissions = new AccountPermissions(new AccountScope(AccessSources), saved);
+        if (saved != null) Reminders = new ReminderManager(book, saved, Permissions, reminderClient ?? new PyiCloudClient());
     }
 
     // A conditional write verifies one item. Only a complete source refresh moves LastFullRead.
@@ -65,8 +69,8 @@ internal sealed partial class AccountWorkspace : IDisposable
 
     private IReadOnlyList<AccessSource> AccessSources()
     {
-        if (queue == null) return [];
-        var choices = new List<AccessSource>();
+        var choices = Reminders?.AccessSources().ToList() ?? [];
+        if (queue == null) return choices;
         void Add(SourceBinding source, bool standard, bool canWrite, bool supportsDelete, string? label = null)
         {
             if (!Queue.IsCurrent(source)) return;
@@ -97,7 +101,9 @@ internal sealed partial class AccountWorkspace : IDisposable
     internal delegate Task UseSource(AccessSource source, Func<EditorSession, CancellationToken, Task> action);
 
     internal void EnableRefresh(UseSource use) => Access.EnableRefresh((source, ct) =>
-        use(source, async (session, lifetime) =>
+        source.Kind == SourceKind.Reminders
+            ? Reminders?.RefreshSourceAsync(source, ct) ?? throw new ChangeRejected("FORBIDDEN")
+            : use(source, async (session, lifetime) =>
         {
             if (!session.Visible(source.Id)) throw new ChangeRejected("FORBIDDEN");
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime);
@@ -280,6 +286,7 @@ internal sealed partial class AccountWorkspace : IDisposable
 
     public void Dispose()
     {
+        Reminders?.Dispose();
         Access.Revoke();
         database?.Dispose();
     }

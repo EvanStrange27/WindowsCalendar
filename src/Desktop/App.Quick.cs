@@ -38,7 +38,7 @@ internal sealed partial class App
                 }
                 else if (AccountActive() && accountEditor == null && accounts != null)
                 {
-                    if (connections?.Outlook is { } tasks && book.Tasks.Any(t => t.Id == request.Id))
+                    if (connections?.Outlook is { } tasks && book.Tasks.Any(t => !t.IsReminder && t.Id == request.Id))
                         await tasks.UseVerified((reader, lists, ct) => RunQuick(accounts.OutlookEditor(reader,
                             lists, AccountActive, RefreshAccount), request, token, ct));
                     else if (connections?.Cloud is { } calendar && book.Events.Any(e => e.Id == request.Id))

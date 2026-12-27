@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.23 · 分地区保存连接。</strong> 从 <code>abac2fd</code> 继续，加入设置入口、登录与验证码、逐区导入与忘记、清单选择、三分钟刷新、暂停和隐私清理。只有主程序持有账户状态，按清单另授自动化只读权。执行 <code>dotnet build src/Desktop --no-restore -c Debug</code>、<code>dotnet run --project tests/Desktop.Tests --no-restore -c Debug</code>，通过 654 项隔离桌面检查。接下来对接提醒事项专用菜单和详情，完成预览更新后在实际桌面导入两份本机登录。</p>
 <p><strong>P6.23 · PyiCloud 连接与读写。</strong> 从 <code>e711430</code> 继续。执行 <code>pwsh -NoProfile -File src/ICloud/Reminders/Install.ps1</code> 安装独立运行时，<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 13 项离线检查通过，<code>dotnet build src/ICloud -c Debug --no-restore</code> 通过。本地隔离 .NET 宿主从两个地区原加密会话导入并各启新进程读回，真实 CloudKit 临时记录验证和清理见<a href="#tests">验收</a>。已更新预览文件清单、源码归档白名单与许可。下一步是主程序加密持久化、任务入口和预览原位更新。</p>
 <p><strong>P6.23 · 四个待办筛选。</strong> 从 <code>3e68ed8</code> 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、<code>dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false</code>、核心、Outlook、桌面检查和 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 均通过。新源接入、预览打包和本机重启待后续一起完成。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.3">v0.1.3 已正式发布</a></strong>　标签与发布时的 main 指向 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/c7b6b775003c5b799031c28eafa596a9da3fe2c9">c7b6b77</a>。累计 P6.19 至 P6.22，新增订阅的代理选项在链接输入区下方。工作区核对后将 main 快进，执行 <code>git tag -a v0.1.3</code>、<code>pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName</code> 及单标签推送。GitHub API 上传草稿后核对五件回执及 SHA-256，原样公开。匿名 Latest 已指向该版本。按要求免测，未下载或运行候选验收。已切回工作分支继续开发，下一步接入提醒事项和四种筛选，仅更新本机预览。</p>
@@ -2210,6 +2211,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.23 · 双地区桌面连接</h4>
+<ul>
+<li>654 项隔离 WPF 检查通过。新增虚构账户与临时目录覆盖导入、地区切换、独立加密保存、清单显隐、按清单只读共享、断开与恢复。Outlook 和两种提醒事项服务可以同时显示，不打开 Outlook 数据库也能单独使用提醒事项。</li>
+<li>对过期版本、跨账户目标和旧版写请求在调用组件前拒绝。未确认的远端结果会暂停编辑与共享，重新读取后恢复。模拟隐私暂停期间仍有读取响应，确认不会重新显示或共享。</li>
+</ul>
 <h4>P6.23 · PyiCloud 连接与读写</h4>
 <ul>
 <li>使用固定依赖在隔离环境执行 <code>tests/ICloud.Tests/Reminders/test_worker.py</code>，13 项通过。覆盖会话用途与地区隔离、私有库边界、分页、关联记录、闹钟、版本冲突、禁止重放、图片文件名加密、旧版只读等。独立探针 9 项离线检查通过。</li>

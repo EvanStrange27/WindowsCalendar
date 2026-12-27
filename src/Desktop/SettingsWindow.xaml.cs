@@ -33,7 +33,7 @@ internal partial class SettingsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height - 20;
         RestoreHeadline(desktop);
         Help.Text = demo ? "仅使用虚构数据。CLI 与 MCP 可在本机读取演示内容，演示不会联网。" :
-            "默认后台刷新日历和待办，iCloud 每 2 分钟，Outlook 每 1 分钟。关闭窗口后继续读取并保留共享。可在「自动化权限」中设置 MCP 和 CLI 自动批准。";
+            "默认后台刷新日历和待办，iCloud 日历每 2 分钟，提醒事项每 3 分钟，Outlook 每 1 分钟。关闭窗口后继续读取并保留共享。可在「自动化权限」中设置 MCP 和 CLI 自动批准。";
         Connections.Visibility = demo ? Visibility.Collapsed : Visibility.Visible;
         Automation.Visibility = Connections.Visibility;
         Editor.Visibility = demo ? Visibility.Visible : Visibility.Collapsed;
@@ -210,7 +210,8 @@ internal partial class SettingsWindow : Window
             (book.UnsupportedEvents > 0 ? $"（{book.UnsupportedEvents} 项暂未显示）" : "") +
             (book.SubscriptionsReadAt == null ? "" : $"\nICS  {ReadTime(book.SubscriptionsReadAt)}" +
                 (book.SubscriptionsPartial ? "（部分未更新或已跳过）" : "")) +
-            $"\nOutlook  {ReadTime(book.TasksReadAt)}{SnapshotText.Changes(book.TaskStatus)}";
+            $"\nOutlook  {ReadTime(book.TasksReadAt)}{SnapshotText.Changes(book.TaskStatus)}" +
+            (book.RemindersReadAt == null ? "" : $"\n提醒事项  {ReadTime(book.RemindersReadAt)}");
         Compat.IsChecked = state.Compatibility;
         syncing = false;
     }

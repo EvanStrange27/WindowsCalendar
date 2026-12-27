@@ -1,0 +1,152 @@
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using WindowsCalendar.Core;
+using WindowsCalendar.Desktop;
+using WindowsCalendar.ICloud.Reminders;
+
+internal static partial class ReminderChecks
+{
+    internal static void Run(Action<bool, string> check)
+    {
+        var folder = Directory.CreateTempSubdirectory("WindowsCalendar-Reminders-");
+        try
+        {
+            var book = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
+            var fake = new Fake();
+            var store = new SavedConnections(folder.FullName);
+            using var owner = new AccountWorkspace(book, () => throw new Exception("Not Outlook"), store, fake);
+            var manager = owner.Reminders!;
+            void Wait(Task task)
+            {
+                var timeout = DateTime.UtcNow.AddSeconds(3);
+                while (!task.IsCompleted && DateTime.UtcNow < timeout)
+                    Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+                check(task.IsCompleted, "No unbounded reminder operation");
+                task.GetAwaiter().GetResult();
+            }
+            void Fails(string code, Func<Task> action)
+            {
+                try { Wait(action()); throw new InvalidOperationException("Expected refusal"); }
+                catch (ReminderException e) { check(e.Code == code, $"Reject {code}"); }
+            }
+
+            Wait(manager.SetActiveAsync(true));
+            check(fake.Calls == 0 && book.Tasks.Count == 0, "No automatic adoption or network for a new profile");
+            book.DisplayOutlookSnapshot("O", [new("outlook", "Outlook", null, SourceId: "o")],
+                lists: new Dictionary<string, string> { ["o"] = "O" });
+            foreach (var region in new[] { "CN", "US" })
+                Wait(manager.ConnectAsync(new("import", region, Session: "fake"), null, default));
+            check(book.Tasks.Count == 3 && book.TaskLists.Count == 4 && book.TaskStatus != null &&
+                book.RemindersReadAt != null, "Outlook and two independent iCloud accounts");
+            check(owner.Access.Available.Count == 3 && owner.Access.Granted.Count == 0,
+                "No automatic grant to assistants");
+            var cn = manager.Account("CN");
+            var us = manager.Account("US");
+            var list = cn.Batch!.Lists.First();
+            var item = cn.Batch.Tasks.Single();
+            var legacy = us.Batch!.Tasks.Single();
+            var desktop = book.Tasks.Single(t => t.Id == item.Id);
+            check(desktop.IsReminder && desktop.Flagged == true && desktop.Urgent == true &&
+                desktop.Priority is TaskPriority.Normal && desktop.RemindAt != null, "Projection keeps independent states");
+            check(manager.Target(legacy.SourceId)?.Writable == false && manager.Target(list.Id)?.Writable == true,
+                "Legacy source is read-only");
+            var accountWindow = new ReminderAccountsWindow(manager, _ => true);
+            check(accountWindow.Lists.Children.Count == 2 && accountWindow.Summary.Text.Contains("CloudKit"),
+                "Mainland selection shows private lists");
+            accountWindow.Region.SelectedIndex = 1;
+            check(accountWindow.Lists.Children.Count == 1 && accountWindow.Summary.Text.Contains("只读"),
+                "Account switch displays the other account without changing visibility");
+            accountWindow.Close();
+            var source = owner.Access.Available.Single(s => s.Id == list.Id);
+            owner.Permissions.Apply([source], false, false, []);
+            check(owner.Access.Granted.Count == 1 && !owner.Access.HasWrite, "Read-only opt-in per reminder list");
+            var before = fake.Calls;
+            Fails("target", () => manager.SaveAsync(ReminderChange.Edit(item,
+                new Dictionary<string, object?> { ["destination"] = legacy.SourceId }), default));
+            Fails("readonly", () => manager.SaveAsync(ReminderChange.Delete(legacy), default));
+            Fails("conflict", () => manager.SaveAsync(ReminderChange.Delete(item) with { Version = "old" }, default));
+            check(fake.Calls == before, "Stale and cross-account commands stop before the worker");
+
+            manager.SetSection(item, "本机分区");
+            check(store.LoadReminders("CN")?.Sections[item.Id] == "本机分区" && !File.ReadAllText(
+                Path.Combine(folder.FullName, "reminders-CN.secrets.dpapi"), Encoding.UTF8).Contains("synthetic-secret"),
+                "Persist user-scoped encrypted sessions and local sections");
+            manager.Select(cn, [], false);
+            check(book.Tasks.Count == 2 && owner.Access.Granted.Count == 0 && !store.LoadReminders("CN")!.Refresh,
+                "Hiding the list revokes only its live grant");
+            manager.Select(cn, [list.Id], true);
+            check(owner.Access.Granted.Count == 1, "Restore grant after exact binding returns");
+            fake.Error = "uncertain";
+            Fails("uncertain", () => manager.SaveAsync(ReminderChange.Delete(item), default));
+            check(!cn.Live && us.Live && owner.Access.Granted.Count == 0 && book.Tasks.Count == 3,
+                "Uncertain write retains the snapshot but blocks edits and sharing");
+            Fails("readonly", () => manager.SaveAsync(ReminderChange.Delete(item), default));
+            fake.Error = null;
+            Wait(manager.RefreshAsync(cn));
+            check(cn.Live && owner.Access.Granted.Count == 1, "Recover from uncertainty by reading");
+            fake.Pending = new();
+            var late = manager.RefreshAsync(cn);
+            Wait(manager.SetActiveAsync(false));
+            fake.Pending.SetResult(fake.Data["CN"]);
+            fake.Pending = null;
+            try { Wait(late); throw new InvalidOperationException("Expected cancellation"); }
+            catch (OperationCanceledException) { }
+            check(cn.Batch == null && owner.Access.Granted.Count == 0 && book.Tasks.Single().Id == "outlook",
+                "A response after pausing cannot repopulate the widget");
+            Wait(manager.SetActiveAsync(true));
+            check(manager.Section(item) == "本机分区" && manager.Target(list.Id)?.Writable == true && book.Tasks.Count == 3,
+                "Resume same selected lists with their encrypted settings");
+            manager.Forget(us);
+            check(!store.HasReminders("US") && store.HasReminders("CN") && book.Tasks.Count == 2,
+                "Forgetting one region keeps the other and Outlook");
+            book.ClearOutlookSnapshot();
+            check(book.Tasks.Single().Id == item.Id && book.TaskStatus == null &&
+                owner.Access.Granted.Single().Id == list.Id, "Reminder-only account needs no Outlook database");
+            manager.Forget(cn);
+            check(owner.Access.Granted.Count == 0 && book.TaskList == null, "Disconnect removes the last reminder list");
+        }
+        finally { folder.Delete(true); }
+    }
+
+    private sealed class Fake : IRemindersClient
+    {
+        public bool Installed => true;
+        internal int Calls { get; private set; }
+        internal string? Error;
+        internal TaskCompletionSource<ReminderBatch>? Pending;
+        internal readonly Dictionary<string, ReminderBatch> Data = new() { ["CN"] = Batch(true), ["US"] = Batch(false) };
+        internal ReminderRequest? Last;
+
+        public Task<ReminderBatch> RunAsync(ReminderRequest request, Func<bool, string?>? challenge, CancellationToken token)
+        {
+            Last = request;
+            Calls++;
+            if (Error != null) throw new ReminderException(Error);
+            return Pending?.Task ?? Task.FromResult(Data[request.Region]);
+        }
+
+        private static ReminderBatch Batch(bool cloud)
+        {
+            static string Key() => Guid.NewGuid().ToString("N");
+            var source = new ReminderList(Key(), "提醒", "#FF9500", cloud);
+            var today = DateTime.Today;
+            return new()
+            {
+                Backend = cloud ? "cloudkit" : "legacy", Account = Key(), Session = "synthetic-secret",
+                CanUrgent = cloud, Lists = cloud ? [source, new(Key(), "工作", "#3867F3", true)] : [source],
+                Tasks = [new()
+                {
+                    Id = Key(), SourceId = source.Id, Title = cloud ? "准备周末的野餐" : "取图书馆的预订书",
+                    Notes = cloud ? "记得带毯子和水" : "", Url = "", Version = Key(),
+                    DueDate = cloud ? DateOnly.FromDateTime(today) : null, Time = cloud ? today.AddHours(17) : null,
+                    Editable = cloud, CanTags = cloud, CanUrl = cloud, CanSchedule = cloud,
+                    CanUrgent = cloud, CanLocation = cloud, Priority = cloud ? 5 : 0,
+                    Urgent = cloud ? true : null, Flagged = cloud ? true : null, Tags = cloud ? ["周末", "出行"] : []
+                }]
+            };
+        }
+    }
+}
