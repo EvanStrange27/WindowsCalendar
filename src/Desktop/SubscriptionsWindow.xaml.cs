@@ -167,6 +167,13 @@ internal partial class SubscriptionsWindow : Window
 
     private async void RefreshClick(object sender, RoutedEventArgs e) => await manager.RefreshAsync();
 
+    private async void IntervalChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { DataContext: SubscriptionRow row, SelectedItem: RefreshPeriod period } &&
+            period.Hours != row.RefreshHours && manager.CanModify && removing == null)
+            await manager.SetIntervalAsync(row.Id, period.Hours);
+    }
+
     private async void ProxyClick(object sender, RoutedEventArgs e)
     {
         if (sender is CheckBox { DataContext: SubscriptionRow row } box)

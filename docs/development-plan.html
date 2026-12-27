@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.24 · 待办卡片与 ICS 刷新。</strong> 在 <code>ac313e0</code> 后固定四个筛选的位置和颜色，右键空白可选中、大、长。ICS 每本独立设置周期，缺省 24 小时。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 735 项，另用 <code>--render-reminders</code>、<code>--render-holidays</code> 检视隔离渲染。本机指定订阅待最终更新后单独调为每小时，接下来接入旧版提醒事项条件写回与账户管理。</p>
 <p><strong>P6.24 · CloudKit 原生分区。</strong> 从 <code>7f33be8</code> 继续。右键可创建或选择清单内的原生分区，也可移出。已用获准的临时清单双向验证手机与电脑、实测跨清单移动并清理。执行 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>、<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code>，17 项组件与 684 项隔离桌面检查通过。旧版清单写入另行处理，最终预览待构建。</p>
 <p><strong>P6.23 · 已原位更新至 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/a7f10e9d2a2040a95a24336a34c884076fd1e00d">a7f10e9</a> 本机预览。</strong> 执行 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，通过单轮验收并完成备份、替换和正常重启。已在账户模式从设置导入两份本机加密登录，核对新版、旧版清单、四项筛选及首次自动刷新。既有日历、Outlook 和自动化权限保留。详见<a href="#tests">验收记录</a>。本轮正式版仍为 v0.1.3，提醒事项仅进入开发预览。后续重点是手机端通知、跨清单移动和 Apple 原生分区的兼容性。</p>
 <p><strong>P6.23 · 待办接入 iCloud 提醒事项。</strong> 从 <code>57ea3f6</code> 继续，加入新版清单的专用右键菜单、分组详情、子任务和图像上传，旧版及复杂记录只读。分区为本机功能，信息联系人由 iPhone 设置。使用 <code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 681 项隔离检查，另用 <code>--render-reminders</code>、<code>--render-widgets</code> 导出虚构界面核对图标与布局。13 项组件检查、80 个契约用例、<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 通过。在隔离目录由 WPF 表单新建获准的临时记录，重连、修改、完成、软删除后读回并确认清理。本机导入与定时读取均已复核。</p>
@@ -831,7 +832,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 <tr>
 <td>ICS 订阅</td>
-<td>内置 Apple 16 个地区的节假日日历，也可填公网 HTTPS 或 webcal 链接。每本可改色、隐藏、手动刷新，启用时每小时只读刷新。中国大陆支持节气开关和月历「休」「班」分色</td>
+<td>内置 Apple 16 个地区的节假日日历，也可填公网 HTTPS 或 webcal 链接。每本可改色、隐藏、手动刷新，分别设置自动刷新间隔，默认 24 小时。中国大陆支持节气开关和月历「休」「班」分色</td>
 <td>回写、触发提醒、导入 iCloud 或助手访问</td>
 </tr>
 <tr>
@@ -889,8 +890,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 <tr>
 <td>待办区</td>
-<td>今天、计划、旗标、紧急四个并列筛选。已完成默认折叠</td>
-<td>圆圈直接勾选与恢复，右键条目调整截止日，右键空白选择五种排序，删除可短时撤销</td>
+<td>今天、计划、旗标、紧急四个并列筛选固定位置，分别用蓝、红、橙黄、粉红。已完成默认折叠</td>
+<td>圆圈直接勾选与恢复，右键条目调整截止日，右键空白选择五种排序和中、大、长三档高度，删除可短时撤销</td>
 </tr>
 <tr>
 <td>底栏</td>
@@ -1218,8 +1219,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </tr>
 <tr>
 <td>ICS 订阅</td>
-<td>首次读取成功后单独加密保存名称、链接、显示和颜色设置，日程仅驻留内存</td>
-<td>仅请求启用的订阅。启动、恢复和每小时拉取，也可手动刷新</td>
+<td>首次读取成功后加密保存名称、链接、刷新间隔、显示和颜色设置，日程仅驻留内存</td>
+<td>启动和恢复时读取已启用的订阅。此后按各自上次尝试时间分别计时，默认 24 小时。失败保留副本，手动刷新不受周期限制</td>
 </tr>
 </tbody></table></div>
 <p>启动和恢复读取时只核对已记住的来源。暂停或进入隐私模式时停止连接，两项都解除后才允许恢复。任何一路失败不阻止另一路读取。自动恢复和定时读取不派发待提交操作。</p>
@@ -2230,6 +2231,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.24 · 待办尺寸、筛选与独立订阅周期</h4>
+<ul>
+<li><input checked="" disabled="" type="checkbox"> 执行 <code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code>，735 项通过。0、两位数和四位数时四个筛选的横坐标一致，选中仍保留四色。右键依次切换大、长、中，卡片逻辑高度为 366、549、183。五种布局、工作区缩放、面板设置往返通过。</li>
+<li><input checked="" disabled="" type="checkbox"> 隔离目录和模拟时钟覆盖旧设置与新增订阅默认 24 小时、修改单本至 1 小时、逾期更新、失败保留副本、隐藏暂停、手动刷新、重启。<code>--render-reminders</code> 和 <code>--render-holidays</code> 检视虚构数据的卡片与逐行周期选择。</li>
+<li><input disabled="" type="checkbox"> 本机现有订阅的个别周期和预览安装在最终构建后复核。</li>
+</ul>
 <h4>P6.24 · CloudKit 原生分区与跨清单移动</h4>
 <ul>
 <li>中国大陆私人库，在授权范围内创建两张临时清单，确认手机收到。临时清单中的手机分区能按记录、所属列表和成员读回。首次更新列表顺序时服务器拒绝了子项在先的修改。改为父项在先，原子提交后确认新建待办、跨清单移动、顺序与父引用，并在移入清单中新建分区。用户在 iPhone 确认两个分区并列，电脑样本在正确分区内。之后移入已有分区、移出、重新加入再移回原清单，逐步读回，原手机样本归属不变。</li>

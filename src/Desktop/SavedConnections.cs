@@ -28,8 +28,9 @@ internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locati
     bool AutoApprove = false, bool AutoApproveDeletes = false);
 internal sealed record SavedSubscription(string Name, string Url, bool Enabled, string? Color = null,
     bool HideSolarTerms = false, string? DayOffColor = null, string? WorkdayColor = null,
-    bool UseSystemProxy = false, bool ResolveAtProxy = false)
+    bool UseSystemProxy = false, bool ResolveAtProxy = false, int RefreshHours = 24)
 {
+    internal static readonly int[] Intervals = [1, 2, 3, 6, 12, 24, 48, 72, 168];
     internal static bool ValidColor(string? color) =>
         color == null || color is { Length: 7 } && color[0] == '#' && color[1..].All(Uri.IsHexDigit);
 
@@ -113,6 +114,7 @@ internal sealed class SavedConnections(string directory)
         }
         if (value is SavedSubscription[] feeds && feeds.All(f => f != null &&
             !string.IsNullOrWhiteSpace(f.Name) && !string.IsNullOrWhiteSpace(f.Url) &&
+            SavedSubscription.Intervals.Contains(f.RefreshHours) &&
             SavedSubscription.ValidColor(f.Color) && SavedSubscription.ValidColor(f.DayOffColor) &&
             SavedSubscription.ValidColor(f.WorkdayColor))) return;
         static bool ValidLogin(SavedICloud c) => c != null && !string.IsNullOrWhiteSpace(c.Account) &&

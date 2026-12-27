@@ -46,22 +46,25 @@
       </Setter>
     </Style>
     <Style TargetType="ToggleButton">
+      <Setter Property="Width" Value="34"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ToggleButton">
-            <Border x:Name="surface" Padding="4,3" Background="Transparent" CornerRadius="6">
+            <Grid Background="Transparent">
+              <Border x:Name="surface" Background="{TemplateBinding Foreground}" Opacity="0" CornerRadius="6"/>
               <TextBlock x:Name="label" Text="{TemplateBinding Content}" HorizontalAlignment="Center"
-                         Foreground="{DynamicResource DayAccent}"/>
-            </Border>
+                         Foreground="{TemplateBinding Foreground}" Margin="0,3" VerticalAlignment="Center"/>
+            </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="surface" Property="Background" Value="{DynamicResource Hover}"/>
+                <Setter TargetName="surface" Property="Opacity" Value=".09"/>
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="surface" Property="Background" Value="#0564C8"/>
-                <Setter TargetName="label" Property="Foreground" Value="White"/>
+                <Setter TargetName="surface" Property="Opacity" Value=".16"/>
+                <Setter TargetName="label" Property="FontWeight" Value="Bold"/>
+                <Setter TargetName="label" Property="TextDecorations" Value="Underline"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -79,8 +82,12 @@
         <Button DockPanel.Dock="Right" x:Name="Completed" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Content="&#xE930;"/>
         <Button DockPanel.Dock="Right" x:Name="Filter" FontSize="12" Margin="0,0,2,0" MaxWidth="54"
                 AutomationProperties.Name="按清单筛选" Visibility="Collapsed"/>
-        <TextBlock x:Name="Caption" MaxWidth="72" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"/>
-        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
+        <Grid Width="65" Margin="0,0,3,0">
+          <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+            <TextBlock x:Name="Caption" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+          </Viewbox>
+        </Grid>
+        <Viewbox StretchDirection="DownOnly" Width="145" HorizontalAlignment="Left" VerticalAlignment="Center">
           <StackPanel x:Name="SmartLists" Orientation="Horizontal">
             <ToggleButton x:Name="TodayFilter" Content="今天" ToolTip="所有清单中今天截止、今天提醒或已经逾期的待办"/>
             <Border Width="1" Background="{DynamicResource Line}" Margin="1,6"/>

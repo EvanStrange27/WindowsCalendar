@@ -7,14 +7,20 @@ namespace WindowsCalendar.Desktop;
 
 internal enum SubscriptionColor { Calendar, DayOff, Workday }
 
+internal sealed record RefreshPeriod(int Hours)
+{
+    public override string ToString() => $"每 {Hours} 小时";
+}
+
 internal sealed record SubscriptionRow(string Id, string Name, bool Enabled, string Status,
     AppleHolidayCalendar? Holidays, string Color, bool ShowSolarTerms, string DayOffColor, string WorkdayColor,
-    bool UseSystemProxy, bool ResolveAtProxy)
+    bool UseSystemProxy, bool ResolveAtProxy, int RefreshHours)
 {
+    public static RefreshPeriod[] Periods { get; } = SavedSubscription.Intervals.Select(h => new RefreshPeriod(h)).ToArray();
     public bool Mainland => Holidays?.Mainland == true;
 }
 
-// Owned by the desktop dispatcher. The settings dialog can close without stopping the hourly update.
+// The desktop owns the schedule even when the settings dialog is closed.
 internal sealed class SubscriptionManager : IDisposable
 {
     private sealed class Feed(SavedSubscription setting, IcsSubscription client)
@@ -40,6 +46,9 @@ internal sealed class SubscriptionManager : IDisposable
             }
         });
         internal DateTimeOffset? ReadAt;
+        internal DateTimeOffset? Attempted;
+        internal bool Due(DateTimeOffset now) => Setting.Enabled && (Attempted == null ||
+            now < Attempted || now - Attempted >= TimeSpan.FromHours(Setting.RefreshHours));
         internal int Skipped;
         internal string? Error;
         internal string Status => !Setting.Enabled ? "已隐藏，暂停刷新" :
@@ -51,7 +60,8 @@ internal sealed class SubscriptionManager : IDisposable
     private readonly SavedConnections store;
     private readonly CalendarBook book;
     private readonly Func<string, string, IcsSubscription> open;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromHours(1) };
+    private readonly TimeProvider clock;
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly Dictionary<string, Feed> feeds = [];
     private CancellationTokenSource? active;
     private bool storageFailed;
@@ -63,16 +73,17 @@ internal sealed class SubscriptionManager : IDisposable
     internal IReadOnlyList<SubscriptionRow> Rows => feeds.Values.Select(f =>
         new SubscriptionRow(f.Id, f.Setting.Name, f.Setting.Enabled, f.Status, f.Client.Holidays,
             f.Color, !f.Setting.HideSolarTerms, f.DayOffColor, f.WorkdayColor, f.Setting.UseSystemProxy,
-            f.Setting.ResolveAtProxy)).ToArray();
+            f.Setting.ResolveAtProxy, f.Setting.RefreshHours)).ToArray();
 
     internal SubscriptionManager(SavedConnections store, CalendarBook book,
-        Func<string, string, IcsSubscription>? open = null)
+        Func<string, string, IcsSubscription>? open = null, TimeProvider? clock = null)
     {
         if (book.Demo) throw new InvalidOperationException();
+        this.clock = clock ?? TimeProvider.System;
         this.store = store;
         this.book = book;
         this.open = open ?? ((name, url) => new IcsSubscription(name, url));
-        timer.Tick += async (_, _) => await RefreshAsync();
+        timer.Tick += async (_, _) => await RefreshDueAsync();
     }
 
     internal Task SetActiveAsync(bool enabled)
@@ -124,8 +135,7 @@ internal sealed class SubscriptionManager : IDisposable
             var until = loaded.Min(f => f.Until);
             // A stale snapshot may no longer overlap any newly fetched dates.
             bool disjoint = first >= until;
-            bool partial = visible.Any(f => f.Error != null || f.Skipped != 0 || f.ReadAt == null) ||
-                loaded.GroupBy(f => f.Client.Holidays != null).Any(g => g.Select(f => f.Start).Distinct().Count() > 1);
+            bool partial = visible.Any(f => f.Error != null || f.Skipped != 0 || f.ReadAt == null);
             book.DisplaySubscriptions(loaded.SelectMany(f => f.Display).ToArray(), first,
                 disjoint ? loaded.Max(f => f.Until) : until, loaded.Min(f => f.ReadAt), disjoint || partial);
         }
@@ -181,7 +191,18 @@ internal sealed class SubscriptionManager : IDisposable
         ct.ThrowIfCancellationRequested();
         Persist(feeds.Values.Select(f => f.Setting).Append(setting));
         feeds.Add(feed.Id, feed);
-        Message = "已添加订阅，每小时自动刷新。";
+        Message = $"已添加订阅，每 {setting.RefreshHours} 小时自动刷新。";
+    });
+
+    internal Task SetIntervalAsync(string id, int hours) => RunAsync(async ct =>
+    {
+        if (!SavedSubscription.Intervals.Contains(hours) || !feeds.TryGetValue(id, out var feed) ||
+            feed.Setting.RefreshHours == hours) return;
+        var next = feed.Setting with { RefreshHours = hours };
+        Persist(feeds.Values.Select(f => f == feed ? next : f.Setting));
+        feed.Setting = next;
+        Message = $"已设置为每 {hours} 小时刷新。";
+        if (feed.Due(clock.GetUtcNow())) await TryReadAsync(feed, ct);
     });
 
     internal Task SetProxyAsync(string id, bool useSystemProxy, bool resolveAtProxy) => RunAsync(async ct =>
@@ -231,9 +252,18 @@ internal sealed class SubscriptionManager : IDisposable
         });
     }
 
-    internal Task RefreshAsync() => RunAsync(async ct =>
+    internal Task RefreshAsync() => RefreshAsync(feeds.Values.Where(f => f.Setting.Enabled).ToArray());
+
+    internal Task RefreshDueAsync()
     {
-        var visible = feeds.Values.Where(f => f.Setting.Enabled).ToArray();
+        var now = clock.GetUtcNow();
+        var due = feeds.Values.Where(f => f.Due(now)).ToArray();
+        // Idle ticks must not rebuild the dialog or steal focus from the active field.
+        return due.Length == 0 ? Task.CompletedTask : RefreshAsync(due);
+    }
+
+    private Task RefreshAsync(Feed[] visible) => RunAsync(async ct =>
+    {
         foreach (var feed in visible)
         {
             ct.ThrowIfCancellationRequested();
@@ -270,15 +300,17 @@ internal sealed class SubscriptionManager : IDisposable
     private static string Explain(Exception error) => error is CalDavException ? error.Message :
         App.IsStorageError(error) ? "无法保存本机订阅设置，请检查磁盘和权限。" : "无法读取订阅，请检查链接后重试。";
 
-    private static async Task TryReadAsync(Feed feed, CancellationToken ct)
+    private async Task TryReadAsync(Feed feed, CancellationToken ct)
     {
         try { await ReadAsync(feed, ct); }
         catch (Exception error) when (!ct.IsCancellationRequested) { feed.Error = Explain(error); }
     }
 
-    private static async Task ReadAsync(Feed feed, CancellationToken ct)
+    private async Task ReadAsync(Feed feed, CancellationToken ct)
     {
-        var today = DateTime.Today;
+        // Failed reads also advance the interval, without advancing the last good snapshot.
+        feed.Attempted = clock.GetUtcNow();
+        var today = clock.GetLocalNow().Date;
         bool holidays = feed.Client.Holidays != null;
         var start = holidays ? new DateTime(today.Year - 1, 1, 1) : today.AddDays(-30);
         var until = holidays ? start.AddYears(3) : start.AddDays(211);
@@ -291,7 +323,7 @@ internal sealed class SubscriptionManager : IDisposable
         feed.Until = DateOnly.FromDateTime(until);
         feed.Skipped = snapshot.UnsupportedCount;
         feed.Error = null;
-        feed.ReadAt = DateTimeOffset.Now;
+        feed.ReadAt = clock.GetLocalNow();
     }
 
     public void Dispose() => _ = SetActiveAsync(false);

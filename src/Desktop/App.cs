@@ -305,6 +305,7 @@ internal sealed partial class App : Application
         state.Opacity = 1;
         state.Scale = 1;
         state.Layout = 0;
+        state.TaskSize = TaskCardSize.Medium;
         state.Position(panel, true);
         Refresh();
         ShowPanel();

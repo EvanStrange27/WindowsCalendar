@@ -12,9 +12,25 @@ public partial class TaskCard
     private List<string>? order;
     private bool orderError;
 
-    private ContextMenu SortMenu()
+    private ContextMenu SortMenu(bool allowSorting)
     {
         var menu = new ContextMenu { FontSize = 14, FontFamily = FontFamily, MinWidth = 162 };
+        var size = new MenuItem { Header = "卡片大小", MinHeight = 30 };
+        foreach (var (value, name) in new[] { (TaskCardSize.Medium, "中"), (TaskCardSize.Large, "大"), (TaskCardSize.Long, "长") })
+        {
+            var item = new MenuItem { Header = name, IsChecked = state.TaskSize == value, MinHeight = 30 };
+            item.Click += (_, _) =>
+            {
+                if (state.TaskSize == value) return;
+                state.TaskSize = value;
+                if (CardSizeChanged == null) Render();
+                else CardSizeChanged.Invoke();
+            };
+            size.Items.Add(item);
+        }
+        menu.Items.Add(size);
+        if (!allowSorting) return menu;
+        menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem { Header = "排序方式", IsEnabled = false });
         foreach (var (mode, name) in new[] { (TaskOrder.Manual, "手动"), (TaskOrder.Due, "截止日期"),
             (TaskOrder.Created, "创建日期"), (TaskOrder.Priority, "优先级"), (TaskOrder.Title, "标题") })

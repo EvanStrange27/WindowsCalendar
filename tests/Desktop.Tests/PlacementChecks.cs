@@ -37,12 +37,12 @@ internal static class PlacementChecks
             "Lost legacy coordinates reset to a reachable corner");
         check((start with { X = double.NaN }).Fit(all, compact, 1, 1) == initial,
             "Invalid margin never hides the panel");
-        var state = new PanelState { Anchor = anchor, Locked = true };
-        check(JsonSerializer.Deserialize<PanelState>(JsonSerializer.Serialize(state)) is { Locked: true } restored &&
+        var state = new PanelState { Anchor = anchor, Locked = true, TaskSize = TaskCardSize.Long };
+        check(JsonSerializer.Deserialize<PanelState>(JsonSerializer.Serialize(state)) is { Locked: true, TaskSize: TaskCardSize.Long } restored &&
             restored.Anchor == anchor, "Restart preserves the preferred display and lock independently");
         foreach (var screen in all)
         foreach (var dpi in new[] { 1.0, 1.25, 1.5, 1.75, 2.0 })
-        foreach (var size in new[] { compact, wide })
+        foreach (var size in new[] { compact, wide, new Size(395, 790), new Size(819, 973) })
         {
             var fitted = (anchor with { Display = screen.Name, X = 4000, Y = 5000 }).Fit(all, size, 1.3, dpi);
             check(screen.Area.Contains(fitted) && fitted.Width > 0 && fitted.Height > 0 &&
@@ -57,6 +57,16 @@ internal static class PlacementChecks
             var screens = PanelState.Screens();
             check(PanelState.Bounds(panel) is { } bounds && screens[0].Area.Contains(bounds),
                 "Own hidden HWND is actually on screen");
+            foreach (var (layout, taskSize, size) in new[] { (0, TaskCardSize.Long, new Size(395, 973)),
+                (4, TaskCardSize.Long, new Size(819, 973)), (1, TaskCardSize.Large, new Size(395, 790)),
+                (2, TaskCardSize.Large, new Size(395, 790)), (3, TaskCardSize.Medium, compact) })
+            {
+                state.Layout = layout;
+                state.TaskSize = taskSize;
+                panel.RefreshView();
+                check(panel.LogicalSize == size && PanelState.Bounds(panel) is { } actual && screens[0].Area.Contains(actual),
+                    "Resizing the task card fits every layout within the display work area");
+            }
         }
         finally { panel.Close(); }
     }

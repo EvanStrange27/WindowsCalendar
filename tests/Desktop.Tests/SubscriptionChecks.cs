@@ -80,6 +80,12 @@ internal static class SubscriptionChecks
         }
     }
 
+    private sealed class TestClock : TimeProvider
+    {
+        internal DateTimeOffset Now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     internal static void Run(string directory, Action<bool, string> check)
     {
         const string first = "webcal://fixture.example/a.ics?key=fixture-secret";
@@ -245,6 +251,59 @@ internal static class SubscriptionChecks
             !picker.SelectAllSubscriptions.IsEnabled,
             "Removing all subscriptions leaves iCloud intact and never contacts providers");
         picker.Close();
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<SavedSubscription>(
+            """{"Name":"Gallery","Url":"https://fixture.example/a.ics","Enabled":true}""")!;
+        var storage = new SavedConnections(Path.Combine(directory, "intervals"));
+        storage.SaveSubscriptions([legacy, new("Studio", second, true)]);
+        var clock = new TestClock();
+        using var isolated = new Feeds();
+        using var scheduled = new SubscriptionManager(storage, new CalendarBook(false, day),
+            (name, url) => new IcsSubscription(name, url, isolated), clock);
+        void Complete(System.Threading.Tasks.Task task)
+        {
+            Pump(scheduled);
+            task.GetAwaiter().GetResult();
+        }
+        Complete(scheduled.SetActiveAsync(true));
+        var schedule = new SubscriptionsWindow(scheduled);
+        Layout(schedule);
+        var periods = WidgetChecks.Children(schedule.Feeds).OfType<ComboBox>().ToArray();
+        check(isolated.Calls == 2 && periods.Length == 2 && periods.All(p => p.SelectedValue is 24),
+            "Both pre-interval and new subscriptions default to one day");
+        periods[0].SelectedValue = 1;
+        Pump(scheduled);
+        Layout(schedule);
+        check(isolated.Calls == 2 && storage.LoadSubscriptions().Select(f => f.RefreshHours).SequenceEqual([1, 24]),
+            "A single period selector persists independently without an early fetch");
+        schedule.Close();
+        var id = scheduled.Rows[0].Id;
+        Complete(scheduled.SetIntervalAsync(id, 0));
+        clock.Now = clock.Now.AddMinutes(59);
+        Complete(scheduled.RefreshDueAsync());
+        check(isolated.Calls == 2 && scheduled.Rows[0].RefreshHours == 1, "Idle ticks and invalid intervals have no effect");
+        clock.Now = clock.Now.AddMinutes(1);
+        isolated.FailFirst = true;
+        Complete(scheduled.RefreshDueAsync());
+        Complete(scheduled.RefreshDueAsync());
+        check(isolated.Calls == 3 && scheduled.Rows[0].Status.Contains("副本"),
+            "Hourly failure keeps the snapshot and waits another interval");
+        isolated.FailFirst = false;
+        clock.Now = clock.Now.AddHours(23);
+        Complete(scheduled.RefreshDueAsync());
+        check(isolated.Calls == 5 && !scheduled.Rows[0].Status.Contains("副本"),
+            "Daily and hourly feeds refresh exactly once when resuming after a pause");
+        Complete(scheduled.SetEnabledAsync(id, false));
+        clock.Now = clock.Now.AddHours(2);
+        Complete(scheduled.RefreshDueAsync());
+        check(isolated.Calls == 5, "Hidden subscriptions remain paused");
+        Complete(scheduled.SetIntervalAsync(scheduled.Rows[1].Id, 2));
+        check(isolated.Calls == 6, "Shortening an overdue feed refreshes only that feed");
+        Complete(scheduled.RefreshAsync());
+        check(isolated.Calls == 7, "Manual refresh ignores the timer");
+        Complete(scheduled.SetActiveAsync(false));
+        Complete(scheduled.SetActiveAsync(true));
+        check(isolated.Calls == 8 && scheduled.Rows.Select(r => r.RefreshHours).SequenceEqual([1, 2]),
+            "Saved intervals survive a restart and enabled feeds rebuild their memory cache");
         Holidays(Path.Combine(directory, "holidays"), check);
     }
 

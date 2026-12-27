@@ -14,6 +14,8 @@ public partial class TaskCard : UserControl
     private TaskFilter smartList;
     private bool expanded;
     private string? listFilter;
+    internal double CardHeight => 183 * (int)state.TaskSize;
+    internal event Action? CardSizeChanged;
     internal event Action? SortChanged;
     internal event Action<EditorRequest>? Edit;
     internal event Action<Todo>? ToggleTask;
@@ -27,8 +29,6 @@ public partial class TaskCard : UserControl
         this.state = state;
         this.book = book;
         InitializeComponent();
-        Clip = CalendarCard.Shell(new Size(395,183), 0);
-        Paper.Data = CalendarCard.Shell(new Size(395,183), .5);
         More.Click += (_, _) => menu();
         Add.Click += (_, _) =>
         {
@@ -87,9 +87,16 @@ public partial class TaskCard : UserControl
 
     internal void Render()
     {
+        Height = CardHeight;
+        Clip = CalendarCard.Shell(new Size(Width, Height), 0);
+        Paper.Data = CalendarCard.Shell(new Size(Width, Height), .5);
         FontFamily = WidgetFonts.Text;
         bool dark = Palette.ResolveDark(state.Theme);
         var red = Palette.Color(dark ? "#FF453A" : "#FF383C");
+        TodayFilter.Foreground = Palette.Color(dark ? "#53ABFF" : "#0088FF");
+        ScheduledFilter.Foreground = red;
+        FlaggedFilter.Foreground = Palette.Color(dark ? "#FFB340" : "#FF9500");
+        UrgentFilter.Foreground = Palette.Color(dark ? "#FF608C" : "#FF2D6F");
         var muted = Palette.Color(dark ? "#98989D" : "#8A8A8D");
         Resources["Secondary"] = muted;
         Resources["DayAccent"] = Palette.Color(dark ? "#6EB5FF" : "#0564C8");
@@ -136,7 +143,7 @@ public partial class TaskCard : UserControl
         if (state.Paused) origin += " · 暂停";
         Caption.ToolTip = origin;
         if (ContextMenu != null) ContextMenu.IsOpen = false;
-        ContextMenu = !state.Privacy && !unconnected ? SortMenu() : null;
+        ContextMenu = SortMenu(!state.Privacy && !unconnected);
         var showCompleted = expanded ? "隐藏已完成" : "显示已完成";
         Completed.ToolTip = showCompleted;
         Completed.Foreground = expanded ? (Brush)Resources["DayAccent"] : muted;

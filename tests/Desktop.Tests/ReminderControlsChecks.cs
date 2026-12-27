@@ -44,6 +44,38 @@ internal static partial class ReminderChecks
         var other = manager.Targets.Single(t => t.Writable && t.List.Id != list.List.Id);
         var menu = ui.Menu(item);
         var card = new TaskCard(book, new PanelState { Theme = ThemePreference.Light }, () => { }, owner);
+        static double[] Positions(TaskCard c)
+        {
+            c.Measure(new Size(395, c.CardHeight));
+            c.Arrange(new Rect(0, 0, 395, c.CardHeight));
+            c.UpdateLayout();
+            return new[] { c.TodayFilter, c.ScheduledFilter, c.FlaggedFilter, c.UrgentFilter }
+                .Select(b => b.TranslatePoint(new Point(), c).X).ToArray();
+        }
+        var normal = Positions(card);
+        var counts = card.Caption.Text;
+        foreach (var caption in new[] { "待办 0", "待办 10", "待办 1000" })
+        {
+            card.Caption.Text = caption;
+            check(Positions(card).SequenceEqual(normal), "Counts never move the four smart lists");
+        }
+        card.Caption.Text = counts;
+        card.TodayFilter.IsChecked = true;
+        check(Positions(card).SequenceEqual(normal) && new[] { card.TodayFilter, card.ScheduledFilter,
+            card.FlaggedFilter, card.UrgentFilter }.Select(b => b.Foreground.ToString()).Distinct().Count() == 4,
+            "Four stable, differently colored smart lists");
+        card.TodayFilter.IsChecked = false;
+        foreach (var (label, height) in new[] { ("大", 366), ("长", 549), ("中", 183) })
+        {
+            MenuItem SizeMenu() => card.ContextMenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "卡片大小"));
+            SizeMenu().Items.OfType<MenuItem>().Single(m => Equals(m.Header, label))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            check(card.CardHeight == height && card.Height == height && card.Clip.Bounds.Height == height &&
+                card.Paper.Data.Bounds.Height == height - 1 && Positions(card).SequenceEqual(normal) &&
+                SizeMenu().Items.OfType<MenuItem>().Single(m => m.IsChecked).Header.Equals(label),
+                "Card size changes preserve the header, outline and clipping");
+            if (path != null && height != 183) Picture(path, "tasks-" + height, card, 395, height);
+        }
         int outlookRequests = 0;
         card.Edit += _ => outlookRequests++;
         var editor = new ReminderEditor(manager, list, item, manager.SaveAsync);

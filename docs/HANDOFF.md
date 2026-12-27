@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.24 · 待办卡片与 ICS 刷新。** 在 `ac313e0` 后固定四个筛选的位置和颜色，右键空白可选中、大、长。ICS 每本独立设置周期，缺省 24 小时。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 735 项，另用 `--render-reminders`、`--render-holidays` 检视隔离渲染。本机指定订阅待最终更新后单独调为每小时，接下来接入旧版提醒事项条件写回与账户管理。
+
 **P6.24 · CloudKit 原生分区。** 从 `7f33be8` 继续。右键可创建或选择清单内的原生分区，也可移出。已用获准的临时清单双向验证手机与电脑、实测跨清单移动并清理。执行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`、`dotnet run --project tests/Desktop.Tests -c Debug --no-restore`，17 项组件与 684 项隔离桌面检查通过。旧版清单写入另行处理，最终预览待构建。
 
 **P6.23 · 已原位更新至 [a7f10e9](https://github.com/EvanStrange27/WindowsCalendar/commit/a7f10e9d2a2040a95a24336a34c884076fd1e00d) 本机预览。** 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，通过单轮验收并完成备份、替换和正常重启。已在账户模式从设置导入两份本机加密登录，核对新版、旧版清单、四项筛选及首次自动刷新。既有日历、Outlook 和自动化权限保留。详见[验收记录](acceptance.md)。本轮正式版仍为 v0.1.3，提醒事项仅进入开发预览。后续重点是手机端通知、跨清单移动和 Apple 原生分区的兼容性。

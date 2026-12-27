@@ -17,7 +17,8 @@ internal sealed class PanelWindow : Window
     private DateTime month = DateTime.Today;
     private DateTime rendered;
     private bool dark;
-    public Size LogicalSize => new(state.Layout == 4 ? 819 : 395, 607);
+    private const int TasksTop = 424;
+    public Size LogicalSize => new(state.Layout == 4 ? 819 : 395, TasksTop + tasks.CardHeight);
     public bool OnDesktop { get; private set; }
     internal bool Dragging { get; private set; }
     public event Action? Changed;
@@ -41,6 +42,11 @@ internal sealed class PanelWindow : Window
         ShowActivated = false;
         tasks = new TaskCard(book, state, menu, accounts, preferences);
         tasks.SortChanged += () => Changed?.Invoke();
+        tasks.CardSizeChanged += () =>
+        {
+            RefreshView();
+            Changed?.Invoke();
+        };
         tasks.Edit += request => Edit?.Invoke(request);
         tasks.ToggleTask += item => ToggleTask?.Invoke(item);
         tasks.ConnectRequested += () => RequestConnection(SourceKind.Outlook);
@@ -196,7 +202,7 @@ internal sealed class PanelWindow : Window
                 break;
         }
         if (tasks.Parent is Canvas previous) previous.Children.Remove(tasks);
-        Place(tasks, LogicalSize.Width - 395, 424);
+        Place(tasks, LogicalSize.Width - 395, TasksTop);
         Content = new Viewbox { Child = canvas };
         tasks.Render();
         state.Position(this);
