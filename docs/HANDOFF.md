@@ -4,19 +4,19 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
-**P6.20 · 待办与条目菜单**　普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
+**P6.20 · 本机已原位更新并重启到 [4a8f406](https://github.com/EvanStrange27/WindowsCalendar/commit/4a8f406e2e75e86adfe73e22d490c3d4241cdcd4) 预览版。** 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
-**P6.19 · 本机已原位更新并重启到 [37a38c2](https://github.com/EvanStrange27/WindowsCalendar/commit/37a38c241535888fadcc227ddb2f2ea876c308c9) 预览版。** 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。
+**P6.19 · 节假日和订阅** 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。
 
 **用户已要求从本次起每个候选版本在发布前最多验收一轮。** 按[本机发布流程](release.md)生成候选资产，上传草稿后下载一次，执行 `scripts/Test-Release.ps1 -Directory $download -VerifyApps`。不在打包前另跑测试，不重复检查同一候选包或公开下载。日常预览只运行一次 `New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。
 
 **[v0.1.2 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.2)**　累计 P6.13 至 P6.18。标签和发布时的 main 对应 [3f20d07](https://github.com/EvanStrange27/WindowsCalendar/commit/3f20d073024897bea29faa5a1f4b7a82c5ef746f)。匿名 Latest、五件下载资产、从 v0.1.1 升级和本机原位更新已复验。升级前请核对原有修改授权和后台访问范围，见[安装与更新](../README.md)。
 
-**P6.18 已随 v0.1.2 发布。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标，已有条目仍固定原来源。
+**P6.18 已随 v0.1.2 发布。** 所有获得修改授权的可写日历和清单均可通过 `sourceId` 指定新增。权限列表只标记默认日历和默认清单。仅省略来源时使用已授权的默认目标。桌面新建窗口同样可以选目标。P6.20 预览版另有桌面移动入口，自动化编辑仍固定原来源。
 
 在「设置与布局 → 自动化权限」分别开启修改和删除的自动批准，点「应用选择」后保存。旧授权不会自动获得删除权限。多选列表和每个权限组均支持全选和取消全选。
 
-**本机 Codex 已接入账户模式的 `windowscalendar`。** 新会话已确认 MCP 与 CLI 的工具清单、连接和来源能力一致，未查询个人记录。接入步骤见[自动化手册](automation.md)。
+**本机 Codex 已接入账户模式的 `windowscalendar`。** MCP 与 CLI 的工具清单、连接和来源能力一致。P6.20 经用户指定核对一组测试待办，两端返回的日期、提醒和优先级一致。接入步骤见[自动化手册](automation.md)。
 
 iCloud 原名保留。多账户或同一账户的重名日历可用不同显示名逐本勾选。自动化授权按本机来源标识恢复。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
 
@@ -36,7 +36,7 @@ Windows x64 正式包见[发布流程](release.md)和[验收清单](acceptance.m
 |---|---|---|
 | GitHub | 目标为公开仓库 `EvanStrange27/WindowsCalendar`，默认分支 `main` | 公开文件与 Git 历史均要脱敏。进度靠小步提交与推送保存 |
 | 桌面基础 | 已审阅 WinMacCalendar 的固定版本及其 MPL-2.0 许可。已引入五个源文件的全部或部分代码 | 优先复用桌面与 CalDAV 部分。先看 [文件清单](github-reuse-assessment.md) |
-| Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | 只覆盖一个个人清单的普通任务。跨清单、提醒、重复、删除均未实测 |
+| Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | P6.20 已只读核对截止日、提醒、优先级、我的一天及纯文本备注。跨清单、带提醒和删除的真实写入仍待验证 |
 | iCloud | 已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示 | 复杂例外仍需单独验证。区分服务端读回与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
 | MCP 与 CLI | 75 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
@@ -517,6 +517,8 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 
 - 从已推送的 `58aa1da` 继续，`git status -sb`、`git remote -v`、`git log -5 --oneline`、`git ls-remote --symref origin HEAD` 核对默认分支和工作分支。用 MCP 的 task_list、task_get 以及经典 Outlook 的 Items.Restrict 和 PropertyAccessor 仅读取指定测试项，见[验收记录](acceptance.md)。不复用先前真实试写授权。
 - 先更新契约，`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 75 项。修正缺少引用和测试可空检查后，`dotnet build WindowsCalendar.slnx --no-restore` 和 `dotnet build tests/Desktop.Tests --no-restore` 零警告、零错误。用 PowerShell 和 WPF RenderTargetBitmap 检视虚构清单、按钮两种状态和编辑器。Node.js 24、隔离的 marked 17.0.5 和 `node scripts/Build-Docs.cjs` 更新离线版。
-- 实际账户只验读取。后续按单轮预览流程验收更新，不打标签，真实写入另待测试授权。
+- 在干净提交 `4a8f406` 运行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，单轮预览验收通过。已用 `git push origin HEAD:refs/heads/codex/p0-desktop` 备份，`git ls-remote` 与 `git rev-parse HEAD` 一致。Git 凭据助手有本机路径提示，未影响远端更新。未打标签。
+- 用 `Get-FileHash`、ZIP 条目、`wcal.exe system status --json` 和 Windows UI Automation 验证旧程序及新包、无编辑与待批准请求。备份后从设置正常退出并原位更新，按原模式重启。通过 MCP 的 `task_list`、CLI 的 `task list --input - --json` 和桌面切换「我的一天」核对测试组，已恢复原筛选。详见[验收](acceptance.md)。用 `node scripts/Build-Docs.cjs` 同步离线版。
+- 实际账户只验读取。后续可在另获授权的临时记录上核对任务字段回传及同账户移动。分步数据来源仍待确认，暂不为卡片或空白处设计新的右键操作。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。
