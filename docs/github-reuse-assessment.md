@@ -4,7 +4,11 @@ _源码审查基线 · 适用于[方案 2.0](development-plan.md) · 具体引�
 
 ---
 
-**选择 WinMacCalendar 作为桌面与日历的改造基础，待办独立接入经典 Outlook。** 下面的上游链接固定在审阅过的提交，避免分支变化使结论失去依据。
+**选择 WinMacCalendar 作为桌面与日历的改造基础，待办分别接入经典 Outlook 和可选的 PyiCloud 提醒事项。** 下面的上游链接固定在审阅过的提交，避免分支变化使结论失去依据。
+
+## P6.23 · 提醒事项
+
+可选组件通过 [PyiCloud 2026.12.4](https://github.com/timlaing/pyicloud/tree/932e90af7185d5d297e204ccb3ebb2dc8eec8654) 在本机认证、读取、校验版本并提交普通提醒事项。对照了该版本的会话、CloudKit 模型、分页、文本合并、附件与闹钟代码。仅在确认没有新版个人数据区时按 [1.0.0 的只读请求](https://github.com/timlaing/pyicloud/blob/332cc9fa767862480c27253233c2cfdf9f2ea0d9/pyicloud/services/reminders.py) 取旧版清单。原文件清单和 MIT 许可见 [PyiCloud 说明](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/third-party/PyiCloud)。不引入家庭共享、自动重试写入、其他服务、工作流或上游配置。独立验证工具继续排除在发布包以外。
 
 ## 🔍 GitHub 上已有的实现
 

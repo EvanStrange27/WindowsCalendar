@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.23 · PyiCloud 连接与读写。** 从 `e711430` 继续。执行 `pwsh -NoProfile -File src/ICloud/Reminders/Install.ps1` 安装独立运行时，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 13 项离线检查通过，`dotnet build src/ICloud -c Debug --no-restore` 通过。本地隔离 .NET 宿主从两个地区原加密会话导入并各启新进程读回，真实 CloudKit 临时记录验证和清理见[验收](acceptance.md)。已更新预览文件清单、源码归档白名单与许可。下一步是主程序加密持久化、任务入口和预览原位更新。
+
 **P6.23 · 四个待办筛选。** 从 `3e68ed8` 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、`dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false`、核心、Outlook、桌面检查和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope` 均通过。新源接入、预览打包和本机重启待后续一起完成。
 
 **[v0.1.3 已正式发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.3)**　标签与发布时的 main 指向 [c7b6b77](https://github.com/EvanStrange27/WindowsCalendar/commit/c7b6b775003c5b799031c28eafa596a9da3fe2c9)。累计 P6.19 至 P6.22，新增订阅的代理选项在链接输入区下方。工作区核对后将 main 快进，执行 `git tag -a v0.1.3`、`pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName` 及单标签推送。GitHub API 上传草稿后核对五件回执及 SHA-256，原样公开。匿名 Latest 已指向该版本。按要求免测，未下载或运行候选验收。已切回工作分支继续开发，下一步接入提醒事项和四种筛选，仅更新本机预览。

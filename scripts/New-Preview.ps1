@@ -134,7 +134,13 @@ try {
         }
     }
 
+    New-Item -ItemType Directory -Path "$stage/Reminders" | Out-Null
+    foreach ($file in 'bridge.py','wc_session.py','wc_read.py','wc_write.py','Install.ps1','requirements.txt') {
+        [void]$allowed.Add("Reminders/$file")
+        Copy-Item -LiteralPath "src/ICloud/Reminders/$file" -Destination "$stage/Reminders"
+    }
     $notices = @{
+        'third-party/PyiCloud' = @('LICENSE','NOTICE.md')
         'third-party/WinMacCalendar' = @('LICENSE','NOTICE.md')
         'third-party/Storage' = @('NOTICE.md','MIT.LICENSE','SQLitePCLRaw.LICENSE')
     }
@@ -165,7 +171,8 @@ $requirement
 连接日历和待办
 • 点「连接 iCloud 日历」，使用 Apple 账户和 App 专用密码登录，勾选日历后读取。新建时可选择任一可写日历。
 • 打开已登录的经典 Outlook，点「选择经典 Outlook 任务清单」，选择个人清单并读取。新版 Outlook 不支持此连接方式。
-• 两路均可单独使用。连接信息默认按当前 Windows 用户加密保存在本机，下次打开时自动连接。
+• 如需 iCloud 提醒事项，请在此目录用 PowerShell 7.5 运行 pwsh -NoProfile -File Reminders/Install.ps1（需 64 位 Python 3.12）。在设置中单独连接或导入本机登录。
+• 各来源均可单独使用。连接信息默认按当前 Windows 用户加密保存在本机，下次打开时自动连接。
 • 默认每 2 分钟刷新 iCloud，每 1 分钟刷新 Outlook。关闭来源窗口后仍会读取并保留已授权的共享。
 • 同名日历会加上本机编号，可在「自动化权限」逐本授权给 CLI 和 MCP。iCloud 原名不变。
 • 列表中的 ↻ 表示重复日程。请在原日历改期或取消。
@@ -206,6 +213,7 @@ $requirement 请先解压全部文件。
 在账户模式使用下方命令时省去 --demo。版本冲突需重读，原请求结果不明时请勿重新提交。
 完成加密读取后，点待办标题、日程或日期进入编辑器。点圆圈直接完成或恢复，右键待办空白处选择排序方式。
 打开已登录的经典 Outlook，首次选择任务清单并读取。下次会自动连接已记住的清单，无需输入 Outlook 密码。
+可选的 iCloud 提醒事项需 64 位 Python 3.12。在解压目录用 PowerShell 7.5 运行 pwsh -NoProfile -File Reminders/Install.ps1，再到设置中导入登录或连接。新版个人清单可编辑普通提醒事项，旧版只读。
 Outlook 默认只读。完整核对并勾选本机保存后，可打开普通任务编辑器。请在确认写入前检查清单和内容。
 待办可按今天、计划、旗标或紧急筛选。普通 Outlook 任务可编辑截止日、提醒和优先级。右键快捷操作直接保存。在详情里可按需读取单条待办备注。
 定时日程可勾选「仅开始时间」。ICS 订阅可逐条选择系统代理，保留公网地址检查。
@@ -229,7 +237,7 @@ iCloud 默认只读。选择日历并勾选加密保存，读取后可编辑普�
 设置可更改不透明度。开启点击穿透后，从托盘右键菜单关闭穿透或重置布局即可恢复点击。
 
 此开发样品未经签名，不提供自动安装。桌面层等复用源码遵循 MPL-2.0。
-许可和说明见 third-party/WinMacCalendar 与 third-party/Storage。
+许可和说明见 third-party/WinMacCalendar、third-party/Storage 与 third-party/PyiCloud。
 源码与修改见 https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop
 "@
     }

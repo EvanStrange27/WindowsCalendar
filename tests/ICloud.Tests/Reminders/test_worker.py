@@ -1,0 +1,184 @@
+"""Run explicitly in the pinned Python environment. No network, Apple account or user data."""
+import base64
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "src/ICloud/Reminders"))
+from pyicloud.common.cloudkit import CKRecord, CKTombstoneRecord
+from pyicloud.services.reminders import RemindersService
+from pyicloud.services.reminders._protocol import _encode_crdt_document, _encode_urgent_presentation_alarms
+import wc_read as read
+import wc_session as session
+import wc_write as write
+
+
+def record(name, **fields):
+    return CKRecord(recordName=name, recordType=name.split("/")[0], recordChangeTag="1", fields=fields)
+
+
+def value(text):
+    return write.field("STRING", text)
+
+
+class TestBridge(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch("requests.sessions.Session.send", side_effect=AssertionError("Network")))
+        self.service = RemindersService("https://fixture.icloud.com.cn", None, {})
+        self.list = "List/" + str(uuid4()).upper()
+        self.other = "List/" + str(uuid4()).upper()
+        self.name = "Reminder/" + str(uuid4()).upper()
+        self.records = {
+            self.list: record(self.list, Name=value("A")),
+            self.other: record(self.other, Name=value("B")),
+            self.name: record(self.name, List=write.reference(self.list), Flagged=write.field("INT64", 1),
+                              TitleDocument=value(_encode_crdt_document("Example")))}
+
+    def snapshot(self, account="unit"):
+        with patch.object(read, "private_records", return_value=self.records):
+            return read.CloudSnapshot(self.service, account, {})
+
+    def change(self, data, **overrides):
+        s = self.snapshot()
+        key = s.key(self.name)
+        request = dict(action="edit", id=key, sourceId=s.key(self.list),
+                       version=s.rows[key]["version"], patch=data)
+        return write.Change(s, {**request, **overrides})
+
+    def test_regions_and_purpose(self):
+        state = dict(user="example", identity="7", data=dict(session_token="fake", client_id="unit"),
+                     cookies="#LWP-Cookies-2.0\n")
+        sealed = base64.b64encode(session.dpapi("CN", json.dumps(state).encode()))
+        self.assertEqual(state, session.restore("CN", sealed))
+        with self.assertRaises(session.Failure):
+            session.restore("US", sealed)
+        with self.assertRaises(session.Failure):
+            session.restore("CN", sealed, probe=True)
+        with self.assertRaises(session.Failure):
+            session.restore("CN", b"broken")
+
+    def test_boundary(self):
+        root = "https://fixture.icloud.com.cn"
+        for path in ("records/modify", "assets/upload"):
+            self.assertFalse(session.allowed("POST", root + session.DB + path, "CN", root=root))
+            self.assertTrue(session.allowed("POST", root + session.DB + path, "CN", root=root, write=True))
+        self.assertFalse(session.allowed("POST", root + session.DB.replace("private", "shared") + "records/query",
+                                         "CN", root=root))
+        self.assertFalse(session.allowed("POST", "https://setup.icloud.com/setup/ws/1/validate", "CN"))
+        for url in ("https://icloud-content.com.cn.test.invalid/x", "http://a.icloud-content.com/x",
+                    "https://user@a.icloud-content.com/x"):
+            with self.assertRaises(session.Failure):
+                session.asset_url(url)
+
+    def test_distinct_accounts(self):
+        a, b = self.snapshot(), self.snapshot("another")
+        self.assertFalse(set(a.rows) & set(b.rows))
+        self.assertNotIn(self.name, json.dumps(a.data()))
+        self.assertTrue(a.data()["tasks"][0]["flagged"])
+        self.assertFalse(a.data()["tasks"][0]["urgent"])
+
+    def test_urgent_decodes_actual_state(self):
+        for enabled in (False, True):
+            data = _encode_urgent_presentation_alarms(enabled=enabled, person_id="test")
+            asset = SimpleNamespace(size=len(data), downloadedData=data)
+            self.assertEqual([enabled, "test"], read.load_urgent(asset))
+        self.assertIsNone(read.load_urgent(SimpleNamespace(size=1, downloadedData=b"{")))
+        self.assertIsNone(read.load_urgent(None))
+        with self.assertRaises(session.Failure):
+            self.change(dict(urgent=True, dueDate="2031-02-04", time="12:00"))
+
+    def test_pagination_and_deleted_rows(self):
+        pages = [SimpleNamespace(moreComing=True, syncToken="a", records=list(self.records.values())),
+                 SimpleNamespace(moreComing=False, syncToken="b", records=[
+                     CKTombstoneRecord(recordName=self.name, recordType="Reminder", deleted=True)])]
+        with patch.object(self.service._reads, "_iter_zone_change_pages", return_value=pages):
+            self.assertNotIn(self.name, read.private_records(self.service))
+        with patch.object(self.service._reads, "_iter_zone_change_pages", return_value=[pages[0], pages[0]]):
+            with self.assertRaises(session.Failure):
+                read.private_records(self.service)
+
+    def test_only_changed_fields(self):
+        op = self.change({"flagged": False}).operations()[0]
+        self.assertEqual({"LastModifiedDate", "ResolutionTokenMap", "Flagged"}, set(op.record.fields))
+        self.assertEqual("1", op.record.recordChangeTag)
+        self.assertEqual("update", op.operationType)
+        self.assertEqual(0, op.record.fields.get_value("Flagged"))
+
+    def test_target_and_conflict(self):
+        for values in (dict(version="old"), dict(sourceId=self.snapshot().key(self.other)),
+                       dict(id=self.snapshot("another").key(self.name))):
+            with self.assertRaises(session.Failure):
+                self.change({"title": "new"}, **values)
+        moved = self.change({"destination": self.snapshot().key(self.other)}).operations()[0]
+        self.assertEqual(self.other, moved.record.parent.recordName)
+        self.assertEqual(self.other, moved.record.fields.get_value("List").recordName)
+        self.assertEqual(1, self.change(None, action="delete").operations()[0].record.fields.get_value("Deleted"))
+
+    def test_create_and_schedule(self):
+        change = self.change(dict(title="Example", dueDate="2031-04-28", time="08:30", priority=5),
+                             action="create", id=None, requestId=str(uuid4()))
+        records = [op.record for op in change.operations()]
+        self.assertEqual(["Reminder", "Alarm", "AlarmTrigger"], [r.recordType for r in records])
+        self.assertEqual(self.list, records[0].parent.recordName)
+        self.assertEqual(records[0].recordName, records[1].parent.recordName)
+        token = json.loads(records[0].fields.get_value("ResolutionTokenMap"))["map"]["dueDate"]
+        self.assertEqual(100_000_000_000 + token["modificationTime"],
+                         records[1].fields.get_value("DueDateResolutionTokenAsNonce"))
+        components = json.loads(records[2].fields.get_value("DateComponentsData"))
+        self.assertEqual((2031, 4, 28, 8, 30), tuple(components[k] for k in ("year", "month", "day", "hour", "minute")))
+        self.assertEqual("2031-04-28T00:00:00+00:00", write.schedule("2031-04-28", None)[0].isoformat())
+
+    def test_related_records(self):
+        created = self.change(dict(tags=["example", "旅行"], url="https://example.org/",
+                                   location=dict(name="Museum", lat=40.0, lon=90.0, radius=100, leaving=False)))
+        ops = created.operations()
+        self.assertCountEqual(["Reminder", "Hashtag", "Hashtag", "Attachment", "Alarm", "AlarmTrigger"],
+                              [op.record.recordType for op in ops])
+        self.assertEqual("Location", ops[-1].record.fields.get_value("Type"))
+        self.assertNotIn("TitleDocument", ops[0].record.fields)
+
+    def test_reject_unsupported_patch(self):
+        for data in ({"dueDate": None}, {"urgent": True}, {"flagged": 1}, {"priority": 8},
+                     {"url": "file:///data"}, {"title": "\n"}, {"tags": ["bad tag"]},
+                     {"time": "25:00", "dueDate": "2031-11-02"}, {"location": {}}, {"account": "x"}):
+            with self.assertRaises(session.Failure):
+                self.change(data)
+
+    def test_image_filename_and_asset(self):
+        img = dict(data=base64.b64encode(b"\xff\xd8\xff\xd9").decode(), width=1, height=1)
+        change = self.change(dict(image=img))
+        with patch.object(change, "upload", return_value=write.field("ASSETID", {"size": 4})):
+            change.prepare_assets()
+        attachment = change.operations()[1].record
+        self.assertEqual("Image", attachment.fields.get_value("Type"))
+        self.assertTrue(attachment.model_dump(mode="json")["fields"]["FileName"]["isEncrypted"])
+
+    def test_never_retry_after_modify(self):
+        http = object.__new__(session.MemorySession)
+        http.region = "CN"
+        http.root = "https://fixture.icloud.com.cn"
+        http.write = True
+        request = SimpleNamespace(method="POST", url=http.root + session.DB + "records/modify")
+        with self.assertRaises(AssertionError):
+            http.send(request)
+        with self.assertRaisesRegex(session.Failure, "replay"):
+            http.send(request)
+
+    def test_legacy(self):
+        data = dict(Collections=[dict(guid="a", title="One"), dict(guid="b", title="Two", deleted=True)],
+                    Reminders=[dict(guid="1", pGuid="a", title="Example",
+                                    dueDate=[20310312, 2031, 3, 12, 9, 30, 0], dueDateIsAllDay=False),
+                               dict(guid="2", pGuid="b", title="Hidden")])
+        result = read.legacy_data(data, "example")
+        self.assertEqual(1, len(result["tasks"]))
+        self.assertFalse(result["tasks"][0]["editable"])
+        self.assertEqual("2031-03-12", result["tasks"][0]["dueDate"])
+
+
+if __name__ == "__main__":
+    unittest.main()

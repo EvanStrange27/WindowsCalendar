@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.23 · PyiCloud 连接与读写。</strong> 从 <code>e711430</code> 继续。执行 <code>pwsh -NoProfile -File src/ICloud/Reminders/Install.ps1</code> 安装独立运行时，<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 13 项离线检查通过，<code>dotnet build src/ICloud -c Debug --no-restore</code> 通过。本地隔离 .NET 宿主从两个地区原加密会话导入并各启新进程读回，真实 CloudKit 临时记录验证和清理见<a href="#tests">验收</a>。已更新预览文件清单、源码归档白名单与许可。下一步是主程序加密持久化、任务入口和预览原位更新。</p>
 <p><strong>P6.23 · 四个待办筛选。</strong> 从 <code>3e68ed8</code> 继续。已移除「我的一天」的桌面、Outlook 属性读写及自动化字段。桌面和自动化共用四种筛选，提醒事项与 Outlook 快照分开替换。执行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、<code>dotnet build WindowsCalendar.slnx -c Debug -p:NuGetAudit=false</code>、核心、Outlook、桌面检查和 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 均通过。新源接入、预览打包和本机重启待后续一起完成。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.3">v0.1.3 已正式发布</a></strong>　标签与发布时的 main 指向 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/c7b6b775003c5b799031c28eafa596a9da3fe2c9">c7b6b77</a>。累计 P6.19 至 P6.22，新增订阅的代理选项在链接输入区下方。工作区核对后将 main 快进，执行 <code>git tag -a v0.1.3</code>、<code>pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName</code> 及单标签推送。GitHub API 上传草稿后核对五件回执及 SHA-256，原样公开。匿名 Latest 已指向该版本。按要求免测，未下载或运行候选验收。已切回工作分支继续开发，下一步接入提醒事项和四种筛选，仅更新本机预览。</p>
 <p><strong>P6.22 · 已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/745a46e49d436f65908ee8903ec84dc7a3c6e73d">745a46e</a> 预览版。</strong> 新增订阅选择系统代理后预选「由代理解析域名」，旧订阅维持原有选择。指定链接在隔离窗口添加和恢复时均成功。仅对可信代理启用，详见<a href="#sync">同步约定</a>和<a href="#tests">验收清单</a>。</p>
@@ -2209,6 +2210,13 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.23 · PyiCloud 连接与读写</h4>
+<ul>
+<li>使用固定依赖在隔离环境执行 <code>tests/ICloud.Tests/Reminders/test_worker.py</code>，13 项通过。覆盖会话用途与地区隔离、私有库边界、分页、关联记录、闹钟、版本冲突、禁止重放、图片文件名加密、旧版只读等。独立探针 9 项离线检查通过。</li>
+<li>经本人授权，在本机用 .NET 客户端经匿名管道导入、重封装并恢复两个地区的加密会话。新版个人库和旧版只读服务的清单、待办均可读，前后记录标识一致，无需再次输入密码。未改动原登录副本。</li>
+<li>中国大陆个人清单只操作新建的带随机标识的验证项。新建、旗标、优先级、备注、日期、时间、改时、清除、紧急开关、完成与恢复、网址、标签、父子关系、到达位置与移除均已云端读回。旧版号修改被拒。图片首次被服务器拒绝，修正文件名的加密字段后，纯色 JPEG 附件写入并读回成功。复核时间触发器日期分量与对应日期版本。测试项逐个软删除，重新读取确认均已消失。未改动用户原记录。</li>
+<li>上述为接口级验证。没有等待手机响铃、实际到达位置或在手机查看图片。只有一个可写清单，跨清单移动只验模拟记录。旧版未写入。</li>
+</ul>
 <h4>P6.23 · 四个待办筛选</h4>
 <ul>
 <li>80 项契约、128 项核心、101 项经典 Outlook、620 项桌面检查通过。虚构来源覆盖今天含逾期、计划、旗标和紧急、已完成开关、双来源分别断开。普通 Outlook 写入保留外部归属属性。CLI 与 MCP 在同一隔离账户宿主中通过新增四种筛选与单独授权、撤销的检查。</li>
@@ -2731,7 +2739,9 @@ git push origin &quot;refs/tags/$tag&quot;
 <h2>开源项目评估与复用范围</h2>
 <p><em>源码审查基线 · 适用于<a href="#plan">方案 2.0</a> · 具体引入文件须在开发时再核对</em></p>
 <hr>
-<p><strong>选择 WinMacCalendar 作为桌面与日历的改造基础，待办独立接入经典 Outlook。</strong> 下面的上游链接固定在审阅过的提交，避免分支变化使结论失去依据。</p>
+<p><strong>选择 WinMacCalendar 作为桌面与日历的改造基础，待办分别接入经典 Outlook 和可选的 PyiCloud 提醒事项。</strong> 下面的上游链接固定在审阅过的提交，避免分支变化使结论失去依据。</p>
+<h3>P6.23 · 提醒事项</h3>
+<p>可选组件通过 <a href="https://github.com/timlaing/pyicloud/tree/932e90af7185d5d297e204ccb3ebb2dc8eec8654">PyiCloud 2026.12.4</a> 在本机认证、读取、校验版本并提交普通提醒事项。对照了该版本的会话、CloudKit 模型、分页、文本合并、附件与闹钟代码。仅在确认没有新版个人数据区时按 <a href="https://github.com/timlaing/pyicloud/blob/332cc9fa767862480c27253233c2cfdf9f2ea0d9/pyicloud/services/reminders.py">1.0.0 的只读请求</a> 取旧版清单。原文件清单和 MIT 许可见 <a href="https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/third-party/PyiCloud">PyiCloud 说明</a>。不引入家庭共享、自动重试写入、其他服务、工作流或上游配置。独立验证工具继续排除在发布包以外。</p>
 <h3>🔍 GitHub 上已有的实现</h3>
 <p>按 Windows 桌面常驻、iCloud 双向日历、Microsoft To Do 和 CalDAV 等条件搜索。下表列出最值得对照的四个项目。日期为所查默认分支提交的 UTC 日期，链接可定位当时版本。审查了源文件和部分测试，尚未编译、运行或接入真实账户。</p>
 <div class="table-box" tabindex="0"><table>

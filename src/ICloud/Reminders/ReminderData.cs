@@ -1,0 +1,115 @@
+namespace WindowsCalendar.ICloud.Reminders;
+
+// Only the local session and opaque IDs cross the boundary. The desktop never needs
+// a CloudKit URL, record name, DSID, cookie, asset token or PyiCloud client object.
+public sealed record ReminderList(string Id, string Name, string? Color, bool Writable)
+{
+    public override string ToString() => Name;
+}
+
+public sealed record ReminderLocation(string Name, double Lat, double Lon, double Radius, bool Leaving)
+{
+    public override string ToString() => nameof(ReminderLocation);
+}
+
+public sealed class ReminderItem
+{
+    public required string Id { get; init; }
+    public required string SourceId { get; init; }
+    public required string Version { get; init; }
+    public required string Title { get; init; }
+    public string Notes { get; init; } = "";
+    public string Url { get; init; } = "";
+    public DateTimeOffset? CreatedAt { get; init; }
+    public DateOnly? DueDate { get; init; }
+    public DateTimeOffset? Time { get; init; }
+    public bool Completed { get; init; }
+    public bool? Flagged { get; init; }
+    public bool? Urgent { get; init; }
+    public int Priority { get; init; }
+    public string[] Tags { get; init; } = [];
+    public ReminderLocation? Location { get; init; }
+    public int ImageCount { get; init; }
+    public bool Messaging { get; init; }
+    public bool HasChildren { get; init; }
+    public string? ParentId { get; init; }
+    public bool Recurring { get; init; }
+    public bool Editable { get; init; }
+    public bool CanSchedule { get; init; }
+    public bool CanUrgent { get; init; }
+    public bool CanLocation { get; init; }
+    public bool CanTags { get; init; }
+    public bool CanUrl { get; init; }
+}
+
+public sealed class ReminderBatch
+{
+    public required string Account { get; init; }
+    public required string Backend { get; init; }
+    public required string Session { get; init; }
+    public required ReminderList[] Lists { get; init; }
+    public required ReminderItem[] Tasks { get; init; }
+    public string? ChangedId { get; init; }
+    public bool CanUrgent { get; init; }
+
+    internal void Validate(ReminderRequest request)
+    {
+        static bool Id(string? value) => Guid.TryParseExact(value, "N", out _);
+        if (!Id(Account) || request.Account != null && Account != request.Account ||
+            Session is not { Length: > 0 and < 800000 } || Backend is not ("cloudkit" or "legacy") ||
+            Lists == null || Tasks == null || Tasks.Length > 50000 ||
+            Lists.Any(l => l == null || !Id(l.Id) || string.IsNullOrWhiteSpace(l.Name) ||
+                l.Writable && Backend == "legacy"))
+            throw new ReminderException("incomplete");
+        var sources = Lists.Select(l => l.Id).ToHashSet();
+        if (Lists.Length != sources.Count ||
+            Tasks.Any(t => t == null || !Id(t.Id) || !sources.Contains(t.SourceId) || !Id(t.Version) ||
+                t.Title == null || t.Notes == null || t.Url == null || t.Tags == null ||
+                t.Tags.Any(tag => tag == null) || t.Editable && Backend == "legacy" ||
+                t.ParentId != null && !Id(t.ParentId)) ||
+            Tasks.DistinctBy(t => t.Id).Count() != Tasks.Length)
+            throw new ReminderException("incomplete");
+        if (request.Change is { } change &&
+            (!Id(ChangedId) || change.Id != null && change.Id != ChangedId ||
+             Tasks.Any(t => t.Id == ChangedId) != (change.Action != "delete")))
+            throw new ReminderException("uncertain");
+    }
+}
+
+public sealed record ReminderChange(string Action, string SourceId, string? Id = null,
+    string? Version = null, IReadOnlyDictionary<string, object?>? Patch = null, string? RequestId = null,
+    string? ParentId = null, string? ParentVersion = null)
+{
+    public static ReminderChange Create(string list, IReadOnlyDictionary<string, object?> patch, ReminderItem? parent = null) =>
+        new("create", list, Patch: patch, RequestId: Guid.NewGuid().ToString(), ParentId: parent?.Id,
+            ParentVersion: parent?.Version);
+
+    public static ReminderChange Edit(ReminderItem item, IReadOnlyDictionary<string, object?> patch) =>
+        new("edit", item.SourceId, item.Id, item.Version, patch);
+
+    public static ReminderChange Delete(ReminderItem item) => new("delete", item.SourceId, item.Id, item.Version);
+
+    public override string ToString() => nameof(ReminderChange);
+}
+
+public sealed record ReminderLogin(string User, string Password)
+{
+    public override string ToString() => nameof(ReminderLogin);
+}
+
+public sealed record ReminderRequest(string Mode, string Region, string? Account = null,
+    string? Session = null, ReminderLogin? Login = null, ReminderChange? Change = null)
+{
+    public override string ToString() => nameof(ReminderRequest);
+}
+
+public sealed class ReminderException(string code) : Exception("Reminder operation failed")
+{
+    public string Code { get; } = code;
+}
+
+public interface IRemindersClient
+{
+    bool Installed { get; }
+    Task<ReminderBatch> RunAsync(ReminderRequest request, Func<bool, string?>? challenge, CancellationToken token);
+}
