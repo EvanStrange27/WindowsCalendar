@@ -67,6 +67,30 @@ internal static partial class ReminderChecks
         check(editor.Capture().Objects.Length == 2 && !editor.ContainsObject(block),
             "Removal drops only the selected embedded object");
 
+        var checkedList = new CloudPaper([new([new("周一", Link: "https://example.org/1")], 103, true)], []);
+        editor.Load(checkedList.Text, checkedList);
+        editor.Select(0, 0);
+        editor.BreakParagraph();
+        check(editor.Capture().Lines is [{ Kind: 103, Done: false, Text: "" }, { Kind: 103, Done: true, Text: "周一" }],
+            "Return before a checked task keeps the check with the existing text");
+        editor.Load(checkedList.Text, checkedList);
+        editor.Select(checkedList.Text.Length, 0);
+        editor.BreakParagraph();
+        check(editor.Capture().Lines is [{ Kind: 103, Done: true }, { Kind: 103, Done: false, Text: "" }],
+            "Return continues a checklist with an unchecked control");
+        editor.BreakParagraph();
+        check(editor.Capture().Lines is [{ Kind: 103, Done: true }, { Kind: 3, Text: "" }],
+            "A second Return ends the empty checklist item");
+        editor.Load(checkedList.Text, checkedList);
+        editor.Select(0, 0);
+        editor.InsertTable();
+        check(editor.Capture().Lines[1] is { Kind: 103, Done: true } && editor.Capture().Lines[1].Runs[0].Link != null,
+            "A new table before a checked task cannot uncheck it or drop its link");
+        editor.Load(checkedList.Text, checkedList);
+        editor.PrependText("说明\n日程\n");
+        check(editor.Capture().Lines is [{ Kind: 3 }, { Kind: 3 }, { Kind: 103, Done: true }] &&
+            editor.Capture().Lines[2].Runs[0].Link != null,
+            "Pasting a heading preserves a checked first paragraph with its original link");
         editor.Text = "";
         editor.InsertTable();
         var png = new PngBitmapEncoder();
@@ -74,9 +98,14 @@ internal static partial class ReminderChecks
             new byte[] { 30, 139, 241, 255 }, 4)));
         using var bytes = new MemoryStream();
         png.Save(bytes);
-        editor.AddBytes("校验.png", bytes.ToArray());
-        editor.AddBytes("行程.txt", "one"u8.ToArray());
+        var pngPath = Path.Combine(directory, "校验.png");
+        var filePath = Path.Combine(directory, "行程.txt");
+        File.WriteAllBytes(pngPath, bytes.ToArray());
+        File.WriteAllBytes(filePath, "one"u8.ToArray());
+        editor.AddFiles([pngPath, filePath]);
         var first = editor.Capture();
+        check(editor.AllowDrop && first.Objects[1].Name == "校验.png" && first.Objects[2].Name == "行程.txt" &&
+            first.Objects[1].Data!.SequenceEqual(bytes.ToArray()), "Picker, paste and drop import only file names and original bytes");
         check(first.Valid(first.Text, true) && first.Objects.Select(o => o.Kind).SequenceEqual(["table", "image", "file"]),
             "Embedded image and file bytes stay in the encrypted draft until acknowledged");
 
@@ -92,6 +121,11 @@ internal static partial class ReminderChecks
         var second = editor.Capture();
         disk.Enqueue(owner, "update", preview, null, "计划", second.Text, null, second);
         disk = new NotesArchive(vault);
+        var writes = disk.Load(owner).Outbox;
+        check(ReferenceEquals(writes[0].Paper!.Objects[1].Data, writes[1].Paper!.Objects[1].Data) &&
+            ReferenceEquals(writes[1].Original!.Paper!.Objects[2].Data, writes[0].Paper!.Objects[2].Data) &&
+            writes[1].Paper!.Objects[2].Data!.SequenceEqual("one"u8.ToArray()),
+            "Repeated references to a pending upload use one copy per encrypted snapshot");
         check(disk.Load(owner).Outbox.Length == 2 && disk.Preview(owner).Opened.Single().Paper!.Same(second) &&
             disk.Load(owner).Rows.Length == 0 && !File.ReadAllText(Directory.GetFiles(vault, "*.protected", SearchOption.AllDirectories).Single())
                 .Contains("行程.txt"), "Encrypted restart keeps both a sent creation and newer local cells");
@@ -100,6 +134,11 @@ internal static partial class ReminderChecks
             Key = Key(), Version = Key(), Data = null, Preview = o.Kind == "image" ? o.Data : null
         }).ToArray();
         var ack = first.Rebase(first, first with { Objects = actual });
+        var withoutImages = ack.WithoutPreviews();
+        var changedImage = withoutImages with { Objects = withoutImages.Objects.Select(o => o with { Version = Key() }).ToArray() };
+        check(withoutImages.WithCachedPreviews(ack).Objects[1].Preview!.SequenceEqual(bytes.ToArray()) &&
+            changedImage.WithCachedPreviews(ack).Objects[1].Preview == null,
+            "Move, trash and restore keep only version-matched inline images without downloading them again");
         string revision = Key();
         var saved = new CloudNote(Key(), folder.Id, "计划", "表格", DateTimeOffset.Now, false, false,
             first.Text, revision, true, revision, true, true, Paper: ack);

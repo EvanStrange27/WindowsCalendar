@@ -162,7 +162,7 @@ internal partial class NotesWindow
         var target = cloudNote?.Id ?? previewId;
         if (picker.ShowDialog(this) != true || owner != cloudId || target != (cloudNote?.Id ?? previewId) ||
             !CloudVisible || !CanBrowse || !CloudHasNote || CloudBody.IsReadOnly) return;
-        foreach (var file in picker.FileNames) CloudBody.AddFile(file);
+        CloudBody.AddFiles(picker.FileNames);
     }
 
     private async System.Threading.Tasks.Task SaveAttachmentAsync(CloudPiece item)

@@ -28,6 +28,11 @@ internal static class NotesCloudText
             char.IsControl(c) || c is '\u2028' or '\u2029' or '\uFFFC') ||
             body.Any(c => c < ' ' && c is not ('\t' or '\n') || c == '\u007F' || c == '\uFFFC' && paper == null))
             return "请使用单行标题，移除正文中的无效字符。";
+        if (paper != null && paper.Objects.Any(o => o.Cells != null &&
+                o.Cells.SelectMany(row => row).Sum(cell => (long)Encoding.UTF8.GetByteCount(cell)) > 64 * 1024))
+            return "单张表格的文字超过 64 KiB，请精简或拆分表格。";
+        if (paper != null && paper.Objects.Where(o => o.Version == null).Sum(o => o.Kind == "table" ? 1 : 2) > 100)
+            return "本次新增的附件过多，请分批插入。";
         if (paper != null && !paper.Valid(body, true))
             return paper.MediaBytes > CloudPaper.MaxBytes ? "本次新增的附件总计不能超过 8 MiB。" : "附件或表格不完整，已保留当前输入。";
         // The private plain-text format includes a title, a blank separator

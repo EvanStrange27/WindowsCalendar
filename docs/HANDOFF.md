@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](..
 
 ## ▶️ 当前进度
 
+**P6.30 · 编辑边界与回执校验。** 接续 `c9bcd65`。已处理列表续行、在清单前插入、标题分段、拖放和粘贴、加密存档内重复媒体、版本匹配的预览保留和上传结果不明时的逐字节核对。未知历史只显示可核实的样式，不用它写回。`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> --no-restore` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1400 项，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 50 项，`node scripts/Build-Docs.cjs` 更新离线版。已核实运行中旧预览、三类来源和无待处理操作。新增任务为日程附件，接下来用隔离测试与单条授权的虚构日程核验，完成后合并更新预览并检查真实快捷方式。临时备忘录待安装核验后移至最近删除。
+
 **P6.30 · 持续输入与带格式单元格。** 接续 `572760b`。每个加密账户存档独立生成本地命名空间，每篇文档只用一个本机编辑标识，表格单元格沿用已有字符样式。读取旧缓存时重新核实缺少结构的正文。`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 49 项，`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> --no-restore` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1387 项，另执行 `--render-reminders` 核对表头、勾选和置顶时间。虚构样本宿主验证局部加粗、链接、文字拆分和新附件。`node scripts/Build-Docs.cjs` 更新离线版。下一步核对编辑边界、队列容量和安装版本。
 
 **P6.30 · 桌面富文本和加密队列。** 接续 `472a8c5`。正文改用可编辑段落、勾选框、单元格与媒体控件。草稿、离线预览和发送回执保留样式与媒体。仅改表格时保留原始正文字节，其他段落变更时保留跨段样式。`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> --no-restore` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1385 项，另用 `--render-reminders` 检查虚构数据宽窄窗口。`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 46 项。`node scripts/Build-Docs.cjs` 更新离线版。临时笔记的控件写入、移入最近删除与恢复和旧样本只读结果见验收。接下来复核持续编辑与单元格格式，更新本机预览，结束时将同一条临时笔记移入最近删除。

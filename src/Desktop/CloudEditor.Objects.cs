@@ -46,10 +46,10 @@ public sealed partial class CloudEditor
         {
             foreach (var p in Paragraphs())
             {
-                var inline = p.Inlines.OfType<InlineUIContainer>().FirstOrDefault(b => b.Child == view);
+                var inline = Elements(p.Inlines).OfType<InlineUIContainer>().FirstOrDefault(b => b.Child == view);
                 if (inline == null) continue;
                 CaretPosition = inline.ElementStart;
-                p.Inlines.Remove(inline);
+                (inline.Parent is Span span ? span.Inlines : p.Inlines).Remove(inline);
                 break;
             }
         }
@@ -79,7 +79,8 @@ public sealed partial class CloudEditor
             var at = CaretPosition;
             if (at.Paragraph is not { } p) return null;
             bool blank = Offset(p.ContentEnd) == Offset(p.ContentStart) && FormatOf(p).Kind == 3;
-            if (!blank && Offset(at) > Offset(p.ContentStart)) at = at.InsertParagraphBreak();
+            bool split = !blank && Offset(at) > Offset(p.ContentStart);
+            if (split) at = at.InsertParagraphBreak();
             if (at.Paragraph is not { } line) return null;
             var old = FormatOf(line);
             var container = Container(item, new(CloudPaper.Marker, Piece: item.Key));
@@ -88,7 +89,8 @@ public sealed partial class CloudEditor
             var after = container.ElementEnd.InsertParagraphBreak();
             StyleLine(line, new([]));
             if (after.Paragraph is { } following)
-                StyleLine(following, blank ? new([]) : old with { Done = false });
+                StyleLine(following, blank ? new([]) : split ? old with { Done = false, Start = 0 } : old);
+            Renumber();
             CaretPosition = after;
             return (CloudObjectView)container.Child;
         }
@@ -111,6 +113,47 @@ public sealed partial class CloudEditor
         }
         catch (Exception ex) when (NotesPhoto.Invalid(ex) || ex is NotSupportedException)
         { Problem?.Invoke("无法读取文件，请检查文件内容和权限。"); }
+    }
+
+    private void FileDrag(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        e.Effects = DragDropEffects.None;
+        if (IsReadOnly || !e.AllowedEffects.HasFlag(DragDropEffects.Copy)) return;
+        try
+        {
+            if (e.Data.GetDataPresent(DataFormats.FileDrop, false)) e.Effects = DragDropEffects.Copy;
+        }
+        catch (System.Runtime.InteropServices.ExternalException) { }
+    }
+
+    private void FileDrop(object sender, DragEventArgs e)
+    {
+        FileDrag(sender, e);
+        if (e.Effects != DragDropEffects.Copy) return;
+        try
+        {
+            if (e.Data.GetData(DataFormats.FileDrop, false) is not string[] files) return;
+            var position = GetPositionFromPoint(e.GetPosition(this), true);
+            if (position != null) Selection.Select(position, position);
+            AddFiles(files);
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            e.Effects = DragDropEffects.None;
+            Problem?.Invoke("无法读取拖入的文件。");
+        }
+    }
+
+    internal void AddFiles(string[] files)
+    {
+        if (IsReadOnly || files.Length == 0) return;
+        if (files.Length > 50 || files.Length + Capture().Objects.Length > 128)
+        {
+            Problem?.Invoke("一次最多插入 50 个文件，单篇最多 128 个附件。");
+            return;
+        }
+        foreach (var file in files) AddFile(file);
     }
 
     internal void AddBytes(string name, byte[] bytes)
@@ -141,7 +184,7 @@ public sealed partial class CloudEditor
             if (data.GetDataPresent(DataFormats.FileDrop, false) && data.GetData(DataFormats.FileDrop) is string[] files)
             {
                 e.CancelCommand();
-                foreach (var file in files.Take(128)) AddFile(file);
+                AddFiles(files);
             }
             else if (data.GetDataPresent(DataFormats.Bitmap) && data.GetData(DataFormats.Bitmap) is BitmapSource bitmap)
             {

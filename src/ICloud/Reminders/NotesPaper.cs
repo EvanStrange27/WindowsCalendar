@@ -57,6 +57,28 @@ public sealed record CloudPaper(CloudLine[] Lines, CloudPiece[] Objects)
 
     public CloudPaper WithoutPreviews() => this with { Objects = Objects.Select(o => o with { Preview = null, CellStyles = null }).ToArray() };
 
+    // Relocation replies deliberately skip image transfers. Only carry over
+    // the cache for the same verified attachment and exact child version.
+    public CloudPaper WithCachedPreviews(CloudPaper? previous)
+    {
+        if (previous == null || Objects.Length == 0) return this;
+        long budget = MaxBytes - MediaBytes;
+        return this with
+        {
+            Objects = Objects.Select(o =>
+            {
+                if (o.Preview == null && o.Version != null &&
+                    previous.Objects.FirstOrDefault(p => p.Key == o.Key && p.Kind == o.Kind && p.Version == o.Version)
+                        ?.Preview is { } preview && preview.Length <= budget)
+                {
+                    budget -= preview.Length;
+                    return o with { Preview = preview };
+                }
+                return o;
+            }).ToArray()
+        };
+    }
+
     public bool Valid(string body, bool writing)
     {
         if (Lines is not { Length: > 0 and <= 65536 } || Objects is not { Length: <= 128 } ||

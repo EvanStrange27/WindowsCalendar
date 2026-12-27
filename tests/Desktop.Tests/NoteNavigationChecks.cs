@@ -68,7 +68,7 @@ internal static partial class ReminderChecks
                 update = request;
                 string next = Key();
                 return Task.FromResult(new CloudNotesResult { Account = owner, Handle = "updated",
-                    Selected = remote with { Revision = next, Version = next, Body = request.Body } });
+                    Selected = remote with { Revision = next, Version = next, Body = request.Body, Paper = request.Paper } });
             }
             throw new Exception("Unexpected read or deletion");
         };
@@ -129,7 +129,7 @@ internal static partial class ReminderChecks
             "The undo period begins immediately, even behind another note's in-flight create");
         undo.SetResult(false);
         wait(view.SelectCloudNoteAsync(favorite.Id));
-        create.SetResult(new() { Account = owner, Handle = "created", Selected = remote });
+        create.SetResult(new() { Account = owner, Handle = "created", Selected = remote with { Paper = pending?.Paper } });
         wait(Task.WhenAll(first, second, deleting));
         check(creates == 1 && updates == 1 && update?.Id == remote.Id && update.Version == remote.Version &&
             disk.Load(owner).Outbox.Length == 0 && disk.Load(owner).Opened.Single(n => n.Id == remote.Id).Body == "明天带上水彩笔。",

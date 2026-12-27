@@ -48,7 +48,7 @@ internal static partial class ReminderChecks
         {
             check(q.Action == "create" || q.Id == note.Id && q.Version == note.Version, "Same note and revision at dispatch");
             revision = Key();
-            note = note with { Id = q.Id ?? Key(), Title = q.Title ?? note.Title, Body = q.Body ?? note.Body,
+            note = note with { Id = q.Id ?? Key(), Title = q.Title ?? note.Title, Body = q.Body ?? note.Body, Paper = q.Paper ?? note.Paper,
                 Version = revision, Revision = revision, Folder = q.Folder ?? note.Folder };
             return new() { Account = owner, Handle = "opaque", Selected = note };
         }
@@ -215,6 +215,35 @@ internal static partial class ReminderChecks
         check(opens == oldOpens && disk.Load(owner).Outbox.Length == 0,
             "Right-click delete of a private unopened row can be undone without reading its body");
         otherWindow.Close();
+        int assetReads = 0;
+        foreach (bool matches in new[] { false, true })
+        {
+            var upload = new CloudPiece(Key(), "file", "sample.txt", Data: "abc"u8.ToArray(), Size: 3);
+            var doc = new CloudPaper([new([new(CloudPaper.Marker, Piece: upload.Key)])], [upload]);
+            var saved = upload with { Key = Key(), Version = Key(), Data = null };
+            var paper = doc.Rebase(doc, doc with { Objects = [saved] });
+            string version = Key();
+            var remote = note with { Revision = version, Version = version, Body = doc.Text, Paper = paper };
+            int drafts = disk.Load(owner).Drafts.Length;
+            var queued = disk.Enqueue(owner, "update", note, null, note.Title, doc.Text, null, doc);
+            disk.MarkSent(owner, queued, true);
+            fake.Query = (id, request) =>
+            {
+                if (request.Action == "open" && request.Id == note.Id)
+                    return Task.FromResult(new CloudNotesResult { Account = id, Handle = "open", Selected = remote });
+                if (request.Action != "asset" || request.Piece != saved.Key || request.PieceVersion != saved.Version ||
+                    request.Id != note.Id || request.Version != version || request.Handle != "open")
+                    throw new InvalidOperationException("An uncertain upload is checked by version, never sent again");
+                assetReads++;
+                return Task.FromResult(new CloudNotesResult { Account = id, Handle = "asset",
+                    Asset = matches ? "abc"u8.ToArray() : "xyz"u8.ToArray() });
+            };
+            wait(agent.DrainAsync(first, owner));
+            check(disk.Load(owner).Outbox.Length == 0 && disk.Load(owner).Drafts.Length == drafts + (matches ? 0 : 1) &&
+                (disk.Load(owner).Opened.Single(n => n.Id == note.Id).Version == version) == matches,
+                "Verifying a missing attachment receipt requires the exact bytes even for files of identical name and size");
+        }
+        check(assetReads == 4, "Unknown uploads are read back three times on mismatch and once on a match");
         agent.Suspend();
         manager.Notes = null;
         NoteNavigationChecks(check, manager, fake, directory, path, wait);

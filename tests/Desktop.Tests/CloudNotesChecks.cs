@@ -47,17 +47,17 @@ internal static partial class ReminderChecks
             if (fail != null) throw new ReminderException(fail);
             if (query.Mutation)
             {
-                var body = query.Body?.EndsWith('\n') == true ? query.Body[..^1] : query.Body;
+                var body = query.Paper == null && query.Body?.EndsWith('\n') == true ? query.Body[..^1] : query.Body;
                 if (!cn.Writing || !manager.Writing || query.Action != "create" && query.Version != note.Version)
                     throw new Exception("Write was not serialized or wrong version");
                 note = note with { Id = query.Id ?? Key(), Title = query.Title ?? note.Title,
-                    Body = body ?? note.Body, Version = Key(), Trash = query.Action == "trash",
+                    Body = body ?? note.Body, Paper = query.Paper ?? note.Paper, Version = Key(), Trash = query.Action == "trash",
                     Folder = query.Action == "trash" ? trash.Id : query.Folder ?? note.Folder };
                 note = note with { Revision = note.Version };
             }
             var result = query.Action == "browse"
                 ? new CloudNotesResult { Account = id, Folders = folders, Handle = "handle",
-                    Rows = [note with { Body = null, Version = null, Editable = false }, extra, locked] }
+                    Rows = [NotesArchive.Row(note), extra, locked] }
                 : new CloudNotesResult { Account = id, Handle = "handle", Selected = note };
             result.Validate(id, query);
             return Task.FromResult(result);
@@ -185,7 +185,7 @@ internal static partial class ReminderChecks
             window.CloudFind.Text == "读书" && window.CloudBody.SelectionLength == 2 && window.CloudSyncLabel.Visibility == Visibility.Collapsed,
             "Unchanged revision refresh reads metadata only and retains search, selection and caret");
         string revision = Key();
-        note = note with { Body = "带两本喜欢的书。", Version = revision, Revision = revision };
+        note = note with { Body = "带两本喜欢的书。", Paper = CloudPaper.FromText("带两本喜欢的书。"), Version = revision, Revision = revision };
         wait(window.RefreshCloudAsync());
         check(calls.TakeLast(2).SequenceEqual(["browse", "open"]) && window.CloudBody.Text == note.Body &&
             window.CloudTitle.SelectionStart == 1 && window.CloudTitle.SelectionLength == 1 &&
@@ -204,7 +204,7 @@ internal static partial class ReminderChecks
         var normal = fake.Query;
         var delayedOpen = new TaskCompletionSource<CloudNotesResult>();
         revision = Key();
-        note = note with { Body = "明天再出发", Version = revision, Revision = revision };
+        note = note with { Body = "明天再出发", Paper = CloudPaper.FromText("明天再出发"), Version = revision, Revision = revision };
         fake.Query = (account, query) => query.Action == "open" ? delayedOpen.Task : normal(account, query);
         var refresh = window.RefreshCloudAsync();
         check(!refresh.IsCompleted && window.CloudReload.IsEnabled && window.CloudDraft.IsEnabled,

@@ -25,7 +25,8 @@ internal partial class NotesWindow
         var title = CloudTitle.Text;
         var current = CloudBody.Capture();
         string body = current.Text;
-        var paper = current.Plain && cloudNote?.Paper == null ? null : current;
+        // Only an older, offline plain-text snapshot may still need the legacy path.
+        var paper = cloudCreating == null && current.Plain && cloudNote?.Paper == null ? null : current;
         if (string.IsNullOrWhiteSpace(title))
         {
             if (cloudCreating != null && string.IsNullOrWhiteSpace(body) && current.Plain) return true;

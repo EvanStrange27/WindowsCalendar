@@ -115,6 +115,8 @@ internal sealed partial class NotesArchive
         var saved = result.Selected! with
         {
             Pinned = old.Rows.FirstOrDefault(n => n.Id == change.Id)?.Pinned == true,
+            Paper = result.Selected!.Paper?.WithCachedPreviews(
+                old.Opened.FirstOrDefault(n => n.Id == change.Id)?.Paper ?? change.Original?.Paper),
             SyncedAt = DateTimeOffset.Now
         };
         var retained = old.Opened.Where(n => n.Id != saved.Id).Prepend(saved);

@@ -31,7 +31,7 @@ internal partial class NotesWindow
     {
         LocalNote? result = null;
         if (!store.Available || !CloudHasNote || !Protect(() =>
-                result = store.Import(CloudTitle.Text, CloudBody.Text.ReplaceLineEndings("\n"))))
+                result = store.Import(CloudTitle.Text, CloudBody.Capture().Readable())))
         {
             CloudStatus.Text = "未能保存到本机。当前输入仍留在这里，请先拷贝文字。";
             return null;

@@ -57,8 +57,9 @@ def _read(service, handles, name, summary, *, previews=False, structure=True):
         page = document.read(raw, handles.account, name, row["title"])
     except (ValueError, Failure, OverflowError) as ex:
         row["issue"] = "objectRange" if isinstance(ex, Failure) and str(ex) == "objectRange" else "history"
-        row["body"] = document.read_text(raw, row["title"])
-        return record, row, None
+        row["body"], page = document.preview(raw, handles.account, name, row["title"])
+        if page is None:
+            return record, row, None
     body = document.content(page.lines)
     row["body"] = body
     if structure:

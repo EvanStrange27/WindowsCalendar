@@ -72,7 +72,7 @@ internal partial class NotesWindow
         string prefix = useHeading ? (split < 0 ? "" : clean[(split + 1)..]) + suffix : clean;
         string insert = prefix.ReplaceLineEndings("\n");
         int caret = insert.Length - (useHeading ? suffix.Length : 0);
-        if (insert.Length > 0 && CloudBody.Text.Length > 0) insert += "\n";
+        if (insert.Length > 0 && (CloudBody.Text.Length > 0 || !CloudBody.Capture().Plain)) insert += "\n";
         if (CloudBody.Text.Length + insert.Length > CloudBody.MaxLength)
         {
             CloudStatus.Text = "文字过长，未插入。请分段粘贴。";
@@ -85,7 +85,7 @@ internal partial class NotesWindow
         }
         CloudBody.Focus();
         CloudBody.Select(0, 0);
-        if (insert.Length != 0) CloudBody.SelectedText = insert;
+        CloudBody.PrependText(insert);
         CloudBody.Select(Math.Min(caret, CloudBody.Text.Length), 0);
     }
 }

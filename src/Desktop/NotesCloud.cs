@@ -379,6 +379,9 @@ internal partial class NotesWindow
     private void CloudEdited()
     {
         if (cloudLoading || !CloudVisible || !CloudHasNote) return;
+        // An older cached copy may be getting its rich representation in the
+        // background. It must never displace a keystroke on the local copy.
+        if (CloudBusy && CloudDirty) CancelOpen();
         openingDraft = false;
         editTimer.Stop();
         if (CloudDirty && !composing) editTimer.Start();
@@ -407,7 +410,7 @@ internal partial class NotesWindow
         CloudTrash.IsEnabled = writable && selected!.Trash == false;
         CloudDraft.Visibility = CloudHasNote ? Visibility.Visible : Visibility.Collapsed;
         CloudEmpty.Visibility = CloudHasNote ? Visibility.Collapsed : Visibility.Visible;
-        CloudDraft.IsEnabled = !CloudBusy;
+        CloudDraft.IsEnabled = !CloudBusy || selected is { Editable: true };
         CloudInsert.IsEnabled = CloudHasNote && !CloudBody.IsReadOnly;
         CloudShare.IsEnabled = CloudHasNote;
         CloudList.IsEnabled = CanBrowse;

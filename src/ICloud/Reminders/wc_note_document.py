@@ -173,12 +173,17 @@ class Page:
     parts: list
     links: dict
     children: dict = field(default_factory=dict)
+    preview: bool = False
 
 
 def read(raw, owner, name, title):
-    doc = _document(raw)
+    return _project(_document(raw), raw, owner, name, title)
+
+
+def _project(doc, raw, owner, name, title):
     note = doc.document.note
-    need(len(note.attribute_run) <= 65536, "limit")
+    need(0 < len(note.attribute_run) <= 65536 and note.note_text.count("\n") <= 65535, "limit")
+    need(all(r.length > 0 for r in note.attribute_run))
     compressed = raw.startswith(GZIP)
     parts = list(_parts(note))
     first, br, rest = note.note_text.partition("\n")
@@ -451,6 +456,7 @@ def _touch_styles(note, ranges, marker):
 
 
 def encode(page, title, lines, links, creating=False, actor=None):
+    need(not page.preview, "readonly")
     # A table may be the only change. Keep the device's exact compression, history
     # and run boundaries in that case, including spans that cross paragraphs.
     if not creating and title == page.title and lines == page.lines and links == page.links:
@@ -537,16 +543,22 @@ def encode(page, title, lines, links, creating=False, actor=None):
     return encoded
 
 
-def read_text(raw, title):
-    """A bounded preview for an unfamiliar history. Never use this result for a write."""
+def preview(raw, owner, name, title):
+    """Independently verify the visible ranges when the edit history is unfamiliar."""
     from google.protobuf.message import DecodeError
     try:
         if len(raw) <= LIMIT:
             stream = zlib.decompressobj(47)
             decoded = stream.decompress(raw, LIMIT + 1)
             if stream.eof and not stream.unused_data and len(decoded) <= LIMIT:
-                text = pb.NoteStoreProto.FromString(decoded).document.note.note_text
-                return text.removeprefix(title + "\n").replace(OBJECT, "〔附件〕")[:1000000]
+                doc = pb.NoteStoreProto.FromString(decoded)
+                try:
+                    page = _project(doc, raw, owner, name, title)
+                    page.preview = True
+                    return content(page.lines), page
+                except (ValueError, Failure, OverflowError):
+                    text = doc.document.note.note_text
+                    return text.removeprefix(title + "\n").replace(OBJECT, "〔附件〕")[:1000000], None
     except (zlib.error, ValueError, DecodeError):
         pass
-    return ""
+    return "", None

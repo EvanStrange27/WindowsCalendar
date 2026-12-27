@@ -131,18 +131,20 @@ public sealed partial class CloudEditor
             var position = CaretPosition;
             var p = position.Paragraph;
             if (p == null) return;
+            var siblings = p.Inlines;
             if (position.Parent is Run current)
             {
+                if (current.Parent is Span span) siblings = span.Inlines;
                 var tail = new TextRange(position, current.ContentEnd);
                 var right = tail.Text;
                 tail.Text = "";
                 if (right.Length != 0)
-                    p.Inlines.InsertAfter(current, Render(ReadRun(current, right, p)));
-                p.Inlines.InsertAfter(current, run);
+                    siblings.InsertAfter(current, Render(ReadRun(current, right, p)));
+                siblings.InsertAfter(current, run);
             }
             else p.Inlines.Add(run);
             var spacer = new Run();
-            p.Inlines.InsertAfter(run, spacer);
+            siblings.InsertAfter(run, spacer);
             CaretPosition = spacer.ContentStart;
         }
     }
@@ -177,6 +179,14 @@ public sealed partial class CloudEditor
         }
         if (e.Key != Key.Enter || e.ImeProcessedKey != Key.None) return;
         e.Handled = true;
+        BreakParagraph();
+    }
+
+    internal void BreakParagraph()
+    {
+        if (IsReadOnly || CaretPosition.Paragraph is not { } p) return;
+        var format = FormatOf(p);
+        bool list = format.Kind >= 100;
         if (list && Offset(p.ContentStart) == Offset(p.ContentEnd))
         {
             ParagraphFormat(3);
@@ -185,9 +195,11 @@ public sealed partial class CloudEditor
         using (DeclareChangeBlock())
         {
             if (!Selection.IsEmpty) Selection.Text = "";
+            bool before = list && Offset(CaretPosition) == Offset(p.ContentStart);
             var at = CaretPosition.InsertParagraphBreak();
             if (at.Paragraph is not { } next) return;
-            StyleLine(next, list ? format with { Done = false, Start = 0 } : new([]));
+            if (before && next.PreviousBlock is Paragraph empty) StyleLine(empty, format with { Done = false });
+            StyleLine(next, list ? format with { Done = before && format.Done, Start = 0 } : new([]));
             if (next.Inlines.LastInline is not Run) next.Inlines.Add(new Run());
             Renumber();
             CaretPosition = next.Inlines.FirstInline is InlineUIContainer { Child: CheckBox or TextBlock } marker

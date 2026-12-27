@@ -20,7 +20,10 @@ public sealed partial class CloudEditor : RichTextBox
 
     public CloudEditor()
     {
-        AllowDrop = false;
+        AllowDrop = true;
+        PreviewDragEnter += FileDrag;
+        PreviewDragOver += FileDrag;
+        PreviewDrop += FileDrop;
         IsDocumentEnabled = true;
         AcceptsReturn = AcceptsTab = true;
         IsInactiveSelectionHighlightEnabled = true;
@@ -195,6 +198,28 @@ public sealed partial class CloudEditor : RichTextBox
         }
         if (lines.Count == 0) lines.Add(new([]));
         return cached = new([.. lines], [.. objects]);
+    }
+
+    // Pasting into the title must not borrow the first paragraph's checkbox or link.
+    internal void PrependText(string value)
+    {
+        if (IsReadOnly || value.Length == 0) return;
+        if (Document.Blocks.FirstBlock is not Paragraph first || !value.EndsWith('\n') ||
+            Text.Length == 0 && Capture().Plain)
+        {
+            Select(0, 0);
+            SelectedText = value;
+            return;
+        }
+        using (DeclareChangeBlock())
+        {
+            foreach (var text in value[..^1].Split('\n'))
+            {
+                var line = new Paragraph(new Run(text));
+                StyleLine(line, new([]));
+                Document.Blocks.InsertBefore(first, line);
+            }
+        }
     }
 
     internal bool Matches(CloudNote? note)

@@ -634,6 +634,27 @@ class TestNotes(unittest.TestCase):
                 self.request("trash", structured=True)
             self.assertFalse(self.session.sent)
 
+    def test_unfamiliar_history_keeps_styles_visible_without_mutating(self):
+        rec = self.device_record(body="图书馆📚\n走路", rich=True)
+        doc = nd._document(rec.fields.get_value("TextDataEncrypted"))
+        doc.document.note.substring[1].child.append(2)
+        raw = gzip.compress(doc.SerializeToString())
+        rec.fields["TextDataEncrypted"] = type(rec.fields["TextDataEncrypted"]).model_validate(
+            write.field("ENCRYPTED_BYTES", objects.b64(raw), True))
+        self.assertEqual(rec.fields.get_value("TextDataEncrypted"), raw)
+        with patch.object(self.service, "_lookup_note_record", return_value=rec), \
+                patch.object(self.service, "_folder_name", return_value=None), \
+                patch.object(self.service, "_verify_note_source_folder"):
+            row = self.request("open", structured=True)["selected"]
+            self.assertFalse(row["editable"])
+            self.assertTrue(row["movable"])
+            self.assertEqual(row["paper"]["lines"][0]["runs"], [dict(text="图书馆📚", marks=1)])
+            self.assertEqual(row["issue"], "history")
+        _, page = nd.preview(raw, "unit", "fixture", "晨间")
+        with self.assertRaisesRegex(session.Failure, "readonly"):
+            nd.encode(page, page.title, page.lines, {})
+        self.assertFalse(self.session.sent)
+
     def test_table_and_media_payloads(self):
         from pyicloud.services.notes import table_encoding as tables
         cells = [["物品", "件数"], ["帽子👒", "1"]]
