@@ -150,7 +150,9 @@ class CloudSnapshot:
         self.items = {self.key(k): service._mapper.record_to_reminder(r, download_assets=False)
                       for k, r in candidates.items()}
         self.children = {}
+        self.by_list = {k: list(self.sections[k].values()) for k in allowed}
         for key, t in self.items.items():
+            self.by_list[t.list_id].append(self.records[t.id])
             if t.parent_reminder_id:
                 self.children.setdefault(t.parent_reminder_id, []).append(key)
         self.rows = {k: self.row(k, t) for k, t in self.items.items()}
@@ -218,8 +220,15 @@ class CloudSnapshot:
                     canLocation=len(locations) <= 1 and len(alarms) == len(item.alarm_ids),
                     recurring=bool(item.recurrence_rule_ids), hasChildren=bool(self.children.get(item.id)))
 
+    def list_members(self, record):
+        return self.by_list[record.recordName]
+
+    def list_version(self, record):
+        return opaque(self.account, record.recordName, record.recordChangeTag,
+                      sorted((r.recordName, r.recordChangeTag) for r in self.list_members(record)))
+
     def data(self):
-        lists = [dict(id=k, name=str(r.fields.get_value("Name") or "未命名"),
+        lists = [dict(id=k, version=self.list_version(r), name=str(r.fields.get_value("Name") or "未命名"),
                       color=r.fields.get_value("Color"), writable=bool(r.recordChangeTag),
                       sections=[dict(id=s, name=v.fields.get_value("DisplayName") or "未命名分区",
                                      version=opaque(v.recordChangeTag))

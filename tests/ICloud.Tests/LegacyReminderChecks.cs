@@ -6,6 +6,28 @@ internal static class LegacyReminderChecks
     internal static async Task Run(Action<bool, string> check)
     {
         const string account = "00000000000000000000000000000001";
+        var id = Guid.NewGuid().ToString("N");
+        var section = new ReminderSection(Guid.NewGuid().ToString("N"), "Section", id);
+        var parent = new ReminderList(id, "List", null, true) { Version = id, Sections = [section], SectionsLoaded = true };
+        bool Confirmed(ReminderChange change, string changed, params ReminderList[] lists)
+        {
+            try
+            {
+                new ReminderBatch { Account = account, Backend = "cloudkit", Session = "fixture", Lists = lists,
+                    Tasks = [], ChangedId = changed }.Validate(new("write", "CN", account, Change: change));
+                return true;
+            }
+            catch (ReminderException ex) when (ex.Code == "uncertain") { return false; }
+        }
+        check(Confirmed(ReminderChange.CreateList(account, parent.Name), id, parent) &&
+            !Confirmed(ReminderChange.CreateList(account, "Other"), id, parent), "Confirm list name after creation");
+        check(Confirmed(ReminderChange.RenameList(parent, parent.Name), id, parent) &&
+            !Confirmed(ReminderChange.RenameList(parent, "Other"), id, parent), "Verify rename on the same list");
+        check(Confirmed(ReminderChange.CreateSection(parent, section.Name), section.Id, parent) &&
+            !Confirmed(ReminderChange.CreateSection(parent, section.Name), id, parent), "Verify an empty section in its parent");
+        check(Confirmed(ReminderChange.DeleteList(parent), id) &&
+            !Confirmed(ReminderChange.DeleteList(parent), id, parent), "Verify absence of the deleted list");
+
         using var server = new LegacyServer();
         var client = new LegacyReminderClient(server);
         string list = LegacyTodo.Key(account, LegacyServer.Id);

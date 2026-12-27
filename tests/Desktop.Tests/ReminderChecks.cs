@@ -170,6 +170,29 @@ internal static partial class ReminderChecks
             book.ClearOutlookSnapshot();
             check(book.Tasks.Single().Id == item.Id && book.TaskStatus == null &&
                 owner.Access.Granted.Single().Id == list.Id, "Reminder-only account needs no Outlook database");
+            check(!manager.MultipleAccounts && manager.DisplayList(list.Id, "") == list.Name,
+                "A single account needs no regional label");
+            var batch = fake.Data["CN"];
+            var fresh = new ReminderList(Guid.NewGuid().ToString("N"), "新清单", null, true)
+                { Version = Guid.NewGuid().ToString("N") };
+            ReminderBatch Add(ReminderList extra) => new()
+            {
+                Account = batch.Account, Session = batch.Session, Backend = batch.Backend, LoginName = batch.LoginName,
+                Tasks = batch.Tasks, Lists = [.. batch.Lists, extra], ChangedId = extra.Id
+            };
+            fake.Data["CN"] = Add(fresh);
+            Wait(manager.SaveAsync(ReminderChange.CreateList(cn.Saved!.Account, fresh.Name), default));
+            check(manager.Target(fresh.Id)?.Writable == true && manager.Target(batch.Lists[1].Id) == null &&
+                owner.Access.Granted.Single().Id == list.Id && fake.Last?.Change?.Action == "createList",
+                "New lists follow the account and keep hidden lists and automation scope separate");
+            Fails("conflict", () => manager.SaveAsync(ReminderChange.DeleteList(fresh with { Version = "stale" }), default));
+            Wait(manager.SaveAsync(ReminderChange.CreateSection(list, "旅行"), default));
+            check(fake.Last?.Change is { Action: "createSection", RequestId: not null } section &&
+                section.Version == list.Version, "An empty section is bound to its exact parent list");
+            manager.Select(cn, [], true);
+            fake.Data["CN"] = Add(fresh with { Id = Guid.NewGuid().ToString("N") });
+            Wait(manager.RefreshAsync(cn));
+            check(!manager.Targets.Any() && !cn.CanManage, "A disabled account stays hidden on discovery");
             manager.Forget(cn);
             check(owner.Access.Granted.Count == 0 && book.TaskList == null, "Disconnect removes the last reminder list");
         }
@@ -197,7 +220,7 @@ internal static partial class ReminderChecks
         {
             static string Key() => Guid.NewGuid().ToString("N");
             var account = Key();
-            var source = new ReminderList(cloud ? Key() : LegacyTodo.Key(account, LegacyServer.Id), "提醒", "#FF9500", cloud) { SectionsLoaded = cloud };
+            var source = new ReminderList(cloud ? Key() : LegacyTodo.Key(account, LegacyServer.Id), "提醒", "#FF9500", cloud) { SectionsLoaded = cloud, Version = cloud ? Key() : null };
             var today = DateTime.Today;
             return new()
             {

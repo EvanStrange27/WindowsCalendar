@@ -19,6 +19,7 @@ internal sealed class ReminderAccount(string region)
     internal bool Writing { get; set; }
     internal SemaphoreSlim Gate { get; } = new(1, 1);
     internal bool Live => Batch != null && Saved != null && Error == null;
+    internal bool CanManage => Live && Batch!.Backend == "cloudkit" && !Saved!.HideAll;
     internal bool Visible(string id) => Saved?.Visible.Contains(id) == true;
     internal string Label(ReminderList list) => $"{ListName(list)} · iCloud {Name}";
 
@@ -72,6 +73,11 @@ internal sealed class ReminderManager : IDisposable
 
     internal IEnumerable<ReminderTarget> Targets => Accounts.SelectMany(a =>
         (a.Batch?.Lists ?? []).Where(l => a.Visible(l.Id)).Select(l => new ReminderTarget(a, l)));
+
+    internal bool MultipleAccounts => Accounts.Count(a => a.Saved?.Visible.Length > 0) > 1;
+    internal string DisplayList(string sourceId, string fallback) => Target(sourceId) is { } target
+        ? target.Account.ListName(target.List) + (MultipleAccounts ? target.Account.Region == "CN" ? " · 大陆" : " · 美国" : "")
+        : fallback;
 
     internal ReminderTarget? Target(string? sourceId) => Targets.FirstOrDefault(t => t.List.Id == sourceId);
 
@@ -151,7 +157,7 @@ internal sealed class ReminderManager : IDisposable
             ? ExchangeAsync(Account(login.Region), login, null, challenge, token)
             : throw new ReminderException("input");
 
-    // Match names only for local presentation and an explicit one-time copy. A
+    // Match for presentation and a one-time copy on enrollment of a legacy account. A
     // calendar connection never owns, refreshes or revokes a Reminders session.
     private SavedICloud[] Calendars()
     {
@@ -195,6 +201,12 @@ internal sealed class ReminderManager : IDisposable
 
     internal Task<ReminderBatch> SaveAsync(ReminderChange change, CancellationToken token)
     {
+        if (change.Action == "createList")
+        {
+            var owner = Accounts.SingleOrDefault(a => a.Saved?.Account == change.SourceId);
+            if (owner?.CanManage != true) throw new ReminderException("readonly");
+            return ExchangeAsync(owner, null, change, null, token);
+        }
         var target = Target(change.SourceId);
         if (target?.Writable != true) throw new ReminderException("readonly");
         return ExchangeAsync(target.Account, null, change, null, token);
@@ -202,6 +214,20 @@ internal sealed class ReminderManager : IDisposable
 
     private void CheckChange(ReminderAccount a, ReminderChange change)
     {
+        if (change.IsCatalog)
+        {
+            if (!a.CanManage) throw new ReminderException("readonly");
+            if (change.Action == "createList")
+            {
+                if (change.SourceId != a.Saved!.Account) throw new ReminderException("identity");
+                return;
+            }
+            if (Target(change.SourceId) is not { Writable: true } selected || selected.Account != a ||
+                change.Version == null || change.Version != selected.List.Version) throw new ReminderException("conflict");
+            if (change.Action == "createSection" && !selected.List.SectionsLoaded) throw new ReminderException("sections");
+            if (change.Action == "deleteList" && a.Batch!.Lists.Length < 2) throw new ReminderException("lastList");
+            return;
+        }
         if (Target(change.SourceId) is not { Writable: true } target || target.Account != a)
             throw new ReminderException("readonly");
         if (change.Action != "create")
@@ -249,6 +275,10 @@ internal sealed class ReminderManager : IDisposable
                 if (a.Saved != null && a.Saved.Account != result.Account) throw new ReminderException("identity");
                 var davLogin = enable ?? (a.Saved is { LoginName: { } name, DavPassword: { } secret }
                     ? new ReminderLogin(name, secret) : null);
+                if (login != null && result.Backend == "legacy" && davLogin == null && result.LoginName is { } verified &&
+                    Calendars().FirstOrDefault(c => c.Mainland == (a.Region == "CN") &&
+                        string.Equals(c.Account.Trim(), verified.Trim(), StringComparison.OrdinalIgnoreCase)) is { } match)
+                    davLogin = new ReminderLogin(verified, match.Password);
                 if ((davWrite || enable != null) && (result.Backend != "legacy" || davLogin == null))
                     throw new ReminderException("conflict");
                 string? davIssue = null;
@@ -272,10 +302,16 @@ internal sealed class ReminderManager : IDisposable
                 var tasks = result.Tasks.Where(t => t.SectionId == null).Select(t => t.Id).ToHashSet();
                 if (change?.Id is { } id && (change.Patch?.ContainsKey("section") == true ||
                     change.Patch?.ContainsKey("destination") == true)) tasks.Remove(id);
+                // Preserve old visibility choices on migration. Future lists follow the account,
+                // even with exceptions, unless the user has explicitly hidden the whole account.
+                var hideAll = a.Saved is { HideAll: true } or { Hidden: null, Visible.Length: 0 };
+                var hidden = a.Saved == null ? [] : a.Saved.Hidden ?? ids.Except(a.Saved.Visible).ToArray();
+                if (change?.Action == "createList") hidden = hidden.Where(id => id != result.ChangedId).ToArray();
                 var settings = new SavedReminders(a.Region, result.Account, result.Session,
-                    a.Saved?.Visible.Where(ids.Contains).ToArray() ?? ids.ToArray(), a.Saved?.Refresh ?? true,
+                    hideAll ? [] : ids.Except(hidden).ToArray(), a.Saved?.Refresh ?? true,
                     a.Saved?.Sections.Where(p => tasks.Contains(p.Key)).ToDictionary() ?? [],
-                    result.LoginName?.Trim(), result.Backend == "cloudkit" || davIssue == "identity" ? null : davLogin?.Password);
+                    result.LoginName?.Trim(), result.Backend == "cloudkit" || davIssue == "identity" || davIssue == "davPassword" && login != null ? null : davLogin?.Password,
+                    hidden, hideAll);
                 try { store.SaveReminders(settings); }
                 catch (Exception ex) when (App.IsStorageError(ex))
                 {
@@ -320,7 +356,8 @@ internal sealed class ReminderManager : IDisposable
     {
         if (!Active || account.Busy || account.Saved == null || account.Batch == null ||
             visible.Any(id => !account.Batch.Lists.Any(l => l.Id == id))) throw new ReminderException("target");
-        Update(account, account.Saved with { Visible = visible, Refresh = autoRefresh });
+        Update(account, account.Saved with { Visible = visible, Refresh = autoRefresh,
+            Hidden = account.Batch.Lists.Select(l => l.Id).Except(visible).ToArray(), HideAll = visible.Length == 0 });
     }
 
     // Compatibility for existing local sections. Never silently upload those names.

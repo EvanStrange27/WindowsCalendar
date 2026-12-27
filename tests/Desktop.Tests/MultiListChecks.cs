@@ -36,6 +36,9 @@ internal static class MultiListChecks
         check(!view.SelectAllFolders.IsEnabled, "No bulk action before discovering task lists");
         check(Pump(view.RestoreAsync()) == OutlookState.FoldersFound && view.Folders.Items.Count == 3,
             "Discover multiple Outlook folders without reading tasks");
+        check(view.SelectAllFolders.IsChecked == true && view.Track.IsChecked == true && batches == 0 &&
+            !saved.HasOutlook, "A new account stages all personal lists with local editing only");
+        view.SelectAllFolders.ToggleSelection();
         var invalidations = clears;
         view.SelectAllFolders.ToggleSelection();
         check(view.SelectAllFolders.IsChecked == true && view.Folders.SelectedItems.Count == 3 &&
@@ -230,7 +233,6 @@ internal static class MultiListChecks
             "After clearing the last list, restart discovers folders only and never modifies items");
         first.Siblings = [second, new TaskServer("other-house", "House")];
         Pump(view.RestoreAsync());
-        view.SelectAllFolders.ToggleSelection();
         check(view.Folders.SelectedItems.Count == 1 && view.Folders.SelectedItem == view.Folders.Items[0] &&
             view.SelectAllFolders.IsChecked == true && view.NewList.SelectedIndex == 0 && !saved.HasOutlook,
             "Bulk selection skips ambiguous task lists without confirming the sole remaining target");

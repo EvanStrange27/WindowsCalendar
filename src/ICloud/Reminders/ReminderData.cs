@@ -9,6 +9,7 @@ public sealed record ReminderSection(string Id, string Name, string Version)
 
 public sealed record ReminderList(string Id, string Name, string? Color, bool Writable)
 {
+    public string? Version { get; init; }
     public ReminderSection[] Sections { get; init; } = [];
     public bool SectionsLoaded { get; init; }
     public override string ToString() => Name;
@@ -70,7 +71,7 @@ public sealed class ReminderBatch
             Session is not { Length: > 0 and < 800000 } || Backend is not ("cloudkit" or "legacy") ||
             Lists == null || Tasks == null || Tasks.Length > 50000 ||
             Lists.Any(l => l == null || !Id(l.Id) || string.IsNullOrWhiteSpace(l.Name) ||
-                l.Sections == null || l.Sections.Any(s => s == null || !Id(s.Id) || !Id(s.Version) ||
+                l.Version != null && !Id(l.Version) || l.Sections == null || l.Sections.Any(s => s == null || !Id(s.Id) || !Id(s.Version) ||
                     string.IsNullOrWhiteSpace(s.Name)) || l.Sections.DistinctBy(s => s.Id).Count() != l.Sections.Length ||
                 l.Writable && Backend == "legacy"))
             throw new ReminderException("incomplete");
@@ -84,10 +85,19 @@ public sealed class ReminderBatch
                 t.ParentId != null && !Id(t.ParentId)) ||
             Tasks.DistinctBy(t => t.Id).Count() != Tasks.Length)
             throw new ReminderException("incomplete");
-        if (request.Change is { } change &&
-            (!Id(ChangedId) || change.Id != null && change.Id != ChangedId ||
-             Tasks.Any(t => t.Id == ChangedId) != (change.Action != "delete")))
-            throw new ReminderException("uncertain");
+        if (request.Change is not { } change) return;
+        var name = change.Patch?.GetValueOrDefault("name") as string;
+        bool named = Lists.Any(l => l.Id == ChangedId && l.Name == name);
+        bool confirmed = change.Action switch
+        {
+            "createList" => change.SourceId == Account && named,
+            "renameList" => change.SourceId == ChangedId && named,
+            "deleteList" => change.SourceId == ChangedId && !sources.Contains(change.SourceId),
+            "createSection" => Lists.Any(l => l.Id == change.SourceId && l.Sections.Any(s => s.Id == ChangedId && s.Name == name)),
+            _ => (change.Id == null || change.Id == ChangedId) &&
+                Tasks.Any(t => t.Id == ChangedId) == (change.Action != "delete")
+        };
+        if (!Id(ChangedId) || !confirmed) throw new ReminderException("uncertain");
     }
 }
 
@@ -95,6 +105,22 @@ public sealed record ReminderChange(string Action, string SourceId, string? Id =
     string? Version = null, IReadOnlyDictionary<string, object?>? Patch = null, string? RequestId = null,
     string? ParentId = null, string? ParentVersion = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsCatalog => Action is "createList" or "renameList" or "deleteList" or "createSection";
+
+    private static Dictionary<string, object?> Name(string name) => new() { ["name"] = name.Trim() };
+
+    public static ReminderChange CreateList(string account, string name) =>
+        new("createList", account, Patch: Name(name), RequestId: Guid.NewGuid().ToString());
+
+    public static ReminderChange RenameList(ReminderList list, string name) =>
+        new("renameList", list.Id, Version: list.Version, Patch: Name(name));
+
+    public static ReminderChange DeleteList(ReminderList list) => new("deleteList", list.Id, Version: list.Version);
+
+    public static ReminderChange CreateSection(ReminderList list, string name) =>
+        new("createSection", list.Id, Version: list.Version, Patch: Name(name), RequestId: Guid.NewGuid().ToString());
+
     public static ReminderChange Create(string list, IReadOnlyDictionary<string, object?> patch, ReminderItem? parent = null) =>
         new("create", list, Patch: patch, RequestId: Guid.NewGuid().ToString(), ParentId: parent?.Id,
             ParentVersion: parent?.Version);

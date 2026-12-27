@@ -475,17 +475,102 @@ class Change:
         return True
 
 
+class ListChange:
+    """Manage a private list or create an empty section without manufacturing a reminder."""
+    def __init__(self, snapshot, request):
+        self.mode = request["action"]
+        source = request["sourceId"]
+        self.ops, self.removed = [], set()
+        patch = request.get("patch") or {}
+        require(isinstance(patch, dict) and not request.get("parentId") and not request.get("id"))
+        if self.mode != "deleteList":
+            require(set(patch) == {"name"} and isinstance(patch["name"], str))
+            self.title = patch["name"].strip()
+            require(0 < len(self.title) <= 64 and all(ord(c) >= 32 for c in self.title))
+        if self.mode in ("createList", "createSection"):
+            identifier = UUID(request["requestId"])
+            require(identifier.version == 4)
+            self.name = ("List/" if self.mode == "createList" else "ListSection/") + str(identifier).upper()
+            require(self.name not in snapshot.records, "conflict")
+        if self.mode == "createList":
+            require(source == snapshot.account and not request.get("version"), "target")
+            require(not any((r.fields.get_value("Name") or "").casefold() == self.title.casefold()
+                            for r in snapshot.lists.values()), "conflict")
+            self.key = snapshot.key(self.name)
+            values = dict(Imported=field("INT64", 0), Deleted=field("INT64", 0),
+                          IsLinkedToAccount=field("INT64", 1), IsGroup=field("INT64", 0),
+                          Name=field("STRING", self.title, True), ReminderIDs=field("STRING", "[]"),
+                          ShouldAutoCategorizeItems=field("INT64", 0, True),
+                          ShouldCategorizeGroceryItems=field("INT64", 0, True))
+            color = next((r.fields.get_value("Color") for r in snapshot.lists.values()
+                          if r.fields.get_value("Color")), None)
+            if color:
+                values["Color"] = field("STRING", color)
+            resolution(None, values, ["parentAccount", "reminderIDsMergeableOrdering"])
+            self.ops.append(operation(self.name, values))
+            return
+        current = snapshot.lists.get(source)
+        require(current and current.recordChangeTag and snapshot.list_version(current) == request.get("version"), "conflict")
+        self.source = current.recordName
+        self.key = source
+        if self.mode == "createSection":
+            require(snapshot.documents[self.source] is not None, "sections")
+            require(not any((s.fields.get_value("DisplayName") or "").casefold() == self.title.casefold()
+                            for s in snapshot.sections[self.source].values()), "conflict")
+            self.key = snapshot.key(self.name)
+            values = dict(CreationDate=field("TIMESTAMP", int(clock.time() * 1000)), Imported=field("INT64", 0),
+                          Deleted=field("INT64", 0), DisplayName=field("STRING", self.title, True),
+                          List=reference(self.source))
+            resolution(None, values, ["minimumSupportedVersion"])
+            self.ops.append(operation(self.name, values, parent=self.source))
+        elif self.mode == "renameList":
+            require(not any((r.fields.get_value("Name") or "").casefold() == self.title.casefold()
+                            for k, r in snapshot.lists.items() if k != source), "conflict")
+            values = {"Name": field("STRING", self.title, True)}
+            resolution(current, values)
+            self.ops.append(operation(current.recordName, values, current))
+        else:
+            require(self.mode == "deleteList" and not patch)
+            require(len(snapshot.lists) > 1 and not current.fields.get_value("IsDefault"), "lastList")
+            members = snapshot.list_members(current)
+            require(len(members) < 200 and snapshot.documents[self.source] is not None, "limit")
+            require(all((not r.parent or r.parent.recordName == self.source or
+                         r.parent.recordName in {m.recordName for m in members}) and
+                        r.fields.get_value("List").recordName == self.source for r in members), "complex")
+            # Tombstone only the exact private list, its reminders and sections in one conditional modify.
+            for record in [current, *members]:
+                values = {"Deleted": field("INT64", 1)}
+                if record.recordType == "Reminder":
+                    values["LastModifiedDate"] = field("TIMESTAMP", int(clock.time() * 1000))
+                resolution(record, values)
+                self.ops.append(operation(record.recordName, values, record))
+                self.removed.add(record.recordName)
+
+    def matches(self, snapshot):
+        if self.mode == "deleteList":
+            return not self.removed.intersection(snapshot.records)
+        if self.mode == "createSection":
+            section = snapshot.sections.get(self.source, {}).get(self.key)
+            return section is not None and section.fields.get_value("DisplayName") == self.title
+        found = snapshot.lists.get(self.key)
+        return found is not None and found.fields.get_value("Name") == self.title
+
+
 def commit(api, snapshot, request):
-    change = Change(snapshot, request)
+    catalog = request["action"] in ("createList", "renameList", "deleteList", "createSection")
+    change = ListChange(snapshot, request) if catalog else Change(snapshot, request)
     session = api.session
     session.write = True
     try:
-        session.uploading = True
-        try:
-            change.prepare_assets()
-        finally:
-            session.uploading = False
-        ops = change.operations()
+        if catalog:
+            ops = change.ops
+        else:
+            session.uploading = True
+            try:
+                change.prepare_assets()
+            finally:
+                session.uploading = False
+            ops = change.operations()
         response = snapshot.service._raw.modify(operations=ops, zone_id=_REMINDERS_ZONE_REQ, atomic=True)
         verified = {r.recordName for r in response.records if isinstance(r, CKRecord) and r.recordChangeTag}
         require(verified == {op.record.recordName for op in ops}, "uncertain")

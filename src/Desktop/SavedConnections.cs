@@ -12,7 +12,8 @@ internal sealed record SavedICloud(string Account, string Password, bool Mainlan
 }
 
 internal sealed record SavedReminders(string Region, string Account, string Session, string[] Visible,
-    bool Refresh, Dictionary<string, string> Sections, string? LoginName = null, string? DavPassword = null)
+    bool Refresh, Dictionary<string, string> Sections, string? LoginName = null, string? DavPassword = null,
+    string[]? Hidden = null, bool HideAll = false)
 {
     public override string ToString() => nameof(SavedReminders);
 }
@@ -108,6 +109,8 @@ internal sealed class SavedConnections(string directory)
             (r.DavPassword == null || r.LoginName != null && !string.IsNullOrWhiteSpace(r.DavPassword) &&
                 r.DavPassword.Length <= 256 && !r.DavPassword.Any(char.IsControl)) &&
             r.Visible.All(id => Guid.TryParseExact(id, "N", out _)) && r.Visible.Distinct().Count() == r.Visible.Length &&
+            (r.Hidden == null || r.Hidden.All(id => Guid.TryParseExact(id, "N", out _)) &&
+                !r.Visible.Intersect(r.Hidden).Any()) && (!r.HideAll || r.Visible.Length == 0) &&
             r.Sections.All(p => Guid.TryParseExact(p.Key, "N", out _) &&
                 !string.IsNullOrWhiteSpace(p.Value) && p.Value.Length <= 64 && !p.Value.Any(char.IsControl))) return;
         if (value is SavedOutlook o)

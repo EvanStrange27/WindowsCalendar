@@ -109,6 +109,35 @@ class TestBridge(unittest.TestCase):
         self.assertEqual("update", op.operationType)
         self.assertEqual(0, op.record.fields.get_value("Flagged"))
 
+    def test_list_management(self):
+        s = self.snapshot()
+        key, version = s.key(self.list), s.list_version(self.records[self.list])
+        def change(action, **values):
+            request = dict(action=action, sourceId=key, version=version, requestId=str(uuid4()))
+            return write.ListChange(s, {**request, **values})
+        added = change("createList", sourceId=s.account, version=None, patch=dict(name="Another"))
+        self.assertEqual("List", added.ops[0].record.recordType)
+        self.assertEqual("Another", added.ops[0].record.fields.get_value("Name"))
+        self.assertFalse(added.matches(s))
+        section = change("createSection", patch=dict(name="New"))
+        self.assertEqual(["ListSection"], [o.record.recordType for o in section.ops])
+        self.assertEqual(self.list, section.ops[0].record.parent.recordName)
+        renamed = change("renameList", patch=dict(name="Renamed"))
+        self.assertEqual({"Name", "ResolutionTokenMap"}, set(renamed.ops[0].record.fields))
+        removed = change("deleteList")
+        self.assertEqual({self.list, self.name}, removed.removed)
+        self.assertTrue(all(o.record.recordChangeTag == "1" and o.record.fields.get_value("Deleted") == 1
+                            for o in removed.ops))
+        self.assertFalse(removed.matches(s))
+        for args in [dict(version="old"), dict(sourceId=s.key(self.other)), dict(patch=dict(name="x"))]:
+            with self.assertRaises(session.Failure):
+                change("deleteList", **args)
+        self.records[self.name].recordChangeTag = "2"
+        with self.assertRaises(session.Failure):
+            change("deleteList")
+        with self.assertRaises(session.Failure):
+            change("createList", sourceId="different", version=None, patch=dict(name="Another"))
+
     def test_target_and_conflict(self):
         for values in (dict(version="old"), dict(sourceId=self.snapshot().key(self.other)),
                        dict(id=self.snapshot("another").key(self.name))):

@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.25 · 账户级清单接入和列表操作。** 接续 `884fedb`。新增账户默认接入个人清单，自动跟进新增清单，保留旧隐藏选择和独立的助手权限。新版私人清单增加创建、改名、建空分区与有条件删除。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 765 项，`dotnet run --project tests/ICloud.Tests -c Debug --no-restore` 通过 491 项，隔离环境 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 19 项。通过经授权的 SSH 读取了三款 Mac 应用的窗口结构和控件尺寸。暂未向真实账户写入。下一步接入菜单、待办行和完整窗口。
+
 **P6.25 · 带提醒日程及单次重复编辑。** 在 `7eaf0a8` 后支持最多三条相对开始时间的显示提醒、地点、网址、行程时间和可核实系列的单次改期与取消。执行 `dotnet run --project tests/ICloud.Tests -c Debug --no-restore`、同命令换用 `tests/Core.Tests` 和 `tests/Desktop.Tests`，分别通过 487、128、755 项。原提醒锁定断言已按新规则改为验证保留。下一步统一新建、详情和空白处入口。未写入真实日程。
 
 **P6.25 · 跨账户移动日程。** 从 `988c11b` 继续。桌面可以在两份已连接的 iCloud 账户间移动普通日程，两边分别验证权限、版本和原件。`dotnet run --project tests/ICloud.Tests -c Debug --no-restore` 通过 472 项，`dotnet build src/Desktop -c Debug --no-restore` 零警告。模拟跨地区、同地区、拒绝、冲突和丢响应，未做真实写入。接下来处理提醒和重复日程。

@@ -40,13 +40,13 @@
       <StackPanel>
         <DockPanel>
           <Border DockPanel.Dock="Right" Background="#F2F2F7" CornerRadius="10" Padding="9,2" VerticalAlignment="Center">
-            <TextBlock Text="默认只读" Foreground="#8A8A8D" FontSize="12" FontWeight="Medium"/>
+            <TextBlock Text="经典 Outlook" Foreground="#8A8A8D" FontSize="12" FontWeight="Medium"/>
           </Border>
           <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Margin="0,0,8,0" Fill="#FF383C"/>
           <TextBlock Text="选择 Outlook 任务清单" FontSize="19" FontWeight="SemiBold"/>
         </DockPanel>
         <TextBlock Margin="0,8,0,0" Foreground="#636366" FontSize="12.5" TextWrapping="Wrap"
-                   Text="勾选一个或多个个人清单，桌面会合并显示普通待办。请核对账户和 iPhone「提醒事项」中的清单名称。"/>
+                   Text="首次连接默认选中可辨识的个人清单。读取前可调整范围，已有选择会保留。"/>
       </StackPanel>
     </Border>
     <DockPanel DockPanel.Dock="Bottom" Margin="20,0,20,18">

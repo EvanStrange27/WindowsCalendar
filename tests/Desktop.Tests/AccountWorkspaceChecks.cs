@@ -179,9 +179,9 @@ internal static class AccountWorkspaceChecks
         var first = Open();
         first.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
         WaitForPicker(first);
-        check(first.Folders.SelectedIndex == -1 && reads == 0 && !saved.HasOutlook,
-            "A single default folder is not consent to read or save");
-        first.Folders.SelectedIndex = 0;
+        check(first.Folders.SelectedIndex == 0 && first.Track.IsChecked == true && reads == 0 && !saved.HasOutlook,
+            "First use stages personal folders and editing without an implicit read or save");
+        first.Track.IsChecked = false;
         Click(first.ReadButton);
         WaitForPicker(first);
         check(reads == 1 && !tracked && saved.LoadOutlook() == new SavedOutlook(server.Selection.Identity, false),

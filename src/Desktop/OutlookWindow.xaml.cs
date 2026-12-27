@@ -356,7 +356,18 @@ internal partial class OutlookWindow : Window
                     Status.Text = "无法读取自动连接设置，请重新选择或忘记清单。";
                     return null;
                 }
-                if (remembered == null) return catalog.State;
+                if (remembered == null)
+                {
+                    // Stage all unambiguous personal task folders on first connection.
+                    // The user still chooses when to read them. Never enroll via a poll.
+                    var personal = SelectableFolders();
+                    if (personal.Length == 0) return catalog.State;
+                    foreach (var folder in personal) Folders.SelectedItems.Add(folder);
+                    SetSelection(new(personal, personal.Length == 1 && catalog.Folders.Count == 1 ? personal[0].Identity : null));
+                    Track.IsChecked = true;
+                    Status.Text = $"已选中 {personal.Length} 个个人清单。点击「读取待办」后可编辑，助手权限另行设置。";
+                    return catalog.State;
+                }
                 selected = OutlookSelection.Restore(catalog.Folders, remembered);
                 if (selected == null)
                 {
