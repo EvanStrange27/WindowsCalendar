@@ -108,9 +108,11 @@ internal sealed partial class App : Application
         service = new ReadService(book, scope: accounts?.Access);
         this.state = state;
         Widgets.WidgetFonts.Apply(state.Fonts);
+        AppMenu.IncludeSystemMenus();
         tray = new Tray(book.Demo);
         panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts, new SavedConnections(PanelState.DirectoryFor(book.Demo)));
         MainWindow = panel;
+        BindTaskEditing(panel.Tasks);
         if (workspace != null)
         {
             panel.Edit += FromDesktop;
@@ -585,7 +587,7 @@ internal sealed partial class App : Application
             MessageBox.Show("正在保存桌面操作，请稍后再退出。", "WindowsCalendar");
             return;
         }
-        if (accounts?.ReminderUI?.CanExit() == false || accountEditor?.FlushChanges() == false || !Save()) return;
+        if (!panel.Tasks.CloseInline() || accounts?.ReminderUI?.CanExit() == false || accountEditor?.FlushChanges() == false || !Save()) return;
         exiting = true;
         interaction.Cancel();
         SetPermission(false);

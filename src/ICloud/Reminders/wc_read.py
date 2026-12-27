@@ -177,6 +177,27 @@ class CloudSnapshot:
                 pairs.append((alarm, triggers[0]))
         return pairs
 
+    def simple_repeat(self, item):
+        rules = self.linked(item.recurrence_rule_ids, "RecurrenceRule", item.id)
+        if not item.recurrence_rule_ids:
+            return 0, rules
+        if len(rules) == len(item.recurrence_rule_ids) == 1 and rules[0].recordChangeTag:
+            rule = rules[0]
+            selectors = {"DaysOfTheWeek", "DaysOfTheMonth", "MonthsOfTheYear", "WeeksOfTheYear",
+                         "DaysOfTheYear", "SetPositions"}
+            known = selectors | {"Reminder", "Frequency", "Interval", "OccurrenceCount", "FirstDayOfTheWeek",
+                                 "Imported", "Deleted", "ResolutionTokenMap", "CreationDate", "LastModifiedDate"}
+            if not set(rule.fields) - known and (not rule.parent or rule.parent.recordName == item.id):
+                try:
+                    parsed = self.service._mapper.record_to_recurrence_rule(rule)
+                except (ValueError, TypeError, KeyError):
+                    return None, rules
+                if (not parsed.frequency_invalid and parsed.interval == 1 and parsed.occurrence_count == 0 and
+                        not any((parsed.days_of_the_week, parsed.days_of_the_month, parsed.months_of_the_year,
+                                 parsed.weeks_of_the_year, parsed.days_of_the_year, parsed.set_positions))):
+                    return int(parsed.frequency) + 1, rules
+        return None, rules
+
     def row(self, key, item):
         due, at = due_values(item)
         flags = self.flags[item.id]
@@ -195,7 +216,8 @@ class CloudSnapshot:
             loc = locations[0]
             location = {"name": loc.title or loc.address, "lat": loc.latitude, "lon": loc.longitude,
                         "radius": loc.radius, "leaving": int(loc.proximity) == 2}
-        linked = tags + attachments + [record for pair in alarms for record in pair]
+        repeat, rules = self.simple_repeat(item)
+        linked = tags + rules + attachments + [record for pair in alarms for record in pair]
         section_id = self.memberships.get((item.list_id, item.id))
         section = self.sections[item.list_id].get(section_id)
         version = opaque(item.record_change_tag, section_id, section.recordChangeTag if section else None,
@@ -203,7 +225,7 @@ class CloudSnapshot:
                          sorted(self.children.get(item.id, [])))
         # Complex records stay readable. Opaque alarm/attachment payloads are never rewritten.
         simple = (item.record_change_tag and not item.undecodable_text_fields and
-                  not item.recurrence_rule_ids and not self.records[item.id].fields.get_value("AssignmentIDs"))
+                  repeat is not None and not self.records[item.id].fields.get_value("AssignmentIDs"))
         schedule_safe = (len(alarms) == len(item.alarm_ids) and kinds.count("Date") <= 1 and
                          not item.early_reminders and (not item.start_date or item.start_date == item.due_date))
         return dict(id=key, sourceId=self.key(item.list_id), title=item.title or "无标题",
@@ -218,7 +240,7 @@ class CloudSnapshot:
                     editable=bool(simple), canSchedule=bool(schedule_safe), canUrgent=bool(self.person and flags[0] is not None),
                     canTags=len(tags) == len(item.hashtag_ids), canUrl=len(urls) <= 1 and len(attachments) == len(item.attachment_ids),
                     canLocation=len(locations) <= 1 and len(alarms) == len(item.alarm_ids),
-                    recurring=bool(item.recurrence_rule_ids), hasChildren=bool(self.children.get(item.id)))
+                    repeat=repeat, recurring=bool(item.recurrence_rule_ids), hasChildren=bool(self.children.get(item.id)))
 
     def list_members(self, record):
         return self.by_list[record.recordName]

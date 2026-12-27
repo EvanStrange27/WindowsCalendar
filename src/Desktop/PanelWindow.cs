@@ -11,6 +11,7 @@ internal sealed class PanelWindow : Window
     private readonly CalendarBook book;
     private readonly PanelState state;
     private readonly TaskCard tasks;
+    internal TaskCard Tasks => tasks;
     private readonly AccountWorkspace? accounts;
     private bool CanBrowseCalendar => !state.Privacy && (book.Demo || !state.Paused && accounts?.CanOpenCalendars == true);
     private readonly Action menu;

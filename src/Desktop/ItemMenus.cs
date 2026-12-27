@@ -17,7 +17,7 @@ internal static class ItemMenus
         string source, bool calendar, bool editable, bool deletable, bool canMove, Action<EditorRequest> open,
         bool completed = false, DateOnly? due = null, TaskPriority? priority = null, Func<bool>? active = null)
     {
-        var menu = new ContextMenu { FontFamily = WidgetFonts.Text, FontSize = 14, MinWidth = 178 };
+        var menu = new AppMenu { FontFamily = WidgetFonts.Text, FontSize = 14, MinWidth = 178 };
         host.ContextMenu = menu;
         host.Unloaded += (_, _) => menu.IsOpen = false;
 

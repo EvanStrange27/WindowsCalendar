@@ -3,6 +3,10 @@
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   Width="395" Height="183" FontSize="14" Language="zh-CN">
   <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="ScrollControls.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -14,6 +18,29 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Tool" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="MinWidth" Value="33"/>
+      <Setter Property="Height" Value="33"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="Padding" Value="6,2"/>
+      <Setter Property="Background" Value="{DynamicResource Hover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Base" CornerRadius="17" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Base" Property="Background" Value="#29007AFF"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Base" Property="Background" Value="#42007AFF"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".43"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -71,22 +98,25 @@
         </Setter.Value>
       </Setter>
     </Style>
+    </ResourceDictionary>
   </UserControl.Resources>
   <Grid>
     <Path Name="Paper" StrokeThickness="1"/>
-    <DockPanel Margin="20,16,20,14">
-      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+    <DockPanel x:Name="Body" Margin="20,16,20,14">
+      <DockPanel x:Name="HeaderBar" DockPanel.Dock="Top" Margin="0,0,0,6">
         <Button DockPanel.Dock="Right" x:Name="More" FontSize="15" Content="⋯" ToolTip="设置与布局" AutomationProperties.Name="设置与布局"/>
         <Button DockPanel.Dock="Right" x:Name="Add" FontSize="19" Content="+" Padding="5,0"
           ToolTip="新建待办或日程" AutomationProperties.Name="新建待办或日程"/>
-        <Button DockPanel.Dock="Right" x:Name="Completed" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Content="&#xE930;"/>
         <Button DockPanel.Dock="Right" x:Name="Filter" FontSize="12" Margin="0,0,2,0" MaxWidth="54"
                 AutomationProperties.Name="按清单筛选" Visibility="Collapsed"/>
-        <Grid Width="65" Margin="0,0,3,0">
+        <Button x:Name="Home" Width="68" HorizontalContentAlignment="Left" AutomationProperties.Name="待办 · 返回全部" ToolTip="返回全部">
           <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
-            <TextBlock x:Name="Caption" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="Caption" Text="待办" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+              <TextBlock x:Name="Total" Margin="5,0,0,0" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+            </StackPanel>
           </Viewbox>
-        </Grid>
+        </Button>
         <Viewbox StretchDirection="DownOnly" Width="145" HorizontalAlignment="Left" VerticalAlignment="Center">
           <StackPanel x:Name="SmartLists" Orientation="Horizontal">
             <ToggleButton x:Name="TodayFilter" Content="今天" ToolTip="所有清单中今天截止、今天提醒或已经逾期的待办"/>
@@ -99,7 +129,14 @@
           </StackPanel>
         </Viewbox>
       </DockPanel>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <DockPanel x:Name="SelectionBar" DockPanel.Dock="Bottom" Margin="0,4,0,0" Visibility="Collapsed">
+        <Button x:Name="FinishSelection" DockPanel.Dock="Right" Content="完成" FontWeight="SemiBold" Foreground="{DynamicResource DayAccent}"/>
+        <Button x:Name="SelectAll" DockPanel.Dock="Left" Content="全选" Foreground="{DynamicResource DayAccent}"/>
+        <Button x:Name="CopySelection" DockPanel.Dock="Left" Content="拷贝标题" Margin="5,0" Foreground="{DynamicResource DayAccent}"/>
+        <Button x:Name="CheckSelection" DockPanel.Dock="Left" Content="标记完成" Foreground="{DynamicResource DayAccent}"/>
+        <TextBlock x:Name="SelectionCount" FontSize="13" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+      </DockPanel>
+      <ScrollViewer x:Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Name="Rows"/>
       </ScrollViewer>
     </DockPanel>

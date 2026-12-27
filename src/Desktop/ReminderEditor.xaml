@@ -66,6 +66,12 @@
             </DockPanel>
             <Border Style="{StaticResource Line}"/>
             <DockPanel Style="{StaticResource Row}">
+              <TextBlock Style="{StaticResource Symbol}" Text="&#xE8EE;"/>
+              <TextBlock Style="{StaticResource Label}" Text="重复"/>
+              <ComboBox x:Name="Repeat" DockPanel.Dock="Right" MinWidth="94" VerticalAlignment="Center" AutomationProperties.Name="重复"/>
+            </DockPanel>
+            <Border Style="{StaticResource Line}"/>
+            <DockPanel Style="{StaticResource Row}">
               <local:AlarmIcon Foreground="#81818A" Width="28" Margin="0,0,12,0" AutomationProperties.Name="紧急闹钟"/>
               <TextBlock Style="{StaticResource Label}" Text="紧急"/>
               <CheckBox x:Name="Urgent" Style="{StaticResource Switch}" AutomationProperties.Name="紧急"/>

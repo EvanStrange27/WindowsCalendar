@@ -10,7 +10,7 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
     private const uint Add = 0, Modify = 1, Delete = 2;
     private const int Callback = 0x8001;
     private readonly int taskbarCreated = RegisterWindowMessage("TaskbarCreated");
-    private readonly Forms.ContextMenuStrip menu = new();
+    private readonly AppMenu menu = new() { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
     private readonly Icon icon;
     private IconData data;
     public bool Ready { get; private set; }
@@ -33,13 +33,19 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
 
     public void AddItem(string text, Action action, Func<bool>? isChecked = null)
     {
-        var item = new Forms.ToolStripMenuItem(text);
-        item.Click += (_, _) => action();
-        if (isChecked != null) menu.Opening += (_, _) => item.Checked = isChecked();
-        menu.Items.Add(item);
+        var glyph = text switch
+        {
+            "新建日程…" => "\uE787", "新建待办…" => "\uE73A", "日程、待办与草稿…" => "\uE70F",
+            "显示 / 隐藏面板" => "\uE7F4", "锁定位置" => "\uE72E", "点击穿透" => "\uE962",
+            "重置布局" => "\uE7A7", "隐私模式" => "\uED1A", "暂停读取" => "\uE769",
+            "设置与布局…" => "\uE713", "最近操作…" => "\uE81C", "检查更新…" => "\uE895",
+            "重启应用" => "\uE777", "退出" => "\uE7E8", _ => "\uEA18"
+        };
+        var item = menu.Add(text, glyph, action, destructive: text == "退出");
+        if (isChecked != null) menu.Opened += (_, _) => item.IsChecked = isChecked();
     }
 
-    public void Separator() => menu.Items.Add(new Forms.ToolStripSeparator());
+    public void Separator() => menu.Divide();
 
     public void Hint()
     {
@@ -66,7 +72,7 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
             if (m.LParam == 0x205)
             {
                 SetForegroundWindow(Handle);
-                menu.Show(Forms.Cursor.Position);
+                menu.IsOpen = true;
             }
         }
         base.WndProc(ref m);
@@ -75,7 +81,7 @@ internal sealed class Tray : Forms.NativeWindow, IDisposable
     public void Dispose()
     {
         Shell_NotifyIcon(Delete, ref data);
-        menu.Dispose();
+        menu.IsOpen = false;
         icon.Dispose();
         DestroyHandle();
     }

@@ -44,6 +44,7 @@ public sealed class ReminderItem
     public bool HasChildren { get; init; }
     public string? ParentId { get; init; }
     public bool Recurring { get; init; }
+    public int? Repeat { get; init; }
     public bool Editable { get; init; }
     public bool CanSchedule { get; init; }
     public bool CanUrgent { get; init; }

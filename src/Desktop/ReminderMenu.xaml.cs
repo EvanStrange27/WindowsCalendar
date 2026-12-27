@@ -13,8 +13,8 @@ internal partial class ReminderMenu : ContextMenu
     internal ReminderMenu()
     {
         InitializeComponent();
-        FontFamily = WidgetFonts.Text;
-        MaxHeight = Math.Max(200, SystemParameters.WorkArea.Height - 24);
+        AppMenu.Apply(this);
+        Shortcuts.Style = (Style)FindResource("MenuHeader");
     }
 }
 
@@ -70,7 +70,7 @@ internal sealed partial class ReminderActions
         var menu = new ReminderMenu();
         bool editable = CanEdit(item);
         bool cloud = target.Account.Batch?.Backend == "cloudkit";
-        bool movable = editable && cloud && !item.HasChildren && item.ParentId == null;
+        bool movable = editable && cloud && !item.Recurring && !item.HasChildren && item.ParentId == null;
         bool canSetDay = editable && item.CanSchedule && (!cloud || item.Urgent != null);
         void Shortcut(Button button, Action command, bool enabled)
         {
@@ -104,10 +104,10 @@ internal sealed partial class ReminderActions
             AutomationProperties.SetName(menu.Flag, "取消旗标");
         }
         Shortcut(menu.Flag, () => Change(item, new() { ["flagged"] = item.Flagged != true }), editable && cloud && item.Flagged != null);
-        Shortcut(menu.Delete, () => Quick(item, ReminderChange.Delete(item)), editable && !item.HasChildren);
+        Shortcut(menu.Delete, () => Quick(item, ReminderChange.Delete(item)), editable && !item.Recurring && !item.HasChildren);
         if (item.HasChildren) menu.Delete.ToolTip = "请先处理子任务";
         Add(menu, item.Completed ? "标记为未完成" : "标记为完成", item.Completed ? "\uE7A7" : "\uE930",
-            () => Complete(item), editable);
+            () => Complete(item), editable && !item.Recurring);
         var date = Add(menu, "截止日期", "\uE787", enabled: canSetDay);
         foreach (var (title, days) in new[] { ("今天", 0), ("明天", 1), ("一周后", 7) })
         {
@@ -121,7 +121,7 @@ internal sealed partial class ReminderActions
             var patch = ReminderFields.Schedule(null, null);
             if (item.Urgent == true) patch["urgent"] = false;
             Change(item, patch);
-        }, item.DueDate != null && (item.Urgent != true || item.CanUrgent));
+        }, !item.Recurring && item.DueDate != null && (item.Urgent != true || item.CanUrgent));
         var urgent = Add(menu, item.Urgent == true ? "取消紧急" : "标记为紧急", "alarm",
             () => Change(item, ReminderFields.ToggleUrgent(item, DateTime.Now)),
             editable && item.CanUrgent && (item.Urgent == true || item.Time != null || canSetDay));

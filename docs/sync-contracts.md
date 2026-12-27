@@ -18,6 +18,7 @@ _实现依据 · [主方案](development-plan.md) · [字段和故障验收](acc
 - **新版编辑**　通过 CloudKit 编辑私人清单的普通记录。保留未改字段。每次提交前重新读取，校验账户、清单、原记录、关联记录、版本和父子关系。新建使用请求专属标识。以一次原子修改提交变更，写入后再读取并核对。网络异常不重放。与 Outlook 任务、日程的可恢复队列分开，提醒事项没有离线待发送队列。窗口内未提交的内容仅在本次编辑时保留。
 - **旧版编辑**　添加旧服务账户时，自动尝试一次同名、同地区日历的 App 专用密码。也可在设置中重新核验或手填。凭据通过 CalDAV 核验后单独加密保存，后续无需保留日历连接。旧服务仍由 PyiCloud 读取。桌面仅匹配相同账户、私人清单标识及明确支持 VTODO 的集合。预检权限和资源版本，创建使用 If-None-Match，修改和删除使用强 ETag 的 If-Match，提交后重新读取。失败不重放，凭据被拒后暂停自动尝试该密码。旧版日期数组按年月日、时分解析，最后的累计分钟不作为秒数。协议见 [CalDAV](https://www.rfc-editor.org/rfc/rfc4791) 与 [iCalendar VTODO](https://www.rfc-editor.org/rfc/rfc5545#section-3.6.2)。
 - **分区**　从新版私人库读取 ListSection 与清单的成员数据，按清单与原生标识分组。修改前重新核对所属列表、原分区与版本。只上传变更后的成员数据，连同新分区和清单版本一起原子提交。跨清单移动同时更新父引用、内联顺序和原分区归属。成员数据不完整时停止分区修改、移动与删除。旧版保留的本机分区不会自动上传。
+- **重复**　仅在可以核对父项、版本及规则时支持每天、每周、每月和每年。要求有日期、间隔为一、无截止和附加条件。与原记录一次提交，回读关联规则。重复项不提供完成、删除或换清单，避免与设备生成下一次的行为冲突。
 - **闹钟**　全天日期保持日历日，带时区的时间按本地显示，浮动时间保留墙上时刻。日期闹钟和关联的时间触发器共同校验。夏令时中不存在或重复的时刻不写入。紧急从实际资源的启用状态读取，校验和只用作缓存键。确认不了当前账户的闹钟身份时禁用紧急写入。普通截止时间、优先级与旗标均不推断紧急。
 - **边界**　同一新版账户可见且可写的清单之间可以移动普通独立提醒。删除前提供 10 秒撤销，子任务需先处理。图像只在本人选择并保存时上传。信息联系人在 iPhone 上设置。两种清单向助手开放时都需要单独的只读授权。
 
@@ -262,7 +263,7 @@ ICS 与 CalDAV 使用独立的读取通道。只接受公网 DNS 名称的标准
 
 ### P2.4 和 P6.20 · 截止日、提醒和本机视图
 
-先读 [ReminderSet](https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.reminderset)，仅在开启时读取 [ReminderTime](https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.remindertime)。[DueDate](https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.duedate) 只用于截止日。二者保留独立值，不互相推算。无截止日也可以有提醒。后台不读取任务正文。只有点「查看 Outlook 备注」才对同一清单、同一版本的普通任务按需读取纯文本，不进入数据库、草稿和自动化。不会读取邮件正文。
+先读 [ReminderSet](https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.reminderset)，仅在开启时读取 [ReminderTime](https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.remindertime)。[DueDate](https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.duedate) 只用于截止日。二者保留独立值，不互相推算。无截止日也可以有提醒。后台不读取任务正文。单击展开一条任务或点「查看 Outlook 备注」时，对同一清单、同一版本的普通任务按需读取纯文本，不进入数据库、草稿和自动化。不会读取邮件正文。
 
 此版本按本机时区解释 Outlook 返回的无时区时刻，使用提醒日期当天的偏移。明确标记为 UTC 的值保留原瞬间。读取失败、时刻缺失、夏令时跳过或重复的本地时间显示「请在 Outlook 核对」。无法确认提醒状态时保持只读。截止日清空使用无日期值，关闭提醒只改开关。未修改的提醒不重写。提交前核对原字段，只改有差异的值。保存后从同一任务读回，手机通知需另验。
 

@@ -120,7 +120,7 @@ internal sealed partial class ReminderActions
             outlook = null;
         }
         if (outlook == null && choices.Length == 1 && clip == null) { Show(choices[0], null, filter: filter); return; }
-        var menu = new ContextMenu { FontSize = 14, FontFamily = WidgetFonts.Text };
+        var menu = new AppMenu { FontSize = 14, FontFamily = WidgetFonts.Text };
         if (outlook != null)
         {
             var tasks = new MenuItem { Header = "新建 Outlook 待办", MinHeight = 32 };

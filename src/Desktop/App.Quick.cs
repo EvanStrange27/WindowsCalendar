@@ -13,6 +13,47 @@ internal sealed partial class App
     private bool sendingQuick;
     private CancellationTokenSource interaction = new();
 
+    private void BindTaskEditing(TaskCard card)
+    {
+        card.ReadOutlookNote = async task =>
+        {
+            if (!AccountActive() || accounts == null || connections?.Outlook is not { } outlook || accountEditor != null)
+                return null;
+            string? note = null;
+            try
+            {
+                await outlook.UseVerified(async (reader, lists, ct) =>
+                {
+                    var session = accounts.OutlookEditor(reader, lists, AccountActive, RefreshAccount);
+                    var edit = session.Edit(task.Id);
+                    if (edit.ExpectedRevision == task.Revision && edit.Data.SourceId == task.SourceId && session.LoadTaskNotes != null)
+                        note = await session.LoadTaskNotes(edit.ItemId, ct);
+                });
+            }
+            catch (Exception) { return null; }
+            return AccountActive() ? note : null;
+        };
+        card.SaveDemoNote = (task, text) =>
+        {
+            if (workspace == null || state.Privacy || agenda?.FlushChanges() == false) return Task.FromResult(false);
+            try
+            {
+                var session = new EditorSession(workspace);
+                var edit = session.Edit(task.Id);
+                if (edit.ExpectedRevision != task.Revision || session.Queue.Drafts.Any(d => d.ItemId == edit.ItemId))
+                    throw new ChangeRejected("CONFLICT");
+                session.Apply(edit with { Data = edit.Data with { Notes = text } }, DateTimeOffset.UtcNow);
+                store!.CreateRecoveryPoint();
+                return Task.FromResult(true);
+            }
+            catch (Exception e) when (IsStorageError(e) || e is ChangeRejected)
+            {
+                MessageBox.Show("无法保存备注，请检查原项目和草稿。", "待办");
+                return Task.FromResult(false);
+            }
+        };
+    }
+
     private async void FromDesktop(EditorRequest request)
     {
         if (!request.Direct)
@@ -113,7 +154,7 @@ internal sealed partial class App
         ItemChange edit, EditorRequest request, CancellationToken ct)
     {
         var answer = new TaskCompletionSource<EditorRequest?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var menu = new ContextMenu { Placement = PlacementMode.MousePoint, PlacementTarget = anchor,
+        var menu = new AppMenu { Placement = PlacementMode.MousePoint, PlacementTarget = anchor,
             MinWidth = 176, FontSize = 14, FontFamily = WidgetFonts.Text };
         if (request.PickDate)
         {

@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.25 · 待办行、手动排序与统一菜单。** 接续 `7fb78dd`。组件在一级菜单切换中、大和列表，支持选择、展开备注、横向工具栏、清单与空分区操作。手动排序预览插入位置，按可见分组持久化。本机菜单与托盘共用一套模板。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 773 项，追加 `--no-build -- --render-reminders` 核看隔离图，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 20 项。未写真实账户。下一步按各日历视图解析日期，补完整窗口与预览机交互验证。
+
 **P6.25 · 账户级清单接入和列表操作。** 接续 `884fedb`。新增账户默认接入个人清单，自动跟进新增清单，保留旧隐藏选择和独立的助手权限。新版私人清单增加创建、改名、建空分区与有条件删除。`dotnet run --project tests/Desktop.Tests -c Debug --no-restore` 通过 765 项，`dotnet run --project tests/ICloud.Tests -c Debug --no-restore` 通过 491 项，隔离环境 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 19 项。通过经授权的 SSH 读取了三款 Mac 应用的窗口结构和控件尺寸。暂未向真实账户写入。下一步接入菜单、待办行和完整窗口。
 
 **P6.25 · 带提醒日程及单次重复编辑。** 在 `7eaf0a8` 后支持最多三条相对开始时间的显示提醒、地点、网址、行程时间和可核实系列的单次改期与取消。执行 `dotnet run --project tests/ICloud.Tests -c Debug --no-restore`、同命令换用 `tests/Core.Tests` 和 `tests/Desktop.Tests`，分别通过 487、128、755 项。原提醒锁定断言已按新规则改为验证保留。下一步统一新建、详情和空白处入口。未写入真实日程。

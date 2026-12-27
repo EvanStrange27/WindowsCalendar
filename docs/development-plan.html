@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.25 · 待办行、手动排序与统一菜单。</strong> 接续 <code>7fb78dd</code>。组件在一级菜单切换中、大和列表，支持选择、展开备注、横向工具栏、清单与空分区操作。手动排序预览插入位置，按可见分组持久化。本机菜单与托盘共用一套模板。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 773 项，追加 <code>--no-build -- --render-reminders</code> 核看隔离图，<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 20 项。未写真实账户。下一步按各日历视图解析日期，补完整窗口与预览机交互验证。</p>
 <p><strong>P6.25 · 账户级清单接入和列表操作。</strong> 接续 <code>884fedb</code>。新增账户默认接入个人清单，自动跟进新增清单，保留旧隐藏选择和独立的助手权限。新版私人清单增加创建、改名、建空分区与有条件删除。<code>dotnet run --project tests/Desktop.Tests -c Debug --no-restore</code> 通过 765 项，<code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code> 通过 491 项，隔离环境 <code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 19 项。通过经授权的 SSH 读取了三款 Mac 应用的窗口结构和控件尺寸。暂未向真实账户写入。下一步接入菜单、待办行和完整窗口。</p>
 <p><strong>P6.25 · 带提醒日程及单次重复编辑。</strong> 在 <code>7eaf0a8</code> 后支持最多三条相对开始时间的显示提醒、地点、网址、行程时间和可核实系列的单次改期与取消。执行 <code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code>、同命令换用 <code>tests/Core.Tests</code> 和 <code>tests/Desktop.Tests</code>，分别通过 487、128、755 项。原提醒锁定断言已按新规则改为验证保留。下一步统一新建、详情和空白处入口。未写入真实日程。</p>
 <p><strong>P6.25 · 跨账户移动日程。</strong> 从 <code>988c11b</code> 继续。桌面可以在两份已连接的 iCloud 账户间移动普通日程，两边分别验证权限、版本和原件。<code>dotnet run --project tests/ICloud.Tests -c Debug --no-restore</code> 通过 472 项，<code>dotnet build src/Desktop -c Debug --no-restore</code> 零警告。模拟跨地区、同地区、拒绝、冲突和丢响应，未做真实写入。接下来处理提醒和重复日程。</p>
@@ -1160,6 +1161,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </li>
 <li><p><strong>分区</strong>　从新版私人库读取 ListSection 与清单的成员数据，按清单与原生标识分组。修改前重新核对所属列表、原分区与版本。只上传变更后的成员数据，连同新分区和清单版本一起原子提交。跨清单移动同时更新父引用、内联顺序和原分区归属。成员数据不完整时停止分区修改、移动与删除。旧版保留的本机分区不会自动上传。</p>
 </li>
+<li><p><strong>重复</strong>　仅在可以核对父项、版本及规则时支持每天、每周、每月和每年。要求有日期、间隔为一、无截止和附加条件。与原记录一次提交，回读关联规则。重复项不提供完成、删除或换清单，避免与设备生成下一次的行为冲突。</p>
+</li>
 <li><p><strong>闹钟</strong>　全天日期保持日历日，带时区的时间按本地显示，浮动时间保留墙上时刻。日期闹钟和关联的时间触发器共同校验。夏令时中不存在或重复的时刻不写入。紧急从实际资源的启用状态读取，校验和只用作缓存键。确认不了当前账户的闹钟身份时禁用紧急写入。普通截止时间、优先级与旗标均不推断紧急。</p>
 </li>
 <li><p><strong>边界</strong>　同一新版账户可见且可写的清单之间可以移动普通独立提醒。删除前提供 10 秒撤销，子任务需先处理。图像只在本人选择并保存时上传。信息联系人在 iPhone 上设置。两种清单向助手开放时都需要单独的只读授权。</p>
@@ -1442,7 +1445,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P2.3 桌面交互</h4>
 <p>在任务窗口开启加密保留并核对后，可另开普通任务编辑器。编辑范围限于本次清单。表单保存需本机确认，保存成功只报告已从 Outlook 读回。默认每分钟读取，编辑时暂停，切换目标或无法核对清单身份时停止。隐私或暂停会关闭连接窗口。用户未确认的编辑只保留在受保护草稿中。自动化入口无权使用此窗口的授权。</p>
 <h4>P2.4 和 P6.20 · 截止日、提醒和本机视图</h4>
-<p>先读 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.reminderset">ReminderSet</a>，仅在开启时读取 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.remindertime">ReminderTime</a>。<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.duedate">DueDate</a> 只用于截止日。二者保留独立值，不互相推算。无截止日也可以有提醒。后台不读取任务正文。只有点「查看 Outlook 备注」才对同一清单、同一版本的普通任务按需读取纯文本，不进入数据库、草稿和自动化。不会读取邮件正文。</p>
+<p>先读 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.reminderset">ReminderSet</a>，仅在开启时读取 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.remindertime">ReminderTime</a>。<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.duedate">DueDate</a> 只用于截止日。二者保留独立值，不互相推算。无截止日也可以有提醒。后台不读取任务正文。单击展开一条任务或点「查看 Outlook 备注」时，对同一清单、同一版本的普通任务按需读取纯文本，不进入数据库、草稿和自动化。不会读取邮件正文。</p>
 <p>此版本按本机时区解释 Outlook 返回的无时区时刻，使用提醒日期当天的偏移。明确标记为 UTC 的值保留原瞬间。读取失败、时刻缺失、夏令时跳过或重复的本地时间显示「请在 Outlook 核对」。无法确认提醒状态时保持只读。截止日清空使用无日期值，关闭提醒只改开关。未修改的提醒不重写。提交前核对原字段，只改有差异的值。保存后从同一任务读回，手机通知需另验。</p>
 <p><a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.olimportance">Outlook 重要性</a> 按低、普通、高显示。实测重要标记和高优先级共用高重要性表现，不另推断星标。开发预览暂停「我的一天」的读取、编辑和展示，旧版本存储中的可选属性在反序列化时忽略。任何普通编辑都不主动清除 Outlook 中的该属性。</p>
 <p><strong>P6.23 · 待办筛选</strong>　参照 <a href="https://support.apple.com/zh-cn/guide/iphone/iphe882772ed/ios">Apple 智能列表</a>。「今天」取今天截止、本机今天提醒或逾期未完成。无截止日时才用已经过去的提醒日判断逾期。「计划」取有截止日或可确认提醒时刻的待办。「旗标」和「紧急」各自只匹配实际为真的标记，不从优先级、名称或已存在的闹钟数据推断。同一来源与条目标识去重，完成项按开关显示。四项互斥，再点一次恢复原清单。午夜随面板刷新。桌面和自动化共用同一判断。</p>
@@ -2250,6 +2253,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <td>待测</td>
 </tr>
 </tbody></table></div>
+<h4>P6.25 · 待办行、手动排序与统一菜单</h4>
+<ul>
+<li><input checked="" disabled="" type="checkbox"> 通过 WPF 合成数据验证卡片大小、标题回到全部、计数颜色、清单范围、选择模式、备注刷新和隐私切换。检查中、大、列表、编辑行与空白菜单的渲染图。验证基本重复规则的条件变更。</li>
+<li><input disabled="" type="checkbox"> 实际桌面层的拖动手感和不同缩放比例仍需使用者评估。复杂重复项与第三方服务受限字段不触发猜测性写入。</li>
+</ul>
 <h4>P6.25 · 账户级清单接入和列表操作</h4>
 <ul>
 <li><input checked="" disabled="" type="checkbox"> 模拟两地区账号，验证新清单、隐藏例外、整组隐藏、权限隔离、列表版本检查和写后核对。经典 Outlook 首次选择预选可辨识清单，点击读取前没有任务查询。</li>

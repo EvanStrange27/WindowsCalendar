@@ -128,7 +128,7 @@ internal partial class SubscriptionsWindow : Window
             SubscriptionColor.Workday => row.WorkdayColor,
             _ => row.Color
         };
-        var menu = new ContextMenu();
+        var menu = new AppMenu();
         foreach (var (name, color) in new[] { ("红色", "#E43848"), ("橙色", "#E87B14"), ("黄色", "#D69C00"),
             ("绿色", "#168750"), ("青色", "#00898A"), ("蓝色", "#007AFF"), ("紫色", "#AF52DE"),
             ("粉色", "#E05286"), ("灰色", "#70717A") })

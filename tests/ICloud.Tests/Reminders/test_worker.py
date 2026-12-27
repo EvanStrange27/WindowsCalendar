@@ -102,6 +102,26 @@ class TestBridge(unittest.TestCase):
             with self.assertRaises(session.Failure):
                 read.private_records(self.service)
 
+    def test_simple_repeat(self):
+        for invalid in (0, True, 5, "1"):
+            with self.assertRaises(session.Failure):
+                self.change(dict(repeat=invalid, dueDate="2031-02-04", time=None))
+        with self.assertRaises(session.Failure):
+            self.change(dict(repeat=1))
+        primary, child = self.change(dict(repeat=2, dueDate="2031-02-04", time=None)).operations()
+        self.assertEqual(1, child.record.fields.get_value("Frequency"))
+        self.assertEqual(self.name, child.record.parent.recordName)
+        self.records[child.record.recordName] = child.record.model_copy(update={"recordChangeTag": "1"})
+        self.records[self.name] = record(self.name, List=write.reference(self.list), **dict(primary.record.fields))
+        snap = self.snapshot()
+        self.assertEqual(2, snap.rows[snap.key(self.name)]["repeat"])
+        self.assertEqual(3, self.change(dict(repeat=4)).operations()[1].record.fields.get_value("Frequency"))
+        self.assertEqual([], self.change(dict(repeat=0)).operations()[0].record.fields.get_value("RecurrenceRuleIDs"))
+        with self.assertRaises(session.Failure):
+            self.change(dict(completed=True))
+        with self.assertRaises(session.Failure):
+            self.change({}, action="delete")
+
     def test_only_changed_fields(self):
         op = self.change({"flagged": False}).operations()[0]
         self.assertEqual({"LastModifiedDate", "ResolutionTokenMap", "Flagged"}, set(op.record.fields))

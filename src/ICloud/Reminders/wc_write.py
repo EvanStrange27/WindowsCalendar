@@ -15,13 +15,14 @@ from pyicloud.services.reminders._protocol import (
     _as_raw_id, _encode_urgent_presentation_alarms, _merge_resolution_token_map,
 )
 from pyicloud.services.reminders._writes import RemindersWriteAPI
+from pyicloud.services.reminders._recurrence import encode_days_of_week_field, encode_int_selector_field
 from tzlocal import get_localzone, get_localzone_name
 from wc_read import CloudSnapshot, opaque
 from wc_sections import ASSET, CHECKSUM, encode_change
 from wc_session import Failure
 
 EDITABLE = {"title", "notes", "completed", "priority", "flagged", "dueDate", "time",
-            "urgent", "tags", "url", "location", "image", "destination"}
+            "urgent", "tags", "url", "location", "image", "destination", "repeat"}
 
 
 def require(condition, code="input"):
@@ -72,6 +73,8 @@ def validate_patch(patch):
     for k in ("flagged", "urgent", "completed"):
         if k in patch:
             require(type(patch[k]) is bool)
+    if "repeat" in patch:
+        require(type(patch["repeat"]) is int and 0 <= patch["repeat"] <= 4)
     if "priority" in patch:
         require(type(patch["priority"]) is int and patch["priority"] in (0, 1, 5, 9))
     if "title" in patch:
@@ -178,6 +181,8 @@ class Change:
             require(self.row["editable"], "readonly")
             self.name = self.item.id
             self.record = snapshot.records[self.name]
+        if self.row.get("recurring"):
+            require(self.mode == "edit" and not {"completed", "destination"}.intersection(self.patch), "readonly")
         if self.mode == "delete":
             require(not self.patch and not self.row["hasChildren"], "children")
             self.clear_membership()
@@ -267,6 +272,10 @@ class Change:
         for key in ("completed", "flagged", "priority"):
             if key in p:
                 self.fields[key.capitalize()] = field("INT64", int(p[key]))
+        if p.get("repeat", self.row.get("repeat")):
+            require(p.get("dueDate", self.row.get("dueDate")), "date")
+        if "repeat" in p:
+            self.repeat(p["repeat"])
         if "tags" in p:
             self.tags(p["tags"])
         if "url" in p or "image" in p:
@@ -277,6 +286,30 @@ class Change:
             require(p.get("time", self.row.get("time")), "date")
         if "urgent" in p:
             require(self.snapshot.person and self.row.get("canUrgent", True), "person")
+
+    def repeat(self, value):
+        # Limit writes to open-ended, unit-interval rules without selectors.
+        require(not self.row.get("completed") and not self.patch.get("completed"), "readonly")
+        if self.row.get("recurring"):
+            prior, rules = self.snapshot.simple_repeat(self.item)
+            require(prior and len(rules) == 1, "complex")
+            current = rules[0]
+            changes = {"Frequency": field("INT64", value - 1)} if value else {"Deleted": field("INT64", 1)}
+            resolution(current, changes)
+            self.ops.append(operation(current.recordName, changes, current))
+            if not value:
+                self.fields["RecurrenceRuleIDs"] = field("STRING_LIST", [])
+        else:
+            require(value, "input")
+            uid = new_id()
+            values = dict(Reminder=reference(self.name), Frequency=field("INT64", value - 1),
+                          Interval=field("INT64", 1), FirstDayOfTheWeek=field("INT64", 0),
+                          OccurrenceCount=field("INT64", 0), Imported=field("INT64", 0), Deleted=field("INT64", 0),
+                          DaysOfTheWeek=encode_days_of_week_field([]))
+            for selector in ("DaysOfTheMonth", "MonthsOfTheYear", "WeeksOfTheYear", "DaysOfTheYear", "SetPositions"):
+                values[selector] = encode_int_selector_field([])
+            self.ops.append(operation("RecurrenceRule/" + uid, values, parent=self.name))
+            self.fields["RecurrenceRuleIDs"] = field("STRING_LIST", [uid])
 
     def tags(self, names):
         require(self.row.get("canTags", True), "complex")
@@ -469,7 +502,7 @@ class Change:
                 return False
         if self.item:
             for k in ("title", "notes", "dueDate", "time", "flagged", "completed", "urgent", "priority",
-                      "url", "tags", "location", "parentId"):
+                      "url", "tags", "location", "parentId", "repeat"):
                 if k not in self.patch and self.row.get(k) != row.get(k):
                     return False
         return True

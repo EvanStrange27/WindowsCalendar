@@ -68,6 +68,10 @@ internal partial class ReminderEditor : Window
         Subtasks.Click += (_, _) => ExpandChildren(ChildArea.Visibility == Visibility.Collapsed);
         CreateSubtask.Click += async (_, _) => await NavigateAsync(null);
         Lists.SelectionChanged += (_, _) => SetListColor();
+        Repeat.SelectionChanged += (_, _) =>
+        {
+            if (!loading && Repeat.IsEnabled && Repeat.SelectedIndex > 0) UseDate.IsChecked = true;
+        };
         PickImage.Click += (_, _) => AddImage();
         RemoveImage.Click += (_, _) => SetImage(null, null);
         Populate(item, null, filter, copy);
@@ -100,6 +104,9 @@ internal partial class ReminderEditor : Window
         UrlInput.IsReadOnly = !editing || item?.CanUrl == false;
         UrlInput.Text = data?.Url ?? "";
         UrlInput.Tag = item?.CanUrl == false ? "请在 Apple 设备查看附件" : "URL";
+        Repeat.ItemsSource = item is { Recurring: true, Repeat: null } ? new[] { "自定" } : new[] { "永不", "每天", "每周", "每月", "每年" };
+        Repeat.SelectedIndex = item?.Repeat ?? 0;
+        Repeat.IsEnabled = changeSchedule && cloud && item?.Completed != true;
         UseDate.IsEnabled = UseTime.IsEnabled = Due.IsEnabled = At.IsEnabled = changeSchedule;
         var date = data?.DueDate?.ToDateTime(TimeOnly.MinValue);
         var clock = ReminderFields.Clock(data);
@@ -131,7 +138,7 @@ internal partial class ReminderEditor : Window
             (t.List.Id == target.List.Id || t.Writable)).ToArray();
         Lists.ItemsSource = choices;
         Lists.SelectedItem = choices.Single(t => t.List.Id == target.List.Id);
-        Lists.IsEnabled = editing && (cloud || item == null) && choices.Length > 1 && parent == null && item?.ParentId == null && item?.HasChildren != true;
+        Lists.IsEnabled = editing && (cloud || item == null) && choices.Length > 1 && parent == null && item?.ParentId == null && item?.HasChildren != true && item?.Recurring != true;
         TagsInput.IsReadOnly = !editing || !cloud || item?.CanTags == false;
         originalTags = TagsInput.Text = string.Join(" ", data?.Tags.Select(t => "#" + t) ?? []);
         PickTags.IsEnabled = !TagsInput.IsReadOnly;
@@ -177,13 +184,17 @@ internal partial class ReminderEditor : Window
     private object?[] State() =>
         [TitleInput.Text, NotesInput.Text, UrlInput.Text, UseDate.IsChecked, Due.SelectedDate, UseTime.IsChecked,
          At.Text, Urgent.IsChecked, Flag.IsChecked, Priority.SelectedValue, Lists.SelectedItem, TagsInput.Text,
-         UsePlace.IsChecked, PlaceName.Text, Latitude.Text, Longitude.Text, Radius.Text, Proximity.SelectedIndex, image];
+         UsePlace.IsChecked, PlaceName.Text, Latitude.Text, Longitude.Text, Radius.Text, Proximity.SelectedIndex, Repeat.SelectedIndex, image];
 
     private void OptionsChanged(object sender, RoutedEventArgs e)
     {
         if (loading) return;
         loading = true;
-        if (sender == UseDate && UseDate.IsChecked != true) UseTime.IsChecked = Urgent.IsChecked = false;
+        if (sender == UseDate && UseDate.IsChecked != true)
+        {
+            UseTime.IsChecked = Urgent.IsChecked = false;
+            if (Repeat.IsEnabled) Repeat.SelectedIndex = 0;
+        }
         if (sender == UseTime && UseTime.IsChecked != true) Urgent.IsChecked = false;
         if (Urgent.IsChecked == true) UseTime.IsChecked = true;
         if (UseTime.IsChecked == true)
@@ -228,7 +239,7 @@ internal partial class ReminderEditor : Window
         var names = target.Account.Batch.Tasks.Where(t => target.Account.Visible(t.SourceId))
             .SelectMany(t => t.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
         if (names.Length == 0) { TagsInput.Focus(); return; }
-        var menu = new ContextMenu { PlacementTarget = PickTags, Placement = PlacementMode.Bottom, MaxHeight = 320 };
+        var menu = new AppMenu { PlacementTarget = PickTags, Placement = PlacementMode.Bottom, MaxHeight = 320 };
         var chosen = ReminderFields.SplitTags(TagsInput.Text).ToList();
         foreach (string name in names)
         {
@@ -255,6 +266,29 @@ internal partial class ReminderEditor : Window
             Due.IsDropDownOpen = true;
         }
         if (field == "children") ExpandChildren(true);
+        if (field == "time" && UseTime.IsEnabled)
+        {
+            UseTime.IsChecked = true;
+            At.BringIntoView(); At.Focus(); At.SelectAll();
+        }
+        if (field == "urgent" && Urgent.IsEnabled)
+        {
+            Urgent.IsChecked = Urgent.IsChecked != true;
+            Urgent.BringIntoView(); Urgent.Focus();
+        }
+        if (field == "repeat" && Repeat.IsEnabled) { Repeat.BringIntoView(); Repeat.IsDropDownOpen = true; }
+        if (field == "place" && UsePlace.IsEnabled)
+        {
+            UsePlace.IsChecked = true;
+            PlaceName.BringIntoView(); PlaceName.Focus();
+        }
+        if (field == "flag" && Flag.IsEnabled)
+        {
+            Flag.IsChecked = Flag.IsChecked != true;
+            Flag.BringIntoView(); Flag.Focus();
+        }
+        if (field == "priority" && Priority.IsEnabled) { Priority.BringIntoView(); Priority.IsDropDownOpen = true; }
+        if (field == "image" && PickImage.IsEnabled) { PickImage.BringIntoView(); AddImage(); }
     }
 
     internal ReminderChange? BuildChange()
@@ -286,6 +320,11 @@ internal partial class ReminderEditor : Window
             TagsInput.Text == originalTags && current != null ? current.Tags : ReminderFields.SplitTags(TagsInput.Text),
             location, image);
         var changes = values.Changes(current);
+        if (Repeat.IsEnabled && Repeat.SelectedIndex != (current?.Repeat ?? 0))
+        {
+            if (Repeat.SelectedIndex > 0 && date == null) throw new ReminderException("date");
+            changes["repeat"] = Repeat.SelectedIndex;
+        }
         if (changes.Count == 0) return null;
         return current != null ? ReminderChange.Edit(current, changes) :
             ReminderChange.Create(selectedList.List.Id, changes, parent);

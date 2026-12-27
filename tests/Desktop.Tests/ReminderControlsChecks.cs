@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -53,29 +54,59 @@ internal static partial class ReminderChecks
                 .Select(b => b.TranslatePoint(new Point(), c).X).ToArray();
         }
         var normal = Positions(card);
-        var counts = card.Caption.Text;
-        foreach (var caption in new[] { "待办 0", "待办 10", "待办 1000" })
+        var counts = card.Total.Text;
+        foreach (var caption in new[] { "0", "10", "1000" })
         {
-            card.Caption.Text = caption;
+            card.Total.Text = caption;
             check(Positions(card).SequenceEqual(normal), "Counts never move the four smart lists");
         }
-        card.Caption.Text = counts;
+        card.Total.Text = counts;
         card.TodayFilter.IsChecked = true;
         check(Positions(card).SequenceEqual(normal) && new[] { card.TodayFilter, card.ScheduledFilter,
             card.FlaggedFilter, card.UrgentFilter }.Select(b => b.Foreground.ToString()).Distinct().Count() == 4,
             "Four stable, differently colored smart lists");
         card.TodayFilter.IsChecked = false;
-        foreach (var (label, height) in new[] { ("大", 366), ("长", 549), ("中", 183) })
+        foreach (var (label, height) in new[] { ("大", 366), ("列表", 549), ("中", 183) })
         {
-            MenuItem SizeMenu() => card.ContextMenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "卡片大小"));
-            SizeMenu().Items.OfType<MenuItem>().Single(m => Equals(m.Header, label))
-                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            IEnumerable<ToggleButton> Sizes() => card.ContextMenu.Items.OfType<MenuItem>()
+                .Select(m => m.Header).OfType<UniformGrid>().Single().Children.OfType<ToggleButton>();
+            Sizes().Single(m => Equals(m.Content, label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(card.CardHeight == height && card.Height == height && card.Clip.Bounds.Height == height &&
                 card.Paper.Data.Bounds.Height == height - 1 && Positions(card).SequenceEqual(normal) &&
-                SizeMenu().Items.OfType<MenuItem>().Single(m => m.IsChecked).Header.Equals(label),
+                Sizes().Single(m => m.IsChecked == true).Content.Equals(label),
                 "Card size changes preserve the header, outline and clipping");
             if (path != null && height != 183) Picture(path, "tasks-" + height, card, 395, height);
         }
+        MenuItem? Menu(string header) => card.ContextMenu.Items.OfType<MenuItem>().SingleOrDefault(x => Equals(x.Header, header));
+        check(Menu("新建列表")?.IsEnabled == true && Menu("新建分区") == null && Menu("删除列表") == null &&
+            Menu("选择提醒事项") != null && Menu("显示完成项目") != null && Menu("卡片大小") == null,
+            "Only global actions and an inline size selector on the all-lists menu");
+        card.Navigate(list.List.Id);
+        check(Menu("新建分区")?.IsEnabled == true && Menu("删除列表")?.Foreground.ToString() == "#FFFF3B30",
+            "Only an individual list offers sections and destructive list actions");
+        Menu("选择提醒事项")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        card.SelectAll.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(card.SelectionCount.Text == "已选 1 项" && card.CheckSelection.IsEnabled,
+            "Selecting an item is separate from completing one");
+        card.FinishSelection.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (path != null) Picture(path, "blank-menu", card.ContextMenu, 258, 301);
+        card.Home.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(card.CurrentList == null && card.Total.Foreground.ToString() == "#FF000000", "Header returns to all with black count");
+        void Expand() => card.Rows.Children.OfType<DockPanel>().Single(p => p.Tag is Todo t && t.Id == item.Id)
+            .Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Expand();
+        Positions(card);
+        var memo = WidgetChecks.Children(card.Rows).OfType<TextBox>().Single();
+        check(memo.Text == item.Notes && !memo.IsReadOnly && card.IsExpanded(item.Id), "Expand notes in place");
+        if (path != null) Picture(path, "inline", card, 395, 183);
+        memo.Text = "草稿";
+        card.Render();
+        Positions(card);
+        check(card.NoteChanged && WidgetChecks.Children(card.Rows).OfType<TextBox>().Single().Text == "草稿",
+            "Repainting never loses an inline draft");
+        WidgetChecks.Children(card.Rows).OfType<TextBox>().Single().Text = item.Notes;
+        card.CloseInline();
+        card.Render();
         int outlookRequests = 0;
         card.Edit += _ => outlookRequests++;
         var editor = new ReminderEditor(manager, list, item, manager.SaveAsync);
@@ -98,6 +129,10 @@ internal static partial class ReminderChecks
         check(editor.Lists.Items.Count == 2 && editor.Priority.Items.Count == 4 && editor.Urgent.IsChecked == true &&
             editor.Flag.IsChecked == true && editor.PickImage.IsEnabled && !editor.Messaging.IsEnabled,
             "Reminder-only fields, independent flag, urgency and four priority levels");
+        editor.Repeat.SelectedIndex = 2;
+        check(editor.BuildChange()?.Patch is { Count: 1 } repeat && Equals(repeat["repeat"], 2),
+            "Simple weekly recurrence does not rewrite notes, dates or alarms");
+        editor.Repeat.SelectedIndex = 0;
         editor.Flag.IsChecked = false;
         check(editor.BuildChange()?.Patch is { Count: 1 } flag && Equals(flag["flagged"], false),
             "Toggling a flag is a single-field update");
@@ -183,7 +218,7 @@ internal static partial class ReminderChecks
         Invoke(() => active.Children.OfType<CheckBox>().Single().IsChecked = true, "completed");
         check(outlookRequests == 0, "Reminders never use the Outlook mutation path");
         card.FlaggedFilter.IsChecked = true;
-        check(card.Rows.Children.OfType<DockPanel>().Count() == 1 && card.Caption.Text == "待办 1",
+        check(card.Rows.Children.OfType<DockPanel>().Count() == 1 && card.Total.Text == "1",
             "Only the flagged reminder passes the filter");
         card.UrgentFilter.IsChecked = true;
         check(card.FlaggedFilter.IsChecked == false && card.UrgentFilter.IsChecked == true, "Filters stay exclusive");

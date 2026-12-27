@@ -135,8 +135,14 @@ internal static class MultiListChecks
         var state = new PanelState();
         var card = new TaskCard(book, state, () => { }, owner);
         check(card.Filter.Visibility == Visibility.Visible &&
-            card.Rows.Children.OfType<DockPanel>().Single().Children.OfType<TextBlock>().Any(b => b.Text == "House"),
-            "Show the source and list filter for a combined task card");
+            !WidgetChecks.Children(card.Rows).OfType<TextBlock>().Any(b => b.Text == "House"),
+            "Compact cards keep the list filter without a per-item source label");
+        state.TaskSize = TaskCardSize.Long;
+        card.Render();
+        check(WidgetChecks.Children(card.Rows).OfType<TextBlock>().Any(b => b.Text == "House") ||
+            card.Rows.Children.OfType<DockPanel>().Single().Children.OfType<StackPanel>().Single()
+                .Children.OfType<Button>().Any(b => b.Content is StackPanel p && p.Children.OfType<TextBlock>().Any(t => t.Text == "House")),
+            "List size places the actual folder below the title");
         state.Privacy = true;
         card.Render();
         check(card.Filter.Visibility == Visibility.Collapsed && card.Filter.Content == null,

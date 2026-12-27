@@ -274,9 +274,9 @@ internal static class AccountWorkspaceChecks
         int Count() => card.Rows.Children.OfType<DockPanel>().Count();
         check(Count() == 6 && card.TodayFilter.IsChecked != true, "Default view unchanged");
         card.TodayFilter.IsChecked = true;
-        check(Count() == 4 && card.Caption.Text == "待办 4", "Union across lists with local-day time and no duplicates");
-        card.Completed.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        check(Count() == 5 && card.Caption.Text == "待办 4", "Completed visibility remains independent of task filters");
+        check(Count() == 4 && card.Total.Text == "4", "Union across lists with local-day time and no duplicates");
+        card.ToggleCompleted();
+        check(Count() == 5 && card.Total.Text == "4", "Completed visibility remains independent of task filters");
         card.ScheduledFilter.IsChecked = true;
         check(card.TodayFilter.IsChecked == false && Count() == 6, "Scheduled includes dated tasks and independent alarms");
         card.FlaggedFilter.IsChecked = true;
@@ -304,7 +304,8 @@ internal static class AccountWorkspaceChecks
             "Disconnect Outlook preserves reminders");
         combined.DisplayReminders([], new Dictionary<string, string>(), null);
         check(combined.TaskList == null && combined.Tasks.Count == 0, "Disconnect both providers");
-        void Sort(string label) => card.ContextMenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, label))
+        void Sort(string label) => card.ContextMenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "排序方式"))
+            .Items.OfType<MenuItem>().Single(m => Equals(m.Header, label))
             .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Todo[] examples = [
             new("b", "Bravo", today, Priority: TaskPriority.Low, CreatedAt: DateTime.Today),
@@ -362,7 +363,7 @@ internal static class AccountWorkspaceChecks
         try { editor.QuickTarget(toggle); throw new Exception("Stale item accepted"); }
         catch (ChangeRejected) { check(server.Saves == 2, "Stale menu must not write"); }
         check(raw.Complete && raw.MyDay == null, "No implicit day assignment");
-        card.Completed.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        card.ToggleCompleted();
         EditorRequest Live()
         {
             var task = book.Tasks.Single();
@@ -480,7 +481,11 @@ internal static class AccountWorkspaceChecks
         check(edit is { Command: ItemCommand.Priority, Priority: TaskPriority.High } && server.Saves == 1,
             "Right-click action prepares an edit without submitting");
         Click(row.Children.OfType<Button>().Single());
-        check(edit?.Id == id && edit.Completed == null, "Panel task label carries the original item ID");
+        check(card.IsExpanded(id) && WidgetChecks.Children(card.Rows).OfType<TextBox>().Any(),
+            "Single click expands an Outlook task without submitting or opening a separate editor");
+        card.CloseInline();
+        card.Render();
+        row = card.Rows.Children.OfType<DockPanel>().Single();
         var toggle = row.Children.OfType<CheckBox>().Single();
         toggle.IsChecked = true;
         check(toggle.IsChecked == false && edit?.Completed == true && edit.Id == id &&
@@ -493,7 +498,7 @@ internal static class AccountWorkspaceChecks
         check(book.Tasks.Single().Completed && server.Item!.Complete && server.Added == 1 &&
             window.Delete.Visibility == Visibility.Collapsed, "Complete original without a delete action");
         card.Render();
-        check(Equals(card.Completed.ToolTip, "显示已完成"), "Completion filter has no count");
+        check(card.ContextMenu.Items.OfType<MenuItem>().Any(m => Equals(m.Header, "显示完成项目")), "Completion filter lives in the blank-area menu");
         state.Privacy = true;
         card.Render();
         check(card.Add.Visibility == Visibility.Collapsed && !card.Rows.Children.OfType<DockPanel>().Any(),
