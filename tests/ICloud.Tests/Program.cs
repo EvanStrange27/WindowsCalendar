@@ -253,6 +253,7 @@ using (var oversized = Client(new FakeServer
     await Reject(() => oversized.DiscoverAsync(), "响应过大");
 EventDocumentChecks.Run(Check);
 ReminderChecks.Run(Check);
+NotesChecks.Run(Check);
 await LegacyReminderChecks.Run(Check);
 await ResourceChecks.Run(Check);
 await DeliveryChecks.Run(Check);

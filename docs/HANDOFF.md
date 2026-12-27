@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.25 · 私有备忘录的隔离通道。** 接续 `9840968`，在固定版本的本机 Python 工作进程里新增备忘录操作。列表仅请求元数据，用户点开后读取一条正文。写入要求本机已验证的会话、私有资料、受支持的纯文本与原版本，核对目标并读回。锁定条目不返回摘要或正文。`dotnet run --project tests/ICloud.Tests -c Debug --no-restore` 通过 518 项，`.tools/reminders-py/Scripts/python.exe -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 30 项，包括调用真实 SDK 序列化并在网络适配器之前模拟失败。尚未读取或修改实际笔记。下一步将三款桌面窗口和手动读取入口接入主应用。
+
 **P6.25 · 编辑系列与保留例外。** 承接 `c1cdce2`。普通日程可原位增加重复，已有系列区分单次和整个系列。整组调整走独立的发送记录，核验原件、稳定标识、强版本、原始例外与修改后规则。在旧例外会丢失、同组有草稿或不明写入时拦截。支持 DURATION、RDATE 和同组单次取消。执行 `dotnet run --project tests/<项目> -c Debug --no-restore`，ICloud.Tests 507、Storage.Tests 162、Core.Tests 128、Desktop.Tests 784 项通过。没有真实写入。下一步制作日程详情与编辑界面并接入两种作用范围。
 
 **P6.25 · 自定重复与复杂条件。** 承接 `b838713`。新增共享的自定重复窗口，提醒事项可组合间隔、星期及序数、月份和日期、年内周次、年内第几天、匹配位置、次数及每小时。现有规则无法完整解析时只改独立字段，保留原规则。日历按本地或指定时区计算星期、周次、年内日期和时分秒组合，保留原 UTC 截止时刻。运行 `dotnet run --project tests/ICloud.Tests -c Debug --no-restore`、同参数 `tests/Desktop.Tests`、`--render-reminders` 和 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`，499、784、22 项检查通过并查看自定重复渲染。未写真实账户。下一步接入日历系列规则调整与新建、详情页。

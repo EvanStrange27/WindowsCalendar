@@ -16,6 +16,9 @@ from pyicloud.services.reminders._protocol import _encode_crdt_document, _encode
 import wc_read as read
 import wc_session as session
 import wc_write as write
+import wc_notes as notes
+from pyicloud.services.notes.encoding import encode_new_note
+from pyicloud.services.notes.service import NotesService
 
 
 def record(name, **fields):
@@ -333,6 +336,168 @@ class TestBridge(unittest.TestCase):
         self.assertEqual(1, len(result["tasks"]))
         self.assertFalse(result["tasks"][0]["editable"])
         self.assertEqual("2031-03-12", result["tasks"][0]["dueDate"])
+
+
+class TestNotes(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch("requests.sessions.Session.send", side_effect=AssertionError("Network")))
+        self.enterContext(patch("requests.adapters.HTTPAdapter.send", side_effect=AssertionError("Adapter")))
+        self.root = "https://fixture.icloud.com.cn"
+        self.session = SimpleNamespace(sent=False, root=self.root, region="CN")
+        self.service = NotesService(self.root, None, {})
+        self.api = SimpleNamespace(session=self.session, notes=self.service)
+        self.maps = notes.Handles("CN", "unit")
+        self.id = self.maps.add("note", "private-record")
+        self.folder = self.maps.add("folder", "private-folder")
+        self.destination = self.maps.add("folder", "new-folder")
+
+    @staticmethod
+    def item(tag="start", title="First", body="Test", folder="private-folder"):
+        return SimpleNamespace(id="private-record", folder_id=folder, title=title, is_locked=False,
+                               snippet="Example", modified_at=None, is_deleted=folder == notes.TRASH,
+                               record_change_tag=tag, text=title + "\n\n" + body + "\n")
+
+    def mock_note(self, original, confirmed=None, unsupported=False):
+        def plain(key, tag):
+            current = confirmed if confirmed and confirmed.record_change_tag == tag else original
+            data = b"not-plain" if unsupported else base64.b64decode(
+                encode_new_note(current.title, notes.body_text(current)).body)
+            record = SimpleNamespace(fields=SimpleNamespace(get_value=lambda name: data))
+            return record, current.folder_id
+
+        self.enterContext(patch.object(self.service, "_require_write_note", side_effect=plain))
+        self.enterContext(patch.object(self.service, "get", side_effect=[original, confirmed] if confirmed else [original]))
+
+    def request(self, action, **kw):
+        if action not in ("create", "browse"):
+            kw["id"] = self.id
+        if action in notes.WRITES and action != "create":
+            kw.setdefault("version", read.opaque("revision", "unit", "private-record", "start"))
+        return notes.dispatch(self.api, "CN", "unit", dict(action=action, handle=self.maps.seal(), **kw))
+
+    def test_access(self):
+        for endpoint in ("changes/zone", "records/lookup", "records/query"):
+            url = self.root + session.NOTES_DB + endpoint
+            self.assertTrue(session.allowed("POST", url, "CN", root=self.root, notes=True))
+            self.assertFalse(session.allowed("POST", url, "CN", root=self.root, write=True))
+        for endpoint in ("assets/upload", "assets/rereference", "records/modify"):
+            url = self.root + session.NOTES_DB + endpoint
+            self.assertFalse(session.allowed("POST", url, "CN", root=self.root, notes=True))
+        for path in (session.DB + "records/modify", session.NOTES_DB.replace("private", "shared") + "records/modify",
+                     session.NOTES_DB + "assets/upload"):
+            self.assertFalse(session.allowed("POST", self.root + path, "CN", root=self.root, notes=True, write=True))
+        token = self.maps.seal()
+        self.assertEqual("private-record", notes.Handles("CN", "unit", token).find("note", self.id))
+        self.assertNotIn("private-record", token)
+        for region, owner in (("US", "unit"), ("CN", "different")):
+            with self.assertRaises(session.Failure):
+                notes.Handles(region, owner, token)
+        with self.assertRaises(session.Failure):
+            self.maps.find("folder", self.id)
+
+    def test_catalog_limits(self):
+        note = record("Note/unit", TitleEncrypted=write.field("STRING", "Public title", True), SnippetEncrypted=write.field("STRING", "Summary", True))
+        locked = record("PasswordProtectedNote/unit", TitleEncrypted=write.field("STRING", "Sensitive", True), SnippetEncrypted=write.field("STRING", "Hidden", True))
+        page = SimpleNamespace(moreComing=False, records=[note, locked])
+        with patch.object(self.service, "folders", return_value=[]), \
+                patch.object(self.service.raw, "changes", return_value=[page]) as changes:
+            result = self.request("browse")
+            self.assertNotIn("TextDataEncrypted", changes.call_args.kwargs["zone_req"].desiredKeys)
+            raw = json.dumps(result)
+            self.assertNotIn("Note/unit", raw)
+            self.assertIn("Public title", raw)
+            self.assertNotIn("Sensitive", raw)
+            self.assertNotIn("Hidden", raw)
+            self.assertNotIn("body", raw)
+            locked_id = next(r["id"] for r in result["rows"] if r["locked"])
+            with self.assertRaises(session.Failure):
+                notes.Handles("CN", "unit", result["handle"]).find("note", locked_id)
+            page.moreComing, page.syncToken = True, "repeated"
+            changes.return_value = [page, page]
+            with self.assertRaisesRegex(session.Failure, "pagination"):
+                self.request("browse")
+
+    def test_private_selection(self):
+        self.mock_note(self.item())
+        row = self.request("open")["selected"]
+        self.assertEqual(row["body"], "Test")
+        self.assertTrue(row["editable"])
+        self.assertNotIn("private-record", json.dumps(row))
+        self.assertNotEqual(row["version"], "start")
+        self.assertFalse(self.session.sent)
+
+    def test_unsupported(self):
+        self.mock_note(self.item(), unsupported=True)
+        self.assertFalse(self.request("open")["selected"]["editable"])
+        self.mock_note(self.item("other"))
+        with self.assertRaisesRegex(session.Failure, "conflict"):
+            self.request("update", title="First", body="Changed")
+        self.assertFalse(self.session.sent)
+
+    def test_single_send(self):
+        client = self.service.raw._client._http
+        request = SimpleNamespace(url=self.root + session.NOTES_DB + "records/modify", method="POST")
+        for invalid in ("https://another.icloud.com.cn", "https://example.invalid"):
+            with self.assertRaisesRegex(session.Failure, "blocked"), notes.one_write(self.service, self.session):
+                client._send_mutation_once(None, SimpleNamespace(url=invalid + session.NOTES_DB + "records/modify",
+                                                                 method="POST"), {})
+        with patch.object(client, "_send_mutation_once", return_value=None) as method, \
+                notes.one_write(self.service, self.session):
+            client._send_mutation_once(None, request, {})
+            self.assertTrue(method.call_args.args[2]["verify"])
+            with self.assertRaisesRegex(session.Failure, "replay"):
+                client._send_mutation_once(None, request, {})
+            method.assert_called_once()
+
+    def test_sdk_reaches_checked_adapter(self):
+        # Exercise the real SDK serialization and its no-retry path. No network adapter runs.
+        import requests
+        with requests.Session() as local:
+            local.trust_env = False
+            service = NotesService(self.root, local, {})
+            api = SimpleNamespace(session=self.session, notes=service)
+            query = dict(action="create", handle=self.maps.seal(), folder=self.folder, title="Test", body="")
+            with patch.object(service, "_verify_private_folder_chain"), \
+                    patch.object(service.raw._client._http, "_send_mutation_once", side_effect=OSError()) as send, \
+                    self.assertRaisesRegex(session.Failure, "uncertain"):
+                notes.dispatch(api, "CN", "unit", query)
+            self.assertTrue(self.session.sent)
+            send.assert_called_once()
+            request = send.call_args.args[1]
+            self.assertTrue(request.url.startswith(self.root + session.NOTES_DB + "records/modify"))
+            self.assertEqual(json.loads(request.body)["operations"][0]["operationType"], "create")
+
+    def test_write_and_readback(self):
+        for action, dest, method in (("create", "private-folder", "create_note"), ("update", "private-folder", "update_note"),
+                                     ("move", "new-folder", "move_note"), ("trash", notes.TRASH, "trash_note"),
+                                     ("restore", "new-folder", "restore_note")):
+            with self.subTest(action=action):
+                self.session.sent = False
+                source = self.item(folder=notes.TRASH if action == "restore" else "private-folder")
+                text = action in ("create", "update")
+                confirmed = self.item("final", body="New" if text else "Test", folder=dest)
+                self.mock_note(confirmed if action == "create" else source, confirmed)
+                args = dict(title="First", body="New") if text else {}
+                if action in ("create", "move", "restore"):
+                    args.update(folder=self.folder if action == "create" else self.destination)
+                def write_one(*values, **kwargs):
+                    self.session.sent = True
+                    if action != "create":
+                        self.assertEqual("start", kwargs["expected_change_tag"])
+                    return SimpleNamespace(id=confirmed.id, record_change_tag="final")
+                with patch.object(self.service, method, side_effect=write_one) as send:
+                    row = self.request(action, **args)["selected"]
+                    send.assert_called_once()
+                    self.assertEqual(row["trash"], action == "trash")
+                    self.assertEqual(row["body"], "New" if text else "Test")
+
+    def test_mismatch(self):
+        self.mock_note(self.item(), self.item("final", body="Other value"))
+        def submit(*values, **kwargs):
+            self.session.sent = True
+            return SimpleNamespace(id="private-record", record_change_tag="final")
+        with patch.object(self.service, "update_note", side_effect=submit), self.assertRaisesRegex(session.Failure, "uncertain"):
+            self.request("update", title="First", body="Changed")
 
 
 if __name__ == "__main__":

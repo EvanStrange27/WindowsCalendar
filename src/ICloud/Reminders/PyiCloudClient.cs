@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace WindowsCalendar.ICloud.Reminders;
 
-public sealed class PyiCloudClient : IRemindersClient
+public sealed class PyiCloudClient : IRemindersClient, INotesClient
 {
     private static readonly string Worker = Path.Combine(AppContext.BaseDirectory, "Reminders", "bridge.py");
     private static readonly string Python = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -41,8 +41,27 @@ public sealed class PyiCloudClient : IRemindersClient
             (request.Change != null) != (request.Mode == "write") || (request.Mode == "login") != (request.Login != null))
             throw new ReminderException("input");
 
+        return await InvokeAsync<ReminderBatch>(request, request.Mode, request.Change != null,
+            batch => batch.Validate(request), challenge, token);
+    }
+
+    public Task<CloudNotesResult> RunNotesAsync(string region, string account, string session,
+        NotesQuery query, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!Installed) throw new ReminderException("version");
+        if (region is not ("CN" or "US") || !NotesQuery.Key(account) || session is not { Length: > 0 and < 800000 })
+            throw new ReminderException("input");
+        query.Validate();
+        return InvokeAsync<CloudNotesResult>(new { mode = "notes", region, account, session, query }, "notes",
+            query.Mutation, data => data.Validate(account, query), null, token);
+    }
+
+    private static async Task<T> InvokeAsync<T>(object request, string mode, bool mutation, Action<T> validate,
+        Func<bool, string?>? challenge, CancellationToken token) where T : class
+    {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromMinutes(request.Mode == "login" ? 5 : 2));
+        timeout.CancelAfter(TimeSpan.FromMinutes(mode == "login" ? 5 : 2));
         var ct = timeout.Token;
         using var worker = new Process
         {
@@ -63,11 +82,11 @@ public sealed class PyiCloudClient : IRemindersClient
             // Drain diagnostics without logging any text supplied by the remote service.
             var drain = worker.StandardError.BaseStream.CopyToAsync(Stream.Null, ct);
             await SendAsync(worker, request, ct);
-            submitted = request.Change != null;
+            submitted = mutation;
             var result = await ReadAsync(worker.StandardOutput, ct);
             if (result.TryGetProperty("challenge", out var method))
             {
-                if (request.Mode != "login" || challenge == null ||
+                if (mode != "login" || challenge == null ||
                     method.GetString() is not ("sms" or "device")) throw new ReminderException("challenge");
                 ct.ThrowIfCancellationRequested();
                 var code = challenge(method.GetString() == "sms");
@@ -81,10 +100,12 @@ public sealed class PyiCloudClient : IRemindersClient
             if (worker.ExitCode != 0) throw new InvalidDataException();
             if (!result.GetProperty("ok").GetBoolean())
                 throw new ReminderException(result.GetProperty("error").GetString() ?? "unexpected");
-            var batch = result.Deserialize<ReminderBatch>(Json) ?? throw new InvalidDataException();
-            batch.Validate(request);
+            var batch = result.Deserialize<T>(Json) ?? throw new InvalidDataException();
+            validate(batch);
             return batch;
         }
+        catch (OperationCanceledException) when (submitted && mode == "notes")
+        { throw new ReminderException("uncertain"); }
         catch (OperationCanceledException) when (token.IsCancellationRequested || !ct.IsCancellationRequested) { throw; }
         catch (ReminderException) { throw; }
         catch (Exception)

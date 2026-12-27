@@ -22,6 +22,7 @@ from pyicloud.session import PyiCloudSession
 PIN = "2026.12.4"
 COUNTRIES = {"CN": {"CN", "CHN"}, "US": {"US", "USA"}}
 DB = "/database/1/com.apple.reminders/production/private/"
+NOTES_DB = "/database/1/com.apple.notes/production/private/"
 logging.disable(logging.CRITICAL)
 
 
@@ -101,7 +102,7 @@ def asset_url(url):
     return url
 
 
-def allowed(method, url, region, *, login=False, root=None, write=False, legacy=None):
+def allowed(method, url, region, *, login=False, root=None, write=False, legacy=None, notes=False):
     target = safe_url(url)
     host, path = target.hostname, target.path
     if login and host == "idmsa.apple.com" and path.startswith("/appleauth/auth"):
@@ -120,9 +121,12 @@ def allowed(method, url, region, *, login=False, root=None, write=False, legacy=
             "/setup/ws/1/enableDeviceConsentForPCS", "/setup/ws/1/requestPCS",
         }
     if method == "GET":
-        return legacy and "https://" + target.netloc == legacy and path == "/rd/startup"
+        return not notes and legacy and "https://" + target.netloc == legacy and path == "/rd/startup"
     if not root or "https://" + target.netloc != root or method != "POST":
         return False
+    if notes:
+        return path in (NOTES_DB + "changes/zone", NOTES_DB + "records/query", NOTES_DB + "records/lookup") or (
+            write and path == NOTES_DB + "records/modify")
     return path in (DB + "changes/zone", DB + "records/query", DB + "records/lookup", DB + "zones/list") or (
         write and path in (DB + "records/modify", DB + "assets/upload"))
 
@@ -131,7 +135,7 @@ class MemorySession(PyiCloudSession):
     region = ""
     login = False
     root = legacy = None
-    write = sent = False
+    notes = write = sent = False
 
     def _load_session_data(self):
         self.cookies.filename = None
@@ -141,7 +145,7 @@ class MemorySession(PyiCloudSession):
 
     def request(self, method, url, **kwargs):
         if method.upper() == "POST" and isinstance(kwargs.get("data"), bytes):
-            if not self.write or not getattr(self, "uploading", False):
+            if self.notes or not self.write or not getattr(self, "uploading", False):
                 raise Failure("blocked")
             # A CloudKit asset has its own one-shot URL. Never forward account cookies.
             return requests.post(asset_url(url), data=kwargs["data"], timeout=(10, 40),
@@ -155,7 +159,10 @@ class MemorySession(PyiCloudSession):
 
     def send(self, request, **kwargs):
         if not allowed(request.method, request.url, self.region, login=self.login, root=self.root,
-                       write=self.write, legacy=self.legacy):
+                       write=self.write, legacy=self.legacy, notes=self.notes):
+            raise Failure("blocked")
+        # Notes mutations must go through the pinned one-shot adapter in wc_notes.
+        if urlsplit(request.url).path == NOTES_DB + "records/modify":
             raise Failure("blocked")
         if urlsplit(request.url).path == DB + "records/modify":
             if self.sent:
