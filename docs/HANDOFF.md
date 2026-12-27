@@ -4,6 +4,12 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.28 · 本机已升级，指定原件已复核。** 程序提交 [d22663d](https://github.com/EvanStrange27/WindowsCalendar/commit/d22663d0c0ccba8b7b9ba2384ab21199149c43f4)。从干净分支执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 一次，构建和验证通过。用 `Get-FileHash` 和 ZIP 清单核对旧版 506 件、新版 507 件。核对账户状态、待处理数、文件占用及只读窗口，备份 12 件，正常关闭只读预览并从设置退出。原位替换 12 件、新增 1 件，安装自检通过后以原路径 `--restart --settings` 重启。原先面板可见，磁盘记录为隐藏，正常退出按可见状态写回。通过托盘隐藏再恢复，复核可见性与保存的设置均与升级前一致。未退出 Outlook，未改网络，未打标签或发版。
+
+用 `Get-Process`、`wcal.exe system status --json`、`wcal.exe describe --json`、新建 stdio 的 `tools/list` 和 `system_status` 核对单实例、原账户模式、连接及权限。安装版 CLI 的 `note list`、`note get` 和 MCP 的 `note_list`、`note_get` 按原标识及当前版本只读复查，均返回可写。独立只读会话核对加密备份，全部原字段相同。备份和四份回执只在本机保留，已核对 Windows 当前用户可解密。备忘录窗口关闭期间，从托盘执行「全局同步」，核对日历、提醒事项和备忘录目录的读取时间均已更新。窗口保持关闭，3 分钟定时刷新再次更新目录。打开安装版备忘录，默认账户已展开，指定笔记标题及正文与备份一致，编辑、移动和移至最近删除可用，三栏与专注模式均无保存按钮和同步进度。未再次修改真实记录。
+
+另一账户的 `note_folders` 返回 `SOURCE_UNAVAILABLE`。用 `dotnet build` 构建隔离目录探针，仅读文件夹父级，服务返回 `NotesZoneNotFoundError`。应用每小时再次核对，可用托盘立即刷新。未改该账户设置。后续如该账户的新版备忘录可用，再核对真实双账户目录。尚未核对手机屏幕和实体键盘的输入法候选交互。表格及清单按文本插入，暂不支持上传附件。运行 `node scripts/Build-Docs.cjs` 更新离线版。仅补结果无需再次重启。
+
 **P6.28 · 连续编辑和旧存档。** 接续 `e6630a7`。修复手机段落拆分后的样式串用和窄窗列表裁切，选择旧只读缓存时重查权限，连续编辑按原件回执衔接。补齐标题分段、跨行粘贴、输入法组词、列表标记和离线撤销。订正来源窗口与说明中残留的确认文案。执行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`，38 项通过。另用隔离脚本验证 700 组虚构文档，使用本机加密备份离线核对一次编辑往返。执行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 及 Desktop.Tests.dll，1359 项通过。另用 `--render-reminders` 核对纯样例三栏、专注、窄窗和深色。运行 `node scripts/Build-Docs.cjs`。未在实体键盘验证输入法。下一步按本机流程打包、替换与复核，真实笔记仅做只读检查。
 
 **P6.28 · 只读订阅。** 接续 `1835356`。添加时先校验链接格式、加密保存和显示本机行。移除即时生效，可从托盘撤销。慢读取不锁设置页，重复刷新合并，取消的响应不恢复已移除订阅。运行 `dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false` 和 Desktop.Tests.dll，1337 项通过。运行 `node scripts/Build-Docs.cjs`。仅使用模拟 ICS 服务。下一步复查备忘录旧缓存与连续输入，再原位更新预览。
