@@ -12,13 +12,15 @@ public partial class TaskCard : UserControl
     private readonly AccountWorkspace? accounts;
     private bool expanded;
     private string? listFilter;
+    internal event Action? SortChanged;
     internal event Action<EditorRequest>? Edit;
     internal event Action<Todo>? ToggleTask;
     internal event Action? ConnectRequested;
 
-    internal TaskCard(CalendarBook book, PanelState state, Action menu, AccountWorkspace? accounts = null)
+    internal TaskCard(CalendarBook book, PanelState state, Action menu, AccountWorkspace? accounts = null, SavedConnections? preferences = null)
     {
         this.accounts = accounts;
+        this.preferences = preferences;
         this.state = state;
         this.book = book;
         InitializeComponent();
@@ -90,6 +92,8 @@ public partial class TaskCard : UserControl
         if (Window.GetWindow(this) is PanelWindow { OnDesktop: false }) origin += " · 兼容窗口";
         if (state.Paused) origin += " · 暂停";
         Caption.ToolTip = origin;
+        if (ContextMenu != null) ContextMenu.IsOpen = false;
+        ContextMenu = !state.Privacy && !unconnected ? SortMenu() : null;
         Completed.Content = expanded ? "隐藏已完成" : "显示已完成";
         Completed.Visibility = done == 0 || state.Privacy ? Visibility.Collapsed : Visibility.Visible;
         Rows.Children.Clear();
@@ -101,10 +105,13 @@ public partial class TaskCard : UserControl
         }
         if (!state.Privacy)
         {
-            foreach (var task in tasks.Where(t => !t.Completed || expanded)
-                         .OrderBy(t => t.Completed).ThenBy(t => t.DueDate ?? DateOnly.MaxValue))
+            var visible = Sorted(tasks.Where(t => !t.Completed || expanded)).ToArray();
+            var groups = state.TaskSort == TaskOrder.Manual ? visible.GroupBy(t => t.Completed)
+                .ToDictionary(g => g.Key, g => g.ToArray()) : null;
+            foreach (var task in visible)
             {
-                var row = new DockPanel();
+                var row = new DockPanel { Tag = task };
+                if (groups != null) AddGrip(row, task, groups[task.Completed]);
                 var check = new CheckBox { Width = 28, IsChecked = task.Completed,
                     IsEnabled = book.Demo || toggleTargets?.Contains(task.Id) == true };
                 AutomationProperties.SetName(check, task.Title);
@@ -120,7 +127,7 @@ public partial class TaskCard : UserControl
                 check.Checked += Preview;
                 check.Unchecked += Preview;
                 if (tracked) check.ToolTip = check.IsEnabled ?
-                    (task.Completed ? "核对并恢复待办" : "核对并完成待办") : "点标题查看详情";
+                    (task.Completed ? "恢复待办" : "完成待办") : "点标题查看详情";
                 row.Children.Add(check);
                 if (task.MyDay == today)
                 {
@@ -187,7 +194,7 @@ public partial class TaskCard : UserControl
                     ItemMenus.Attach(row, task.Id, task.Revision, task.Title, task.SourceId ?? DemoWorkspace.TaskSource,
                         false, check.IsEnabled, check.IsEnabled, check.IsEnabled && accounts?.CanMoveList(task.SourceId) == true,
                         request => Edit?.Invoke(request), task.Completed, task.DueDate, task.Priority,
-                        () => !state.Privacy && (book.Demo || !state.Paused && accounts?.CanOpenTasks == true));
+                        () => !state.Privacy && (book.Demo || !state.Paused && accounts?.CanOpenTasks == true), task.MyDay == today);
                 else
                     ItemMenus.Attach(row, task.Id, task.Revision, task.Title, task.SourceId ?? "",
                         false, false, false, false,

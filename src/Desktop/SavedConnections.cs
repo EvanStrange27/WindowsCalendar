@@ -21,7 +21,8 @@ internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool 
 internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locations,
     bool AutoApprove = false, bool AutoApproveDeletes = false);
 internal sealed record SavedSubscription(string Name, string Url, bool Enabled, string? Color = null,
-    bool HideSolarTerms = false, string? DayOffColor = null, string? WorkdayColor = null)
+    bool HideSolarTerms = false, string? DayOffColor = null, string? WorkdayColor = null,
+    bool UseSystemProxy = false)
 {
     internal static bool ValidColor(string? color) =>
         color == null || color is { Length: 7 } && color[0] == '#' && color[1..].All(Uri.IsHexDigit);
@@ -36,6 +37,9 @@ internal sealed class SavedConnections(string directory)
     private readonly string cloud = Path.Combine(directory, "icloud.secrets.dpapi");
     private readonly string outlook = Path.Combine(directory, "outlook.secrets.dpapi");
     private readonly string access = Path.Combine(directory, "automation.secrets.dpapi");
+    private readonly string ordering = Path.Combine(directory, "task-order.dpapi");
+    internal string[] LoadOrder() => Load<string[]>(ordering) ?? [];
+    internal void SaveOrder(string[] ids) => Save(ordering, ids);
     private readonly string subscriptions = Path.Combine(directory, "subscriptions.secrets.dpapi");
     private const int MaxBytes = 1024 * 1024;
 
@@ -70,6 +74,7 @@ internal sealed class SavedConnections(string directory)
 
     private static void Validate(object? value)
     {
+        if (value is string[] order && order.All(id => Guid.TryParseExact(id, "N", out _)) && order.Distinct().Count() == order.Length) return;
         if (value is SavedAccess { Sources.Length: > 0 } rule &&
             rule.Sources.All(s => s != null && Guid.TryParseExact(s.Id, "N", out _) && Enum.IsDefined(s.Kind) &&
                 s.Name is { Length: > 0 and <= 256 } && !s.Name.Any(char.IsControl) && (!s.Delete || s.Write)) &&

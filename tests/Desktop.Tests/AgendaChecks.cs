@@ -147,6 +147,10 @@ internal static class AgendaChecks
             window.StartTime.Text = "12:00";
             Click(window.Save);
             check(window.Message.Text.Contains("结束时间") && book.Events.Count == 6, "Reject inverted time");
+            window.Point.IsChecked = true;
+            check(window.EndRow.Visibility == Visibility.Collapsed && window.FlushChanges() &&
+                model.Queue.Drafts.Single().Data.When?.IsPoint == true, "Point drafts ignore the hidden end");
+            window.Point.IsChecked = false;
             window.StartTime.Text = "9:30";
             check(window.FlushChanges() && model.Queue.Drafts.Count == 1, "Save a pending date");
             window.Subject.Text = "Updated";

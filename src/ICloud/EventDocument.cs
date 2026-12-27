@@ -118,10 +118,10 @@ internal static partial class EventDocument
             editable &= int.TryParse(sequence.Value, NumberStyles.None, CultureInfo.InvariantCulture, out int number) &&
                 number is >= 0 and < int.MaxValue;
         var zone = item.AllDay ? DemoWorkspace.Zone : "UTC";
-        if (values.TryGetValue("DTSTART", out var start) && values.TryGetValue("DTEND", out var end))
+        if (values.TryGetValue("DTSTART", out var start))
         {
             var suffix = start.Head["DTSTART".Length..];
-            editable &= suffix == end.Head["DTEND".Length..];
+            if (values.TryGetValue("DTEND", out var end)) editable &= suffix == end.Head["DTEND".Length..];
             if (item.AllDay) editable &= suffix.Equals(";VALUE=DATE", StringComparison.OrdinalIgnoreCase);
             else if (suffix.StartsWith(";TZID=", StringComparison.OrdinalIgnoreCase))
             {
@@ -165,7 +165,9 @@ internal static partial class EventDocument
             throw new ChangeRejected("INVALID_INPUT");
         var lines = new List<string> { "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WindowsCalendar//Calendar//EN",
             "BEGIN:VEVENT", "UID:" + uid, "DTSTAMP:" + SimpleEvent.Utc(now), "SEQUENCE:0",
-            RenderTime(data.When!, true), RenderTime(data.When!, false), "SUMMARY:" + Encode(data.Title) };
+            RenderTime(data.When!, true) };
+        if (!data.When!.IsPoint) lines.Add(RenderTime(data.When, false));
+        lines.Add("SUMMARY:" + Encode(data.Title));
         if (data.Notes != null) lines.Add("DESCRIPTION:" + Encode(data.Notes));
         if (data.Location != null) lines.Add("LOCATION:" + Encode(data.Location));
         lines.Add("END:VEVENT");
@@ -188,7 +190,7 @@ internal static partial class EventDocument
         if (old.When != desired.When)
         {
             replacements["DTSTART"] = RenderTime(desired.When!, true);
-            replacements["DTEND"] = RenderTime(desired.When!, false);
+            replacements["DTEND"] = desired.When!.IsPoint ? null : RenderTime(desired.When, false);
         }
         var result = new List<string>();
         bool inside = false;

@@ -138,7 +138,7 @@ internal static partial class EventDocument
             if (DateField(fields, keyField) is not { } id || !seen.Add(id.Key)) return null;
             if (Cancelled(fields)) continue;
             if (ReadInstance(calendar, fields) is not { } item) return null;
-            if (item.Start < until && item.End > from) results.Add((id.Key, item));
+            if (Core.EventSpan.Intersects(item.Start, item.End, from, until)) results.Add((id.Key, item));
         }
         return results;
     }

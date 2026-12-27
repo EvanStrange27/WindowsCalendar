@@ -88,6 +88,10 @@ internal static class ToolInput
         }
         var zone = Text(value, "timeZone")!;
         if (!TimeZoneInfo.TryConvertIanaIdToWindowsId(zone, out _)) throw new ChangeRejected("INVALID_INPUT");
-        return new(value.GetProperty("start").GetDateTimeOffset(), value.GetProperty("end").GetDateTimeOffset(), zone);
+        var start = value.GetProperty("start").GetDateTimeOffset();
+        if (!value.TryGetProperty("end", out var field)) return new(start, start, zone);
+        var end = field.GetDateTimeOffset();
+        if (end <= start) throw new ChangeRejected("INVALID_INPUT");
+        return new(start, end, zone);
     }
 }

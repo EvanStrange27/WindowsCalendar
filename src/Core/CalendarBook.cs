@@ -18,7 +18,8 @@ public enum TaskPriority { Low, Normal, High }
 
 public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Completed = false,
     int Revision = 1, string List = "个人任务", string? Notes = null, DateTimeOffset? RemindAt = null,
-    string? SourceId = null, bool UnresolvedReminder = false, TaskPriority? Priority = null, DateOnly? MyDay = null)
+    string? SourceId = null, bool UnresolvedReminder = false, TaskPriority? Priority = null, DateOnly? MyDay = null,
+    DateTime? CreatedAt = null)
 {
     public bool IsForDay(DateOnly day) => MyDay == day || DueDate == day ||
         !UnresolvedReminder && RemindAt is { } at && DateOnly.FromDateTime(at.LocalDateTime) == day;
@@ -160,7 +161,7 @@ public sealed class CalendarBook
     }
 
     public IEnumerable<Appointment> Between(DateTimeOffset start, DateTimeOffset end) =>
-        Events.Where(e => e.Start < end && e.End > start).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start);
+        Events.Where(e => EventSpan.Intersects(e.Start, e.End, start, end)).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start);
 
     internal void DisplayDemo(IReadOnlyList<Appointment> events, IReadOnlyList<Todo> tasks)
     {

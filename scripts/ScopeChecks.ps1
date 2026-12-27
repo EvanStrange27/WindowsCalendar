@@ -185,8 +185,12 @@ function Test-ScopedOperations {
     $day = [DateTime]::Today.AddDays(1).ToString('yyyy-MM-dd')
     $when = @{start=$day+'T09:00:00+08:00';end=$day+'T10:00:00+08:00';timeZone='Asia/Shanghai'}
     $newEvent = Test-ScopedChange 'event_create' @{title='Scoped event';when=$when} 'icloudConfirmed' -ExpectedSource $calendar
-    $updated = Test-ScopedChange 'event_update' @{id=$newEvent.id;ifVersion=$newEvent.version;patch=@{location='Studio'}} 'icloudConfirmed'
+    $instant = @{start=$when.start;timeZone=$when.timeZone}
+    $updated = Test-ScopedChange 'event_update' @{id=$newEvent.id;ifVersion=$newEvent.version;patch=@{location='Studio';when=$instant}} 'icloudConfirmed'
     $fetched = Test-ReadCall 'event_get' @{id=$updated.id}
+    if ($fetched.when.PSObject.Properties['end'] -or [DateTimeOffset]$fetched.when.start -ne [DateTimeOffset]$instant.start) {
+        throw 'Time point readback mismatch'
+    }
     if ($fetched.location -ne 'Studio' -or $fetched.version -ne $updated.version) { throw 'Calendar readback mismatch' }
     $null = Test-ReadCall 'event_get' @{id=$updated.id;includeNotes=$true} 3 'FORBIDDEN'
     Set-FixtureScope off 1

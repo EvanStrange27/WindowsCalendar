@@ -63,7 +63,7 @@
                 Content="记住清单，下次启动自动连接" ToolTip="读取成功后保存清单标识和本机存储选项。取消勾选会立即移除自动连接设置。"/>
     </DockPanel>
     <Button x:Name="Editor" DockPanel.Dock="Bottom" Margin="20,0,20,12" Visibility="Collapsed"
-            Content="编辑普通任务…  每次写入前确认" Click="OpenEditor"/>
+            Content="编辑普通任务…  表单保存前确认" Click="OpenEditor"/>
     <CheckBox x:Name="Watch" DockPanel.Dock="Bottom" Margin="20,0,20,12" Visibility="Collapsed" IsChecked="True"
         Content="每分钟在后台刷新待办，关闭此窗口后继续"
         ToolTip="编辑期间暂停。取消勾选可停止本次连接的自动刷新。"/>

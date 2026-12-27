@@ -77,7 +77,7 @@ internal partial class SubscriptionsWindow : Window
         var count = manager.Rows.Count;
         var url = FeedAddress.Password;
         FeedAddress.Clear();
-        await manager.AddAsync(FeedName.Text, url);
+        await manager.AddAsync(FeedName.Text, url, DefaultProxy.IsChecked == true);
         if (manager.Rows.Count > count)
         {
             FeedName.Clear();
@@ -96,7 +96,7 @@ internal partial class SubscriptionsWindow : Window
     private async void SubscribeClick(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: RegionChoice { Available: true } choice }) return;
-        await manager.SubscribeAsync(choice.Calendar);
+        await manager.SubscribeAsync(choice.Calendar, DefaultProxy.IsChecked == true);
         if (manager.Rows.Any(r => r.Holidays == choice.Calendar && r.Enabled))
         {
             ShowRegions(false);
@@ -166,6 +166,12 @@ internal partial class SubscriptionsWindow : Window
     }
 
     private async void RefreshClick(object sender, RoutedEventArgs e) => await manager.RefreshAsync();
+
+    private async void ProxyClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: SubscriptionRow row } box)
+            await manager.SetProxyAsync(row.Id, box.IsChecked == true);
+    }
 
     private async void ToggleClick(object sender, RoutedEventArgs e)
     {

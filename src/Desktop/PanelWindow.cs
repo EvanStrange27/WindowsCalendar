@@ -25,7 +25,8 @@ internal sealed class PanelWindow : Window
     public event Action<Todo>? ToggleTask;
     internal event Action<SourceKind>? Connect;
 
-    public PanelWindow(CalendarBook book, PanelState state, Action menu, bool allowDesktop, AccountWorkspace? accounts = null)
+    public PanelWindow(CalendarBook book, PanelState state, Action menu, bool allowDesktop, AccountWorkspace? accounts = null,
+        SavedConnections? preferences = null)
     {
         this.accounts = accounts;
         this.book = book;
@@ -38,7 +39,8 @@ internal sealed class PanelWindow : Window
         Background = Brushes.Transparent;
         ShowInTaskbar = !allowDesktop;
         ShowActivated = false;
-        tasks = new TaskCard(book, state, menu, accounts);
+        tasks = new TaskCard(book, state, menu, accounts, preferences);
+        tasks.SortChanged += () => Changed?.Invoke();
         tasks.Edit += request => Edit?.Invoke(request);
         tasks.ToggleTask += item => ToggleTask?.Invoke(item);
         tasks.ConnectRequested += () => RequestConnection(SourceKind.Outlook);

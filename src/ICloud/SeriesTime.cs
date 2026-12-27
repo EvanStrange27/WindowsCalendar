@@ -68,7 +68,7 @@ internal static partial class EventDocument
                 : new(0, end.Value - start.Value);
         }
         if (!fields.Any(l => l.Name == "DURATION"))
-            return inherited ?? (start.AllDay ? new Length(1, TimeSpan.Zero) : null);
+            return inherited ?? (start.AllDay ? new Length(1, TimeSpan.Zero) : new Length(0, TimeSpan.Zero));
         if (One(fields, "DURATION") is not { } text || text.EndsWith('T') || text.EndsWith('t')) return null;
         var match = PeriodLength.Match(text);
         if (!match.Success) return null;
@@ -97,7 +97,7 @@ internal static partial class EventDocument
     private static CloudEvent? Instance(CloudCalendar calendar, SeriesDate start, Length length, string? title,
         string? uid)
     {
-        if (title?.Length > 256 || length.End(start) is not { } end || end <= start.Value) return null;
+        if (title?.Length > 256 || length.End(start) is not { } end || end < start.Value) return null;
         // An expanded instance cannot prove that the original has no alarms.
         return new CloudEvent(calendar, string.IsNullOrWhiteSpace(title) ? "无标题" : title,
             start.Value, end, start.AllDay, UnresolvedReminder: true, Recurring: true)

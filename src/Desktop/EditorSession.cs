@@ -87,6 +87,56 @@ internal sealed class EditorSession
             row.Value.Data.SourceId == source.Id;
     }
 
+    internal ItemChange QuickTarget(EditorRequest request)
+    {
+        if (!request.Direct || request.Id == null) throw new ChangeRejected("INVALID_INPUT");
+        var edit = Edit(request.Id);
+        if (edit.ExpectedRevision != request.Revision || !CanEdit(edit) ||
+            Queue.Drafts.Any(d => d.ItemId == edit.ItemId) || Pending(edit.ItemId) != null)
+            throw new ChangeRejected("CONFLICT");
+        return edit with { StrictVersion = true };
+    }
+
+    internal async Task<Operation?> QuickAsync(EditorRequest request, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edit = QuickTarget(request);
+        var data = edit.Data;
+        if (request.Command == ItemCommand.Delete)
+        {
+            edit = edit with { Delete = true };
+            if (Local) return demo!.Apply(edit, DateTimeOffset.UtcNow);
+            if (!Deletable.Contains(data.SourceId)) throw new ChangeRejected("FORBIDDEN");
+            return await DeleteVerifiedAsync(edit, ct);
+        }
+        if (request.Command == ItemCommand.Move && request.Destination is { } target && target != data.SourceId
+            && Destinations(edit).Contains(target))
+            edit = edit with { MoveTo = target };
+        else if (request.Command == ItemCommand.Duplicate && data.When is { } span &&
+                 WritableCalendars.Contains(data.SourceId))
+        {
+            if (!Local && !span.AllDay)
+                data = data with { When = new(span.Start.ToUniversalTime(), span.End.ToUniversalTime(), "UTC") };
+            edit = new(Guid.NewGuid(), Guid.NewGuid(), 0, data);
+        }
+        else if (data.When == null)
+        {
+            data = request switch
+            {
+                { Completed: { } completed } => data with { Completed = completed },
+                { JoinDay: { } join } => data with { MyDay = join ? DateOnly.FromDateTime(DateTime.Today) : null },
+                { Command: ItemCommand.Due, PickDate: false } => data with { DueDate = request.Due },
+                { Command: ItemCommand.Priority, Priority: { } priority } => data with { Priority = priority },
+                _ => throw new ChangeRejected("INVALID_INPUT")
+            };
+            if (data == edit.Data) return null;
+            edit = edit with { Data = data };
+        }
+        else throw new ChangeRejected("TARGET_REQUIRED");
+        var op = Apply(edit, DateTimeOffset.UtcNow);
+        return Local ? op : await DeliverAsync(op, ct);
+    }
+
     internal Operation Apply(ItemChange edit, DateTimeOffset now)
     {
         if (!CanEdit(edit)) throw new ChangeRejected("FORBIDDEN");

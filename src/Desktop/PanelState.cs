@@ -24,6 +24,8 @@ internal sealed class PanelState
     public Widgets.ThemePreference Theme { get; set; }
     public Widgets.FontPreferences? Fonts { get; set; }
     public int Layout { get; set; }
+    public TaskOrder TaskSort { get; set; } = TaskOrder.Due;
+    public bool ReverseTaskSort { get; set; }
     public double Scale { get; set; } = 1;
     public string[]? CompletedDemoIds { get; set; }
 
@@ -40,6 +42,7 @@ internal sealed class PanelState
         state.Opacity = Math.Clamp(state.Opacity, .55, 1);
         state.Scale = Math.Clamp(state.Scale, .6, 1.3);
         if (state.Layout is < 0 or > 4) state.Layout = 0;
+        if (!Enum.IsDefined(state.TaskSort)) state.TaskSort = TaskOrder.Due;
         if (!Enum.IsDefined(state.Theme)) state.Theme = Widgets.ThemePreference.System;
         if (book.Demo && state.CompletedDemoIds is { } ids)
             foreach (var task in book.Tasks)

@@ -60,7 +60,7 @@ public sealed partial class CalendarCard
 
         // Compute the latest ending hour among today's timed events after todayStart.
         int latestTodayEnd = minSingleEnd;
-        foreach (var ev in today.Where(e => !e.AllDay && e.Start < tomorrow && e.End > now.Date.AddHours(todayStart)))
+        foreach (var ev in today.Where(e => !e.AllDay && e.Start < tomorrow && (e.End > now.Date.AddHours(todayStart) || e.Start == now.Date.AddHours(todayStart))))
         {
             double endHour = Math.Min(24, (ev.End - now.Date).TotalHours);
             latestTodayEnd = Math.Max(latestTodayEnd, (int)Math.Ceiling(endHour));
@@ -379,7 +379,20 @@ public sealed partial class CalendarCard
                 });
         }
 
-        if (travelHeight < height)
+        if (ev.IsPoint)
+        {
+            var marker = new Ellipse { Width = 7, Height = 7, Fill = colors.Accent, Margin = new Thickness(2, 0, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            var caption = Text($"{ev.Start:HH:mm}  {ev.Title}", 12, colors.Text, FontWeights.SemiBold);
+            caption.Margin = new Thickness(13, 0, 2, 0);
+            caption.VerticalAlignment = VerticalAlignment.Center;
+            caption.TextTrimming = TextTrimming.CharacterEllipsis;
+            Grid.SetRow(marker, 1);
+            Grid.SetRow(caption, 1);
+            rows.Children.Add(marker);
+            rows.Children.Add(caption);
+        }
+        else if (travelHeight < height)
         {
             var rail = new Border
             {
@@ -443,20 +456,22 @@ public sealed partial class CalendarCard
         var events = all.Where(e => !e.AllDay && e.Start - EffectiveTravel(e) < until && (e.End > from || e.Start == from))
             .OrderBy(e => e.Start - EffectiveTravel(e)).ToList();
 
+        // Give each point a hit target and a lane without changing its calendar duration.
+        DateTime VisualEnd(Entry e) => e.IsPoint ? e.Start.AddHours(18 / step) : e.End;
         int index = 0;
         while (index < events.Count)
         {
             var group = new List<(Entry Event, int Lane)>();
             var ends = new List<DateTime>();
-            var boundary = events[index].End;
+            var boundary = VisualEnd(events[index]);
             do
             {
                 var ev = events[index++];
                 var evTravel = EffectiveTravel(ev);
                 int lane = ends.FindIndex(t => t <= ev.Start - evTravel);
-                if (lane < 0) { lane = ends.Count; ends.Add(ev.End); } else ends[lane] = ev.End;
+                if (lane < 0) { lane = ends.Count; ends.Add(VisualEnd(ev)); } else ends[lane] = VisualEnd(ev);
                 group.Add((ev, lane));
-                if (ev.End > boundary) boundary = ev.End;
+                if (VisualEnd(ev) > boundary) boundary = VisualEnd(ev);
             } while (index < events.Count && events[index].Start - EffectiveTravel(events[index]) < boundary);
 
             double width = (canvas.ActualWidth - gutter) / ends.Count;
@@ -466,10 +481,11 @@ public sealed partial class CalendarCard
                 double top = Math.Max(0, (ev.Start - evTravel - from).TotalHours) * step + TickOffset;
                 double bottom = Math.Min(end - start, (ev.End - from).TotalHours) * step + TickOffset;
                 double rawHeight = bottom - top;
-                double height = ev.End > from && ev.Start < until ? Math.Max(16, rawHeight) : Math.Max(4, rawHeight);
+                double height = ev.IsPoint ? 18 : ev.End > from && ev.Start < until ? Math.Max(16, rawHeight) : Math.Max(4, rawHeight);
                 double travelHeight = ev.Start >= until ? height :
                     Math.Clamp((ev.Start - from).TotalHours * step + TickOffset - top, 0, Math.Max(0, rawHeight));
                 var block = TimedBlock(ev, Math.Max(1, width - (ends.Count > 1 ? 1 : 0)), height, travelHeight);
+                if (ev.IsPoint) top = Math.Clamp(top - height / 2, 0, Math.Max(0, (end - start) * step + TickOffset - height));
                 Place(canvas, block, gutter + lane * width, top);
             }
         }

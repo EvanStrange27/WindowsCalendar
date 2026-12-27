@@ -397,6 +397,7 @@ public sealed class AutomationRequests
         };
         string schedule = change.Data.When is { } span
             ? span.AllDay ? $"  {span.Start:yyyy/M/d} 至 {span.End.AddDays(-1):yyyy/M/d} 全天"
+                : span.IsPoint ? $"  {span.Start:yyyy/M/d HH:mm:ss zzz}"
                 : $"  {span.Start:yyyy/M/d HH:mm:ss zzz} 至 {span.End:yyyy/M/d HH:mm:ss zzz}"
             : change.Data.DueDate is { } due ? $"  {due:yyyy/M/d} 截止" : "";
         if (change.Data.RemindAt is { } alarm) schedule += $"  {alarm:yyyy/M/d HH:mm:ss zzz} 提醒";

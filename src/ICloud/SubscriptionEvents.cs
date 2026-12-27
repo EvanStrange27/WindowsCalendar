@@ -62,7 +62,7 @@ internal static partial class EventDocument
                 else if (Cancelled(master)) Skip(master, SkipReason.Cancelled, "日程已取消。");
                 else if (ReadInstance(calendar, master) is not { } item)
                     Skip(master, SkipReason.Time, "无法核对日程的时间、时区或标题。");
-                else if (item.Start < until && item.End > from)
+                else if (Core.EventSpan.Intersects(item.Start, item.End, from, until))
                     events.Add(TagHoliday(item, holidays, master) with
                         { Recurring = false, UnresolvedReminder = false, SeriesId = null });
             }

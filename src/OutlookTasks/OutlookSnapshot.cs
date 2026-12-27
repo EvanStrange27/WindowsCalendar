@@ -46,8 +46,13 @@ public sealed class OutlookTask
     }
 
     internal string EntryId { get; }
+
+    // Preserve manual order between read-only polls. The list key is random and session-local.
+    public string SessionId(string listKey) => Convert.ToHexString(SHA256.HashData(
+        Encoding.UTF8.GetBytes(listKey + "\0" + EntryId)))[..32];
     public string Title { get; }
     public bool Completed { get; }
+    public DateTime? CreatedAt { get; internal init; }
     public DateOnly? MyDay { get; internal init; }
     public TaskPriority? Priority { get; internal init; }
     public DateOnly? DueDate { get; }
@@ -60,12 +65,12 @@ public sealed class OutlookTask
     internal RemoteItem ForSync(string source)
     {
         var data = new ItemData(source, Title, DueDate: DueDate, Completed: Completed,
-            RemindAt: RemindAt, UnresolvedReminder: UnresolvedReminder, Priority: Priority);
+            RemindAt: RemindAt, UnresolvedReminder: UnresolvedReminder, Priority: Priority, MyDay: MyDay);
         var editable = Editable && !UnresolvedReminder;
         try { data.ValidateOutlook(); }
         catch (ChangeRejected) { editable = false; }
         string stamp = Modified?.ToString(CultureInfo.InvariantCulture) ?? throw new ChangeRejected("SOURCE_UNAVAILABLE");
-        return new RemoteItem(EntryId, ChangeKey == null ? stamp : $"{stamp}:{ChangeKey}", data, editable, MyDay: MyDay);
+        return new RemoteItem(EntryId, ChangeKey == null ? stamp : $"{stamp}:{ChangeKey}", data, editable, CreatedAt: CreatedAt);
     }
 }
 

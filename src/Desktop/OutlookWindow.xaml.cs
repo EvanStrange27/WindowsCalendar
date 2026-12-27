@@ -47,7 +47,7 @@ internal partial class OutlookWindow : Window
         else if (saved.HasOutlook) Forget.Visibility = Visibility.Visible;
         Remember.Checked += (_, _) => Status.Text = "下次读取成功后将记住所选清单。";
         Remember.Unchecked += (_, _) => ForgetSelection();
-        Track.Checked += (_, _) => Status.Text = "点击读取按钮，完整在线读取后将加密保存所选清单。不会自动开启写入。";
+        Track.Checked += (_, _) => Status.Text = "点击读取按钮，完整在线读取后将加密保存所选清单。桌面快捷操作将可直接写回。";
         Track.Unchecked += (_, _) =>
         {
             pollWithStorage = false;
@@ -411,7 +411,7 @@ internal partial class OutlookWindow : Window
             if (track)
             {
                 verified = selected;
-                Status.Text += "已加密保存，写入需逐项确认。";
+                Status.Text += "已加密保存。桌面勾选和右键快捷操作直接写回。";
             }
             else if (results.Length == 1) Status.Text = results[0].Message;
             else

@@ -52,7 +52,7 @@
     },
     {
       "name": "event_list",
-      "description": "查询与时间区间相交的日程实例。结束时刻不计入。reminderMinutes 为提前分钟数，0 表示开始时提醒，省略时须在原日历核对。",
+      "description": "查询与时间区间相交的日程实例。定时日程省略 end 表示时间点。结束时刻不计入。reminderMinutes 为提前分钟数，0 表示开始时提醒，省略时须在原日历核对。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -127,7 +127,7 @@
     },
     {
       "name": "event_create",
-      "description": "预览新增日程及实际目标。可用 sourceId 指定任一具有 create 权限的日历。省略时只使用已获授权的默认日历。提醒设置仅限演示区。未提交。",
+      "description": "预览新增日程及实际目标。定时日程省略 when.end 表示只有开始时间。可用 sourceId 指定任一具有 create 权限的日历。省略时只使用已获授权的默认日历。提醒设置仅限演示区。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -155,7 +155,7 @@
                   "timeZone": {"type":"string","minLength":1,"maxLength":100}
                 },
                 "additionalProperties": false,
-                "required": ["start","end","timeZone"]
+                "required": ["start","timeZone"]
               },
               {
                 "type": "object",
@@ -191,7 +191,7 @@
     },
     {
       "name": "event_update",
-      "description": "预览对单条日程的局部修改。仅接受原版本。含提醒、邀请或重复的 iCloud 日程只读。未提交。",
+      "description": "预览对单条日程的局部修改。提供完整的 when 且省略 end 可改为时间点。仅接受原版本。含提醒、邀请或重复的 iCloud 日程只读。未提交。",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -223,7 +223,7 @@
                       "timeZone": {"type":"string","minLength":1,"maxLength":100}
                     },
                     "additionalProperties": false,
-                    "required": ["start","end","timeZone"]
+                    "required": ["start","timeZone"]
                   },
                   {
                     "type": "object",

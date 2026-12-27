@@ -307,10 +307,13 @@ public sealed partial class CalendarCard
                 TightLines(startLabel, 18.2);
                 times.Children.Add(startLabel);
 
-                var endLabel = Text(ev.End.ToString("HH:mm"), timeSize, colors.SubText);
-                endLabel.HorizontalAlignment = HorizontalAlignment.Right;
-                TightLines(endLabel, 18.2);
-                times.Children.Add(endLabel);
+                if (!ev.IsPoint)
+                {
+                    var endLabel = Text(ev.End.ToString("HH:mm"), timeSize, colors.SubText);
+                    endLabel.HorizontalAlignment = HorizontalAlignment.Right;
+                    TightLines(endLabel, 18.2);
+                    times.Children.Add(endLabel);
+                }
                 Dock(content, times, System.Windows.Controls.Dock.Right);
             }
 
@@ -511,11 +514,11 @@ public sealed partial class CalendarCard
         var horizon = now.Date.AddDays(32);
         var days = new SortedDictionary<DateTime, List<Entry>> { [now.Date] = [] };
         var seen = new HashSet<(string Source, string Series)>();
-        foreach (var ev in entries.Where(e => e.End > now && e.Start.Date <= horizon).OrderBy(e => e.Start))
+        foreach (var ev in entries.Where(e => (e.IsPoint ? e.Start >= now : e.End > now) && e.Start.Date <= horizon).OrderBy(e => e.Start))
         {
             if (ev.SeriesId != null && !seen.Add((ev.Source.Scope, ev.SeriesId))) continue;
             var first = ev.Start.Date > now.Date ? ev.Start.Date : now.Date;
-            for (var day = first; day < ev.End && day <= horizon; day = day.AddDays(1))
+            for (var day = first; (ev.IsPoint ? day == ev.Start.Date : day < ev.End) && day <= horizon; day = day.AddDays(1))
             {
                 if (!days.TryGetValue(day, out var group)) days.Add(day, group = []);
                 group.Add(ev);
@@ -548,7 +551,7 @@ public sealed partial class CalendarCard
 
         var todayAll = Day(now.Date).ToList();
         var days = wide ? ListDays() : null;
-        var remaining = days?[now.Date] ?? todayAll.Where(e => e.AllDay || e.End > now).ToList();
+        var remaining = days?[now.Date] ?? todayAll.Where(e => e.AllDay || (e.IsPoint ? e.Start >= now : e.End > now)).ToList();
         double contentHeight = Sizes[(int)(wide ? Variant.Summary : Variant.Compact)].Height - cardPadding.Top - cardPadding.Bottom;
         const double moreHeight = 18;
         var todayUnits = BuildDisplayUnits(remaining, collapseAllDayThreshold: 2);

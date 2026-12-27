@@ -53,9 +53,20 @@ internal sealed class TaskServer
         public DateTime StartDate { get; set; } = new(4501, 1, 1);
         public TaskObject PropertyAccessor => this;
         public byte[]? ChangeKey { get; set; } = new byte[22];
+        public DateTime CreationTime { get; set; } = new(2030, 12, 31);
         public DateTime? MyDay { get; set; }
+        public void SetProperty(string key, DateTime value)
+        {
+            if (!key.EndsWith("/CommittedDay") || value.TimeOfDay != TimeSpan.Zero) throw new COMException();
+            MyDay = value;
+        }
+        public void DeleteProperty(string key)
+        {
+            if (!key.EndsWith("/CommittedDay") || MyDay == null) throw new COMException();
+            MyDay = null;
+        }
         public object GetProperty(string key) => key.EndsWith("0x65E20102") && ChangeKey != null
-            ? ChangeKey : key.EndsWith("/CommittedDay") && MyDay.HasValue ? MyDay.Value : throw new COMException("Unavailable");
+            ? ChangeKey : key.EndsWith("/CommittedDay") && MyDay.HasValue ? MyDay.Value : throw new COMException("Unavailable", unchecked((int)0x8004010F));
         public int BodyReads { get; private set; }
         public string Body { get { BodyReads++; return "Fixture task notes"; } }
         public bool IsRecurring { get; set; }

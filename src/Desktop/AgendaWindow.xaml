@@ -123,7 +123,11 @@
                       <TextBox x:Name="Place" MaxLength="256" AutomationProperties.Name="地点"/>
                     </Border>
                   </DockPanel>
-                  <CheckBox x:Name="AllDay" Content="全天" Margin="68,12,0,2"/>
+                  <StackPanel Orientation="Horizontal" Margin="68,12,0,2">
+                    <CheckBox x:Name="AllDay" Content="全天"/>
+                    <CheckBox x:Name="Point" Content="仅开始时间" Margin="22,0,0,0"
+                              ToolTip="按一个时间点显示，不设结束时间"/>
+                  </StackPanel>
                   <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
                     <TextBlock Text="开始" Style="{StaticResource RowLabel}"/>
                     <DatePicker x:Name="StartDate" AutomationProperties.Name="开始日期"/>
@@ -131,7 +135,7 @@
                       <TextBox x:Name="StartTime" Width="62" MaxLength="5" AutomationProperties.Name="开始时间"/>
                     </Border>
                   </StackPanel>
-                  <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                  <StackPanel x:Name="EndRow" Orientation="Horizontal" Margin="0,8,0,0">
                     <TextBlock x:Name="EndLabel" Text="结束" Style="{StaticResource RowLabel}"/>
                     <DatePicker x:Name="EndDate" AutomationProperties.Name="结束日期"/>
                     <Border x:Name="UntilClock" Style="{StaticResource Field}" Margin="8,0,0,0">
@@ -164,7 +168,8 @@
                       <ComboBoxItem Content="普通"/>
                       <ComboBoxItem Content="高（重要）"/>
                     </ComboBox>
-                    <TextBlock x:Name="MyDay" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="#925500"/>
+                    <CheckBox x:Name="MyDay" Content="我的一天" Margin="12,0,0,0" VerticalAlignment="Center"
+                              ToolTip="只改变今天的归属标记，保留截止日期和提醒。"/>
                   </StackPanel>
                   <TextBlock x:Name="TaskHelp" Foreground="#66666E" Margin="0,10,0,0" TextWrapping="Wrap"
                     Visibility="Collapsed" Text="提醒使用本地时间，可单独设置。取消勾选可清除对应的日期或提醒。"/>

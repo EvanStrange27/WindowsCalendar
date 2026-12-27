@@ -13,7 +13,6 @@
       "patch": {
         "when": {
           "start": "2031-06-10T09:30:00+08:00",
-          "end": "2031-06-10T10:30:00+08:00",
           "timeZone": "Asia/Shanghai"
         }
       }
@@ -125,6 +124,11 @@
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
       "data":{"kind":"task","id":"tsk_no_due","version":"v1","sourceId":"list_demo","title":"无截止日的提醒",
         "writable":false,"completed":false,"dueDate":null,"remindAt":"2031-06-11T08:45:00Z"}
+    },
+    {
+      "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,
+      "data":{"kind":"event","id":"evt_instant","version":"v1","sourceId":"cal_demo","title":"整点提示",
+        "writable":true,"when":{"start":"2031-06-10T09:00:00Z","timeZone":"UTC"}}
     },
     {
       "apiVersion":"1","ok":true,"asOf":"2031-06-09T09:00:00+08:00","stale":false,

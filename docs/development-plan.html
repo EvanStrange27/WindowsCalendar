@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-27 · 方案 2.0 · 分支 <code>codex/p0-desktop</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.21 · 桌面快捷操作、待办排序、订阅代理和时间点</strong>　待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见<a href="#start">使用说明</a>和<a href="#tests">验收清单</a>。</p>
 <p><strong>独立实验 · iCloud 提醒事项只读验证通过。</strong> 见 <a href="https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders">PyiCloud 验证工具</a>。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。</p>
 <p><strong>P6.20 · 本机已原位更新并重启到 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/4a8f406e2e75e86adfe73e22d490c3d4241cdcd4">4a8f406</a> 预览版。</strong> 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见<a href="#start">使用说明</a>和<a href="#sync">同步约定</a>。</p>
 <p><strong>P6.19 · 节假日和订阅</strong> 账户模式打开「设置与布局 → 节假日与 ICS 订阅」。中国大陆和美国放在首行，「更多地区」提供另外 14 个选项。订阅默认关闭，按本机选择读取。可逐本改色，单独设置大陆的节气、休息日与补班日标记。正式版仍为 v0.1.2，预览版与正式版短版本号相同。</p>
@@ -268,7 +269,7 @@ article .refs{word-break:break-word}
 </tr>
 <tr>
 <td>MCP 与 CLI</td>
-<td>75 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新</td>
+<td>76 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新</td>
 <td>Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权</td>
 </tr>
 <tr>
@@ -781,6 +782,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li>用 <code>Get-FileHash</code>、ZIP 条目、<code>wcal.exe system status --json</code> 和 Windows UI Automation 验证旧程序及新包、无编辑与待批准请求。备份后从设置正常退出并原位更新，按原模式重启。通过 MCP 的 <code>task_list</code>、CLI 的 <code>task list --input - --json</code> 和桌面切换「我的一天」核对测试组，已恢复原筛选。详见<a href="#tests">验收</a>。用 <code>node scripts/Build-Docs.cjs</code> 同步离线版。</li>
 <li>实际账户只验读取。后续可在另获授权的临时记录上核对任务字段回传及同账户移动。分步数据来源仍待确认，暂不为卡片或空白处设计新的右键操作。</li>
 </ul>
+<h4>P6.21 · 桌面快捷操作、手动排序、时间点与 ICS 系统代理</h4>
+<ul>
+<li>基于已推送的 <code>24302c0</code>。用 <code>git status -sb</code>、<code>git remote -v</code>、<code>git log -5 --oneline</code> 和 <code>git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop</code> 核对工作分支和默认分支。独立提醒事项探针保持不变。</li>
+<li>先修改 v1 输入、输出和样例，运行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>，76 项通过。修正排序标识变量重名后，<code>dotnet build WindowsCalendar.slnx --no-restore</code> 零警告、零错误。用 PowerShell 和 WPF RenderTargetBitmap 在隔离目录检视虚构待办、手柄、归属日和仅开始时间表单。用 Node.js 24、隔离的 marked 17.0.5 执行 <code>node scripts/Build-Docs.cjs</code>。</li>
+<li>用经典 Outlook 的 Items.Restrict 和 PropertyAccessor 只读复核之前指定的测试项，确认创建时间和归属日存储形式。未写入真实账户或更改系统网络策略。后续进行单轮打包验收与本机更新。</li>
+</ul>
 <p>下一轮离开工作区前执行 <code>git status -sb</code>、<code>git rev-parse HEAD</code>，再运行 <code>git ls-remote origin &quot;refs/heads/$(git branch --show-current)&quot;</code>。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。</p>
 </section>
 <section id="plan">
@@ -859,7 +866,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <tr>
 <td>待办区</td>
 <td>逾期、今天、随后、无日期。「我的一天」合并今天的归属日、截止日和提醒。已完成默认折叠</td>
-<td>圆圈勾选、短时撤销、恢复、按清单筛选、编辑详情</td>
+<td>圆圈直接勾选与恢复，右键条目修改归属日，右键空白选择五种排序，删除可短时撤销</td>
 </tr>
 <tr>
 <td>底栏</td>
@@ -1240,6 +1247,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <td>只在已验证的原集合中按版本删除。412 时转冲突。404 先排除移位、权限和范围变化。目标只读、版本不可靠时拒绝覆盖或删除</td>
 </tr>
 </tbody></table></div>
+<p><strong>P6.21 · 时间点</strong>　按 <a href="https://datatracker.ietf.org/doc/html/rfc5545#section-3.6.1">RFC 5545 §3.6.1</a>，只有 DATE-TIME 型 DTSTART 且没有 DTEND 或 DURATION 的日程按时间点显示。内部起止相等，序列化省略结束字段。显式结束仍须晚于开始。起点落在查询左边界时包含，落在右边界时排除。单独的 DATE 型 DTSTART 仍代表一天。时间轴的点击区域只用于选择，不能当作时长。</p>
 <p><strong>时间模型。</strong> 全天事件用两个本地日期，结束日不含在内。定时事件保留原始时区、墙钟时间和实际时刻，单独处理浮动时间。跨日和夏令时按发生地计算。重复系列以日历、UID 和原始 RECURRENCE-ID 定位，支持排除日期、单次改期和取消。展开限制时间范围及最大数量。保留 VTIMEZONE、VALARM、例外与未知属性。序列化不能无损保留时只读。<sup><a href="#sync-ref-4">[4]</a></sup></p>
 <h4>P3.1 原件与缓存</h4>
 <p>可选跟踪只覆盖可见的日期范围。完整完成一轮后才能替换会话缓存，强 ETag 相同时复用原件。弱 ETag 重新抓取，不可写入。保留原件总量上限 8 MiB，单条超过 128 KiB 限制编辑。普通浏览不提供持久化原件。写入以最新原件为基础，只更新变动行、时间戳及已有的版本元数据。文本转义并按 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.1">RFC 5545 约定</a> 在字符边界折行。</p>
@@ -1247,7 +1255,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>新增仅写入预览时选定的可见、可写目标。未提供来源时才解析已确认的默认日历，目标不可用时不会改投其他日历。编辑固定回原日历，提交前重查权限、UID、结构和强版本。遵循 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2">CalDAV 条件创建与修改</a>。新建采用 If-None-Match，原件按最新强 ETag 和 If-Match。成功或返回不明后仅按固定地址 GET 核验，412 不重发。仅当读回与已确认的字段一致时才报告服务器确认。</p>
 <h4>P3.3 · 手动接入日程编辑</h4>
 <p>日程内容默认只在内存中显示。勾选加密保存后才把所选日历的原件和版本交给本机队列。默认每两分钟读取一次，编辑期间暂停。撤销本次选择、离开连接、隐私或暂停会阻止继续操作，已加密的本机副本仍保留。</p>
-<p>新建时可从已读取的可写日历中选择，已有默认日历时先选中它，没有默认时等待用户选择。普通修改仍在原日历，移动需在桌面另行确认两个位置。发送前复核名称、权限和身份。桌面按本地时间显示，保留原日程的时区及未改动的秒值。全天最后一天的界面日期包含在内，提交时使用次日零点作为排他上界。确认窗口不默认同意写入。新增丢失回执后，重新读取时只有路径、UID 和字段同时吻合才能自动确认，不会因同名认领或再次发送。</p>
+<p>新建时可从已读取的可写日历中选择，已有默认日历时先选中它，没有默认时等待用户选择。普通修改仍在原日历，移动可在桌面菜单选择目标，表单移动另行核对两个位置。发送前复核名称、权限和身份。桌面按本地时间显示，保留原日程的时区及未改动的秒值。全天最后一天的界面日期包含在内，提交时使用次日零点作为排他上界。确认窗口不默认同意写入。新增丢失回执后，重新读取时只有路径、UID 和字段同时吻合才能自动确认，不会因同名认领或再次发送。</p>
 <h4>P3.4 · 只读重复实例</h4>
 <p>对有唯一系列标识和强版本的重复资源，用 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-9.6.5">CalDAV expand</a> 在同一时间窗内请求服务端展开。按原资源路径与 RECURRENCE-ID 区分实例，首例无该属性时取起始值。只显示与时间窗相交的未取消实例。展开结果仅保留只读投影，不参与回写，不触发提醒或邀请。</p>
 <p>每本日历一次最多处理 64 个系列，每批 8 个资源，每个系列最多 512 个实例，总上限 4096。若原资源版本变化、响应不完整或服务限流，停止本次读取。实机已验证一组固定间隔日程的显示结果，未单独确认服务器对展开请求的支持程度。</p>
@@ -1261,7 +1269,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </ul>
 <h4>P6.14 · 列表与订阅</h4>
 <p>双栏摘要和日程列表在原有 32 天展望范围内按来源与系列 UID 分组。按实际开始时间选取尚未结束的第一条，已改期的实例按改后日期参与排序。跨天实例只占一行。月历、时间线、日期详情和原有自动化查询仍使用完整实例集。</p>
-<p>ICS 与 CalDAV 使用独立的读取通道。只接受公网 DNS 名称的标准 HTTPS 端口，webcal 转为 HTTPS。直接连接已核对的公网地址，最多三次同源跳转。禁止账户密码、跨站跳转、本机和内网目标。单次请求限 20 秒及 4 MiB，单个 UTF-8 日历最多 8192 个事件组件、512 个重复系列，展开最多 8192 条。常规订阅与 iCloud 一样读取过去 30 天至未来 180 天。按订阅和 UID 区分系列，在本机计算改期、取消和排除项，无法核对的格式计入跳过数。</p>
+<p>ICS 与 CalDAV 使用独立的读取通道。只接受公网 DNS 名称的标准 HTTPS 端口，webcal 转为 HTTPS。默认直接连接已核对的公网地址，最多三次同源跳转。禁止账户密码、跨站跳转、本机和内网目标。单次请求限 20 秒及 4 MiB，单个 UTF-8 日历最多 8192 个事件组件、512 个重复系列，展开最多 8192 条。常规订阅与 iCloud 一样读取过去 30 天至未来 180 天。按订阅和 UID 区分系列，在本机计算改期、取消和排除项，无法核对的格式计入跳过数。</p>
+<p><strong>P6.21 · 订阅代理</strong>　每本 ICS 单独保存是否采用 <a href="https://learn.microsoft.com/en-us/dotnet/api/system.net.webrequest.getsystemwebproxy?view=net-10.0">Windows 系统代理</a>，旧配置默认关闭。两条路径均先核对目标域名所有解析结果。仅把源站根地址交给代理选择器。系统指定代理时，通过 HTTP 或 HTTPS 的 CONNECT 请求连接已核对的数值 IP 和 443 端口，订阅的 TLS 证书仍按原主机名验证。允许系统代理本身在本机，禁止订阅目标指向本机。认证挑战、代理重定向、无效应答、代理自行解析所需的主机名模式和无法识别的代理类型均不尝试绕过。无代理或系统绕过时仍走核验后的直连路径。</p>
 <p>订阅仅做桌面展示，不写入日历、不触发提醒，不进入编辑器、任务队列、CLI 或 MCP。单个订阅更新失败时显示上次成功时间并保留内存副本。隐藏、移除和暂停时清空相应副本。链接可能含有密钥，输入后立即清空，窗口和错误信息不显示链接。</p>
 <h4>P6.19 · Apple 节假日</h4>
 <p>在「设置与布局 → 节假日与 ICS 订阅」点击中国大陆或美国 US，也可展开「更多地区」。目录由本机提供，浏览目录不会发出请求。首次点选时只读取选定地区的 Apple 公共 ICS。按规范化链接复用已有订阅，原本隐藏时点击「显示」即可恢复。与手机端的订阅选择互相独立，无需 Apple 登录。</p>
@@ -1373,11 +1382,12 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>用户按来源授权，桌面逐个核对请求。普通任务需无收件人、未分派、未重复、进度为未开始或已完成。可分别提交标题、完成状态、截止日和提醒，桌面还可选择优先级。新建仅支持未完成。写前重新读最新版本及字段，写后按原存储和条目标识检查。COM 没有原子条件写入，仍存在最后一次检查到保存之间的并发窗口。</p>
 <p>进入修改阶段后出现的错误按结果不明处理。禁止重发新增。已有原标识的修改可由后续完整快照确认。发现冲突时保留基线和双方版本，经交互处理后必须生成新请求。</p>
 <h4>P2.3 桌面交互</h4>
-<p>在任务窗口开启加密保留并核对后，可另开普通任务编辑器。编辑范围限于本次清单。每次写入需本机确认，保存成功只报告已从 Outlook 读回。默认每分钟读取，编辑时暂停，切换目标或无法核对清单身份时停止。隐私或暂停会关闭连接窗口。用户未确认的编辑只保留在受保护草稿中。自动化入口无权使用此窗口的授权。</p>
+<p>在任务窗口开启加密保留并核对后，可另开普通任务编辑器。编辑范围限于本次清单。表单保存需本机确认，保存成功只报告已从 Outlook 读回。默认每分钟读取，编辑时暂停，切换目标或无法核对清单身份时停止。隐私或暂停会关闭连接窗口。用户未确认的编辑只保留在受保护草稿中。自动化入口无权使用此窗口的授权。</p>
 <h4>P2.4 和 P6.20 · 截止日、提醒和本机视图</h4>
 <p>先读 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.reminderset">ReminderSet</a>，仅在开启时读取 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.remindertime">ReminderTime</a>。<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem.duedate">DueDate</a> 只用于截止日。二者保留独立值，不互相推算。无截止日也可以有提醒。后台不读取任务正文。只有点「查看 Outlook 备注」才对同一清单、同一版本的普通任务按需读取纯文本，不进入数据库、草稿和自动化。不会读取邮件正文。</p>
 <p>此版本按本机时区解释 Outlook 返回的无时区时刻，使用提醒日期当天的偏移。明确标记为 UTC 的值保留原瞬间。读取失败、时刻缺失、夏令时跳过或重复的本地时间显示「请在 Outlook 核对」。无法确认提醒状态时保持只读。截止日清空使用无日期值，关闭提醒只改开关。未修改的提醒不重写。提交前核对原字段，只改有差异的值。保存后从同一任务读回，手机通知需另验。</p>
 <p><a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.olimportance">Outlook 重要性</a> 按低、普通、高显示。实测重要标记和高优先级共用高重要性表现，不另推断星标。<a href="https://superuser.com/questions/1428502/how-to-view-ms-to-dos-my-day-tasks-in-ms-outlook-for-windows">CommittedDay 线索</a> 经本机只读对照验证，按日历日读取，不将其视为有时区的时刻。属性缺失或不支持时不推断。「我的一天」按钮在当前已选清单中合并归属日为今天、今天截止和本地今天提醒三种条件。同一来源与条目标识去重，完成项另按开关筛选。午夜随面板刷新。按钮只影响本机视图。</p>
+<p><strong>P6.21 · 待办操作</strong>　「我的一天」编辑使用经典 Outlook 的 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.propertyaccessor.setproperty">SetProperty</a> 和 <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.propertyaccessor.deleteproperty">DeleteProperty</a>。归属日独立参与版本核对与合并，写入当日零点或移除该属性，保存后按原标识读回。属性不可确认时不得报告成功。今日截止和今日提醒继续参与本机筛选。创建时间只用于桌面排序，手动顺序按本机记录标识加密保存。桌面圆圈、条目菜单中的具体选择直接进入同一写入队列，核对修订号及当前来源，遇到草稿或冲突停止。删除保留确认与撤销期。完整表单仍可保存草稿，CLI 与 MCP 的授权与提交过程不变。</p>
 <h3>🔀 冲突和恢复</h3>
 <p><strong>P1.4 已接入演示编辑器。</strong> 编辑时保存受保护的基线。保存前若版本变化，先比较基线、草稿和最新记录。标题、备注、地点、完成状态可以独立合并。日程起止、时区、全天和相对提醒作为一组。待办截止日与提醒也一起核对。同一字段有不同修改时并排显示冲突值，选择只影响冲突字段，返回编辑会保留草稿。确认时再次检查版本。只有明确的删除标记允许将草稿另存为新标识，不能把读取失败解释为删除。此流程仅适用于交互编辑，自动化旧预览必须失效。</p>
 <div class="table-box" tabindex="0"><table>
@@ -1442,6 +1452,7 @@ codex mcp get windowscalendar-demo
 <p>在 <code>agenda_list</code>、<code>event_list</code> 和 <code>event_get</code> 中检查日程的 <code>reminderMinutes</code>。整数表示相对开始时刻的提前分钟数，零表示开始时。值为 <code>null</code> 代表当前原件没有列出提醒。缺少该字段表示无法确认，应在原日历核对。助手不应把这三种结果混为一谈，也不能据此判断手机收到通知。带提醒的 iCloud 日程只读，演示区才支持提交提醒字段。</p>
 <h4>如何理解待办提醒</h4>
 <p><code>dueDate</code> 是截止日，<code>remindAt</code> 是有时区偏移的提醒时刻。没有截止日也可以有提醒。值为 <code>null</code> 表示未启用提醒，省略字段时需在 Outlook 核对。待办的日期筛选仍按截止日计算，不能把某一天的到期列表当成当天的提醒列表。普通 Outlook 任务支持独立更新这两个字段，传 <code>null</code> 清除，省略保持原值。提醒需带偏移，精确至秒。无法判定提醒时刻的任务只读。桌面可按需读取单条任务备注，助手不能据空值判断 Outlook 原件没有备注。</p>
+<p>定时日程的 <code>when</code> 提供带偏移的 <code>start</code> 和 <code>timeZone</code>，可省略 <code>end</code> 表示时间点。更新时若提供 <code>when</code>，需要完整替换该对象。仅修改标题等其他字段应省略整个 <code>when</code>。查询包括起点，排除右边界。全天日程仍用日期范围。</p>
 <p>可读时返回 <code>priority</code>（<code>high</code>、<code>normal</code>、<code>low</code>）和 <code>myDay</code>（归属日）。只有 <code>myDay</code> 等于本机今天才标为「我的一天」。字段缺失时不要从标题、截止日或提醒推断。这两个字段只供助手读取。移动入口仅在桌面，CLI 和 MCP 不能跨来源修改。</p>
 <h4>本地演示</h4>
 <p>按 <a href="#start">首页</a> 构建并启动 <code>WindowsCalendar.exe --demo</code>。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。</p>
@@ -1738,6 +1749,11 @@ codex mcp get windowscalendar
 <td>明天下午三点安排半小时讨论</td>
 <td><code>source_list</code> → <code>event_list</code> → <code>event_create</code></td>
 <td>说明可能的重叠，预览目标日历、时区与起止。不能把讨论自动变成邀请</td>
+</tr>
+<tr>
+<td>仅在上午九点标记一个时间点</td>
+<td><code>source_list</code> → <code>event_create</code></td>
+<td><code>when</code> 只填带偏移的 <code>start</code> 和 <code>timeZone</code>，省略 <code>end</code>。移动时间点时仍不添加时长</td>
 </tr>
 <tr>
 <td>把下午的评审推迟半小时</td>
@@ -2179,6 +2195,11 @@ git push origin &quot;refs/tags/$tag&quot;
 <li>本人完成两次登录。中国大陆入口通过新版 CloudKit 取得个人清单及标题可解析的提醒。美国入口登录成功，CloudKit 报告缺少新版个人数据区。另查数据区列表后，用 Apple 提供的旧版提醒事项服务读到有对应清单且标题可解析的记录。具体服务由账户状态决定，不能根据地区推断。没有将真实内容写入仓库。</li>
 <li>首次用启动脚本无控制台运行时，依赖导入检查标准输出失败。补齐空输出处理后，新进程依次恢复两份加密会话，再次取得两区样本，无需重新输入密码或验证码。本机目录仅有两份加密会话、单实例锁和脱敏状态文件。未保存主密码、验证码、标题或备注。登录及会话信任之外未改动账户数据，未发起提醒事项写入。未比较手机和电脑的原文、未证明长期会话或双向同步可用。</li>
 <li>独立工具没有集成到主程序。原预览 <code>4a8f406</code> 的 ZIP 摘要和 494 个安装文件一致。核对没有编辑、待批或待送操作后，从设置正常重启一次。版本不变、账户模式单实例、面板与设置摘要保持、原两路就绪、18 项工具及权限保持。经典 Outlook 持续运行。</li>
+</ul>
+<h4>P6.21 · 桌面快捷操作、待办排序、ICS 代理和时间点</h4>
+<ul>
+<li>Windows 经典 Outlook 按用户指定范围仅读取测试待办。CreationTime 可读，CommittedDay 是零点的无时区 DateTime。保留日历日期语义，不随本机偏移换算。</li>
+<li>在虚构数据上观察待办卡片手动排序、优先级和今日归属日，也检查了「仅开始时间」隐藏结束栏后的表单。真实写回、手机同步和实际系统代理连接待验证。</li>
 </ul>
 <h4>P6.20 · 待办、我的一天与跨日历移动</h4>
 <ul>

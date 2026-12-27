@@ -73,6 +73,10 @@ internal static class SimpleEvent
                     title = Regex.Replace(value, @"\\([nN,;\\])", match =>
                         match.Value[1] is 'n' or 'N' ? "\n" : match.Value[1..]);
                     break;
+                case "DURATION":
+                    // A duration must never be mistaken for a missing end.
+                    reason = SkipReason.Time;
+                    return null;
                 case "DTSTART" or "DTEND":
                     var isDate = fields.Contains("VALUE=DATE", StringComparer.OrdinalIgnoreCase);
                     var instant = allDay.HasValue && allDay != isDate ? null : ParseTime(value, fields, isDate);
@@ -95,8 +99,19 @@ internal static class SimpleEvent
                     break;
             }
         }
-        if (inside || start is null || end is null) return null;
-        if (start >= end)
+        if (inside || start is null) return null;
+        if (end == null)
+        {
+            if (allDay != true) end = start;
+            else
+            {
+                if (start.Value.Date == DateTime.MaxValue.Date) return null;
+                var next = start.Value.Date.AddDays(1);
+                if (TimeZoneInfo.Local.IsInvalidTime(next) || TimeZoneInfo.Local.IsAmbiguousTime(next)) return null;
+                end = new DateTimeOffset(next, TimeZoneInfo.Local.GetUtcOffset(next));
+            }
+        }
+        else if (start >= end)
         {
             reason = SkipReason.Time;
             return null;

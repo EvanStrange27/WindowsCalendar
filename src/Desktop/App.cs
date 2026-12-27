@@ -105,11 +105,11 @@ internal sealed partial class App : Application
         this.state = state;
         Widgets.WidgetFonts.Apply(state.Fonts);
         tray = new Tray(book.Demo);
-        panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts);
+        panel = new PanelWindow(book, state, OpenSettings, tray.Ready, accounts, new SavedConnections(PanelState.DirectoryFor(book.Demo)));
         MainWindow = panel;
         if (workspace != null)
         {
-            panel.Edit += OpenAgenda;
+            panel.Edit += FromDesktop;
             panel.ToggleTask += task =>
             {
                 try { if (!state.Privacy) workspace.Toggle(task, DateTimeOffset.UtcNow); }
@@ -150,7 +150,7 @@ internal sealed partial class App : Application
         if (!book.Demo)
         {
             Startup += (_, _) => SetConnectionsActive();
-            panel.Edit += OpenFromPanel;
+            panel.Edit += FromDesktop;
             panel.Connect += kind =>
             {
                 if (kind == SourceKind.ICloud) OpenICloud();
@@ -311,6 +311,9 @@ internal sealed partial class App : Application
         if (accessWindow != null && accessWindow.Suspended != suspended) accessWindow.Close();
         if (suspended)
         {
+            interaction.Cancel();
+            interaction.Dispose();
+            interaction = new();
             activityWindow?.Close();
             SetPermission(false);
             accountEditor?.FlushChanges();
@@ -544,8 +547,14 @@ internal sealed partial class App : Application
             else { agenda.Show(); agenda.Activate(); }
             return;
         }
+        if (sendingQuick)
+        {
+            MessageBox.Show("正在保存桌面操作，请稍后再退出。", "WindowsCalendar");
+            return;
+        }
         if (accountEditor?.FlushChanges() == false || !Save()) return;
         exiting = true;
+        interaction.Cancel();
         SetPermission(false);
         connections?.SetActive(false);
         restarting = restart;

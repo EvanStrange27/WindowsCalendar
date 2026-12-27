@@ -4,6 +4,8 @@ _2026-12-27 · 方案 2.0 · 分支 `codex/p0-desktop` · [仓库首页](../READ
 
 ## ▶️ 当前进度
 
+**P6.21 · 桌面快捷操作、待办排序、订阅代理和时间点**　待办圆圈、右键快捷选择直接写回。完整表单仍可核对草稿。真实写入只限用户另行明确指定的项目。详见[使用说明](../README.md)和[验收清单](acceptance.md)。
+
 **独立实验 · iCloud 提醒事项只读验证通过。** 见 [PyiCloud 验证工具](https://github.com/EvanStrange27/WindowsCalendar/tree/codex/p0-desktop/probes/icloud-reminders)。新旧两种提醒事项服务各取得可解析的样本，已验证程序退出后从 Windows 加密会话恢复。工具与桌面、CLI、MCP 和发行包隔离。主程序的待办仍走经典 Outlook。验证凭证仅供本人在本机复验，不扩大任何自动化授权。
 
 **P6.20 · 本机已原位更新并重启到 [4a8f406](https://github.com/EvanStrange27/WindowsCalendar/commit/4a8f406e2e75e86adfe73e22d490c3d4241cdcd4) 预览版。** 普通任务可调截止日、提醒和优先级，详情可按需查看单条备注。「我的一天」合并三个日期条件。桌面可明确移动日程或待办，其他字段修改保留为草稿。详见[使用说明](../README.md)和[同步约定](sync-contracts.md)。
@@ -41,7 +43,7 @@ Windows x64 正式包见[发布流程](release.md)和[验收清单](acceptance.m
 | Outlook 探针 | 原 .NET Framework 探针通过手机新建与电脑改名。本轮 .NET 10 验证电脑新建、原位改名、完成、恢复，再从手机勾选并在本机复核唯一匹配 | P6.20 已只读核对截止日、提醒、优先级、我的一天及纯文本备注。跨清单、带提醒和删除的真实写入仍待验证 |
 | iCloud | 已验证多选读取、唯一可写默认日历、普通日程往返和一组重复日程只读显示 | 复杂例外仍需单独验证。区分服务端读回与手机显示 |
 | 桌面与发布 | WinMacCalendar 风格的日历、待办、托盘、桌面层、兼容窗口、加密草稿、逐项编辑和手动检查更新 | Windows x64 正式包自带 .NET 10 桌面运行时。清单签名，EXE 无 Authenticode，手动解压更新。普通应用的写入路径经虚构服务测试 |
-| MCP 与 CLI | 75 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
+| MCP 与 CLI | 76 项契约用例通过。演示区默认 7 项，允许申请修改后 18 项。账户按授权范围可用 1 至 18 项，含仅拉取的刷新 | Codex 已验证隔离演示与本机账户状态，Dot 待验。账户首次仅状态诊断，核对原来源后恢复已保存的助手授权 |
 | 开发环境 | 在忽略目录安装了 Windows x64 .NET SDK 10.0.405，已按微软发布元数据复核 SHA-512 | global.json 允许 10.0.4xx 系列更新补丁。可用系统 SDK 或 .tools/dotnet |
 
 ### 已定的产品选择
@@ -529,5 +531,11 @@ P0.3 与 P0.4 可以独立推进。SDK、账号或授权不足时分别标注。
 - 在干净提交 `4a8f406` 运行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，单轮预览验收通过。已用 `git push origin HEAD:refs/heads/codex/p0-desktop` 备份，`git ls-remote` 与 `git rev-parse HEAD` 一致。Git 凭据助手有本机路径提示，未影响远端更新。未打标签。
 - 用 `Get-FileHash`、ZIP 条目、`wcal.exe system status --json` 和 Windows UI Automation 验证旧程序及新包、无编辑与待批准请求。备份后从设置正常退出并原位更新，按原模式重启。通过 MCP 的 `task_list`、CLI 的 `task list --input - --json` 和桌面切换「我的一天」核对测试组，已恢复原筛选。详见[验收](acceptance.md)。用 `node scripts/Build-Docs.cjs` 同步离线版。
 - 实际账户只验读取。后续可在另获授权的临时记录上核对任务字段回传及同账户移动。分步数据来源仍待确认，暂不为卡片或空白处设计新的右键操作。
+
+### P6.21 · 桌面快捷操作、手动排序、时间点与 ICS 系统代理
+
+- 基于已推送的 `24302c0`。用 `git status -sb`、`git remote -v`、`git log -5 --oneline` 和 `git ls-remote --symref origin HEAD refs/heads/codex/p0-desktop` 核对工作分支和默认分支。独立提醒事项探针保持不变。
+- 先修改 v1 输入、输出和样例，运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`，76 项通过。修正排序标识变量重名后，`dotnet build WindowsCalendar.slnx --no-restore` 零警告、零错误。用 PowerShell 和 WPF RenderTargetBitmap 在隔离目录检视虚构待办、手柄、归属日和仅开始时间表单。用 Node.js 24、隔离的 marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。
+- 用经典 Outlook 的 Items.Restrict 和 PropertyAccessor 只读复核之前指定的测试项，确认创建时间和归属日存储形式。未写入真实账户或更改系统网络策略。后续进行单轮打包验收与本机更新。
 
 下一轮离开工作区前执行 `git status -sb`、`git rev-parse HEAD`，再运行 `git ls-remote origin "refs/heads/$(git branch --show-current)"`。本地与远端 SHA 应一致。若未推送，交接时明确标注目前只有本机副本。

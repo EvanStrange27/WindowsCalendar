@@ -155,7 +155,7 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
                     else Skip(reason, text);
                     return;
                 }
-                if (item.Start >= toExclusive || item.End <= from) return;
+                if (!EventSpan.Intersects(item.Start, item.End, from, toExclusive)) return;
                 events.Add(item);
                 if (verified == null) return;
                 if (Encoding.UTF8.GetByteCount(text) > remaining)

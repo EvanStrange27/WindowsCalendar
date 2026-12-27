@@ -86,6 +86,8 @@
     </DockPanel>
     <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False">
       <StackPanel x:Name="Inputs" Margin="0,0,4,0">
+        <CheckBox x:Name="DefaultProxy" Content="新增订阅使用系统代理" Margin="0,0,0,12"
+                  ToolTip="适用于下方新添加的节假日和 ICS 链接。仍检查公网地址，已有订阅可单独更改。"/>
         <DockPanel>
           <Button DockPanel.Dock="Right" x:Name="More" Content="更多地区 ﹀" FontSize="13"
                   Style="{StaticResource ColorButton}" Click="MoreClick"/>
@@ -126,7 +128,12 @@
                                    TextWrapping="Wrap" Margin="0,3,0,0"/>
                       </StackPanel>
                     </CheckBox>
-                    <Button Grid.Column="1" Click="ColorClick" Style="{StaticResource ColorButton}"
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <CheckBox IsChecked="{Binding UseSystemProxy, Mode=OneWay}" Click="ProxyClick"
+                                Content="系统代理" FontSize="12" VerticalAlignment="Center" Margin="6,0,7,0"
+                                AutomationProperties.Name="{Binding Name, StringFormat='系统代理 {0}'}"
+                                ToolTip="按 Windows 代理设置访问。仍只允许公网 HTTPS 订阅。"/>
+                    <Button Click="ColorClick" Style="{StaticResource ColorButton}"
                             Tag="Calendar" ToolTip="更改日历颜色" VerticalAlignment="Center"
                             AutomationProperties.Name="{Binding Name, StringFormat='更改日历颜色 {0}'}">
                       <StackPanel Orientation="Horizontal">
@@ -134,6 +141,7 @@
                         <TextBlock Text="颜色"/>
                       </StackPanel>
                     </Button>
+                    </StackPanel>
                     <Button Grid.Column="2" Content="移除" Click="RemoveClick" Background="Transparent"
                             AutomationProperties.Name="{Binding Name, StringFormat='移除订阅 {0}'}"
                             Foreground="#BD3436" VerticalAlignment="Center" FontSize="13"/>

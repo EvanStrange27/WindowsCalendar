@@ -6,22 +6,25 @@ using System.Text;
 namespace WindowsCalendar.ICloud;
 
 /// <summary>A read-only calendar feed. Its URL may contain a secret and stays out of projections.</summary>
-public sealed class IcsSubscription
+public sealed partial class IcsSubscription
 {
     private const int MaxBytes = 4 * 1024 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    private static readonly SocketsHttpHandler Transport = new()
+    private static readonly SocketsHttpHandler Direct = Transport(false);
+    private static readonly SocketsHttpHandler SystemRoute = Transport(true);
+
+    private static SocketsHttpHandler Transport(bool proxy) => new()
     {
         UseCookies = false,
         UseProxy = false,
         AllowAutoRedirect = false,
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-        ConnectCallback = ConnectAsync
+        PooledConnectionLifetime = proxy ? TimeSpan.Zero : TimeSpan.FromMinutes(5),
+        ConnectCallback = (context, ct) => ConnectAsync(context.DnsEndPoint, proxy, ct)
     };
 
     private readonly Uri address;
-    private readonly HttpMessageHandler handler;
+    private readonly HttpMessageHandler? handler;
     public CloudCalendar Calendar { get; }
     public AppleHolidayCalendar? Holidays { get; }
 
@@ -31,7 +34,7 @@ public sealed class IcsSubscription
     {
         if (string.IsNullOrWhiteSpace(name) || name.Length > 80 || name.Any(char.IsControl))
             throw new CalDavException("请填写 1 至 80 个字符的订阅名称。");
-        this.handler = handler ?? Transport;
+        this.handler = handler;
         address = ValidateAddress(url);
         Holidays = AppleHolidayCalendar.Catalog.FirstOrDefault(h => address.AbsoluteUri == h.Url);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address.AbsoluteUri)));
@@ -76,11 +79,12 @@ public sealed class IcsSubscription
 
     // Resolve once per connection, then pass the vetted addresses directly to the socket.
     // The HTTP handler still verifies TLS using the original hostname.
-    private static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext context, CancellationToken ct)
+    private static async ValueTask<Stream> ConnectAsync(DnsEndPoint endpoint, bool useSystemProxy, CancellationToken ct)
     {
-        var endpoint = context.DnsEndPoint;
+        if (endpoint.Port != 443) throw new HttpRequestException();
         var addresses = await Dns.GetHostAddressesAsync(endpoint.Host.TrimEnd('.') + ".", ct).ConfigureAwait(false);
-        if (addresses.Length == 0 || !addresses.All(PublicAddress)) throw new HttpRequestException();
+        var route = ResolveRoute(endpoint.Host, addresses, useSystemProxy ? WindowsProxy : null);
+        if (route != null) return await TunnelAsync(route, addresses, ct).ConfigureAwait(false);
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
@@ -95,14 +99,14 @@ public sealed class IcsSubscription
     }
 
     public async Task<CalendarSnapshot> ReadAsync(DateTimeOffset from, DateTimeOffset toExclusive,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool useSystemProxy = false)
     {
         int limit = Holidays == null ? 212 : 1097;
         if (from >= toExclusive || toExclusive - from > TimeSpan.FromDays(limit))
             throw new CalDavException($"请选择不超过 {limit} 天的有效日期范围。");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
-        using var http = new HttpClient(handler, disposeHandler: false) { MaxResponseContentBufferSize = MaxBytes };
+        using var http = new HttpClient(handler ?? (useSystemProxy ? SystemRoute : Direct), disposeHandler: false) { MaxResponseContentBufferSize = MaxBytes };
         var token = deadline.Token;
         try
         {
@@ -139,7 +143,8 @@ public sealed class IcsSubscription
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or FormatException)
         {
             // HTTP exceptions may include the full URL, including private path and query.
-            throw new CalDavException("无法连接订阅服务或响应超过 4 MiB。", retryable: true);
+            throw new CalDavException(useSystemProxy ? "订阅读取失败，请检查系统代理、公网地址和 4 MiB 大小限制。" :
+                "无法连接订阅服务或响应超过 4 MiB。", retryable: true);
         }
     }
 }

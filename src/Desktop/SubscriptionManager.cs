@@ -8,7 +8,7 @@ namespace WindowsCalendar.Desktop;
 internal enum SubscriptionColor { Calendar, DayOff, Workday }
 
 internal sealed record SubscriptionRow(string Id, string Name, bool Enabled, string Status,
-    AppleHolidayCalendar? Holidays, string Color, bool ShowSolarTerms, string DayOffColor, string WorkdayColor)
+    AppleHolidayCalendar? Holidays, string Color, bool ShowSolarTerms, string DayOffColor, string WorkdayColor, bool UseSystemProxy)
 {
     public bool Mainland => Holidays?.Mainland == true;
 }
@@ -61,7 +61,7 @@ internal sealed class SubscriptionManager : IDisposable
     internal string Message { get; private set; } = "";
     internal IReadOnlyList<SubscriptionRow> Rows => feeds.Values.Select(f =>
         new SubscriptionRow(f.Id, f.Setting.Name, f.Setting.Enabled, f.Status, f.Client.Holidays,
-            f.Color, !f.Setting.HideSolarTerms, f.DayOffColor, f.WorkdayColor)).ToArray();
+            f.Color, !f.Setting.HideSolarTerms, f.DayOffColor, f.WorkdayColor, f.Setting.UseSystemProxy)).ToArray();
 
     internal SubscriptionManager(SavedConnections store, CalendarBook book,
         Func<string, string, IcsSubscription>? open = null)
@@ -132,7 +132,7 @@ internal sealed class SubscriptionManager : IDisposable
 
     private void Persist(IEnumerable<SavedSubscription> settings) => store.SaveSubscriptions(settings.ToArray());
 
-    internal Task SubscribeAsync(AppleHolidayCalendar calendar)
+    internal Task SubscribeAsync(AppleHolidayCalendar calendar, bool useSystemProxy = false)
     {
         var existing = feeds.Values.FirstOrDefault(f => f.Client.Holidays == calendar);
         if (existing != null) return SetEnabledAsync(existing.Id, true);
@@ -140,7 +140,7 @@ internal sealed class SubscriptionManager : IDisposable
         var used = feeds.Values.Select(f => f.Setting.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string candidate = name;
         for (int i = 2; used.Contains(candidate); i++) candidate = $"{name} ({i})";
-        return AddAsync(candidate, calendar.Url);
+        return AddAsync(candidate, calendar.Url, useSystemProxy);
     }
 
     internal Task SetColorAsync(string id, SubscriptionColor target, string? color) =>
@@ -167,9 +167,9 @@ internal sealed class SubscriptionManager : IDisposable
             return Task.CompletedTask;
         });
 
-    internal Task AddAsync(string name, string url) => RunAsync(async ct =>
+    internal Task AddAsync(string name, string url, bool useSystemProxy = false) => RunAsync(async ct =>
     {
-        var setting = new SavedSubscription(name.Trim(), url.Trim(), true);
+        var setting = new SavedSubscription(name.Trim(), url.Trim(), true, UseSystemProxy: useSystemProxy);
         var feed = new Feed(setting, open(setting.Name, setting.Url));
         if (feeds.ContainsKey(feed.Id)) throw new CalDavException("此链接已经订阅。");
         if (feeds.Values.Any(f => string.Equals(f.Setting.Name, setting.Name, StringComparison.OrdinalIgnoreCase)))
@@ -179,6 +179,15 @@ internal sealed class SubscriptionManager : IDisposable
         Persist(feeds.Values.Select(f => f.Setting).Append(setting));
         feeds.Add(feed.Id, feed);
         Message = "已添加订阅，每小时自动刷新。";
+    });
+
+    internal Task SetProxyAsync(string id, bool useSystemProxy) => RunAsync(async ct =>
+    {
+        if (!feeds.TryGetValue(id, out var feed) || feed.Setting.UseSystemProxy == useSystemProxy) return;
+        var next = feed.Setting with { UseSystemProxy = useSystemProxy };
+        Persist(feeds.Values.Select(f => f == feed ? next : f.Setting));
+        feed.Setting = next;
+        if (next.Enabled) await TryReadAsync(feed, ct);
     });
 
     internal Task SetEnabledAsync(string id, bool enabled) => ChangeEnabledAsync(f => f.Id == id, enabled);
@@ -269,7 +278,7 @@ internal sealed class SubscriptionManager : IDisposable
         bool holidays = feed.Client.Holidays != null;
         var start = holidays ? new DateTime(today.Year - 1, 1, 1) : today.AddDays(-30);
         var until = holidays ? start.AddYears(3) : start.AddDays(211);
-        var snapshot = await feed.Client.ReadAsync(start, until, ct);
+        var snapshot = await feed.Client.ReadAsync(start, until, ct, feed.Setting.UseSystemProxy);
         ct.ThrowIfCancellationRequested();
         feed.Events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
             e.Title, e.Start, e.End, feed.Id, feed.Setting.Name + " · 订阅", e.AllDay, e.Calendar.DisplayColor,

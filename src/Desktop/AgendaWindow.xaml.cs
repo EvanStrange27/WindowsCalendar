@@ -13,7 +13,10 @@ namespace WindowsCalendar.Desktop;
 internal sealed record EditorRequest(string? Id = null, DateTime? Day = null, bool NewTask = false,
     bool NewEvent = false, bool? Completed = null, long? Revision = null, bool Partial = false,
     ItemCommand Command = ItemCommand.Details, DateOnly? Due = null, bool PickDate = false,
-    TaskPriority? Priority = null, string? Destination = null);
+    TaskPriority? Priority = null, string? Destination = null, bool? JoinDay = null)
+{
+    internal bool Direct => Id != null && (Command != ItemCommand.Details || Completed != null || JoinDay != null);
+}
 
 internal partial class AgendaWindow : Window
 {
@@ -29,11 +32,12 @@ internal partial class AgendaWindow : Window
     private ItemChange? current;
     private string[] sourceIds = [];
     private DateTime? filter;
+    private DateOnly displayedDay;
     private Guid? undoId;
     private CancellationTokenSource? deleteDelay;
     private bool loading, dirty;
     private string Hint => workspace.Local ? "仅保存在本机演示区。草稿自动保存，按 Ctrl+S 提交修改。" :
-        "草稿仅保存在本机。每次写入前会单独确认。";
+        "表单修改先存草稿，点保存时确认。条目右键快捷操作直接生效。";
 
     internal AgendaWindow(DemoWorkspace workspace, Action backup, Func<EditReview, ReviewAction>? decide = null)
         : this(new EditorSession(workspace), backup, decide) { }
@@ -70,7 +74,7 @@ internal partial class AgendaWindow : Window
             text.TextChanged += (_, _) => Edited();
         Notes.TextChanged += (_, _) => { if (!Notes.IsReadOnly) Edited(); };
         Priority.SelectionChanged += (_, _) => Edited();
-        foreach (var box in new[] { AllDay, HasDue, HasAlarm, Done })
+        foreach (var box in new[] { AllDay, Point, HasDue, HasAlarm, Done, MyDay })
         {
             box.Checked += (_, _) => Edited();
             box.Unchecked += (_, _) => Edited();
@@ -138,6 +142,8 @@ internal partial class AgendaWindow : Window
     {
         TitleHint.Visibility = Subject.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         FromClock.Visibility = UntilClock.Visibility = AllDay.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+        Point.Visibility = AllDay.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+        EndRow.Visibility = AllDay.IsChecked != true && Point.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
         EndLabel.Text = AllDay.IsChecked == true ? "最后一天" : "结束";
         if (!workspace.Local && current is { ExpectedRevision: > 0 } item && Source.SelectedIndex >= 0 &&
             workspace.Pending(item.ItemId) == null)
@@ -153,7 +159,7 @@ internal partial class AgendaWindow : Window
         else if (request.Id is { } id)
         {
             SelectItem(id);
-            if (request.Completed == null && request.Command == ItemCommand.Details) return;
+            if (!request.Direct) return;
             if (current == null || current.ItemId.ToString("N") != id || current.ExpectedRevision != request.Revision ||
                 !Fields.IsEnabled || workspace.Queue.Drafts.Any(d => d.ItemId == current.ItemId))
             {
@@ -190,6 +196,7 @@ internal partial class AgendaWindow : Window
                 return;
             }
             if (current.Data.When != null) return;
+            if (request.JoinDay is { } join) MyDay.IsChecked = join;
             if (request.Completed is { } done) Done.IsChecked = done;
             if (request.Command == ItemCommand.Priority && request.Priority is { } level) Priority.SelectedIndex = (int)level;
             if (request.Command == ItemCommand.Due)
@@ -234,7 +241,7 @@ internal partial class AgendaWindow : Window
             if (item.When is not { } span) return item.DueDate == DateOnly.FromDateTime(filter.Value);
             var first = span.AllDay ? span.Start.Date : span.Start.LocalDateTime;
             var after = span.AllDay ? span.End.Date : span.End.LocalDateTime;
-            return first < filter.Value.AddDays(1) && after > filter.Value;
+            return first < filter.Value.AddDays(1) && (span.IsPoint ? first >= filter.Value : after > filter.Value);
         }
         return workspace.Queue.Items.Where(r => !r.Value.Deleted && r.Value.Link?.Missing != true &&
             workspace.Visible(r.Value.Data.SourceId) && OnDate(r.Value.Data) &&
@@ -285,9 +292,11 @@ internal partial class AgendaWindow : Window
         bool recurring = IsRecurring(change);
         var label = new TextBlock { Text = recurring ? "↻ " + title : title, TextTrimming = TextTrimming.CharacterEllipsis };
         if (data.Completed) label.TextDecorations = TextDecorations.Strikethrough;
-        var details = data.When is { } w ? w.AllDay ? $"{w.Start:M/d}  全天" : $"{w.Start.LocalDateTime:M/d  HH:mm} – {w.End.LocalDateTime:HH:mm}"
+        var details = data.When is { } w ? w.AllDay ? $"{w.Start:M/d}  全天" :
+            w.IsPoint ? $"{w.Start.LocalDateTime:M/d  HH:mm}" : $"{w.Start.LocalDateTime:M/d  HH:mm} – {w.End.LocalDateTime:HH:mm}"
             : data.Completed ? "已完成" : data.DueDate?.ToString("M/d 截止") ?? "无日期";
         if (data.Priority != null) details += "  ·  " + ReminderText.Priority(data.Priority);
+        if (data.MyDay == DateOnly.FromDateTime(DateTime.Today)) details += "  ·  ☀ 我的一天";
         var content = new StackPanel();
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
@@ -307,10 +316,45 @@ internal partial class AgendaWindow : Window
             bool writable = workspace.CanEdit(change);
             ItemMenus.Attach(button, change.ItemId.ToString("N"), change.ExpectedRevision, title, data.SourceId,
                 data.When != null, writable, writable && (workspace.Local || workspace.Deletable.Contains(data.SourceId)),
-                writable && workspace.Destinations(change).Length > 1, Open, data.Completed, data.DueDate,
-                data.Priority, () => !Busy && !closed);
+                writable && workspace.Destinations(change).Length > 1, MenuAction, data.Completed, data.DueDate,
+                data.Priority, () => !Busy && !closed, data.MyDay == DateOnly.FromDateTime(DateTime.Today));
         }
         Items.Children.Add(button);
+    }
+
+    private async void MenuAction(EditorRequest request)
+    {
+        if (closed || Busy) return;
+        if (!request.Direct || request.Command == ItemCommand.Delete) { Open(request); return; }
+        if (!FlushChanges()) return;
+        SetBusy(true);
+        try
+        {
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (closed || !IsVisible) return;
+            var edit = workspace.QuickTarget(request);
+            if (request.PickDate || request.Command == ItemCommand.Move && request.Destination == null)
+            {
+                if (await App.PickQuick(this, workspace, edit, request, lifetime.Token) is not { } selected) return;
+                request = selected;
+            }
+            if (closed || !IsVisible) return;
+            var result = await workspace.QuickAsync(request, lifetime.Token);
+            if (closed || result == null) return;
+            SelectItem(result.Change.ItemId.ToString("N"));
+            Message.Text = result.State switch
+            {
+                DispatchState.Confirmed => "已保存并读回。",
+                DispatchState.LocalOnly => "已保存在本机演示区。",
+                DispatchState.Failed => "未能保存，请检查来源及权限。",
+                _ => StateText(result.State)
+            };
+            Protect(backup);
+        }
+        catch (OperationCanceledException) { }
+        catch (ChangeRejected) { if (!closed) Message.Text = "记录已变化或已有草稿，请先核对。"; }
+        catch (Exception) { if (!closed) Message.Text = "写入结果待核对，请勿重复操作。"; }
+        finally { SetBusy(false); }
     }
 
     private void SelectItem(string id)
@@ -403,17 +447,18 @@ internal partial class AgendaWindow : Window
         AlarmDate.SelectedDate = alarm?.Date ?? data.DueDate?.ToDateTime(TimeOnly.MinValue) ?? filter ?? DateTime.Today;
         AlarmClock.Text = alarm?.ToString(alarm.Value.Second == 0 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture) ?? "09:00";
         Priority.SelectedIndex = data.Priority is { } priority ? (int)priority : -1;
-        var myDay = workspace.Queue.Item(item.ItemId)?.Value.Link?.Base.MyDay;
-        MyDay.Text = myDay == DateOnly.FromDateTime(DateTime.Today) ? "☀ 我的一天" :
-            myDay is { } day ? $"我的一天 {day:M/d}" : "";
+        displayedDay = DateOnly.FromDateTime(DateTime.Today);
+        MyDay.IsChecked = data.MyDay == displayedDay;
         Due.SelectedDate = data.DueDate?.ToDateTime(TimeOnly.MinValue) ?? filter ?? DateTime.Today;
         if (data.When is { } w)
         {
             AllDay.IsChecked = w.AllDay;
+            Point.IsChecked = w.IsPoint;
             StartDate.SelectedDate = w.AllDay ? w.Start.Date : w.Start.LocalDateTime.Date;
-            EndDate.SelectedDate = w.AllDay ? w.End.Date.AddDays(-1) : w.End.LocalDateTime.Date;
+            var end = w.IsPoint && w.Start <= DateTimeOffset.MaxValue.AddHours(-1) ? w.Start.AddHours(1) : w.End;
+            EndDate.SelectedDate = w.AllDay ? end.Date.AddDays(-1) : end.LocalDateTime.Date;
             StartTime.Text = w.AllDay ? "09:00" : w.Start.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
-            EndTime.Text = w.AllDay ? "10:00" : w.End.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
+            EndTime.Text = w.AllDay ? "10:00" : end.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
         Message.Text = choosing ? "请先选择要保存到的" + (calendar ? "日历。" : "清单。") :
             pending != null ? StateText(pending.State) : Fields.IsEnabled ? Hint :
@@ -476,9 +521,10 @@ internal partial class AgendaWindow : Window
         {
             bool full = AllDay.IsChecked == true;
             var from = Instant(StartDate.SelectedDate, full ? "00:00" : StartTime.Text);
-            var until = Instant(full ? EndDate.SelectedDate?.AddDays(1) : EndDate.SelectedDate,
+            bool point = !full && Point.IsChecked == true;
+            var until = point ? from : Instant(full ? EndDate.SelectedDate?.AddDays(1) : EndDate.SelectedDate,
                 full ? "00:00" : EndTime.Text);
-            if (until <= from) throw new FormatException("结束时间需晚于开始时间。");
+            if (!point && until <= from) throw new FormatException("结束时间需晚于开始时间。");
             if (Source.SelectedIndex < 0) throw new ChangeRejected("TARGET_REQUIRED");
             var zone = DemoWorkspace.Zone;
             if (!workspace.Local && !full)
@@ -494,7 +540,8 @@ internal partial class AgendaWindow : Window
                     return TimeZoneInfo.ConvertTime(edited, original);
                 }
                 from = ConvertTime(from, prior.Start);
-                until = ConvertTime(until, prior.End);
+                until = point ? from : ConvertTime(until, prior.End);
+                if (!point && until <= from) throw new FormatException("结束时间需晚于开始时间。");
             }
             data = data with { SourceId = sourceIds[Source.SelectedIndex],
                 Location = Place.Text == (old.Location ?? "") ? old.Location :
@@ -506,6 +553,8 @@ internal partial class AgendaWindow : Window
             if (HasDue.IsChecked == true && Due.SelectedDate == null) throw new FormatException("请选择截止日期。");
             if (Source.SelectedIndex < 0) throw new ChangeRejected("TARGET_REQUIRED");
             data = data with { SourceId = sourceIds[Source.SelectedIndex], Completed = Done.IsChecked == true,
+                MyDay = (MyDay.IsChecked == true) == (old.MyDay == displayedDay) ? old.MyDay :
+                    MyDay.IsChecked == true ? DateOnly.FromDateTime(DateTime.Today) : null,
                 DueDate = HasDue.IsChecked == true ? DateOnly.FromDateTime(Due.SelectedDate!.Value) : null,
                 RemindAt = HasAlarm.IsChecked == true ? Instant(AlarmDate.SelectedDate, AlarmClock.Text) : null,
                 Priority = Priority.SelectedIndex is >= 0 and <= 2 ? (TaskPriority)Priority.SelectedIndex : old.Priority };

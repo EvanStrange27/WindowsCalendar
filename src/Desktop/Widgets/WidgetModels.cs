@@ -35,6 +35,7 @@ public sealed record Entry(string Title, DateTime Start, DateTime End, bool AllD
     public HolidayKind Kind { get; init; }
     public string? DayMarkColor { get; init; }
     public bool Holiday => Kind != HolidayKind.None;
-    public string TimeRange => AllDay ? "全天" : $"{Start:HH:mm} – {End:HH:mm}";
-    public bool On(DateTime day) => Start < day.Date.AddDays(1) && End > day.Date;
+    public bool IsPoint => !AllDay && Start == End;
+    public string TimeRange => AllDay ? "全天" : IsPoint ? Start.ToString("HH:mm") : $"{Start:HH:mm} – {End:HH:mm}";
+    public bool On(DateTime day) => Start < day.Date.AddDays(1) && (IsPoint ? Start >= day.Date : End > day.Date);
 }

@@ -342,6 +342,13 @@ internal static class SubscriptionChecks
         manager.SetEnabledAsync(id, false).GetAwaiter().GetResult();
         Layout();
         check(Favorite(0).IsEnabled && book.Events.Single().Title == "Example Day", "Hiding removes day marks immediately");
+        var proxy = WidgetChecks.Children(window.Feeds).OfType<CheckBox>().First(c => c.Content as string == "系统代理");
+        check(proxy.IsChecked == false && window.DefaultProxy.IsChecked == false, "New and saved feeds default to direct");
+        proxy.IsChecked = true;
+        Click(proxy);
+        Layout();
+        check(manager.Rows[0].UseSystemProxy && !manager.Rows[1].UseSystemProxy && feeds.Calls == 2,
+            "Change a hidden feed's proxy without pulling or changing another feed");
         Click(Favorite(0));
         check(feeds.Calls == 3 && manager.Rows.Count == 2, "Re-enable a hidden preset without adding a duplicate");
         window.Close();
@@ -349,7 +356,7 @@ internal static class SubscriptionChecks
         var reload = manager.SetActiveAsync(true);
         Layout();
         reload.GetAwaiter().GetResult();
-        check(manager.Rows[0] is { Color: "#AF52DE", ShowSolarTerms: false, DayOffColor: "#417842", WorkdayColor: "#4B75C4" } &&
+        check(manager.Rows[0] is { UseSystemProxy: true, Color: "#AF52DE", ShowSolarTerms: false, DayOffColor: "#417842", WorkdayColor: "#4B75C4" } &&
             book.Events.Count == 3 && !book.SubscriptionsPartial, "Encrypted holiday preferences survive restarting the reader");
         manager.SetActiveAsync(false).GetAwaiter().GetResult();
         store.SaveSubscriptions([new("手动订阅", AppleHolidayCalendar.Catalog[0].Url.Replace("https:", "webcal:"), false)]);

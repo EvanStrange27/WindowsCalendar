@@ -6,8 +6,7 @@ namespace WindowsCalendar.Desktop;
 
 internal enum ItemCommand { Details, Due, Priority, Move, Duplicate, Delete }
 
-// Menus carry only the original local id and revision. Mutations go through the same
-// editor and confirmation as a left click. A cut never deletes or exports an item.
+// Snapshot the local id and revision. A cut never deletes or exports an item.
 internal static class ItemMenus
 {
     private sealed record Cut(string Id, long Revision, bool Calendar, string Source, DateTimeOffset Expires);
@@ -16,7 +15,7 @@ internal static class ItemMenus
 
     internal static void Attach(FrameworkElement host, string id, long revision, string title,
         string source, bool calendar, bool editable, bool deletable, bool canMove, Action<EditorRequest> open,
-        bool completed = false, DateOnly? due = null, TaskPriority? priority = null, Func<bool>? active = null)
+        bool completed = false, DateOnly? due = null, TaskPriority? priority = null, Func<bool>? active = null, bool inDay = false)
     {
         var menu = new ContextMenu { FontFamily = WidgetFonts.Text, FontSize = 14, MinWidth = 178 };
         host.ContextMenu = menu;
@@ -44,6 +43,9 @@ internal static class ItemMenus
             menu.Items.Add(new Separator());
             Add(menu, completed ? "标记为未完成" : "标记为完成", completed ? "\uE7A7" : "\uE930",
                 () => open(request with { Completed = !completed }));
+            var day = Add(menu, inDay ? "从我的一天中移除" : "添加到我的一天", "\uE706",
+                () => open(request with { JoinDay = !inDay }));
+            day.ToolTip = "保留截止日期和提醒。今天截止或今天提醒的待办仍会显示在我的一天。";
             var dates = Add(menu, "截止日期", "\uE787");
             void Day(string label, int? days)
             {
@@ -67,7 +69,7 @@ internal static class ItemMenus
         menu.Items.Add(new Separator());
         if (canMove) Add(menu, "剪切", "\uE8C6", () =>
             cut = new(id, revision, calendar, source, DateTimeOffset.UtcNow.AddMinutes(5))).ToolTip =
-                "在另一条记录上右键粘贴到它的日历或清单，确认前不会移动原件";
+                "在另一条记录上右键粘贴到它的日历或清单，选择目标前不会移动原件";
         Add(menu, "拷贝标题", "\uE8C8", () =>
         {
             try { Clipboard.SetText(title); }
@@ -76,7 +78,7 @@ internal static class ItemMenus
                 MessageBox.Show("剪贴板被占用，请稍后再试。", "WindowsCalendar");
             }
         });
-        if (calendar && editable) Add(menu, "复制为新日程…", "\uE8F4",
+        if (calendar && editable) Add(menu, "复制为新日程", "\uE8F4",
             () => open(request with { Command = ItemCommand.Duplicate }));
         var paste = Add(menu, calendar ? "粘贴到此日历…" : "粘贴到此清单…", "\uE77F", () =>
         {

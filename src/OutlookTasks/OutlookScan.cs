@@ -182,15 +182,28 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
     }
 
     // This optional To Do named property contains a calendar day, not a notification instant.
-    private static DateOnly? ReadMyDay(object value)
+    internal const string MyDayProperty = "http://schemas.microsoft.com/mapi/string/{6F305800-7B8B-41AF-B73B-84DE53A69D3D}/CommittedDay";
+
+    internal static DateOnly? ReadMyDay(object value, bool requireKnown = false)
     {
-        const string field = "http://schemas.microsoft.com/mapi/string/{6F305800-7B8B-41AF-B73B-84DE53A69D3D}/CommittedDay";
         try
         {
             using var accessor = new Lease(((dynamic)value).PropertyAccessor);
-            return accessor.Value.GetProperty(field) is DateTime { Year: > 1601 and < 4501 } date
-                ? DateOnly.FromDateTime(date) : null;
+            if (accessor.Value.GetProperty(MyDayProperty) is DateTime { Year: > 1601 and < 4501 } date)
+                return DateOnly.FromDateTime(date);
+            if (requireKnown) throw new InvalidCastException();
+            return null;
         }
+        catch (COMException e) when (e.HResult == unchecked((int)0x8004010F)) { return null; }
+        catch (Exception e) when (!requireKnown && e is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            return null;
+        }
+    }
+
+    private static DateTime? Created(object value)
+    {
+        try { return ((dynamic)value).CreationTime is DateTime created ? created : null; }
         catch (Exception e) when (e is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {
             return null;
@@ -220,15 +233,16 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
         var alarm = ReadAlarm(value, zone ?? TimeZoneInfo.Local);
         var priority = ReadPriority(value);
         var myDay = ReadMyDay(value);
+        var created = Created(value);
         if (!readVersion) return new OutlookTask(id, subject, complete, dueDate)
-            { RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved, Priority = priority, MyDay = myDay };
+            { RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved, Priority = priority, MyDay = myDay, CreatedAt = created };
         using var recipients = new Lease(task.Recipients);
         var ordinary = !alarm.Unresolved && (int)recipients.Value.Count == 0 &&
             (int)task.Status == (complete ? 2 : 0) && (int)task.PercentComplete == (complete ? 100 : 0);
         return new OutlookTask(id, subject, complete, dueDate)
         {
             RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved,
-            Priority = priority, MyDay = myDay, Modified = ((DateTime)task.LastModificationTime).Ticks,
+            Priority = priority, MyDay = myDay, CreatedAt = created, Modified = ((DateTime)task.LastModificationTime).Ticks,
             ChangeKey = ordinary ? ReadChangeKey(value) : null,
             Editable = ordinary && subject.Length <= 255
         };

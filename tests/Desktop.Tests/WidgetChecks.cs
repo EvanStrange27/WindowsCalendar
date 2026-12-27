@@ -126,6 +126,10 @@ internal static class WidgetChecks
         }
         foreach (var variant in new[] { Variant.Summary, Variant.Agenda })
         {
+            var point = new Entry("Instant", now.Date.AddDays(1), now.Date.AddDays(1), false, source);
+            check(point.TimeRange == "00:00" && !point.On(now.Date) && point.On(now.Date.AddDays(1)) &&
+                Labels(variant, now, point).Count(t => t == "Instant") == 1,
+                "A midnight point has one label only on its own day in " + variant);
             var labels = Labels(variant, now, later, next, current);
             check(labels.Contains("Current") && !labels.Contains("Moved") && !labels.Contains("Later"),
                 "An ongoing occurrence takes priority in " + variant);

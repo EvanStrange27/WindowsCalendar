@@ -65,7 +65,7 @@ internal static partial class EventDocument
             bool known = starts.Remove(id.Key);
             if (Cancelled(fields)) continue;
             if (ReadInstance(calendar, fields, title, length, first.AllDay) is not { } moved) return null;
-            if (moved.Start >= until || moved.End <= from) continue;
+            if (!Core.EventSpan.Intersects(moved.Start, moved.End, from, until)) continue;
             if (!known)
             {
                 // An exception can move into the window from a much older date. Verify
@@ -81,7 +81,7 @@ internal static partial class EventDocument
         {
             if (excluded.Contains(key)) continue;
             if (Instance(calendar, date, length, title, uid) is not { } item) return null;
-            if (item.Start < until && item.End > from) results.Add((key, TagHoliday(item, holidays, master)));
+            if (Core.EventSpan.Intersects(item.Start, item.End, from, until)) results.Add((key, TagHoliday(item, holidays, master)));
         }
         issue = "重复系列超过 512 次显示上限。";
         return results.Count <= 512 ? results : null;

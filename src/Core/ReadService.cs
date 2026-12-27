@@ -222,7 +222,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     }
 
     private IEnumerable<Appointment> Between(DateTimeOffset first, DateTimeOffset after) =>
-        Events.Where(e => e.Start < after && e.End > first).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start);
+        Events.Where(e => EventSpan.Intersects(e.Start, e.End, first, after)).OrderByDescending(e => e.AllDay).ThenBy(e => e.Start);
 
     private IEnumerable<object> Tasks(JsonElement args, DateOnly? first, DateOnly? after)
     {
@@ -272,6 +272,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     {
         object when = entry.AllDay
             ? new { startDate = DateOnly.FromDateTime(entry.Start.Date), endDateExclusive = DateOnly.FromDateTime(entry.End.Date) }
+            : entry.Start == entry.End ? new { start = entry.Start, timeZone = entry.Zone ?? Zone }
             : new { start = entry.Start, end = entry.End, timeZone = entry.Zone ?? Zone };
         var data = new Dictionary<string, object?>
         {

@@ -68,6 +68,7 @@ internal static class AccountWorkspaceChecks
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             try
             {
+                QuickTasks(Path.Combine(folder.FullName, "quick.sqlite"), check);
                 CheckEditor(Path.Combine(folder.FullName, "editor.sqlite"), check);
                 CheckReminder(Path.Combine(folder.FullName, "reminder.sqlite"), check);
                 CheckSelection(check);
@@ -278,6 +279,79 @@ internal static class AccountWorkspaceChecks
         check(Count() == 5 && card.Caption.Text == "待办 4", "Completed visibility remains independent of My Day");
         card.TodayFilter.IsChecked = false;
         check(Count() == 7 && book.Tasks.Count == 7, "Local view never changes the source");
+        void Sort(string label) => card.ContextMenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, label))
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Todo[] examples = [
+            new("b", "Bravo", today, Priority: TaskPriority.Low, CreatedAt: DateTime.Today),
+            new("c", "Charlie", null, Priority: TaskPriority.High, CreatedAt: DateTime.Today.AddDays(-1)),
+            new("a", "Alpha", today.AddDays(-1), Priority: TaskPriority.Normal)];
+        Sort("标题");
+        check(card.Sorted(examples).First().Title == "Alpha", "Sort tasks by title");
+        Sort("创建日期");
+        check(card.Sorted(examples).First().Id == "b" && card.Sorted(examples).Last().Id == "a",
+            "Newest first, unknown creation last");
+        Sort("优先级");
+        check(card.Sorted(examples).First().Id == "c", "Important first");
+        Sort("截止日期");
+        Sort("反向排序");
+        check(string.Join("", card.Sorted(examples).Select(t => t.Id)) == "bac", "Keep undated last on reverse");
+        Sort("手动");
+        var group = card.Sorted(book.Tasks.Where(t => !t.Completed)).ToArray();
+        card.Reorder(group[^1], group[0], group);
+        check(card.Sorted(book.Tasks).First() == group[^1] && card.Sorted(book.Tasks).Last().Completed,
+            "Manual order never changes completion or source data");
+    }
+
+    private static void QuickTasks(string path, Action<bool, string> check)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var server = new TaskServer();
+        var raw = new TaskServer.TaskObject(server) { Subject = "Quick" };
+        raw.Save();
+        using var reader = new OutlookTaskReader(server.Connect);
+        var book = new CalendarBook(false, today);
+        using var sessionOwner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        sessionOwner.ReadOutlook(server.Selection, reader.ReadForSyncAsync(server.Selection).GetAwaiter().GetResult(), true);
+        var editor = sessionOwner.OutlookEditor(reader, server.Selection, () => true, () => { });
+        var card = new TaskCard(book, new PanelState(), () => { }, sessionOwner);
+        EditorRequest? captured = null;
+        card.Edit += request => captured = request;
+        EditorRequest Menu(string header)
+        {
+            card.Render();
+            card.Rows.Children.OfType<DockPanel>().Single().ContextMenu.Items.OfType<MenuItem>()
+                .Single(m => Equals(m.Header, header)).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            return captured!;
+        }
+        void Send(EditorRequest request)
+        {
+            var pending = editor.QuickAsync(request, default);
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (!pending.IsCompleted && DateTime.UtcNow < until)
+                Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            check(pending.IsCompleted && pending.GetAwaiter().GetResult()?.State == DispatchState.Confirmed &&
+                editor.Queue.Drafts.Count == 0, "Direct desktop change writes and verifies without a draft");
+        }
+        var add = Menu("添加到我的一天");
+        Send(add);
+        check(book.Tasks.Single().MyDay == today && raw.MyDay == DateTime.Today, "My Day persisted from the row menu");
+        try { editor.QuickTarget(add); throw new Exception("Stale item accepted"); }
+        catch (ChangeRejected) { check(server.Saves == 2, "Stale menu must not write"); }
+        Send(Menu("从我的一天中移除"));
+        check(raw.MyDay == null && book.Tasks.Single().MyDay == null, "Clear My Day from the row menu");
+        EditorRequest Live()
+        {
+            var task = book.Tasks.Single();
+            return new(Id: task.Id, Revision: task.Revision);
+        }
+        Send(Live() with { Command = ItemCommand.Due, Due = today });
+        Send(Live() with { Command = ItemCommand.Priority, Priority = TaskPriority.High });
+        Send(Live() with { Completed = true });
+        check(raw.Complete && raw.Importance == 2 && book.Tasks.Single() is { Completed: true } current &&
+            current.DueDate == today && current.MyDay == null && current.IsForDay(today),
+            "Quick commands preserve independent date, day, priority and completion");
+        Send(Live() with { Completed = false });
+        check(!book.Tasks.Single().Completed && server.Saves == 7, "Reopen without launching an editor");
     }
 
     private static void CheckReminder(string path, Action<bool, string> check)
@@ -305,7 +379,7 @@ internal static class AccountWorkspaceChecks
             var form = new AgendaWindow(editor, owner.Backup);
             form.Open(new(task.Id));
             check(task.UnresolvedReminder == unresolved && form.Fields.IsEnabled != unresolved && form.Save.IsEnabled != unresolved &&
-                form.Priority.SelectedIndex == 2 && form.MyDay.Text.Contains("我的一天") && alert.BodyReads == 0 &&
+                form.Priority.SelectedIndex == 2 && form.MyDay.IsChecked == true && alert.BodyReads == 0 &&
                 form.Due.SelectedDate == alert.DueDate && form.TaskReminder.Text.Contains(unresolved ? "核对" : "08:45") &&
                 server.Saves == 1, "Only an unreadable reminder blocks editing. No background notes read");
             form.Close();

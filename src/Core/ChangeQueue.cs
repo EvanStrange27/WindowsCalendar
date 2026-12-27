@@ -6,12 +6,19 @@ public sealed class ChangeRejected(string code) : Exception(code)
 }
 
 // All-day boundaries represent local dates. A timed span carries the original named zone.
-public sealed record EventSpan(DateTimeOffset Start, DateTimeOffset End, string Zone, bool AllDay = false);
+public sealed record EventSpan(DateTimeOffset Start, DateTimeOffset End, string Zone, bool AllDay = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsPoint => !AllDay && Start == End;
+
+    public static bool Intersects(DateTimeOffset start, DateTimeOffset end, DateTimeOffset from, DateTimeOffset until) =>
+        start < until && (start == end ? start >= from : end > from);
+}
 
 public sealed record ItemData(string SourceId, string Title, string? Notes = null,
     DateOnly? DueDate = null, bool Completed = false, DateTimeOffset? RemindAt = null,
     EventSpan? When = null, string? Location = null, int? ReminderMinutes = null, bool UnresolvedReminder = false,
-    TaskPriority? Priority = null)
+    TaskPriority? Priority = null, DateOnly? MyDay = null)
 {
     // Outlook stores a date and a separate, zone-less local clock. Validate before preview
     // and again at delivery, including after a local time zone change.
@@ -40,7 +47,7 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
             if (Location != null || ReminderMinutes != null) throw new ChangeRejected("INVALID_INPUT");
             return;
         }
-        if (Completed || DueDate.HasValue || RemindAt.HasValue || When.End <= When.Start ||
+        if (MyDay.HasValue || Completed || DueDate.HasValue || RemindAt.HasValue || When.End < When.Start ||
             !TimeZoneInfo.TryFindSystemTimeZoneById(When.Zone, out var zone))
             throw new ChangeRejected("INVALID_INPUT");
         if (When.AllDay)
@@ -56,7 +63,7 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
 public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
     bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false, string? MoveTo = null);
 public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
-public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null);
+public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null, DateTime? CreatedAt = null);
 public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly, Failed }
 public enum Delivery { Verified, NotSent, Uncertain, Conflict }
 public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
@@ -251,7 +258,8 @@ public sealed partial class ChangeQueue
                 throw new ChangeRejected("TARGET_REQUIRED");
             data = data with { SourceId = destination };
         }
-        var item = new LocalItem(data, change.Delete, before?.Value.Link);
+        var item = new LocalItem(data, change.Delete, before?.Value.Link,
+            before?.Value.CreatedAt ?? (localOnly && before == null && data.When == null ? now.LocalDateTime : null));
         var op = new Operation(Guid.NewGuid(), change, localOnly ? DispatchState.LocalOnly : DispatchState.Queued,
             change.Delete ? now.AddSeconds(10) : now);
         List<StoreEdit> edits = [
