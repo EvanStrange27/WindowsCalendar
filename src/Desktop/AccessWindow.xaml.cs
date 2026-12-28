@@ -139,6 +139,7 @@ internal partial class AccessWindow : Window
         Attachments.IsChecked = scope.Attachments;
         DesktopAccess.IsChecked = scope.App.Desktop;
         SubscriptionAccess.IsChecked = scope.App.Subscriptions;
+        RecoveryAccess.IsChecked = scope.App.Recovery;
         SubscriptionWrites.IsChecked = scope.App.ManageSubscriptions;
         LocalAutomatic.IsChecked = scope.App.Automatic;
         Revoke.IsEnabled = permissions.CanRevoke;
@@ -180,6 +181,8 @@ internal partial class AccessWindow : Window
         updating = true;
         try
         {
+            RecoveryAccess.IsEnabled = DesktopAccess.IsChecked == true;
+            if (!RecoveryAccess.IsEnabled) RecoveryAccess.IsChecked = false;
             SubscriptionWrites.IsEnabled = SubscriptionAccess.IsChecked == true;
             if (!SubscriptionWrites.IsEnabled) SubscriptionWrites.IsChecked = false;
             LocalAutomatic.IsEnabled = DesktopAccess.IsChecked == true || SubscriptionWrites.IsChecked == true;
@@ -212,7 +215,7 @@ internal partial class AccessWindow : Window
                 Selected(WriteChoices), AutoApprove.IsChecked == true, Selected(DeleteChoices), AutoApproveDeletes.IsChecked == true, preserve,
                 Attachments.IsChecked == true, ReminderDetails.IsChecked == true, CalendarLinks.IsChecked == true,
                 new AppAccess(DesktopAccess.IsChecked == true, LocalAutomatic.IsChecked == true,
-                    SubscriptionAccess.IsChecked == true, SubscriptionWrites.IsChecked == true));
+                    SubscriptionAccess.IsChecked == true, SubscriptionWrites.IsChecked == true, RecoveryAccess.IsChecked == true));
             Reload();
             Changed?.Invoke();
         }

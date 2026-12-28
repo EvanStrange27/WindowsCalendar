@@ -1,5 +1,8 @@
 {
   "validInputs": {
+    "recovery_discard": {"sourceId":"list_demo","id":"d_demo","ifVersion":"v1"},
+    "recovery_open": {"sourceId":"list_demo","id":"d_demo","ifVersion":"v1"},
+    "recovery_list": {"sourceId":"list_demo"},
     "source_configure": {"sourceId":"list_demo","ifVersion":"v1","patch":{"visible":true,"autoRefresh":true}},
     "source_preferences": {"sourceId":"list_demo"},
     "task_reorder": {"sourceId":"tasks_demo","ifVersion":"order1","ids":["second","first"]},
@@ -66,6 +69,9 @@
     "sync_refresh": {"sourceId":"notes-personal"}
   },
   "invalidInputs": [
+    ["recovery_discard",{"sourceId":"demo","id":"d_demo","ifVersion":"v1","force":true}],
+    ["recovery_open",{"sourceId":"demo","id":"d_demo"}],
+    ["recovery_list",{"sourceId":"demo","includeBody":true}],
     ["source_configure",{"sourceId":"list_demo","ifVersion":"v1","patch":{"track":true}}],
     ["source_configure",{"sourceId":"list_demo","ifVersion":"v1","patch":{}}],
     ["source_preferences",{"sourceId":"hidden","includeAll":true}],
@@ -138,6 +144,8 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"recoveryOpen","state":"interactionRequired"}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"recoveryList","sourceId":"list_demo","version":"v1","items":[{"id":"d_demo","title":"Local draft","version":"v2","state":"draft","canDiscard":true}],"nextOffset":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"sourcePreferences","sourceId":"list_demo","version":"v1","provider":"reminders","visible":true,"isDefault":false,"autoRefresh":true,"refreshScope":"account","canSetDefault":false,"canSetVisible":true}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"taskOrder","version":"order1","ids":["first","second"],"sort":"due","reverse":false,"nextOffset":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"page","items":[{"kind":"note","sourceId":"notes_demo","id":"note_demo","folderId":"folder_demo","title":"Sample","modified":null,"pinned":true,"version":"v1","preview":"Sample text"}],"nextCursor":null}},

@@ -7,7 +7,7 @@ internal sealed partial class App
 {
     private EventSheet? eventSheet;
 
-    private bool IsEventSheet(EditorRequest request) => !request.Direct &&
+    private bool IsEventSheet(EditorRequest request) => !request.Recover && !request.Direct &&
         (request.NewEvent || request.Id != null && book.Events.Any(item => item.Id == request.Id));
 
     private void ShowSheet(EditorSession? session, EditorRequest request)

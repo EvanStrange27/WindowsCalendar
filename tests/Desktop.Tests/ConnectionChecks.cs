@@ -149,6 +149,23 @@ internal static class ConnectionChecks
             "Assistant refresh completes without reopening a picker or changing the grant");
         var preferences = new CalendarVisibility(saved);
         var list = account.Access.Granted.Single(s => s.Kind == SourceKind.Outlook);
+        var draftSession = account.OutlookEditor(reader, outlook.Applied!.Value.Lists, () => true, () => { });
+        var local = new ItemChange(Guid.NewGuid(), Guid.NewGuid(), 0, new(list.Id, "Draft", "Private note"));
+        draftSession.Queue.SaveDraft(local);
+        bool editing = true, refreshed = false;
+        LocalCopy[] Copies(AccessSource selected) => account.LocalCopies(selected, (_, _) => { }, () => editing,
+            () => refreshed = true).ToArray();
+        var before = Copies(list).Single();
+        check(before.Title == "Draft" && before.State == "draft" && before.Discard != null && Copies(source).Length == 0,
+            "Draft inspection is limited to the granted source");
+        try { before.Discard!(); throw new Exception("An open editor was discarded"); }
+        catch (ChangeRejected failure) when (failure.Code == "BUSY") { }
+        editing = false;
+        draftSession.Queue.SaveDraft(local with { Data = local.Data with { Notes = "New" } });
+        var after = Copies(list).Single();
+        check(before.Revision != after.Revision && !refreshed, "Unpublished field changes invalidate draft handles");
+        after.Discard!();
+        check(Copies(list).Length == 0 && refreshed && account.CanOpenTasks, "Discard never submits to Outlook");
         SourceSettings Current(AccessSource selected) => account.Preferences(selected, sessions, preferences, () => { });
         check(Current(source).IsDefault && Current(list).IsDefault && Current(source).Refresh && Current(list).Refresh,
             "Both pickers report verified defaults and independent watchers");

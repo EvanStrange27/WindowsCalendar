@@ -62,7 +62,9 @@ public partial class TaskCard
 
 internal partial class NotesWindow
 {
-    internal async Task NavigateCloudAsync(WindowRequest view, Func<bool> live)
+    internal bool EditingDraft => draftKey != null || CloudDirty || CloudBusy;
+
+    internal async Task NavigateCloudAsync(WindowRequest view, Func<bool> live, string? draft = null)
     {
         if (closed || !live() || cloudManager is not { Active: true } manager) return;
         if (firstBrowse is { IsCompleted: false } initial) await initial;
@@ -70,6 +72,11 @@ internal partial class NotesWindow
         if (account == null || closed || !live() || CloudBusy) return;
         if (account != cloudAccount || !Bound) await BrowseCloudAsync(account, preferArchive: true);
         if (closed || !live() || !CanBrowse || account != cloudAccount) return;
+        if (draft != null)
+        {
+            if (Snapshot()?.Drafts.SingleOrDefault(d => d.Key == draft) is { } item && !EditingDraft) OpenDraft(item);
+            return;
+        }
         if (view.Id != null && !cloudRows.Any(n => n.Id == view.Id) ||
             view.FolderId != null && !cloudFolders.Any(f => f.Id == view.FolderId)) await RefreshCloudAsync();
         if (closed || !live() || !CanBrowse || account != cloudAccount) return;

@@ -18,11 +18,13 @@ internal sealed class DesktopScopeFixture : IDisposable
     private readonly PanelState state;
     private readonly SavedConnections saved;
     private readonly AccessSource work = new(Guid.NewGuid().ToString("N"), "Fixture", SourceKind.ICloud, true, DateTimeOffset.Now);
-    private readonly AccessSource tasks = new(Guid.NewGuid().ToString("N"), "Inbox", SourceKind.Outlook, true, DateTimeOffset.Now);
+    private readonly AccessSource tasks = new(Guid.NewGuid().ToString("N"), "Inbox", SourceKind.Outlook, true, DateTimeOffset.Now, CanWrite: true, SupportsDelete: true);
     private readonly AccessSource hidden = new(Guid.NewGuid().ToString("N"), "Other", SourceKind.Outlook, true, DateTimeOffset.Now);
     private readonly string[] manual = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid().ToString("N")).ToArray();
     private DesktopView view = new(true, true, true, false, new Point(8, 8), [], [], null);
     private readonly string path;
+    private string? copy = "sample";
+    private bool opened;
     internal ReadService Service { get; }
 
     internal DesktopScopeFixture(string folder)
@@ -60,6 +62,13 @@ internal sealed class DesktopScopeFixture : IDisposable
             })
         {
             Feeds = subscriptions, OrderStore = saved, TaskSnapshot = () => book.Tasks,
+            Recovery = source => source.Id == tasks.Id && copy != null ? [
+                new LocalCopy("d_demo", "Sample", "draft", copy, live => opened = live(),
+                    () =>
+                    {
+                        copy = null;
+                    })
+            ] : [],
             Preferences = source => new(state.CalendarDisplay.Visible(source.Id), watch, useByDefault, true,
                 useByDefault ? source.Id : null, (visible, refresh, standard) =>
                 {
@@ -115,6 +124,17 @@ internal sealed class DesktopScopeFixture : IDisposable
                 break;
             case "desktop-order":
                 permissions.Apply([tasks], false, false, [], app: new(true, true));
+                break;
+            case "desktop-recovery":
+                permissions.Apply([tasks], false, false, [tasks.Id], deletable: [tasks.Id],
+                    app: new(true, true, Recovery: true));
+                break;
+            case "desktop-updated":
+                if (!opened) throw new Exception("Did not open the local copy");
+                copy = "different";
+                break;
+            case "desktop-check-discard":
+                if (copy != null) throw new Exception("Did not discard the local copy");
                 break;
             case "desktop-verify":
                 if (!saved.LoadOrder().SequenceEqual(manual.Reverse()))

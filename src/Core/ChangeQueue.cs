@@ -125,6 +125,7 @@ public sealed partial class ChangeQueue
     private readonly Dictionary<Guid, Stored<ItemChange>> drafts;
     private readonly Dictionary<Guid, Stored<Operation>> requests;
     public IReadOnlyCollection<Stored<LocalItem>> Items => entries.Values;
+    public long? DraftRevision(Guid id) => drafts.GetValueOrDefault(id)?.Revision;
     public IReadOnlyList<ItemChange> Drafts => drafts.Values.Select(r => r.Value).ToArray();
     public Operation? Find(Guid requestId) => requests.GetValueOrDefault(requestId)?.Value;
     public Stored<LocalItem>? Item(Guid id) => entries.GetValueOrDefault(id);

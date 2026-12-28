@@ -144,6 +144,11 @@ internal static partial class ReminderChecks
         check(view.CloudTitle.Text == favorite.Title && view.CloudBody.Text.ReplaceLineEndings("\n") == favorite.Body &&
             !disk.Load(owner).Rows.Single(n => n.Id == favorite.Id).Trash && offered == 1,
             "Neither the late create nor the update replaces the user's current selection");
+        var savedDraft = new NotesArchive.Draft(Key(), favorite, null, "本机草稿", rich.Text, true, DateTimeOffset.Now, rich);
+        disk.SaveDraft(owner, savedDraft);
+        wait(view.NavigateCloudAsync(new("notes", SourceId: NotesAutomation.SourceId(original)), () => true, savedDraft.Key));
+        check(view.CloudTitle.Text == savedDraft.Title && view.EditingDraft && !view.CanSubmit &&
+            view.CloudBody.Capture().Same(rich) && disk.Load(owner).Outbox.Length == 0, "Inspecting a formatted draft never resends it");
         view.Close();
         sync.Suspend();
         manager.Notes = null;

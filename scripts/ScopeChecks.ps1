@@ -751,6 +751,22 @@ function Test-DesktopScope {
     Set-FixtureScope desktop-verify 18
     $null = Test-ReadCall task_reorder $swap 5 CONFLICT
     if ((Test-ReadCall task_list @{sort='manual'}).items[0].title -ne 'Echo') { throw 'Order not applied' }
+    $null = Test-ReadCall recovery_list @{sourceId=$source} 3 FORBIDDEN
+    Set-FixtureScope desktop-recovery 26
+    $null = Test-ReadCall recovery_list @{sourceId='other'} 3 FORBIDDEN
+    $drafts = Test-ReadCall recovery_list @{sourceId=$source}
+    if ($drafts.items.Count -ne 1 -or !$drafts.items[0].canDiscard) { throw 'Draft permission' }
+    $draft = @{sourceId=$source;id=$drafts.items[0].id;ifVersion=$drafts.items[0].version}
+    if ((Test-ReadCall recovery_open $draft).state -ne 'interactionRequired') { throw 'Local draft inspection' }
+    $oldCopy = Test-ReadCall recovery_discard $draft
+    Set-FixtureScope desktop-updated 26
+    $null = Test-ReadCall change_apply @{previewId=$oldCopy.previewId;requestId=[guid]::NewGuid().ToString()} 5 CONFLICT
+    $null = Test-ReadCall recovery_list @{sourceId=$source;offset=1;ifVersion=$drafts.version} 5 CONFLICT
+    $null = Test-ReadCall recovery_open $draft 5 CONFLICT
+    $draft.ifVersion = (Test-ReadCall recovery_list @{sourceId=$source}).items[0].version
+    $null = Submit-LocalPreview (Test-ReadCall recovery_discard $draft) localSaved desktop-confirm 26
+    Set-FixtureScope desktop-check-discard 26
+    if ((Test-ReadCall recovery_list @{sourceId=$source}).items.Count) { throw 'Discarded draft is still present' }
     Set-FixtureScope desktop-off 1
     $null = Test-ReadCall app_settings @{} 3 FORBIDDEN
     'Passed isolated local settings, fonts, window requests, display filters, consent, receipts and revocation'

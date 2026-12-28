@@ -26,7 +26,7 @@ internal sealed partial class NotesAutomation(ReminderManager manager)
     private static string? Text(JsonElement args, string key) =>
         args.TryGetProperty(key, out var value) ? value.GetString() : null;
 
-    private static string Label(string name, int limit = 256)
+    internal static string Label(string name, int limit = 256)
     {
         if (string.IsNullOrWhiteSpace(name)) return "无标题";
         if (name.Length <= limit) return name;

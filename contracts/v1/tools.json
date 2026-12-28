@@ -1,6 +1,24 @@
 {
   "tools": [
     {
+      "name": "recovery_discard",
+      "description": "申请丢弃一份明确可移除的本机草稿或已核对副本，保留云端原件。须有删除授权、版本校验和本人批准。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180}},"additionalProperties":false,"required":["sourceId","id","ifVersion"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "recovery_open",
+      "description": "在本机打开指定版本的草稿或冲突副本，由本人检查。不会重发结果不确定的操作。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180}},"additionalProperties":false,"required":["sourceId","id","ifVersion"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "recovery_list",
+      "description": "分段列出授权来源尚未解决的本机草稿和待核对副本。须另获本机副本权限，不返回正文、凭据或附件。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"offset":{"type":"integer","minimum":0,"maximum":100000},"limit":{"type":"integer","minimum":1,"maximum":100},"ifVersion":{"type":"string","minLength":1,"maxLength":180}},"additionalProperties":false,"required":["sourceId"]},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
       "name": "source_configure",
       "description": "申请修改已授权来源偏好，始终由本人确认。iCloud 日历和 Outlook 支持默认目标及本次会话自动刷新，提醒事项支持清单显示与账户自动刷新。不会开通授权或连接新来源。",
       "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"patch":{"type":"object","properties":{"visible":{"type":"boolean"},"autoRefresh":{"type":"boolean"},"isDefault":{"type":"boolean"}},"additionalProperties":false,"minProperties":1}},"additionalProperties":false,"required":["sourceId","ifVersion","patch"]},

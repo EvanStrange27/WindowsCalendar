@@ -4,7 +4,7 @@ namespace WindowsCalendar.Core;
 
 // Independent of account consent. Existing grants never acquire local privileges on upgrade.
 public sealed record AppAccess(bool Desktop = false, bool Automatic = false,
-    bool Subscriptions = false, bool ManageSubscriptions = false)
+    bool Subscriptions = false, bool ManageSubscriptions = false, bool Recovery = false)
 {
     public bool Enabled => Desktop || Subscriptions;
     public bool Writable => Desktop || Subscriptions && ManageSubscriptions;
@@ -16,6 +16,7 @@ public sealed record AppAccess(bool Desktop = false, bool Automatic = false,
     };
     public bool Supports(string name) => name switch
     {
+        "recovery_list" or "recovery_open" or "recovery_discard" => Desktop && Recovery,
         "subscription_catalog" or "subscription_list" or "subscription_events" or "subscription_refresh" => Subscriptions,
         _ => Area(name) is { } area && Allows(area)
     };
@@ -24,6 +25,7 @@ public sealed record AppAccess(bool Desktop = false, bool Automatic = false,
         "subscription_catalog" or "subscription_list" or "subscription_events" or "subscription_add" or
             "subscription_update" or "subscription_remove" or "subscription_enable_all" or "subscription_refresh" => "subscriptions",
         "app_settings" or "app_fonts" or "app_open" or "app_configure" or "app_command" or
+            "recovery_list" or "recovery_open" or "recovery_discard" or
             "source_preferences" or "source_configure" or
             "task_order" or "task_reorder" or "calendar_display" or "app_activity" or "change_cancel" => "desktop",
         _ => null

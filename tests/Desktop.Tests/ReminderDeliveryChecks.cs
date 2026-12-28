@@ -138,7 +138,13 @@ internal static partial class ReminderChecks
         actions.AddRecovery(menu);
         check(menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "核对本机副本")).Items.Count == 1,
             "Only items requiring manual review appear in the recovery menu");
-        queue.Dismiss(queue.Reviews.Single());
+        var copySource = manager.AccessSources().Single(s => s.Id == source.Id);
+        var copy = actions.LocalCopies(copySource, (_, _) => { }, workspace.Access).Single();
+        check(copy.Title == "待核对" && copy.Discard != null &&
+            !actions.LocalCopies(copySource with { AccountId = "other" }, (_, _) => { }, workspace.Access).Any(),
+            "Only the matching account and source can list this local copy");
+        copy.Discard!();
+        check(!queue.Reviews.Any() && versions.Count == 10, "Discard never resubmits an uncertain create");
         var list = queue.Stage(ReminderChange.CreateList(saved.Account, "临时列表"), default);
         check(book.TaskLists.ContainsKey(list.ChangedId!) && !manager.AccessSources().Any(s => s.Id == list.ChangedId),
             "A local list is visible on the desktop without granting automation access");

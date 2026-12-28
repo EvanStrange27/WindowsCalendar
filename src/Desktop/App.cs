@@ -163,6 +163,7 @@ internal sealed partial class App : Application
         if (accounts != null)
             service.App = new DesktopAutomation(state, DesktopSnapshot, ScheduleWindow, ApplyPreferences, RunDesktopAsync)
             {
+                Recovery = Copies,
                 SelectingReminders = () => reminderAccounts?.IsVisible == true,
                 Preferences = source => accounts.Preferences(source, connections, state.CalendarDisplay, () =>
                 {
