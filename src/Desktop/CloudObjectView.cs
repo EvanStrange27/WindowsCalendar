@@ -42,18 +42,23 @@ internal sealed class CloudObjectView : Border
         MouseLeave += (_, _) => { if (!IsKeyboardFocusWithin) more.Visibility = Visibility.Hidden; };
         IsKeyboardFocusWithinChanged += (_, _) =>
             more.Visibility = IsKeyboardFocusWithin || IsMouseOver ? Visibility.Visible : Visibility.Hidden;
-        if (item.Cells != null)
-        {
-            scroll = new ScrollViewer
-            {
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
-            };
-            layout.Children.Add(scroll);
-            AutomationProperties.SetName(this, "表格");
-            DrawTable();
-        }
+        if (item.Cells != null) ShowTable();
         else DrawAttachment();
         ReadOnly(editor.IsReadOnly);
+    }
+
+    private void ShowTable()
+    {
+        MaxWidth = double.PositiveInfinity;
+        more.ToolTip = "表格选项";
+        AutomationProperties.SetName(more, "表格选项");
+        scroll = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
+        layout.Children.Add(scroll);
+        AutomationProperties.SetName(this, "表格");
+        DrawTable();
     }
 
     internal void Fit(double width)
@@ -86,6 +91,11 @@ internal sealed class CloudObjectView : Border
                 cell.IsReadOnly = readOnly || Item.ReadOnly;
                 StyleCell(cell);
             }
+        }
+        else if (Item.Cells != null)
+        {
+            layout.Children.RemoveAt(1);
+            ShowTable();
         }
         else if (wasLocal && layout.Children.Count > 1)
         {

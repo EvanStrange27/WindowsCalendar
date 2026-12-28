@@ -105,6 +105,8 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 `note_document` 返回笔记的 `paper.lines` 和 `paper.objects`。`kind` 为 0、1、2、3、4 时分别表示标题、一级标题、二级标题、正文、等宽。100、101、102、103 表示圆点、短划线、编号、清单。`runs` 保留每段的文字与字符样式。每个对象有一个独立的 U+FFFC 标记。大文档返回 `json` 字符串片段，按 `nextOffset` 和同一 `ifVersion` 续读，将所有片段拼接后解析一次。对象的名字和下载需要附件权限。`file_download` 使用 `kind=note`，`fileId` 取文件清单中的 `id` 或对象的 `key`，最近删除还要传 `trash=true`。
 
+手机创建的可识别表格也以 `kind=table` 返回。按行读取 `cells`，有字符样式时查看 `cellStyles`。表格标为 `readOnly=true` 时保留该表，可继续编辑可写的正文。调整大小时从末尾增减行列，缩小会移除范围外的单元格。提交后按新版本调用 `note_document` 核对行列数和内容。
+
 新建可传入 `body` 作为起点。编辑可传 `patch.body` 替换完整文字，不能隐式删除对象。需要精确控制位置时，使用新建的 `edits` 或修改的 `patch.edits`。编辑按数组顺序执行，行、列、段落和对象均从 0 计数，`offset` 和 `length` 以 UTF-16 代码单元计，不能切开代理对。长数组可用 `file_upload` 上传 UTF-8 JSON，传 `editsUploadId` 代替内联数组。
 
 | 操作 | 字段与行为 |

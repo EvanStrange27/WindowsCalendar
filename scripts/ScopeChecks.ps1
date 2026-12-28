@@ -147,8 +147,12 @@ function Test-CloudScope {
     if (!$file.downloadable -or $file.name -ne '资料.txt' -or $file.PSObject.Properties['version'] -or
         $body.paper.objects[0].cells[1][1] -ne '二') {throw 'Invalid document projection'}
     $null = Test-ReadCall 'note_update' ($read + @{ifVersion=$rich.version;patch=@{body='Flatten'}}) 2 INVALID_INPUT
-    $edits = @(@{op='cell';object=0;row=1;column=1;text='湖'},@{op='check';line=0;done=$true})
+    $edits = @(@{op='resize';object=0;rows=5;columns=3},@{op='cell';object=0;row=4;column=2;text='新行'},
+        @{op='cell';object=0;row=1;column=1;text='湖'},@{op='check';line=0;done=$true})
     $changed = Test-CloudApproval note_update ($read + @{ifVersion=$rich.version;patch=@{edits=$edits}})
+    $grid = (Test-ReadCall 'note_document' ($read + @{ifVersion=$changed.version})).paper.objects[0]
+    if ($grid.kind -ne 'table' -or $grid.readOnly -or $grid.cells.Count -ne 5 -or $grid.cells[0].Count -ne 3 -or
+        $grid.cells[0][0] -ne '甲' -or $grid.cells[4][2] -ne '新行') {throw 'Table resize or cell readback failed'}
     $target = Test-CloudApproval note_folder_create @{sourceId=$source;name='资料夹'}
     $moved = Test-CloudApproval note_move ($read + @{ifVersion=$changed.version;folderId=$target.id})
     $fresh = Test-ReadCall 'note_get' ($read + @{includeAttachments=$true})
@@ -163,7 +167,7 @@ function Test-CloudScope {
     $restored = Test-CloudApproval note_restore ($read + @{ifVersion=$bin.version;folderId=$folder.id})
     $after = (Test-ReadCall 'note_document' ($read + @{ifVersion=$restored.version})).paper
     if (!$after.lines[0].done -or $after.lines[0].runs[0].marks -ne 3 -or $after.lines[0].runs[0].link -ne 'https://example.org/doc' -or
-        $after.objects[0].cells[1][1] -ne '湖' -or $after.objects[1].key -ne $file.key -or
+        $after.objects[0].cells[1][1] -ne '湖' -or $after.objects[0].cells[4][2] -ne '新行' -or $after.objects[1].key -ne $file.key -or
         $after.objects[1].PSObject.Properties['name']) { throw 'Styles, cells or files lost in transit' }
     $multi = ConvertTo-WcalJson @(@{op='insert';line=3;text=('长段' * 5000)})
     $large = [Text.Encoding]::UTF8.GetBytes($multi)

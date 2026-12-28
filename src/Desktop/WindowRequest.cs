@@ -74,7 +74,8 @@ internal partial class NotesWindow
         if (closed || !live() || !CanBrowse || account != cloudAccount) return;
         if (draft != null)
         {
-            if (Snapshot()?.Drafts.SingleOrDefault(d => d.Key == draft) is { } item && !EditingDraft) OpenDraft(item);
+            if (Snapshot()?.Drafts.SingleOrDefault(d => d.Key == draft) is { } item && !EditingDraft)
+                await OpenDraftAsync(item);
             return;
         }
         if (view.Id != null && !cloudRows.Any(n => n.Id == view.Id) ||

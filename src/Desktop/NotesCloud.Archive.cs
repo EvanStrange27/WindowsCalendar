@@ -8,8 +8,8 @@ internal partial class NotesWindow
 {
     private readonly NotesArchive? archive;
     private string? draftKey;
-    // Old archives may have stored a phone note as movable but read-only.
-    // Recheck that capability once per version without reopening it on every click.
+    // Old archives may have a read-only note or a placeholder for a phone table.
+    // Recheck once per version without reopening it on every click.
     private readonly HashSet<(string Owner, string Id, string? Revision)> inspected = [];
     private bool hasCatalog, archiveFailed;
     private bool Bound => cloudId != null && cloudAccount?.Saved?.Account == cloudId &&
@@ -74,7 +74,7 @@ internal partial class NotesWindow
         }
     }
 
-    internal void OpenDraft(NotesArchive.Draft draft)
+    internal async Task OpenDraftAsync(NotesArchive.Draft draft)
     {
         if (CloudBusy || !ReleaseCloudInput() || Snapshot()?.Drafts.Contains(draft) != true) return;
         CancelCloudRefresh();
@@ -92,6 +92,38 @@ internal partial class NotesWindow
         CloudStatus.Text = cloudUncertain ? CloudError("uncertain") : cloudConflict ? CloudError("conflict") :
             "本机草稿 · 继续编辑即可同步";
         CloudControls();
+
+        if (cloudUncertain || cloudConflict || draft.Original is not { } original ||
+            draft.Paper is not { } paper || !paper.Objects.Any(o => o.TablePreview) ||
+            Snapshot() is not { } snapshot || snapshot.Outbox.Any(c => c.Id == original.Id)) return;
+        // Resolve only the placeholder. The draft may already have different
+        // paragraphs, a resized second table or new, still-local attachments.
+        var known = snapshot.Opened.FirstOrDefault(n => NotesArchive.SameVersion(original, n));
+        if (known?.Paper == null || known.Paper.Objects.Any(o => o.TablePreview))
+        {
+            if (CloudConnected && cloudHandle == null)
+            {
+                await SyncSelectionAsync(null);
+                if (!openingDraft || draftKey != draft.Key || cloudConflict || cloudUncertain) return;
+            }
+            var result = await OpenCloudAsync(original.Id);
+            if (!openingDraft || draftKey != draft.Key || result?.Selected is not { } selected) return;
+            CloudStatus.Text = "本机草稿 · 继续编辑即可同步";
+            if (!NotesArchive.SameVersion(original, selected))
+            {
+                cloudConflict = true;
+                CloudStatus.Text = CloudError("conflict");
+                CloudControls();
+                return;
+            }
+            RememberCloudNote(selected);
+            known = selected;
+        }
+        if (known.Paper is { } verified)
+        {
+            cloudNote = original with { Paper = original.Paper?.ResolveTables(verified) };
+            CloudBody.Rebase(paper, paper.ResolveTables(verified));
+        }
     }
 
     private void ShowArchive(ReminderAccount account, string identity)

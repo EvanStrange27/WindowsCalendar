@@ -238,7 +238,7 @@ internal partial class NotesWindow
                 {
                     if (account.Saved?.Account != identity) return;
                     if (cloudId != identity) await BrowseCloudAsync(account, preferArchive: true);
-                    if (cloudId == identity) OpenDraft(d);
+                    if (cloudId == identity) await OpenDraftAsync(d);
                 };
                 var menu = new AppMenu();
                 menu.Add("丢弃草稿", "\uE74D", () =>

@@ -131,7 +131,8 @@ internal partial class NotesWindow
         if (local?.Opened.FirstOrDefault(n => n.Id == id && (staged || NotesArchive.SameVersion(n, item))) is { } cached)
         {
             PresentCloudNote(cached);
-            if (staged || !CloudConnected || cached.Editable && cached.Paper != null ||
+            bool complete = cached.Editable && cached.Paper is { } paper && !paper.Objects.Any(o => o.TablePreview);
+            if (staged || !CloudConnected || complete ||
                 cloudId != null && inspected.Contains((cloudId, id, cached.Revision))) return;
         }
         if (CloudConnected && cloudHandle == null && archive != null)

@@ -23,6 +23,12 @@ public sealed record CloudPiece(string Key, string Kind, string? Name = null, st
 {
     public override string ToString() => nameof(CloudPiece);
 
+    // This literal identifies the placeholder persisted by earlier releases.
+    [JsonIgnore] public bool TablePreview => Kind == "preview" && Name == "表格（仅预览）" && Version != null;
+
+    internal bool ResolvedBy(CloudPiece other) => TablePreview && other.Kind == "table" &&
+        other.Key == Key && other.Version == Version && other.Cells != null;
+
     internal bool Valid(bool writing)
     {
         if (!NotesQuery.Key(Key) || Version != null && !NotesQuery.Key(Version) ||
@@ -56,6 +62,11 @@ public sealed record CloudPaper(CloudLine[] Lines, CloudPiece[] Objects)
         new CloudLine(s.Length == 0 ? [] : [new CloudRun(s)])).ToArray(), []);
 
     public CloudPaper WithoutPreviews() => this with { Objects = Objects.Select(o => o with { Preview = null, CellStyles = null }).ToArray() };
+
+    public CloudPaper ResolveTables(CloudPaper verified) => this with
+    {
+        Objects = Objects.Select(o => o.TablePreview ? verified.Objects.FirstOrDefault(o.ResolvedBy) ?? o : o).ToArray()
+    };
 
     // Relocation replies deliberately skip image transfers. Only carry over
     // the cache for the same verified attachment and exact child version.
@@ -116,9 +127,12 @@ public sealed record CloudPaper(CloudLine[] Lines, CloudPiece[] Objects)
         {
             Runs = l.Runs.Select(r => r.Piece != null && map.TryGetValue(r.Piece, out var actual)
                 ? r with { Piece = actual.Key } : r).ToArray()
-        }).ToArray(), Objects.Select(o => map.TryGetValue(o.Key, out var actual)
-            ? actual with { Cells = o.Cells, Preview = actual.Preview ?? o.Preview ?? (o.Kind == "image" ? o.Data : null) }
-            : o).ToArray());
+        }).ToArray(), Objects.Select(o =>
+        {
+            if (!map.TryGetValue(o.Key, out var actual)) return o;
+            if (o.ResolvedBy(actual)) return actual;
+            return actual with { Cells = o.Cells, Preview = actual.Preview ?? o.Preview ?? (o.Kind == "image" ? o.Data : null) };
+        }).ToArray());
     }
 
     public bool Same(CloudPaper? other, bool receipt = false)
@@ -135,6 +149,7 @@ public sealed record CloudPaper(CloudLine[] Lines, CloudPiece[] Objects)
         {
             var a = Objects[i];
             var b = other.Objects[i];
+            if (receipt && a.ResolvedBy(b)) continue;
             if (a.Kind != b.Kind || (!receipt || a.Version != null) && a.Key != b.Key ||
                 a.Kind != "table" && (a.Name != b.Name || a.Version != null && a.Version != b.Version) ||
                 receipt && a.Data != null && a.Data.LongLength != b.Size ||

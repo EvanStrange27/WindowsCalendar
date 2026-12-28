@@ -25,6 +25,18 @@ internal static partial class ReminderChecks
         ], [original, attachment]);
 
         var editor = new CloudEditor();
+        var placeholder = new CloudPiece(original.Key, "preview", "表格（仅预览）", original.Version);
+        var legacy = sample with { Objects = [placeholder, attachment] };
+        var otherVersion = sample with { Objects = [original with { Version = Key() }, attachment] };
+        var otherKey = sample with { Objects = [original with { Key = Key() }, attachment] };
+        check(legacy.Same(sample, receipt: true) && !legacy.Same(sample) && !legacy.Same(otherVersion, receipt: true) &&
+            !legacy.Same(otherKey, receipt: true) && legacy.ResolveTables(otherVersion).Same(legacy),
+            "Only the same version of the same table can satisfy a previous placeholder receipt");
+        editor.Load(legacy.Text, legacy);
+        editor.AppendText("继续输入");
+        editor.Rebase(legacy, sample);
+        check(editor.Blocks().First().Cells.Count() == 4 && editor.Capture().Text.EndsWith("继续输入") &&
+            editor.Capture().Objects[0].Cells![0][0] == "标题", "A late upgrade of a placeholder keeps active typing and draws the table");
         editor.Load(sample.Text, sample);
         check(sample.Same(editor.Capture()) && sample.Valid(sample.Text, false) && !editor.CanUndo,
             "Round trip phone marks, quote, font, color, link, checklist, table, attachment and final break");

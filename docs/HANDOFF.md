@@ -1,8 +1,12 @@
 # 开发交接
 
-_2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](../README.md)_
+_2026-12-28 · 方案 2.0 · 分支 `codex/p646-phone-note-tables` · [仓库首页](../README.md)_
 
 ## ▶️ 当前进度
+
+**P6.46 · 手机表格显示、旧表增删行列和草稿兼容** 从 `84cf503` 开始。修复了两条独立路径。手机表格数据容器上已识别的空字段按原样保留。旧版在空表或文字很少时可能少算行列标记所需的字符编号，后续扩表被拒绝。现在核对原单元格及标记历史，增删行列和文字共用文档编辑标识。联网打开旧缓存或手动草稿时，按原件和子版本补全表格，保留继续输入的内容。桌面、CLI、MCP 共用处理逻辑，公开参数未变。
+
+已执行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`、`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false`、`dotnet <隔离目录中的 Desktop.Tests.dll>`，分别通过 55 和 1,464 项。单篇只读模拟见验收。已补充启动时目录尚未就绪的处理，运行 `node scripts/Build-Docs.cjs`。下一步从干净提交一次打包验证，检查双端扩表及安装后的旧草稿，保持原件不变。
 
 **P6.45 · [v0.1.5 正式版](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5) 已发布并原位安装** 标签 `189dd53`。接续 `ce8f4f1`，在原草稿解压目录完成此前未执行的 `Test-Automation.ps1 -ExerciseScope` 和 `Test-PreviewLauncher`。两端的授权范围、删除、订阅、日程、待办、提醒事项、备忘录与托盘全部通过。GitHub 已将同一草稿公开为 Latest，五件资产与候选摘要一致。仅补充测试和文档，标签、程序和包均未修改。
 

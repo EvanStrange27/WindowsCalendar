@@ -133,11 +133,11 @@ def _same(row, page, lines, links, items, versions):
             need(new["cells"] == old["cells"], "uncertain")
         elif old.get("data"):
             need(new["name"] == old["name"] and new["size"] == len(base64.b64decode(old["data"])), "uncertain")
-        elif old.get("version"):
-            need(new["version"] == old["version"], "uncertain")
         child = page.children.get(new["key"])
         if child and child[0].recordName in versions:
             need(child[0].recordChangeTag == versions[child[0].recordName], "uncertain")
+        elif old.get("version"):
+            need(new["version"] == old["version"], "uncertain")
 
 
 def execute(service, session, handles, query, summary, once):
@@ -186,7 +186,9 @@ def execute(service, session, handles, query, summary, once):
             fields["CreationDate"] = now
         lines, items = document.normalize(query["paper"], body)
         actor = document.local_actor(query.get("replica"), name)
-        links, children, uploads = objects.prepare(page, [] if creating else row["paper"]["objects"], name, items, now, actor)
+        originals = [] if creating else row["paper"]["objects"]
+        items = objects.resolve_previews(items, originals)
+        links, children, uploads = objects.prepare(page, originals, name, items, now, actor)
         encoded = document.encode(page, title, lines, links, creating, actor)
         snippet = " ".join(body.replace(document.OBJECT, " ").split())[:200] or (items[0]["kind"] if items else "")
         fields.update(TitleEncrypted=b64(title), SnippetEncrypted=b64(snippet), TextDataEncrypted=b64(encoded),

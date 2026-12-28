@@ -582,6 +582,130 @@ class TestNotes(unittest.TestCase):
         with self.assertRaises(ValueError):
             objects.table_edit(raw, [["修改", "📚"]])
 
+    def test_phone_table_empty_extension_survives_edits_and_resize(self):
+        t = objects.tables
+        rows = [["咖啡", ""], ["", "📚"]]
+        proto = t._load_table(base64.b64decode(objects._new_table(rows)))
+        data = proto.mergable_data_object.mergeable_data_object_data
+        data.MergeFromString(b"\x12\x00")
+        title = t._TableGraph(data).grid()[0][0].attribute_run[0]
+        title.timestamp = 123
+        title.paragraph_style.style_type = 1
+        title.link = "https://example.org/menu"
+        raw = gzip.compress(proto.SerializeToString())
+        view = objects.table_view(raw)
+        self.assertEqual(view["cells"], rows)
+        self.assertEqual(view["cellStyles"][0][0][0]["marks"], 1)
+        self.assertFalse(view.get("readOnly"))
+        actor = uuid4().bytes
+        for values in ([["咖啡", "1", ""], ["", "📚", ""], ["", "", "🍋"]], [["咖啡", "2"]]):
+            raw = base64.b64decode(objects.table_edit(raw, values, actor))
+            self.assertTrue(raw.startswith(nd.GZIP))
+            self.assertEqual(objects.table_view(raw)["cells"], values)
+            saved = objects._load_table(raw)
+            saved_data = saved.mergable_data_object.mergeable_data_object_data
+            self.assertEqual(t._TableGraph(saved_data).grid()[0][0].attribute_run[0], title)
+            clean = nd.pb.MergableDataProto()
+            clean.CopyFrom(saved)
+            clean.DiscardUnknownFields()
+            self.assertNotEqual(saved, clean)
+            clean.mergable_data_object.mergeable_data_object_data.MergeFromString(b"\x12\x00")
+            self.assertEqual(saved, clean)
+
+    def test_phone_compatibility_does_not_admit_unknown_data_or_malformed_graphs(self):
+        t = objects.tables
+        for problem in ("nonempty", "nested", "version", "axis", "trailing", "duplicate"):
+            with self.subTest(problem=problem):
+                proto = t._load_table(base64.b64decode(objects._new_table([["样本"]])))
+                data = proto.mergable_data_object.mergeable_data_object_data
+                data.MergeFromString(b"\x12\x01x" if problem == "nonempty" else b"\x12\x00")
+                if problem == "nested":
+                    t._TableGraph(data).grid()[0][0].MergeFromString(b"\x7a\x00")
+                if problem == "version":
+                    proto.mergable_data_object.version = 1
+                if problem == "axis":
+                    graph = t._TableGraph(data)
+                    index = graph.root_references()["crRows"]
+                    graph.entry(index, "ordered_set").ordered_set.ordering.array.attachment[0].index = 1
+                if problem == "duplicate":
+                    data.MergeFromString(b"\x12\x00")
+                raw = gzip.compress(proto.SerializeToString()) + (b"x" if problem == "trailing" else b"")
+                with self.assertRaises((ValueError, session.Failure)):
+                    objects.table_view(raw)
+                with self.assertRaises((ValueError, session.Failure)):
+                    objects.table_edit(raw, [["文本"]])
+
+    def test_old_empty_table_with_a_later_cell_edit_can_grow(self):
+        t = objects.tables
+        actor = b"\x00" * 16
+        empty = [["", ""], ["", ""]]
+        raw = base64.b64decode(t.encode_new_table(empty))
+        # Reproduce the older client's save. A new text replica sorts before
+        # the creator, whose clock still does not cover either axis.
+        proto = t._load_table(raw)
+        data = proto.mergable_data_object.mergeable_data_object_data
+        stamp, clock = nd.reserve(data.text_timestamp, t._table_text_nodes(data), actor, 4)
+        data.mergeable_data_object_uuid_item.append(actor)
+        cell = t._TableGraph(data).grid()[0][0]
+        nd.splice(cell, [(0, 0, 4)], stamp, clock)
+        cell.note_text = "预定座位"
+        cell.attribute_run.add(length=4)
+        raw = base64.b64decode(t._encode_table(proto))
+        with self.assertRaises(ValueError):
+            t.encode_table_resize(raw, axis="row", action="insert", index=3)
+        self.assertFalse(objects.table_view(raw).get("readOnly"))
+        rows = [["预定座位", "", "时间"], ["", "12:00", ""], ["", "", ""], ["", "", ""], ["☕", "", ""]]
+        raw = base64.b64decode(objects.table_edit(raw, rows, actor))
+        saved = t._load_table(raw).mergable_data_object.mergeable_data_object_data
+        self.assertEqual(t._TableGraph(saved).grid()[0][0], cell)
+        self.assertEqual(objects.table_view(raw)["cells"], rows)
+        self.assertEqual(len(saved.text_timestamp.clock), 2)
+        self.assertEqual(len(saved.object_timestamp.clock), 2)
+        self.assertEqual(data.text_timestamp.clock[1].replica_clock[0].clock, 0)
+        self.assertEqual(saved.text_timestamp.clock[1].replica_clock[0].clock, 2)
+
+    def test_empty_short_and_multi_editor_tables_keep_valid_axis_history(self):
+        t = objects.tables
+        actors = [uuid4().bytes, uuid4().bytes]
+        for first in ("", "茶"):
+            rows = [[first, "", ""], ["", "", ""]]
+            raw = base64.b64decode(objects._new_table(rows))
+            self.assertTrue(t.encode_table_resize(raw, axis="column", action="insert", index=4))
+            for i, actor in enumerate(actors):
+                rows[1][i] = "🍊"
+                raw = base64.b64decode(objects.table_edit(raw, rows, actor))
+            for i in range(12):
+                rows = rows[:2] if i % 2 else rows + [["额外", "", ""]]
+                raw = base64.b64decode(objects.table_edit(raw, rows, actors[i % 2]))
+                self.assertEqual(objects.table_view(raw)["cells"], rows)
+            proto = t._load_table(raw)
+            data = proto.mergable_data_object.mergeable_data_object_data
+            self.assertEqual(len(data.text_timestamp.clock), 3)
+            self.assertEqual(len(data.object_timestamp.clock), 3)
+        graph = t._TableGraph(data)
+        axis, _ = t._checked_axis(graph, graph.root_references()["crColumns"])
+        axis.ordering.array.contents.substring[1].char_id.clock = 100
+        invalid = base64.b64decode(t._encode_table(proto))
+        self.assertTrue(objects.table_view(invalid)["readOnly"])
+        with self.assertRaises(ValueError):
+            objects.table_edit(invalid, rows[:1], actors[0])
+
+    def test_draft_preview_resolves_only_an_unchanged_table(self):
+        old = dict(kind="preview", key=uuid4().hex, name="表格（仅预览）", version=uuid4().hex)
+        current = dict(old, kind="table", name="表格", cells=[["旧值"]])
+        resolved = objects.resolve_previews([old], [current])
+        self.assertEqual(resolved, [current])
+        self.assertNotIn("cells", old)
+        for invalid in (dict(old, key=uuid4().hex), dict(old, version=uuid4().hex), dict(old, cells=[["替换"]]),
+                        dict(old, name="手写内容")):
+            self.assertEqual(objects.resolve_previews([invalid], [current]), [invalid])
+        page = nd.empty("档案")
+        page.links[old["key"]] = nd.pb.AttachmentInfo(attachment_identifier="example", type_uti=objects.TABLE_UTI)
+        links, ops, uploads = objects.prepare(page, [current], "local", resolved, 123)
+        self.assertEqual((links, ops, uploads), (page.links, [], {}))
+        with self.assertRaisesRegex(session.Failure, "conflict"):
+            objects.prepare(page, [dict(current, version=uuid4().hex)], "local", resolved, 123)
+
     def test_multi_paragraph_native_run_noop(self):
         from copy import deepcopy
         rec = self.device_record(body="香蕉🍌\n梨\n西瓜", rich=True)

@@ -41,7 +41,7 @@ internal static partial class ReminderChecks
         var disk = new NotesArchive(Path.Combine(directory, "notes-navigation"));
         var create = new TaskCompletionSource<CloudNotesResult>();
         var undo = new TaskCompletionSource<bool>();
-        int creates = 0, updates = 0, offered = 0;
+        int creates = 0, updates = 0, offered = 0, opened = 0;
         NotesQuery? pending = null;
         NotesQuery? update = null;
         var sync = manager.Notes = new NotesSync(manager, disk, new())
@@ -56,6 +56,11 @@ internal static partial class ReminderChecks
             if (request.Action == "browse")
                 return Task.FromResult(new CloudNotesResult { Account = owner, Handle = "navigation",
                     Folders = [home, travel, personal, trash], Rows = examples.Select(NotesArchive.Row).ToArray() });
+            if (request.Action == "open" && request.Id == favorite.Id && request.Structured)
+            {
+                opened++;
+                return Task.FromResult(new CloudNotesResult { Account = owner, Handle = "navigation", Selected = favorite });
+            }
             if (request.Action == "create")
             {
                 creates++;
@@ -74,13 +79,17 @@ internal static partial class ReminderChecks
         };
         wait(sync.RefreshAsync(original));
         var initial = disk.Load(owner);
-        disk.Store(owner, initial.Folders, [.. initial.Rows], favorite);
+        var legacy = rich with { Objects = [new(table.Key, "preview", "表格（仅预览）", table.Version)] };
+        var cached = favorite with { Paper = legacy };
+        disk.Store(owner, initial.Folders, [.. initial.Rows], cached);
         var view = new NotesWindow(new NotesStore(disk), disk);
         MacFrame.Theme(view, false);
         view.SetCloud(manager);
         view.Sources.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == home.Name)
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         wait(view.SelectCloudNoteAsync(favorite.Id));
+        check(opened == 1 && disk.Load(owner).Opened.Single().Paper!.Same(rich) && view.CloudBody.Blocks().Single().Cells.Count() == 8,
+            "Reopen an old table placeholder once even if the cached phone note is editable and its version is unchanged");
         var open = new WindowRequest("notes", SourceId: NotesAutomation.SourceId(original),
             Id: favorite.Id, FolderId: home.Id, Focus: true, Find: "随身");
         wait(view.NavigateCloudAsync(open, () => false));
@@ -96,7 +105,7 @@ internal static partial class ReminderChecks
             page.Arrange(new Rect(size));
             page.UpdateLayout();
         }
-        check(!view.CanSubmit && view.CloudBody.Capture().Same(rich) &&
+        check(opened == 1 && !view.CanSubmit && view.CloudBody.Capture().Same(rich) &&
             view.CloudBody.Blocks().Single().Cells.Last().Text == "湖边野餐",
             "Opening a formatted device document is lossless and never queues a write");
         Fit(1180, 728);
@@ -150,6 +159,24 @@ internal static partial class ReminderChecks
         check(view.CloudTitle.Text == savedDraft.Title && view.EditingDraft && !view.CanSubmit &&
             view.CloudBody.Capture().Same(rich) && disk.Load(owner).Outbox.Length == 0, "Inspecting a formatted draft never resends it");
         view.Close();
+
+        var secondTable = new CloudPiece(Key(), "table", "表格", Key(),
+            [["一", "", ""], ["", "", ""], ["", "", ""], ["", "", ""], ["", "", "本机"]]);
+        var draftPaper = new CloudPaper([.. legacy.Lines, new([new(CloudPaper.Marker, Piece: secondTable.Key)])],
+            [legacy.Objects[0], secondTable]);
+        var local = new NotesArchive.Draft(Key(), cached, null, "保留我的输入", draftPaper.Text, false, DateTimeOffset.Now, draftPaper);
+        disk.Store(owner, initial.Folders, [.. initial.Rows], cached);
+        disk.SaveDraft(owner, local);
+        var next = new NotesWindow(new NotesStore(disk), disk);
+        next.SetCloud(manager);
+        wait(next.OpenDraftAsync(local));
+        var blocks = next.CloudBody.Blocks().ToArray();
+        check(opened == 2 && blocks.Length == 2 && blocks[0].Cells.Last().Text == "湖边野餐" &&
+            blocks[1].Cells.Count() == 15 && blocks[1].Cells.Last().Text == "本机" && next.CloudTitle.Text == local.Title,
+            "Opening the old draft first restores just its phone table and keeps the local grid and title");
+        next.Close();
+        check(disk.Load(owner).Outbox.Length == 0 && disk.Load(owner).Drafts.Contains(local) && updates == 1,
+            "Opening and closing a recovered table draft never submits or replaces the stored copy");
         sync.Suspend();
         manager.Notes = null;
     }
