@@ -105,6 +105,8 @@ pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps
 
 此命令核对五件资产、源码标签和签名，使用本机更新校验器展开运行包，在隔离目录演练切换和重开。离线测试和桌面、托盘、CLI、MCP、Codex 验证在同一轮内执行，运行测试复用这一份已验签的程序。无需在本机候选、下载草稿、公开版之间重复运行。通过后将原草稿发布为 Latest，保留发布回执。失败时保留草稿，修复后只补验受影响部分。资产变化需核对新资产，禁止覆盖已发布的标签和二进制。
 
+单独补验 Codex 接入时，可对同一份已验签的解压目录用 `scripts/Test-Automation.ps1 -Configuration Release -PreviewDirectory $target -ExerciseCodex`。若暂停、重启与重连尚未执行，追加 `-ExerciseLifecycle`。保留首次验收记录，记录中断点与补验结果。
+
 独立验签时可从可信来源取得脚本，仅传 `-Directory` 校验签名、运行包及文件摘要。维护者单独使用 `-CheckSource` 时还会核对标签源码和隔离切换，不启动包内程序。这两种用法不属于额外发布步骤。签名清单只覆盖运行包。
 
 ## 🛰️ 托盘和设置中的更新

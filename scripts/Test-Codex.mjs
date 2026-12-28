@@ -20,7 +20,7 @@ const options = { env: { ...process.env, CODEX_HOME: home }, cwd: home, windowsH
 const registration = (...args) => execFileSync('codex.exe', ['mcp', ...args], { ...options, encoding: 'utf8' })
 const listed = () => JSON.parse(registration('list', '--json')).some(row => row.name === server)
 const demo = process.env.WCAL_DEMO_SESSION
-if (requestDemo) assert(demo, 'Use Test-Automation.ps1 -ExerciseDemoApprovals -ExerciseCodex')
+if (requestDemo) assert(demo, 'Use Test-Automation.ps1 -ExerciseCodex')
 if (demo) assert.match(demo, /^[a-f0-9]{32}$/)
 const session = demo ? ['--env', 'WCAL_DEMO_SESSION=' + demo] : []
 const params = ['mcp', 'serve', '--stdio', '--demo']
@@ -68,7 +68,7 @@ try {
   send({ method: 'initialized' })
   const status = await request('mcpServerStatus/list', { serverName: server })
   const tools = Object.keys(status.data.find(s => s.name === server)?.tools ?? {})
-  assert.equal(tools.length, requestDemo ? 20 : 7, 'Check the desktop demo and its permissions.')
+  assert(tools.includes('system_status'), 'Check the desktop demo and its permissions.')
   const { thread } = await request('thread/start', { cwd: home, ephemeral: true })
   async function call(tool, args) {
     const result = await request('mcpServer/tool/call', { threadId: thread.id, server, tool, arguments: args })
@@ -78,6 +78,13 @@ try {
   const info = await call('system_status', {})
   assert.equal(info.mode, 'demo')
   assert.equal(info.access, requestDemo ? 'write' : 'read')
+  assert.deepEqual([...tools].sort(), [...info.availableTools].sort(), 'Codex discovery must match desktop permissions.')
+  const read = ['system_status', 'source_list', 'agenda_list', 'event_list', 'event_get', 'task_list', 'task_get']
+  if (requestDemo) {
+    for (const name of [...read, 'task_create', 'change_apply', 'change_status', 'file_upload', 'file_download',
+      'demo_note_list', 'demo_note_export', 'demo_note_change']) assert(tools.includes(name), name)
+    assert.equal((await call('demo_note_list', { section: 'folders' })).available, true)
+  } else assert.deepEqual([...tools].sort(), read.sort())
   const tasks = await call('task_list', { query: '样书', state: 'all' })
   assert(tasks.items.some(item => item.title === '归还图书馆的样书' && item.kind === 'task' && item.id))
   const date = new Date()
@@ -103,7 +110,7 @@ try {
     assert.equal((await call('change_apply', command)).id, state.id)
     assert.equal((await call('task_get', { id: state.id })).title, title)
     assert.equal((await call('task_list', { query: title })).items.length, 1)
-    console.log('Codex discovered 20 tools, requested a demo task and verified local approval, status and replay.')
+    console.log(`Codex discovered ${tools.length} tools, read demo note folders and verified task approval, status and replay.`)
   } else console.log('Codex discovered 7 tools and read demo status, task and agenda.')
 } finally {
   child.stdin.end()

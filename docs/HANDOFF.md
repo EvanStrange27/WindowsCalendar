@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](..
 
 ## ▶️ 当前进度
 
+**P6.44 · Codex 接入脚本校正** 接续 `189dd53`。v0.1.5 已在 Windows 本机构建并签署更新清单。GitHub 草稿下载后单次执行 `Test-Release.ps1 -Directory $download -VerifyApps`。前面的套件及双端演示通过，Codex 脚本仍断言 20 个工具，实际已扩展到 25 个，验收在此中断。保持草稿、标签和五件资产不变，只改外部测试和说明。`node --check scripts/Test-Codex.mjs` 和原解压目录的 `Test-Automation.ps1 -ExerciseCodex -ExerciseLifecycle` 通过。剩余作用域和托盘项完成前不发布。
+
 **P6.43 · v0.1.5 发布准备** 接续 `eb0c4c5`。更新版本、升级权限提示、助手速查与包内说明，契约检查新增 MCP 名称和完整 CLI 命令逐项核对。执行 `Test-Contracts.ps1`、包源检查、`pip check`、依赖公告和许可检查、源码路径与增量历史检查，通过。上个正式版 v0.1.4，远端 main 尚在 `fb3b027`，无同名标签或草稿。下一步快进 main，在 Windows 本机签署候选，仅对下载的草稿执行一次正式验收。公网发布、安装和虚构笔记回收待核实。
 
 **P6.42 · 离线演示备忘录** 接续 `38e8deb`。本机文档使用可点选的清单和可另存的文件，兼容旧圆圈标记。演示模式经明确授权后可用 CLI 与 MCP 分页查询、分块导出、回写完整结构并管理文件夹。`Test-Contracts.ps1`、隔离 WPF、`scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 通过。首轮发现审批目标缺少演示标识，已修正。下一步更新正式版说明并核对来源和安装包。

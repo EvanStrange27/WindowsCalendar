@@ -64,7 +64,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 静态 `wcal describe --json` 总是列出本机契约，实际权限见 `system_status` 返回的 `data.availableTools`。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。`localSaved` 只表示已保存到演示区。演示刷新只重新读取本机数据。
 
-要在独立的新演示实例中执行双端回归，运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseDemoApprovals`。脚本仅控制它自己启动的演示窗口，逐条核对两端预览、审批、拒绝、撤权、冲突、重试、删除和重读。加 `-ExerciseCodex` 可另测隔离的本机 Codex 客户端。需要 Node.js 和 Codex CLI，不调用模型。
+要在独立的新演示实例中执行双端回归，运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseDemoApprovals`。脚本仅控制它自己启动的演示窗口，逐条核对两端预览、审批、拒绝、撤权、冲突、重试、删除和重读。加 `-ExerciseCodex` 可另测隔离的本机 Codex 客户端。单独使用 `-ExerciseCodex` 时只启动新的演示实例，核对客户端发现的工具与桌面实际授权逐项一致，读取演示笔记文件夹并检查任务审批。需要 Node.js 和 Codex CLI，不调用模型。
 
 测试未授权账户时，请使用未保存连接和自动化权限的独立测试环境。先启动无参数的桌面实例，再显式运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked`。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。
 

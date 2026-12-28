@@ -23,7 +23,7 @@ if ($ExerciseLifecycle -and ($ExerciseScope -or $ExpectUnavailable -or $ExpectAc
     throw 'Lifecycle tests require a new isolated demo host'
 }
 if ($ExerciseDemoApprovals -and ($ExpectUnavailable -or $ExpectAccountLocked)) { throw 'Demo approval tests require a new isolated host' }
-if ($ExerciseCodex -and !$ExerciseDemoApprovals) { throw 'Use -ExerciseDemoApprovals to run the Codex smoke test' }
+if ($ExerciseCodex -and ($ExerciseScope -or $ExpectUnavailable -or $ExpectAccountLocked)) { throw 'Codex tests require a new isolated demo host' }
 if ($ExerciseScope -and ($ExerciseDemoApprovals -or $ExpectUnavailable -or $ExpectAccountLocked)) { throw 'Scope tests require an isolated host' }
 $mode = @(if (!$ExpectAccountLocked) { '--demo' })
 $root = Split-Path $PSScriptRoot
@@ -112,7 +112,7 @@ try {
             throw 'Scope fixture was not ready'
         }
     }
-    if ($ExerciseDemoApprovals -or $ExerciseLifecycle) {
+    if ($ExerciseDemoApprovals -or $ExerciseLifecycle -or $ExerciseCodex) {
         . "$PSScriptRoot/Demo-ApprovalChecks.ps1"
         $env:WCAL_DEMO_SESSION = [guid]::NewGuid().ToString('N')
         $exe = if ($PreviewDirectory) { Join-Path $PreviewDirectory 'WindowsCalendar.exe' }
@@ -134,6 +134,13 @@ try {
         elseif ($SubscriptionOnly) { Set-FixtureScope desktop 10; Test-SubscriptionScope }
         else { Test-ScopedOperations }
         return
+    }
+    if ($ExerciseCodex -and !$ExerciseDemoApprovals) {
+        $initial = Test-ReadCall 'system_status' @{}
+        if ($initial.mode -ne 'demo' -or $initial.access -ne 'read') { throw 'Expected a fresh read-only demo' }
+        Switch-FixturePermission
+        Test-CodexDemoApproval
+        if (!$ExerciseLifecycle) { return }
     }
     if ($ExerciseLifecycle -and !$ExerciseDemoApprovals) {
         . "$PSScriptRoot/LifecycleChecks.ps1"
