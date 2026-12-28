@@ -7,6 +7,7 @@ internal sealed record ActivityRow(string Action, string Status, string Detail, 
     {
         var action = entry.Action switch
         {
+            "app_configure" => "修改本机设置", "app_command" => "执行本机操作", "calendar_display" => "调整日历显示",
             "task_create" => "新增待办", "task_update" => "修改待办", "task_complete" => "完成待办",
             "task_reopen" => "恢复待办", "task_delete" => "删除待办",
             "event_move" => "移动日程", "event_duplicate" => "复制日程",
@@ -19,13 +20,13 @@ internal sealed record ActivityRow(string Action, string Status, string Detail, 
         };
         var provider = entry.Provider switch
         {
-            "reminders" => "iCloud 提醒事项", "notes" => "iCloud 备忘录",
+            "desktop" => "本机", "reminders" => "iCloud 提醒事项", "notes" => "iCloud 备忘录",
             "icloud" => "iCloud", "outlook" => "Outlook", "demo" => "离线演示", _ => "账户"
         };
         var status = entry.State switch
         {
             "awaitingApproval" => "待批准", "checking" => "正在核对", "queued" => "等待提交",
-            "localSaved" => "本机已保存", "outlookSaved" => "Outlook 已读回", "icloudConfirmed" => "iCloud 已读回",
+            "requested" => "已安排", "localSaved" => "本机已保存", "outlookSaved" => "Outlook 已读回", "icloudConfirmed" => "iCloud 已读回",
             "outlookDeleted" => "Outlook 已删除", "icloudDeleted" => "iCloud 已删除",
             "cancelled" => "已取消", "rejected" => "已拒绝", "conflict" => "版本冲突", "expired" => "已过期",
             "failed" => "未完成", _ => "结果待核对"

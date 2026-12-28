@@ -53,6 +53,15 @@ internal sealed class CalendarVisibility
         Publish();
     }
 
+    internal void Apply(bool? monday, bool? scheduled, bool? completed)
+    {
+        MondayFirst = monday ?? MondayFirst;
+        CompletedReminders = completed ?? CompletedReminders;
+        if (scheduled == true) hidden.Remove(Scheduled);
+        if (scheduled == false) hidden.Add(Scheduled);
+        Publish();
+    }
+
     internal void ShowCompleted(bool show)
     {
         CompletedReminders = show;

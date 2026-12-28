@@ -28,7 +28,8 @@ internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool 
     bool WholeAccount = false);
 internal sealed record SavedCalendarDisplay(string[] Hidden, bool CompletedReminders, bool MondayFirst = false);
 internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locations,
-    bool AutoApprove = false, bool AutoApproveDeletes = false, bool Attachments = false, bool ReminderDetails = false, bool CalendarLinks = false);
+    bool AutoApprove = false, bool AutoApproveDeletes = false, bool Attachments = false, bool ReminderDetails = false, bool CalendarLinks = false,
+    AppAccess? App = null);
 internal sealed record SavedSubscription(string Name, string Url, bool Enabled, string? Color = null,
     bool HideSolarTerms = false, string? DayOffColor = null, string? WorkdayColor = null,
     bool UseSystemProxy = false, bool ResolveAtProxy = false, int RefreshHours = 24)
@@ -123,7 +124,8 @@ internal sealed class SavedConnections(string directory)
             hidden.All(id => !string.IsNullOrWhiteSpace(id) && id.Length <= 4096 && !id.Any(char.IsControl)) &&
             hidden.Distinct().Count() == hidden.Length) return;
         if (value is string[] order && order.All(id => Guid.TryParseExact(id, "N", out _)) && order.Distinct().Count() == order.Length) return;
-        if (value is SavedAccess { Sources.Length: > 0 } rule &&
+        if (value is SavedAccess { Sources: not null } rule && (rule.Sources.Length > 0 || rule.App?.Enabled == true) &&
+            (rule.App is not { Automatic: true } || rule.App.Enabled) &&
             rule.Sources.All(s => s != null && Guid.TryParseExact(s.Id, "N", out _) && Enum.IsDefined(s.Kind) &&
                 s.Name is { Length: > 0 and <= 256 } && !s.Name.Any(char.IsControl) && (!s.Delete || s.Write)) &&
             (!rule.AutoApprove || rule.Sources.Any(s => s.Write)) &&

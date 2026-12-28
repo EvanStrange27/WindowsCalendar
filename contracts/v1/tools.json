@@ -1,6 +1,54 @@
 {
   "tools": [
     {
+      "name": "change_cancel",
+      "description": "撤回尚未批准的申请或撤销宽限期中的删除。不能批准请求或撤回已交付内容。",
+      "inputSchema": {"type":"object","properties":{"requestId":{"type":"string","format":"uuid","pattern":"^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$"}},"additionalProperties":false,"required":["requestId"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "app_activity",
+      "description": "列出最近 20 个仍在授权范围内的申请，只含请求号、时间、动作、类别和状态。可用 change_cancel 撤回等待批准的申请或撤销仍在宽限期内的删除。",
+      "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "calendar_display",
+      "description": "预览在日历和组件中显示或隐藏已授权日历。只改变显示偏好，不会取消连接。",
+      "inputSchema": {"type":"object","properties":{"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sourceIds":{"type":"array","items":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"minItems":1,"maxItems":100},"visible":{"type":"boolean"}},"additionalProperties":false,"required":["ifVersion","sourceIds","visible"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "app_command",
+      "description": "预览本机操作。全局同步会唤醒桌面已有队列。暂停、隐私、重启和退出需要用户本人批准。恢复读取请在本机操作。提交后用 app_settings 或 system_status 核对。",
+      "inputSchema": {"type":"object","properties":{"action":{"enum":["syncAll","shortcuts","revealShortcuts","resetLayout","pause","privacy","restart","quit","undoDelete"]}},"additionalProperties":false,"required":["action"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true}
+    },
+    {
+      "name": "app_open",
+      "description": "在本机打开指定窗口。calendar 可带 date。登录、连接、授权、批准和安装由用户亲自完成，返回的状态仅表示已安排打开。",
+      "inputSchema": {"type":"object","properties":{"target":{"enum":["calendar","reminders","notes","settings","layout","general","accounts","automation","updates","checkUpdate","installUpdate","permissions","assistants","activity","approvals","icloud","outlook","reminderAccounts","subscriptions","fontsFolder"]},"date":{"type":"string","minLength":10,"maxLength":10,"format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false,"required":["target"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "app_configure",
+      "description": "预览本机配置修改。先查询 app_settings，再按 ifVersion 提交。布局 0 到 5 对应设置中的六种布局。字体键来自 app_fonts，null 还原默认。位置使用虚拟桌面像素。用 change_apply 申请生效。",
+      "inputSchema": {"type":"object","properties":{"ifVersion":{"type":"string","minLength":1,"maxLength":180},"patch":{"type":"object","properties":{"theme":{"enum":["system","light","dark"]},"layout":{"type":"integer","minimum":0,"maximum":5},"scalePercent":{"type":"number","minimum":60,"maximum":130},"opacityPercent":{"type":"number","minimum":55,"maximum":100},"visible":{"type":"boolean"},"locked":{"type":"boolean"},"clickThrough":{"type":"boolean"},"compatibility":{"type":"boolean"},"taskSize":{"enum":["medium","large","long"]},"taskSort":{"enum":["manual","due","created","priority","title"]},"reverseSort":{"type":"boolean"},"period":{"enum":["day","week","month","year"]},"sidebarWidth":{"type":"number","minimum":168,"maximum":360},"sidebarHidden":{"type":"boolean"},"miniHidden":{"type":"boolean"},"mondayFirst":{"type":"boolean"},"scheduledReminders":{"type":"boolean"},"completedReminders":{"type":"boolean"},"position":{"type":"object","properties":{"left":{"type":"number","minimum":-100000,"maximum":100000},"top":{"type":"number","minimum":-100000,"maximum":100000}},"additionalProperties":false,"required":["left","top"]},"fonts":{"type":"object","properties":{"chinese":{"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},"latin":{"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},"display":{"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},"numerals":{"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]}},"additionalProperties":false,"minProperties":1},"startOnLogin":{"type":"boolean"}},"additionalProperties":false,"minProperties":1}},"additionalProperties":false,"required":["ifVersion","patch"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "app_fonts",
+      "description": "查询应用可选的本机字体。只返回名称和选择键，不返回文件路径。",
+      "inputSchema": {"type":"object","properties":{"query":{"type":"string","minLength":1,"maxLength":128},"offset":{"type":"integer","minimum":0,"maximum":100000},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "app_settings",
+      "description": "查询已授权的桌面、日历显示、待办排序、四类字体、启动项和窗口状态。返回配置版本及已授权日历中可见的来源 ID。",
+      "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
       "name": "event_duplicate",
       "description": "预览在原日历中新建一份独立副本。重复项须指定 scope=occurrence，只复制所选日期。原件有附件时需附件授权。",
       "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"scope":{"enum":["occurrence"]}},"additionalProperties":false,"required":["id","ifVersion"]},

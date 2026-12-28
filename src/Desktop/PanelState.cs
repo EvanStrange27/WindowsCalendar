@@ -12,6 +12,7 @@ internal enum TaskCardSize { Medium = 1, Large = 2, Long = 3 }
 // Provider content, identifiers and credentials never belong in panel.json.
 internal sealed class PanelState
 {
+    internal static readonly string[] LayoutNames = { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双栏时间线", "四栏时间线、月历与日期", "月历、备忘录和双栏摘要" };
     internal CalendarVisibility CalendarDisplay { get; set; } = new();
     public CalendarWindow.Period CalendarPeriod { get; set; } = CalendarWindow.Period.Month;
     public double CalendarSidebarWidth { get; set; } = 290;

@@ -137,7 +137,8 @@ internal partial class AccessWindow : Window
         ReminderDetails.IsChecked = scope.ReminderDetails;
         CalendarLinks.IsChecked = scope.CalendarLinks;
         Attachments.IsChecked = scope.Attachments;
-        Apply.IsEnabled = grantable.Count > 0;
+        DesktopAccess.IsChecked = scope.App.Desktop;
+        LocalAutomatic.IsChecked = scope.App.Automatic;
         Revoke.IsEnabled = permissions.CanRevoke;
         Guide.Visibility = choices.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         LegacyHint.Visibility = choices.Any(permissions.Legacy) ? Visibility.Visible : Visibility.Collapsed;
@@ -153,6 +154,8 @@ internal partial class AccessWindow : Window
             _ when scope.HasWrite => $"已授权 {active} 个账户 · 修改需逐条批准",
             _ => $"已授权只读查询 · {active} 个账户"
         };
+        if (scope.App.Enabled && permissions.Problem == null)
+            Status.Text = (active == 0 ? "" : Status.Text + " · ") + "已授权本机操作";
         if (inactive > 0)
             Status.Text += $"。有 {inactive} 个已保存的来源未连接或已变更。" +
                 (Apply.IsEnabled ? "应用选择会替换全部授权。" : "");
@@ -175,6 +178,10 @@ internal partial class AccessWindow : Window
         updating = true;
         try
         {
+            LocalAutomatic.IsEnabled = DesktopAccess.IsChecked == true;
+            if (!LocalAutomatic.IsEnabled) LocalAutomatic.IsChecked = false;
+            Apply.IsEnabled = !Suspended && (Choices.Children.OfType<CheckBox>().Any(b => b.IsEnabled) ||
+                LocalAutomatic.IsEnabled || permissions.Scope.App.Enabled);
             UpdateGroup(Choices, SelectAllSources);
             AutoApprove.IsEnabled = UpdateGroup(WriteChoices, SelectAllWrites);
             AutoApproveDeletes.IsEnabled = UpdateGroup(DeleteChoices, SelectAllDeletes);
@@ -199,7 +206,8 @@ internal partial class AccessWindow : Window
         {
             permissions.ApplyGroups(chosen, Notes.IsChecked == true, Location.IsChecked == true,
                 Selected(WriteChoices), AutoApprove.IsChecked == true, Selected(DeleteChoices), AutoApproveDeletes.IsChecked == true, preserve,
-                Attachments.IsChecked == true, ReminderDetails.IsChecked == true, CalendarLinks.IsChecked == true);
+                Attachments.IsChecked == true, ReminderDetails.IsChecked == true, CalendarLinks.IsChecked == true,
+                new AppAccess(DesktopAccess.IsChecked == true, LocalAutomatic.IsChecked == true));
             Reload();
             Changed?.Invoke();
         }

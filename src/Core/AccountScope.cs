@@ -20,7 +20,8 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     private readonly HashSet<string> writable = [];
     private readonly HashSet<string> deletable = [];
     public event Action? PermissionsChanged;
-    public bool HasWrite => writable.Count > 0;
+    public AppAccess App { get; private set; } = new();
+    public bool HasWrite => writable.Count > 0 || App.Enabled;
     public bool AutoApprove { get; private set; }
     public bool AutoApproveDeletes { get; private set; }
     public bool CanDelete(string id) => deletable.Contains(id) && CanWrite(id);
@@ -54,10 +55,10 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
 
     public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations,
         IReadOnlyList<string>? write = null, bool autoApprove = false,
-        IReadOnlyList<string>? delete = null, bool autoApproveDeletes = false, bool attachments = false, bool reminderDetails = false, bool calendarLinks = false)
+        IReadOnlyList<string>? delete = null, bool autoApproveDeletes = false, bool attachments = false, bool reminderDetails = false, bool calendarLinks = false, AppAccess? app = null)
     {
         var live = Grantable;
-        if (chosen.Count == 0 || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
+        if (chosen.Count == 0 && app?.Enabled != true || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
             chosen.Any(s => !live.TryGetValue(s.Id, out var item) || !SameTarget(s, item) || s.DisplayName != item.DisplayName) ||
             write?.Any(id => !chosen.Any(s => s.Id == id && s.CanWrite && live[id].CanWrite &&
                 (s.Kind is not (SourceKind.Reminders or SourceKind.Notes) || s.AccountId != null) &&
@@ -66,6 +67,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
                 !chosen.Any(s => s.Id == id && s.SupportsDelete)) == true)
             throw new ChangeRejected("TARGET_REQUIRED");
         Revoke();
+        App = app?.Enabled == true ? app : new();
         foreach (var item in chosen) grants.Add(item.Id, live[item.Id]);
         Notes = notes;
         Locations = locations;
@@ -73,7 +75,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         ReminderDetails = reminderDetails;
         CalendarLinks = calendarLinks;
         if (write != null) writable.UnionWith(write);
-        AutoApprove = autoApprove && HasWrite;
+        AutoApprove = autoApprove && writable.Count > 0;
         if (delete != null) deletable.UnionWith(delete);
         AutoApproveDeletes = autoApproveDeletes && deletable.Count > 0;
         Generation++;
@@ -84,13 +86,14 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     {
         writable.Remove(id);
         deletable.Remove(id);
-        if (!HasWrite) AutoApprove = false;
+        if (writable.Count == 0) AutoApprove = false;
         if (deletable.Count == 0) AutoApproveDeletes = false;
     }
 
     public void Revoke(SourceKind? kind = null)
     {
         long before = Generation;
+        if (kind == null && App.Enabled) { App = new(); Generation++; }
         foreach (var source in grants.Values.Where(s => kind == null || s.Kind == kind).ToArray())
         {
             RemoveWrite(source.Id);
@@ -142,6 +145,9 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     internal bool Supports(string tool)
     {
         if (tool == "system_status") return true;
+        if (AppAccess.Area(tool) is { } area) return App.Allows(area) &&
+            (tool != "calendar_display" || grants.Values.Any(g => g.Kind == SourceKind.ICloud));
+        if (tool is "change_apply" or "change_status") return HasWrite;
         if (grants.Count == 0) return false;
         return tool switch
         {
@@ -167,7 +173,6 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             "event_create" or "event_update" or "event_duplicate" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
             "event_delete" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanDelete(s.Id)),
             "task_delete" => grants.Values.Any(s => s.Kind is SourceKind.Outlook or SourceKind.Reminders && CanDelete(s.Id)),
-            "change_apply" or "change_status" => HasWrite,
             _ => false
         };
     }

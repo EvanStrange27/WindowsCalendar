@@ -8,6 +8,8 @@ _用于跨会话移交 · Windows x64 · [下一项任务](HANDOFF.md)_
 
 ## 📋 当前证据
 
+**P6.37 · 桌面自动化** 47 个工具的 150 个 v1 用例和 1437 项隔离 WPF 检查通过。使用 `dotnet build` 编译 Automation、Desktop 与 Desktop.Tests，`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly` 跑两端。验证仅桌面授权、权限持久化、字体键、布局、任务排序、周视图与侧栏、过滤已授权日历、版本冲突、拒绝、撤回、重放及撤权。测试主机共用 WPF 选项、加密授权文件、预览与回执，系统窗口、快捷方式、启动项、退出和同步用隔离回调替代。
+
 **P6.36 · 备忘录刷新** v1 契约通过 39 工具 130 例。运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -CloudOnly`，只授权备忘录时发现 7 个工具，首次读取时间为空，指定来源刷新后有实测目录时间，CLI 和 MCP 重复调用均收到限流。隔离 WPF 1437 项通过，离线草稿在目录拉取时保持零写入，恢复普通同步才提交。未操作真实笔记。
 
 **P6.35 · 日程、待办自动化** `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 39 工具 128 例。分项目构建运行 Core、Storage、ICloud、Desktop 测试，分别通过 128、172、562、1435 项。隔离运行 `scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 及 `-ExerciseScope`，用 CLI 可执行程序和 MCP stdio 验证两端读取 / 拒绝、复制带附件的日程、原件删除后副本可下载、同名目标隔离、跨账户移动、重复例外保留、单次删除、连续切换系列范围、Outlook 待办备注和移动、撤权。均属虚构数据，不代表实际 Outlook 写入或其他设备实测。

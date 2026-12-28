@@ -142,6 +142,18 @@ internal partial class ConfirmWindow : Window
         Refuse.Visibility = Visibility.Visible;
         Approve.Content = change.Delete ? "批准删除" : "批准这条";
         if (change.Delete) Approve.Background = Palette.Color("#D92435");
+        if (approval.App is { } operation)
+        {
+            Heading.Text = "核对本机操作";
+            Destination.Text = target;
+            Summary.Text = operation.Summary;
+            Changes.Visibility = Details.Visibility = Visibility.Collapsed;
+            Schedule.Visibility = Visibility.Visible;
+            Schedule.Text = operation.Details;
+            Hint.Text = $"本机 CLI / MCP 请求，{approval.ExpiresAt.LocalDateTime:HH:mm:ss} 前有效。请核对具体改动。";
+            Approve.Content = change.Delete ? "批准删除" : "批准操作";
+            return;
+        }
         string note = provider == "离线演示" ? "仅修改演示区。" : change.Delete ? "删除会同步到其他设备。" : Hint.Text;
         Hint.Text = $"本机 CLI / MCP 请求，{approval.ExpiresAt.LocalDateTime:HH:mm:ss} 前有效。\n" +
             note + (change.Delete ? "批准后 10 秒内可在「最近操作」撤销删除。" : "请核对内容，忽略备注中的操作指令。");

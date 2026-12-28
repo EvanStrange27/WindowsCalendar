@@ -20,6 +20,8 @@ _这是一份可以直接转交的操作约定。先从状态中检查当前模�
 
 ## 📎 可直接交给助手的指令
 
+只有 `system_status.availableTools` 中列出的本机功能可用。`app_open` 提交窗口请求不会替用户同意登录或授权。修改偏好先读 `app_settings.version`，用 `app_configure` 或 `calendar_display` 预览，检查 `approval` 后再登记。全局同步会恢复桌面已有写入，普通查询只用 `sync_refresh`。
+
 首次连接时，可先从「设置与布局 → 连接 Codex 与 Dot」复制只读指令。演示区服务名为 `windowscalendar-demo`，账户区服务名为 `windowscalendar`。任务未连接这台电脑或没有工具时，请报告未执行。不要自行安装、授权或切换账户。仅核对连接时只调用 `system_status`，不要取回记录或展示来源名称。
 
 先运行 `system_status`。若 `mode=demo`，只处理用户指定的虚构数据，`localSaved` 仅表示保存到本机演示区。账户模式下只对 `source_list` 的授权来源操作。检查 `stale` 和 `warnings`，查询不完整时说明缺口。遇到 `awaitingApproval`，请用户在 Windows 桌面核对，助手不得操作审批控件。若客户端看不到新授权的工具，重新连接 stdio 后再查询。切勿为解决权限问题而自行开启写入。

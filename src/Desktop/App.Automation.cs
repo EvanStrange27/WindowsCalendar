@@ -37,6 +37,7 @@ internal sealed partial class App
         requests.ApprovalRequested += () => Dispatcher.BeginInvoke(() => ShowApproval());
         requests.PreauthorizedRequested += () => Dispatcher.BeginInvoke(ProcessPreauthorized);
         requests.UndoWindowChanged += RefreshActivity;
+        requests.RequestWithdrawn += () => Dispatcher.BeginInvoke(RefreshAuthorization);
     }
 
     // Return the request receipt to the caller before starting any provider work.

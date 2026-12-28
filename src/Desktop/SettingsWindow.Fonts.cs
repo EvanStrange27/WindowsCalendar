@@ -7,6 +7,9 @@ namespace WindowsCalendar.Desktop;
 
 internal partial class SettingsWindow
 {
+    private Action? syncFontChoices;
+    internal void SyncFontChoices() => syncFontChoices?.Invoke();
+
     internal void BindFonts(FontCatalog catalog, Action refresh)
     {
         const string hint = "选择后立即生效。将有权使用的 TTF 或 OTF 放入本地字体文件夹，重启应用后即可选择。";
@@ -37,6 +40,17 @@ internal partial class SettingsWindow
         Bind(DateFont, "自绘数字", saved.Numerals);
         FontHint.Text = missing ? "部分已选字体不可用，已使用默认字体。重新添加字体后请重启应用。" : hint;
         loading = false;
+        syncFontChoices = () =>
+        {
+            var current = state.Fonts ?? new();
+            int Index(string? key) => catalog.Find(key) is { } match ? names.IndexOf(match) + 1 : 0;
+            loading = true;
+            ChineseFont.SelectedIndex = Index(current.Chinese);
+            LatinFont.SelectedIndex = Index(current.Latin);
+            DisplayFont.SelectedIndex = Index(current.Display);
+            DateFont.SelectedIndex = Index(current.Numerals);
+            loading = false;
+        };
         ResetFonts.Click += (_, _) =>
         {
             loading = true;

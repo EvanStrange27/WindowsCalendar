@@ -151,6 +151,16 @@ internal sealed record AppLauncher(FullApp App, string Name, string Argument)
         catch (Exception e) when (IconError(e)) { return false; }
     }
 
+    internal static (FullApp App, string Path)[] Existing(string desktop, string executable)
+    {
+        if (Type.GetTypeFromProgID("WScript.Shell") is not { } type) return [];
+        var found = new List<(FullApp, string)>();
+        foreach (var entry in All)
+            if (entry.Paths(desktop).FirstOrDefault(path => entry.Owned(type, path, executable)) is { } path)
+                found.Add((entry.App, path));
+        return found.ToArray();
+    }
+
     internal sealed record ShortcutReport(string[] Paths, int Created, string[] Failed, bool Alternate)
     {
         internal string Message

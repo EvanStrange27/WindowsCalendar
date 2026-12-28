@@ -160,6 +160,8 @@ internal sealed partial class App : Application
         panel.NoteRequested += OpenNote;
         panel.Tasks.SortChanged += () => remindersWindow?.RefreshData();
         notes.Changed += panel.RefreshNotes;
+        if (accounts != null)
+            service.App = new DesktopAutomation(state, DesktopSnapshot, ScheduleWindow, ApplyPreferences, RunDesktopAsync);
         MainWindow = panel;
         BindTaskEditing(panel.Tasks);
         if (workspace != null)
@@ -379,7 +381,9 @@ internal sealed partial class App : Application
 
     private readonly SyncWarnings syncWarnings = new();
 
-    private void Refresh()
+    private void Refresh() => RefreshView();
+
+    private bool RefreshView()
     {
         bool suspended = state.Privacy || state.Paused;
         if (accessWindow != null && accessWindow.Suspended != suspended) accessWindow.Close();
@@ -406,7 +410,7 @@ internal sealed partial class App : Application
         RefreshFullApps();
         ApplyPanelSettings();
         settings?.Sync();
-        Save();
+        return Save();
     }
 
     private void OpenAgenda(EditorRequest request)
@@ -513,7 +517,9 @@ internal sealed partial class App : Application
 
     private bool syncingAll;
 
-    private async void SyncAll()
+    private void SyncAll() => _ = SyncAllAsync();
+
+    private async Task SyncAllAsync()
     {
         if (!AccountActive() || syncingAll) return;
         syncingAll = true;
@@ -542,6 +548,7 @@ internal sealed partial class App : Application
             subscriptionWindow?.Close();
             reminderAccounts?.Close();
         }
+        if (active && accounts?.Reminders?.Active != true) accounts?.Permissions.RestoreApp();
         accounts?.ReminderUI?.SetActive(active);
         if (accounts?.Reminders is { } reminders) _ = reminders.SetActiveAsync(active);
         connections?.SetActive(active);

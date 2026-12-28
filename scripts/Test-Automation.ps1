@@ -9,6 +9,7 @@ param(
     [switch]$ExerciseScope,
     [switch]$CloudOnly,
     [switch]$CalendarOnly,
+    [switch]$DesktopOnly,
     [switch]$ExerciseLifecycle,
     [switch]$ExerciseDemoApprovals,
     [switch]$ExerciseCodex
@@ -128,6 +129,7 @@ try {
     if ($ExerciseScope) {
         if ($CloudOnly) { Test-CloudScope }
         elseif ($CalendarOnly) { Test-ExtendedCalendar }
+        elseif ($DesktopOnly) { Test-DesktopScope }
         else { Test-ScopedOperations }
         return
     }

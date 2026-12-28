@@ -118,7 +118,7 @@ internal partial class SettingsWindow : Window
             assistantWindow.Activate();
         };
         VersionText.Text = $"WindowsCalendar   {version}";
-        LayoutChoice.ItemsSource = new[] { "月历、大字日期与双栏摘要", "月历、紧凑摘要与双栏摘要", "日程列表", "双栏时间线", "四栏时间线、月历与日期", "月历、备忘录和双栏摘要" };
+        LayoutChoice.ItemsSource = PanelState.LayoutNames;
         ThemeChoice.ItemsSource = new[] { "跟随系统", "浅色", "深色" };
         FontOptions.Expanded += (_, _) =>
         {
@@ -257,6 +257,32 @@ internal partial class SettingsWindow : Window
 
     private static string ReadTime(DateTimeOffset? value) =>
         value is { } read ? $"上次读取 {read:M/d HH:mm}" : "尚未读取";
+
+    internal void OpenPage(string target)
+    {
+        switch (target)
+        {
+            case "layout": LayoutTab.IsChecked = true; break;
+            case "general": GeneralTab.IsChecked = true; break;
+            case "accounts": AccountTab.IsChecked = true; break;
+            case "automation": AutomationTab.IsChecked = true; break;
+            case "updates": UpdateTab.IsChecked = true; break;
+            case "checkUpdate": CheckNow(); break;
+            case "installUpdate":
+                UpdateTab.IsChecked = true;
+                if (updates.Available == null) CheckNow();
+                else { InstallUpdate.Visibility = Visibility.Visible; InstallUpdate.Focus(); }
+                break;
+            case "assistants":
+                AutomationTab.IsChecked = true;
+                Assistants.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                break;
+            case "fontsFolder":
+                LayoutTab.IsChecked = FontOptions.IsExpanded = true;
+                OpenFonts.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                break;
+        }
+    }
 
     internal async void CheckNow()
     {

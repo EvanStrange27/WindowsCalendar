@@ -9,7 +9,8 @@ internal sealed class DeleteUndo
 {
     private readonly LinkedList<TaskCompletionSource<bool>> pending = [];
     internal TimeSpan Interval { get; init; } = TimeSpan.FromSeconds(10);
-    internal bool Available => pending.Count > 0;
+    internal object? Latest => pending.Last is { Value.Task.IsCompleted: false } item ? item.Value : null;
+    internal bool Available => Latest != null;
 
     internal void Undo()
     {

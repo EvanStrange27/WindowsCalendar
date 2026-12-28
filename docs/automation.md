@@ -117,6 +117,18 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 2. 新建日程传 `attachments` 数组，每项为 `{"uploadId":"…"}`。更新时 `patch.attachments` 是**完整目标清单**，`{"id":"…"}` 表示保留，`{"uploadId":"…","replaceId":"…"}` 表示替换。省略清单保持原样，空数组移除全部。提交仍需预览及 `change_apply`。新附件得到独立的已核实标识，写入后重新读取。
 3. 下载用 `file_download`，传 `kind=event`、来源 `sourceId`、日程 `id`、`ifVersion` 和 `fileId`。按 `nextOffset` 续读到 `null`，逐块解码后拼接。不要将令牌、文件或真实数据写入命令历史。桌面程序不按命令行传入的本机路径读取文件。
 
+### 本机操作与显示偏好
+
+在「自动化权限 → 本机操作」可单独允许桌面控制。升级不会替已授权的账户开启本机权限。即使未共享日历和待办，也可只开启本机操作。只通过本机管道调用，沿用桌面配置、版本核对、请求号和审批历史。
+
+- 先读 `app_settings`，再用 `app_configure` 提交 `ifVersion` 和 `patch`。版本不同请重新读取。`layout` 从 0 到 5 依次为月历与大字日期、紧凑摘要、日程列表、双栏时间线、四栏时间线、月历与备忘录。`position` 的 `left`、`top` 使用虚拟桌面像素，应用会限制在显示器工作区域内。
+- `app_fonts` 按 `query` 搜索可选字体，传上次的 `nextOffset` 续读。`fonts` 的 `chinese`、`latin`、`display` 和 `numerals` 只接受返回的选择键，`null` 恢复默认。兼容窗口需要重启，其他外观变更即时反映在现有窗口中。
+- `calendar_display` 只调整已授权来源在本机的可见性。`app_settings.visibleSources` 仅返回获授权且当前可见的日历。`app_configure` 同时支持日、周、月、年视图，侧栏和小月历，周起始日，带日期提醒与已完成提醒的显示。
+- `app_open` 可传 `target=calendar` 和 `date` 定位日期，或打开提醒事项、备忘录、各设置页、账户、订阅、助手、审批、字体目录和软件更新窗口。`requested` 表示已安排打开。`interactionRequired` 要由本人在窗口继续操作，包括登录、选择权限、批准和安装。
+- `app_command` 支持 `syncAll`、`shortcuts`、`revealShortcuts`、`resetLayout`、`undoDelete`、`privacy`、`pause`、`restart` 和 `quit`。`syncAll` 等同托盘全局同步，会唤醒桌面既有写队列，须本人批准。只拉取授权来源请用 `sync_refresh`。
+- `app_activity` 只列最近 20 条当前授权允许核对的申请。用 `change_cancel` 和完整的 `requestId` 撤回仍待批准的申请，或撤销还在宽限期中的自动化删除。已交付的请求不可撤回，工具不能批准或代替用户同意。
+- 修改使用 `change_apply` 和 `change_status`。`localSaved` 表示已修改本机配置。`requested` 表示已安排窗口切换、全局同步、重启或退出，不保证外部服务或进程已经就绪。本机自动批准独立于账户自动批准。开机启动、全局同步、撤销最近一次桌面删除、暂停、隐私、重启和退出须本人批准。切换访问状态或退出会中断工具连接，恢复共享须在本机操作。请用 `app_settings` 和 `system_status` 核对新状态。
+
 ### 账户权限
 
 无参数桌面和不带 `--demo` 的工具连接账户会话。首次使用时 CLI 和 MCP 只允许状态诊断。记住 iCloud 或 Outlook 连接不会自动授予助手权限。助手无法通过这两个接口读取或修改保存的登录信息。
@@ -224,6 +236,10 @@ codex mcp get windowscalendar
 | `note_update` / `note_delete` | `note update` / `note delete` | `sourceId`、`id`、`ifVersion`。修改需 `patch`，删除只移至最近删除 |
 | `change_apply` | `change apply` | `previewId` 和调用方生成的 UUID `requestId`。唯一能提交内容变更的入口 |
 | `change_status` | `change status` | 按 `requestId` 获取 `change`。超时后首先调用它 |
+| `app_activity` / `change_cancel` | `app activity` / `change cancel` | 核对申请或在允许的时间内撤回 |
+| `app_settings` / `app_fonts` | `app settings` / `app fonts` | 本机配置、窗口与可选字体 |
+| `app_configure` / `calendar_display` | `app configure` / `calendar display` | 预览版本匹配的配置变更 |
+| `app_open` / `app_command` | `app open` / `app command` | 打开交互窗口或申请本机操作 |
 | `sync_refresh` | `sync refresh` | 可选 `sourceId`。仅请求刷新授权范围，返回 `refresh`。不能解除暂停或提交积压的写操作 |
 
 ### 参数和日期

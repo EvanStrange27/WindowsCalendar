@@ -1,0 +1,89 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using WindowsCalendar.Core;
+using WindowsCalendar.Desktop;
+using WindowsCalendar.Storage;
+
+// Real access store, preview/receipt pipeline and desktop preferences. Shell actions
+// are simulated and deliberately cannot touch real shortcuts, windows or accounts.
+internal sealed class DesktopScopeFixture : IDisposable
+{
+    private readonly WorkspaceStore store;
+    private readonly AccountPermissions permissions;
+    private readonly AutomationRequests requests;
+    private readonly PanelState state;
+    private readonly SavedConnections saved;
+    private readonly AccessSource work = new(Guid.NewGuid().ToString("N"), "Fixture", SourceKind.ICloud, true, DateTimeOffset.Now);
+    private DesktopView view = new(true, true, true, false, new Point(8, 8), [], [], null);
+    private readonly string path;
+    internal ReadService Service { get; }
+
+    internal DesktopScopeFixture(string folder)
+    {
+        path = Path.Combine(folder, "panel.json");
+        saved = new SavedConnections(folder);
+        var scope = new AccountScope(() => [work]);
+        permissions = new AccountPermissions(scope, saved);
+        store = new WorkspaceStore(Path.Combine(folder, "desktop.db"));
+        requests = new AutomationRequests(new ChangeQueue(store), scope, (_, _, _, _) => throw new InvalidOperationException());
+        state = new PanelState { CalendarDisplay = new CalendarVisibility(saved) };
+        var host = new DesktopAutomation(state, () => view,
+            (target, date) => view = view with { Windows = [target] },
+            (visible, position, startup) =>
+            {
+                view = view with { Visible = visible ?? view.Visible, Position = position ?? view.Position,
+                    Startup = startup ?? view.Startup };
+                File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(state));
+            }, (action, ct) =>
+            {
+                if (action == "shortcuts") view = view with { Shortcuts = ["calendar", "reminders", "notes"] };
+                else if (action != "syncAll") throw new InvalidOperationException("Ineligible fixture action");
+                return Task.CompletedTask;
+            });
+        Service = new ReadService(new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today)), requests, scope) { App = host };
+
+        var options = new AccessWindow(permissions);
+        if (options.DesktopAccess.IsChecked == true || options.LocalAutomatic.IsChecked == true) throw new Exception("Opt-in");
+        options.DesktopAccess.IsChecked = true;
+        options.Apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        options.Close();
+        if (scope.Granted.Count != 0 || !scope.App.Desktop || scope.App.Automatic) throw new Exception("Desktop-only grant");
+    }
+
+    internal void Step(string step)
+    {
+        switch (step)
+        {
+            case "desktop-confirm":
+            case "desktop-reject":
+                var pending = requests.Pending.Single();
+                var dialog = new ConfirmWindow("fixture", pending.SourceName, pending.Change, pending);
+                if (dialog.Heading.Text != "核对本机操作" || dialog.Schedule.Text.Length == 0 || dialog.Summary.Text != pending.App!.Summary)
+                    throw new Exception("Incorrect desktop approval content");
+                dialog.Close();
+                requests.DecideAsync(pending.Change.RequestId, step == "desktop-confirm").GetAwaiter().GetResult();
+                break;
+            case "desktop-auto":
+                permissions.Apply([work], false, false, [], app: new(true, true));
+                break;
+            case "desktop-drain": requests.DrainPreauthorizedAsync().GetAwaiter().GetResult(); break;
+            case "desktop-restore":
+                permissions.Scope.Revoke();
+                var reopened = new AccountPermissions(permissions.Scope, saved);
+                reopened.RestoreApp();
+                if (!permissions.Scope.App.Desktop || permissions.Scope.Granted.Count != 0)
+                    throw new Exception("Cached source was granted before a tracked read");
+                reopened.Restore();
+                var snapshot = System.Text.Json.JsonSerializer.Deserialize<PanelState>(File.ReadAllText(path))!;
+                if (snapshot.Layout != state.Layout || snapshot.Theme != state.Theme || snapshot.TaskSort != state.TaskSort ||
+                    new CalendarVisibility(saved).Visible(work.Id) || !new CalendarVisibility(saved).MondayFirst)
+                    throw new Exception("Preferences not persisted");
+                break;
+            case "desktop-off": permissions.Revoke(); break;
+            default: throw new InvalidOperationException();
+        }
+    }
+
+    public void Dispose() => store.Dispose();
+}

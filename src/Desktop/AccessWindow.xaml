@@ -100,6 +100,15 @@
             </StackPanel>
           </StackPanel>
         </Border>
+        <Border Background="White" CornerRadius="12" Padding="15,13" Margin="0,12,0,0">
+          <StackPanel>
+            <TextBlock Text="本机操作" FontWeight="SemiBold" Margin="0,0,0,9"/>
+            <CheckBox x:Name="DesktopAccess" Content="允许查询和调整小组件、日历显示与应用设置" Margin="0,0,0,4"/>
+            <TextBlock Text="允许打开窗口、查询可选字体和申请全局同步，不额外共享账户内容。" Foreground="#626268" FontSize="13" Margin="22,0,0,10"/>
+            <CheckBox x:Name="LocalAutomatic" Content="自动批准一般本机设置修改" IsEnabled="False"/>
+            <TextBlock Text="开机启动、暂停、隐私、重启、退出和全局同步仍需逐次批准。" Foreground="#626268" FontSize="13" Margin="22,4,0,0"/>
+          </StackPanel>
+        </Border>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

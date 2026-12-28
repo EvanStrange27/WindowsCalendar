@@ -28,6 +28,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     private IReadOnlyList<Appointment> events = book.Demo ? book.Events : book.CloudEvents;
     private long generation;
     private long permission;
+    public IAppAutomation? App { get; set; }
     public AutomationRequests? Actions { get; set; } = automation;
     public ICloudAutomation? Cloud { get; init; }
     private bool Writable => Actions?.WriteEnabled == true && (book.Demo || scope?.HasWrite == true);
@@ -49,7 +50,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         if (privacy) scope?.Revoke();
         scope?.Reconcile();
         var grants = scope?.Granted ?? [];
-        bool enabled = (book.Demo || grants.Count > 0) && !privacy;
+        bool enabled = (book.Demo || grants.Count > 0 || scope?.App.Enabled == true) && !privacy;
         if (!enabled || paused || generation != (Actions?.Generation ?? 0)) files.Reset();
         if (!enabled && book.Demo) Actions?.SetWriteEnabled(false);
         if (!enabled || snapshot != book.AsOf || !ReferenceEquals(tasks, book.Tasks) ||
@@ -80,13 +81,14 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 return Invalid();
 
             bool Allowed(string? toolName) => toolName == "system_status" ||
-                enabled && toolName != null && (!(toolName.StartsWith("note_", StringComparison.Ordinal) ||
+                enabled && toolName != null && (AppAccess.Area(toolName) == null ||
+                    !book.Demo && App?.Supports(toolName) == true) && (!(toolName.StartsWith("note_", StringComparison.Ordinal) ||
                     toolName.StartsWith("reminder_", StringComparison.Ordinal) || toolName == "task_section" || toolName == "task_move" && book.Demo) ||
                     !book.Demo && Cloud != null) &&
                 (book.Demo ? Writable || toolName is not ("file_upload" or "file_download") : scope!.Supports(toolName));
             if (!Allowed(name) || !book.Demo && NotesRequested(args) && scope?.Notes != true)
                 throw new ChangeRejected("FORBIDDEN");
-            DateTimeOffset asOf = !enabled ? DateTimeOffset.UtcNow : book.Demo ? book.AsOf : grants.Min(s => s.LastRead);
+            DateTimeOffset asOf = !enabled ? DateTimeOffset.UtcNow : book.Demo ? book.AsOf : grants.Count == 0 ? DateTimeOffset.UtcNow : grants.Min(s => s.LastRead);
             var warnings = new List<string>();
             if (paused) warnings.Add("paused");
             var usesCalendar = grants.Any(s => s.Kind == SourceKind.ICloud);
@@ -144,6 +146,20 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                         .Select(t => t.GetProperty("name").GetString()).Where(Allowed),
                     sources = Providers()
                 });
+            }
+            if (AppAccess.Area(name) != null)
+            {
+                if (paused) throw new ChangeRejected("BUSY");
+                if (name is "app_activity" or "change_cancel")
+                {
+                    if (!Writable) throw new ChangeRejected("FORBIDDEN");
+                    return name == "app_activity" ? Success(Actions!.Activity()) :
+                        Success(Actions!.Withdraw(args.GetProperty("requestId").GetGuid()));
+                }
+                var prepared = App!.Prepare(name, args, scope!);
+                if (prepared is not AppMutation operation) return Success(prepared);
+                if (!Writable) throw new ChangeRejected("FORBIDDEN");
+                return Success(Actions!.PreviewApp(name, operation));
             }
             bool attachments = args.TryGetProperty("includeAttachments", out var flag) && flag.GetBoolean();
             if (attachments || args.TryGetProperty("attachments", out _) ||

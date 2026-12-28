@@ -4,7 +4,8 @@ using static WindowsCalendar.Core.ToolInput;
 namespace WindowsCalendar.Core;
 
 public sealed record LocalApproval(string PreviewId, DateTimeOffset ExpiresAt, string Action, string SourceName,
-    ItemChange Change, string[] Fields, bool Preauthorized = false, CloudMutation? Cloud = null, ItemChange? CopyFrom = null);
+    ItemChange Change, string[] Fields, bool Preauthorized = false, CloudMutation? Cloud = null, ItemChange? CopyFrom = null,
+    AppMutation? App = null);
 public sealed record LocalActivity(string ShortId, DateTimeOffset? RequestedAt, string Provider, string Action, string State,
     Guid? UndoId = null);
 
@@ -31,7 +32,7 @@ public sealed partial class AutomationRequests
     public bool WriteEnabled => scope?.HasWrite ?? enabled;
     public bool AutoApprove => scope?.AutoApprove ?? demoAutoApprove;
     public bool AutoApproveDeletes => scope?.AutoApproveDeletes ?? demoAutoApproveDeletes;
-    public bool HasAutomaticApprovals => AutoApprove || AutoApproveDeletes;
+    public bool HasAutomaticApprovals => AutoApprove || AutoApproveDeletes || scope?.App.Automatic == true;
     public bool HasActiveRequests => draining || waiting.Count != 0 || checking.Count != 0 || undoWindow.Count != 0;
     public long Generation { get; private set; }
     public event Action? ApprovalRequested;
@@ -46,7 +47,7 @@ public sealed partial class AutomationRequests
         }
     }
 
-    // Local desktop only. A previous version's receipt may have neither a time nor an action.
+    // The desktop can see all providers. A previous version's receipt may have neither a time nor an action.
     public IReadOnlyList<LocalActivity> Recent
     {
         get
@@ -57,11 +58,7 @@ public sealed partial class AutomationRequests
             return receipts.Values.Select(r => r.Value).OrderByDescending(r => undoable.Contains(r.RequestId))
                 .ThenByDescending(r => r.RequestedAt).Take(20)
                 .Select(r => new LocalActivity(r.RequestId.ToString("N")[..8], r.RequestedAt,
-                    demo != null ? "demo" : (r.Provider ?? Queue.Source(r.SourceId)?.Kind) switch
-                    {
-                        SourceKind.Reminders => "reminders", SourceKind.Notes => "notes",
-                        SourceKind.Outlook => "outlook", SourceKind.ICloud => "icloud", _ => "account"
-                    }, r.Action ?? "unknown", State(r, Queue.Find(r.RequestId)),
+                    Provider(r), r.Action ?? "unknown", State(r, Queue.Find(r.RequestId)),
                     undoable.Contains(r.RequestId) ? r.RequestId : null)).ToArray();
         }
     }
@@ -126,6 +123,13 @@ public sealed partial class AutomationRequests
     private SourceKind? CheckApproval(LocalApproval approval)
     {
         var change = approval.Change;
+        if (approval.App != null)
+        {
+            if (scope == null || AppAccess.Area(approval.Action) != change.Data.SourceId ||
+                !scope.App.Allows(change.Data.SourceId)) throw new ChangeRejected("FORBIDDEN");
+            approval.App.Validate();
+            return null;
+        }
         if (approval.Cloud == null)
         {
             if (approval.CopyFrom is { } original) CheckVersion(original);
@@ -192,7 +196,7 @@ public sealed partial class AutomationRequests
         finally { draining = false; }
     }
 
-    // Only the local history window may cancel a deletion. Never expose an approval or undo tool.
+    // The history window calls this directly. Automation also checks the current receipt scope.
     public bool UndoDeletion(Guid requestId)
     {
         if (!receipts.ContainsKey(requestId)) return false;
@@ -248,7 +252,7 @@ public sealed partial class AutomationRequests
                 await WaitForUndoAsync(requestId);
                 Check();
             }
-            if (approval.Cloud is { } cloud)
+            if (approval.Cloud != null || approval.App != null)
             {
                 // Record uncertain delivery before crossing the network. An interrupted request
                 // can be inspected after restart but must never be submitted a second time.
@@ -259,8 +263,16 @@ public sealed partial class AutomationRequests
                 try
                 {
                     End(requestId, "needsReview", final: false);
-                    var result = await cloud.Submit(stop.Token);
-                    End(requestId, approval.Change.Delete ? "icloudDeleted" : "icloudConfirmed", result);
+                    if (approval.App != null)
+                    {
+                        var result = await approval.App.Apply(stop.Token);
+                        End(requestId, approval.App.Requested ? "requested" : "localSaved", result);
+                    }
+                    else
+                    {
+                        var result = await approval.Cloud!.Submit(stop.Token);
+                        End(requestId, approval.Change.Delete ? "icloudDeleted" : "icloudConfirmed", result);
+                    }
                 }
                 finally { scope.PermissionsChanged -= stop.Cancel; }
                 return;
@@ -278,7 +290,7 @@ public sealed partial class AutomationRequests
                     ChangeRejected { Code: "PREVIEW_EXPIRED" } => "expired",
                     ChangeRejected { Code: "CONFLICT" or "TARGET_REQUIRED" } => "conflict",
                     ChangeRejected { Code: "NEEDS_REVIEW" } => "needsReview",
-                    _ when approval.Cloud != null && error is not ChangeRejected => "needsReview",
+                    _ when (approval.Cloud != null || approval.App != null) && error is not ChangeRejected => "needsReview",
                     OperationCanceledException or ChangeRejected { Code: "FORBIDDEN" } => "cancelled",
                     _ => "failed"
                 });
@@ -396,15 +408,17 @@ public sealed partial class AutomationRequests
     }
 
     private object Preview(string name, string target, ItemChange change, string[] fields, CloudMutation? cloud = null,
-        ItemChange? copyFrom = null)
+        ItemChange? copyFrom = null, AppMutation? app = null)
     {
         static long Size(ItemChange item, CloudMutation? action) => (action?.StagedBytes ?? 0) +
             item.Data.Files.Where(f => f.Kind == EventFileKind.Upload).Sum(f => f.Size ?? 0);
         if (Size(change, cloud) + previews.Values.Concat(waiting.Values).Sum(item => Size(item.Change, item.Cloud)) >
             48 * 1024 * 1024) throw new ChangeRejected("BUSY");
         var approval = new LocalApproval("pv_" + Guid.NewGuid().ToString("N"), clock().AddMinutes(5), name,
-            target, change, fields, Preauthorized: change.Delete ? AutoApproveDeletes :
-                AutoApprove && (change.MoveTo == null || scope == null || AutoApproveDeletes), Cloud: cloud, CopyFrom: copyFrom);
+            target, change, fields, Preauthorized: app != null
+                ? scope!.App.Automatic && !app.Manual && !app.Delete
+                : change.Delete ? AutoApproveDeletes : AutoApprove && (change.MoveTo == null || scope == null || AutoApproveDeletes),
+            Cloud: cloud, CopyFrom: copyFrom, App: app);
         previews.Add(approval.PreviewId, approval);
         var output = new Dictionary<string, object>
         {
@@ -452,6 +466,7 @@ public sealed partial class AutomationRequests
     private static string Summary(LocalApproval approval)
     {
         var change = approval.Change;
+        if (approval.App != null) return approval.App.Summary;
         string action = approval.Action switch
         {
             "note_create" or "event_create" or "task_create" => "新增", "task_complete" => "完成", "task_reopen" => "恢复",
@@ -537,6 +552,7 @@ public sealed partial class AutomationRequests
     // After a confirmed list deletion the old list no longer exists. Keep its receipt
     // queryable only while the same account still grants deletion on a remaining list.
     private bool CanReadReceipt(Receipt receipt) => scope == null || scope.CanWrite(receipt.SourceId) ||
+        AppAccess.Area(receipt.Action ?? "") == receipt.SourceId && scope.App.Allows(receipt.SourceId) ||
         receipt is { Action: "reminder_list_delete", CatalogAccount: { } account, State: "icloudDeleted" } &&
         scope.Granted.Any(s => s.Kind == SourceKind.Reminders && s.AccountId == account && scope.CanDelete(s.Id));
 
@@ -546,7 +562,8 @@ public sealed partial class AutomationRequests
         if (!CanReadReceipt(receipt.Value)) throw new ChangeRejected("NOT_FOUND");
         var operation = Queue.Find(requestId);
         var result = State(receipt.Value, operation);
-        if (receipt.Value is { Target: { } id, Provider: SourceKind.Notes or SourceKind.Reminders } saved)
+        if (receipt.Value is { Target: { } id } saved && (saved.Provider is SourceKind.Notes or SourceKind.Reminders ||
+            AppAccess.Area(saved.Action ?? "") != null))
         {
             if (saved.Version == null) return new { kind = "change", requestId, state = result, id };
             return new { kind = "change", requestId, state = result, id, version = saved.Version };

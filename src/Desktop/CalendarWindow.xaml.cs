@@ -299,6 +299,14 @@ internal partial class CalendarWindow : Window
         return label;
     }
 
+    internal void ApplyPreferences()
+    {
+        if (state.CalendarSidebarHidden != (Sidebar.Visibility != Visibility.Visible)) ToggleSidebar();
+        if (!state.CalendarSidebarHidden) SidebarColumn.Width = new GridLength(state.CalendarSidebarWidth);
+        SetMini(!state.CalendarMiniHidden);
+        if (state.CalendarPeriod != View) ChangePeriod(state.CalendarPeriod, SelectedDay);
+    }
+
     private void SetMini(bool show)
     {
         state.CalendarMiniHidden = !show;

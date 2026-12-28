@@ -262,6 +262,7 @@ function Test-ScopedOperations {
         $subset.items[0].id -ne 'sibling') { throw 'Multiple list scope or default mismatch' }
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
+    Test-DesktopScope
     Test-CloudScope
     Set-FixtureScope write 17
     $granted = (Test-ReadCall 'source_list' @{}).items
@@ -633,4 +634,81 @@ function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$St
         throw "Unverified scoped change for $Name $($Value.scope). Expected $Expected, received $($result.state)"
     }
     return $result
+}
+
+function Test-DesktopScope {
+    Set-FixtureScope desktop 10
+    $null = Test-ReadCall source_list @{} 3 FORBIDDEN
+    $null = Test-ReadCall calendar_display @{ifVersion='v1';sourceIds=@('none');visible=$false} 3 FORBIDDEN
+    $null = Test-ReadCall app_configure @{ifVersion='v1';patch=@{autoApprove=$true}} 2 INVALID_INPUT
+    $start = Test-ReadCall app_settings @{}
+    if ($start.automatic -or !$start.visible -or $start.openWindows.Count -or $start.visibleSources.Count) {
+        throw 'Unexpected initial local options'
+    }
+    $null = Test-ReadCall app_open @{target='settings';date='2031-01-01'} 2 INVALID_INPUT
+    if ((Test-ReadCall app_open @{target='permissions'}).state -ne 'interactionRequired' -or
+        (Test-ReadCall app_open @{target='calendar';date='2031-01-01'}).state -ne 'requested' -or
+        (Test-ReadCall app_settings @{}).openWindows[0] -ne 'calendar') { throw 'Schedule a local window' }
+    $fonts = Test-ReadCall app_fonts @{limit=2}
+    if (!$fonts.items.Count) { throw 'No WPF fonts' }
+    $null = Test-ReadCall app_configure @{ifVersion=$start.version;patch=@{fonts=@{latin='https://example.org/font'}}} 4 NOT_FOUND
+    $patch = @{theme='light';layout=5;locked=$true;scalePercent=85;opacityPercent=80;visible=$false;
+        taskSize='long';taskSort='priority';reverseSort=$true;period='week';sidebarWidth=271;
+        sidebarHidden=$true;miniHidden=$true;mondayFirst=$true;scheduledReminders=$false;completedReminders=$true;
+        fonts=@{latin=$fonts.items[0].key};position=@{left=34;top=56}}
+    $data = @{ifVersion=$start.version;patch=$patch}
+    function Submit-LocalPreview($Preview, [string]$Outcome, [string]$Step, [int]$Count) {
+        $manual = $Step -ne 'desktop-drain'
+        $expected = if ($manual) { 'local' } else { 'preauthorized' }
+        if ($Preview.approval -ne $expected) { throw 'Unexpected local approval policy' }
+        $apply = @{previewId=$Preview.previewId;requestId=[guid]::NewGuid().ToString()}
+        $phase = (Test-ReadCall change_apply $apply).state
+        if ($phase -ne $(if ($manual) { 'awaitingApproval' } else { 'checking' })) { throw "Incorrect phase $phase" }
+        Set-FixtureScope $Step $Count
+        $receipt = Test-ReadCall change_status @{requestId=$apply.requestId}
+        if ($receipt.state -ne $Outcome -or (Test-ReadCall change_apply $apply).state -ne $Outcome) {
+            throw "Unverified local action $($Preview.action) $($receipt.state)"
+        }
+        return $receipt
+    }
+    $null = Submit-LocalPreview (Test-ReadCall app_configure $data) rejected desktop-reject 10
+    if ((Test-ReadCall app_settings @{}).version -ne $start.version) { throw 'Rejected request changed settings' }
+    $pending = Test-ReadCall app_configure $data
+    $request = [guid]::NewGuid().ToString()
+    $null = Test-ReadCall change_apply @{previewId=$pending.previewId;requestId=$request}
+    $entry = (Test-ReadCall app_activity @{}).items | Where-Object requestId -eq $request
+    if (!$entry.canCancel -or $entry.provider -ne 'desktop') { throw 'Missing pending app request' }
+    $null = Test-ReadCall change_cancel @{requestId=[guid]::NewGuid().ToString()} 4 NOT_FOUND
+    if ((Test-ReadCall change_cancel @{requestId=$request}).state -ne 'cancelled') { throw 'Withdrawal failed' }
+    $stale = Test-ReadCall app_configure $data
+    $saved = Submit-LocalPreview (Test-ReadCall app_configure $data) localSaved desktop-confirm 10
+    $null = Test-ReadCall change_cancel @{requestId=$saved.requestId} 5 CONFLICT
+    $null = Test-ReadCall change_apply @{previewId=$stale.previewId;requestId=[guid]::NewGuid().ToString()} 5 CONFLICT
+    $null = Test-ReadCall app_configure $data 5 CONFLICT
+    $now = Test-ReadCall app_settings @{}
+    if ($now.theme -ne 'light' -or $now.layout -ne 5 -or $now.visible -or $now.fonts.latin -ne $fonts.items[0].key -or
+        !$now.mondayFirst -or !$now.completedReminders -or $now.scheduledReminders -or !$now.locked -or
+        $now.scalePercent -ne 85 -or $now.opacityPercent -ne 80 -or $now.taskSize -ne 'long' -or
+        $now.taskSort -ne 'priority' -or !$now.reverseSort -or $now.period -ne 'week' -or !$now.miniHidden -or
+        !$now.sidebarHidden -or $now.sidebarWidth -ne 271 -or $now.position.left -ne 34 -or $now.position.top -ne 56) {
+        throw 'Missing desktop changes'
+    }
+    Set-FixtureScope desktop-auto 15
+    $now = Test-ReadCall app_settings @{}
+    if (!$now.automatic -or $now.visibleSources.Count -ne 1) { throw 'Unexpected source visibility' }
+    $null = Test-ReadCall calendar_display @{ifVersion=$now.version;sourceIds=@('other');visible=$false} 3 FORBIDDEN
+    $hide = Test-ReadCall calendar_display @{ifVersion=$now.version;sourceIds=@($now.visibleSources);visible=$false}
+    $null = Submit-LocalPreview $hide localSaved desktop-drain 15
+    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='shortcuts'}) localSaved desktop-drain 15
+    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='syncAll'}) requested desktop-confirm 15
+    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='quit'}) rejected desktop-reject 15
+    $final = Test-ReadCall app_settings @{}
+    if ($final.visibleSources.Count -or $final.shortcuts.Count -ne 3) { throw 'Local action not reflected' }
+    $null = Submit-LocalPreview (Test-ReadCall app_configure @{ifVersion=$final.version;patch=@{startOnLogin=$true}}) rejected desktop-reject 15
+    $revoked = Test-ReadCall app_command @{action='resetLayout'}
+    Set-FixtureScope desktop-restore 15
+    $null = Test-ReadCall change_apply @{previewId=$revoked.previewId;requestId=[guid]::NewGuid().ToString()} 5 PREVIEW_EXPIRED
+    Set-FixtureScope desktop-off 1
+    $null = Test-ReadCall app_settings @{} 3 FORBIDDEN
+    'Passed isolated local settings, fonts, window requests, display filters, consent, receipts and revocation'
 }

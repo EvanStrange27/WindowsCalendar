@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](..
 
 ## ▶️ 当前进度
 
+**P6.37 · 本机桌面控制** 接续 `94a4143`。本机权限独立且升级默认不开启。`app_settings`、`app_fonts`、`app_open`、`app_configure`、`calendar_display`、`app_command`、`app_activity` 和 `change_cancel` 接入同一实例，保留本机审批、字段隔离、请求回执和版本核对。启动先恢复本机设置授权，账户必须等对应提供者实际核验。已执行 `Test-Contracts.ps1`、`scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly` 和 WPF 测试，通过。没有改动实际登录启动项或发出退出、同步请求。继续接入订阅管理与来源选择。
+
 **P6.36 · 授权范围内刷新备忘录** 接续 `c1bced8`。`sync_refresh` 支持只授权备忘录、指定一个来源或按授权范围拉取，和窗口共用账户锁、目录及置顶缓存，不启动写队列。`system_status` 只在核对目录后给出备忘录的 `lastRead`。已执行 `Test-Contracts.ps1`、`scripts/Test-Automation.ps1 -ExerciseScope -CloudOnly` 与 Desktop 隔离测试，均通过。下一步接入本机设置及订阅控制。
 
 **P6.35 · 日程和 Outlook 待办三端联通** 接续 `74493de`。按 v1 契约先行补齐日程多提醒、行程时间、链接独立授权、时区、重复、单次及整组编辑、复制、跨日历移动，以及经典 Outlook 待办优先级、按需查询任务备注和同存储移动。沿用桌面校验、审批与唯一写入者。重复日程提交后重新拉取同系列，避免下一次直接使用旧版本。已执行 `Test-Contracts.ps1`、隔离项目测试、`scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 与 `-ExerciseScope`，均通过。未向真实日历或 Outlook 写入。接着核对备忘录目录刷新、桌面及订阅控制。

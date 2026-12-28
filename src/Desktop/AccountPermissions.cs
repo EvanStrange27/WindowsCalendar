@@ -9,7 +9,7 @@ internal sealed class AccountPermissions
     internal AccountScope Scope { get; }
     internal string? Problem { get; private set; }
     internal int SavedCount => saved?.Sources.Length ?? 0;
-    internal bool CanRevoke => saved != null || Problem != null || Scope.Granted.Count > 0;
+    internal bool CanRevoke => saved != null || Problem != null || Scope.Granted.Count > 0 || Scope.App.Enabled;
 
     internal AccountPermissions(AccountScope scope, SavedConnections? store = null)
     {
@@ -23,11 +23,11 @@ internal sealed class AccountPermissions
     }
 
     internal void Apply(AccessSource[] chosen, bool notes, bool locations, string[] writable, bool autoApprove = false,
-        string[]? deletable = null, bool autoApproveDeletes = false, SavedGrant[]? accountRules = null, bool attachments = false, bool reminderDetails = false, bool calendarLinks = false)
+        string[]? deletable = null, bool autoApproveDeletes = false, SavedGrant[]? accountRules = null, bool attachments = false, bool reminderDetails = false, bool calendarLinks = false, AppAccess? app = null)
     {
-        if (chosen.Length == 0) { Revoke(); return; }
+        if (chosen.Length == 0 && app?.Enabled != true) { Revoke(); return; }
         // Validate the dialog against current bindings on the desktop dispatcher.
-        Scope.Grant(chosen, notes, locations, writable, autoApprove, deletable, autoApproveDeletes, attachments, reminderDetails, calendarLinks);
+        Scope.Grant(chosen, notes, locations, writable, autoApprove, deletable, autoApproveDeletes, attachments, reminderDetails, calendarLinks, app);
         if (store == null)
         {
             transientAccounts.Clear();
@@ -36,7 +36,7 @@ internal sealed class AccountPermissions
         }
         var selection = new SavedAccess(accountRules ?? Scope.Granted.Select(s =>
             new SavedGrant(s.Id, s.Kind, s.Name, s.IsDefault, Scope.CanWrite(s.Id), Scope.CanDelete(s.Id))).ToArray(),
-            notes, locations, Scope.AutoApprove, Scope.AutoApproveDeletes, attachments, reminderDetails, calendarLinks);
+            notes, locations, Scope.AutoApprove, Scope.AutoApproveDeletes, attachments, reminderDetails, calendarLinks, app);
         try
         {
             store.SaveAccess(selection);
@@ -84,7 +84,7 @@ internal sealed class AccountPermissions
         saved?.Sources.Any(s => s.WholeAccount && s.Id == group.Id && s.Kind == group.Kind) != true;
 
     internal void ApplyGroups(AccessSource[] groups, bool notes, bool locations, string[] writes, bool automatic,
-        string[] deletes, bool automaticDeletes, string[] preserve, bool attachments = false, bool reminderDetails = false, bool calendarLinks = false)
+        string[] deletes, bool automaticDeletes, string[] preserve, bool attachments = false, bool reminderDetails = false, bool calendarLinks = false, AppAccess? app = null)
     {
         var current = Groups();
         var chosen = new List<AccessSource>();
@@ -114,7 +114,7 @@ internal sealed class AccountPermissions
                 rules.Add(new(group.Id, group.Kind, group.Kind.ToString(), false, writes.Contains(group.Id),
                     deletes.Contains(group.Id), WholeAccount: true));
         }
-        Apply(chosen.ToArray(), notes, locations, write.ToArray(), automatic, delete.ToArray(), automaticDeletes, rules.ToArray(), attachments, reminderDetails, calendarLinks);
+        Apply(chosen.ToArray(), notes, locations, write.ToArray(), automatic, delete.ToArray(), automaticDeletes, rules.ToArray(), attachments, reminderDetails, calendarLinks, app);
     }
 
     internal void Revoke()
@@ -131,6 +131,14 @@ internal sealed class AccountPermissions
         {
             Problem = "本次已停止共享，但无法清除本机授权。重启后旧授权可能恢复，请重试撤销。";
         }
+    }
+
+    // At startup or resume, a cached account snapshot is not proof of a live binding.
+    internal void RestoreApp()
+    {
+        if (saved?.App?.Enabled != true || Scope.Granted.Count != 0 || Scope.App.Enabled) return;
+        Scope.Grant([], saved.Notes, saved.Locations, attachments: saved.Attachments,
+            reminderDetails: saved.ReminderDetails, calendarLinks: saved.CalendarLinks, app: saved.App);
     }
 
     // Called only after a complete tracked read. Providers may finish in either order.
@@ -171,10 +179,11 @@ internal sealed class AccountPermissions
         if (Scope.AutoApprove == autoApprove && Scope.AutoApproveDeletes == autoApproveDeletes &&
             Scope.Notes == saved.Notes && Scope.Locations == saved.Locations && Scope.Attachments == saved.Attachments &&
             Scope.ReminderDetails == saved.ReminderDetails && Scope.CalendarLinks == saved.CalendarLinks &&
+            Scope.App == (saved.App ?? new()) &&
             chosen.Count == current.Count && chosen.All(s => current.Contains(s.Id) &&
             Scope.CanWrite(s.Id) == writable.Contains(s.Id) && Scope.CanDelete(s.Id) == deletable.Contains(s.Id))) return;
-        if (chosen.Count == 0) Scope.Revoke();
+        if (chosen.Count == 0 && saved.App?.Enabled != true) Scope.Revoke();
         else Scope.Grant(chosen, saved.Notes, saved.Locations, writable.ToArray(), autoApprove,
-            deletable.ToArray(), autoApproveDeletes, saved.Attachments, saved.ReminderDetails, saved.CalendarLinks);
+            deletable.ToArray(), autoApproveDeletes, saved.Attachments, saved.ReminderDetails, saved.CalendarLinks, saved.App);
     }
 }

@@ -56,6 +56,7 @@ internal static class ScopeFixture
         var temporary = Directory.CreateTempSubdirectory("WindowsCalendar-Scoped-");
         WritableSource? authorized = null;
         CloudScopeFixture? cloud = null;
+        DesktopScopeFixture? desktop = null;
         var gate = new object();
         using var stop = new CancellationTokenSource();
         var server = new PipeHost(true, (request, _) =>
@@ -70,7 +71,13 @@ internal static class ScopeFixture
             {
                 lock (gate)
                 {
-                    if (step == "cloud")
+                    if (step == "desktop")
+                    {
+                        desktop = new DesktopScopeFixture(temporary.CreateSubdirectory("desktop").FullName);
+                        service = desktop.Service;
+                    }
+                    else if (step.StartsWith("desktop-", StringComparison.Ordinal)) desktop!.Step(step);
+                    else if (step == "cloud")
                     {
                         cloud = new CloudScopeFixture(temporary.CreateSubdirectory("cloud").FullName);
                         service = cloud.Service;
@@ -114,6 +121,7 @@ internal static class ScopeFixture
             running.GetAwaiter().GetResult();
             authorized?.Dispose();
             cloud?.Dispose();
+            desktop?.Dispose();
             temporary.Delete(true);
             window.Close();
         }
