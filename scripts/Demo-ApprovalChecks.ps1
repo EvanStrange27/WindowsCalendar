@@ -124,11 +124,19 @@ function Test-DemoApprovals {
     if ($first.base64 -cne $block -or $end.base64 -cne 'SGk=' -or $null -ne $end.nextOffset) { throw 'Incomplete file retrieval' }
     $file.ifVersion = $appointment.version
     $null = Test-ReadCall 'file_download' $file 5 'CONFLICT'
+    $copy = Submit-FixtureChange 'event_duplicate' @{id=$appointment.id;ifVersion=$moved.version}
+    $shifted = Submit-FixtureChange 'event_move' @{id=$copy.id;ifVersion=$copy.version;destinationId='cal_life'}
+    $copied = Test-ReadCall event_get @{id=$copy.id;includeAttachments=$true}
+    if ($copy.id -eq $appointment.id -or $copied.sourceId -ne 'cal_life' -or $shifted.version -ne $copied.version -or
+        $copied.attachments.Count -ne 1 -or $copied.attachments[0].name -ne '演示附件.bin') { throw 'Copy and move detached files' }
     $null = Submit-FixtureChange 'event_delete' @{id=$appointment.id; ifVersion=$moved.version}
+    $retained = Test-ReadCall file_download @{sourceId='cal_life';kind='event';id=$copy.id;
+        ifVersion=$shifted.version;fileId=$copied.attachments[0].id}
+    if ($retained.base64 -cne $block) { throw 'Deleting the original changed the copy' }
     $null = Test-ReadCall 'event_get' @{id=$appointment.id} 4 'NOT_FOUND'
     Invoke-FixtureButton $settings Activity
     $activity = Find-FixtureWindow 'WindowsCalendar · 最近操作'
-    if ((Get-FixtureControl $activity Caption).Current.Name -notlike '最近 10 条*') { throw 'History count mismatch' }
+    if ((Get-FixtureControl $activity Caption).Current.Name -notlike '最近 12 条*') { throw 'History count mismatch' }
     $text = (Get-FixtureControl $activity Rows).FindAll([Windows.Automation.TreeScope]::Descendants,
         [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
     if ($text -notcontains '本机已保存' -or $text -notcontains '已拒绝' -or $text -notcontains '已取消' -or

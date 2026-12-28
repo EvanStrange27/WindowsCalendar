@@ -76,12 +76,13 @@ internal static class ScopeFixture
                         service = cloud.Service;
                     }
                     else if (step.StartsWith("cloud-", StringComparison.Ordinal)) cloud!.Step(step);
-                    else if (step is "write" or "reopen" or "auto-tests" or "target-tests")
+                    else if (step is "write" or "reopen" or "auto-tests" or "target-tests" or "calendar-tests")
                     {
                         authorized?.Dispose();
                         // The fake providers reuse record IDs, so only a restart shares a store.
                         var directory = step.EndsWith("-tests") ? temporary.CreateSubdirectory(step) : temporary;
-                        authorized = new WritableSource(directory.FullName, grant: step != "reopen", multi: step == "target-tests");
+                        authorized = new WritableSource(directory.FullName, grant: step != "reopen",
+                            multi: step is "target-tests" or "calendar-tests", independent: step == "calendar-tests");
                         service = authorized.Service;
                     }
                     else if (authorized != null) authorized.Step(step);
@@ -169,13 +170,16 @@ internal static class ScopeFixture
         private bool deletionScheduled;
         internal ReadService Service { get; }
 
-        public WritableSource(string directory, bool grant, bool multi)
+        public WritableSource(string directory, bool grant, bool multi, bool independent = false)
         {
             var liveBook = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
             owner = new AccountWorkspace(liveBook, () => new WorkspaceStore(Path.Combine(directory, "scope.sqlite")),
                 new SavedConnections(directory));
             if (multi)
             {
+                if (independent)
+                    peer = new FakeServer { OnlyStored = true, WorkId = "second",
+                        ExpectedWritePath = FakeServer.Home + "second/", ExpectedStart = SimpleEvent.Utc(DateTime.Today.AddDays(-30)) };
                 server.Siblings = [secondary];
                 peer.Address = null;
                 peer.Stored = null;
@@ -187,8 +191,8 @@ internal static class ScopeFixture
             AccountWorkspace.UseSource use = (source, run) =>
             {
                 var session = source.Kind == SourceKind.Outlook
-                    ? owner.OutlookEditor(reader, lists, () => true, () => { }, source.Id)
-                    : owner.CalendarEditor(client, selected, () => true, () => { }, source.Id);
+                    ? owner.OutlookEditor(reader, lists, () => true, () => { }, source.Id, source.DestinationId)
+                    : owner.CalendarEditor(client, selected, () => true, () => { }, source.Id, source.DestinationId);
                 return run(session, default);
             };
             requests = owner.CreateRequests(use);
@@ -200,7 +204,7 @@ internal static class ScopeFixture
                 else requests.DrainPreauthorizedAsync().GetAwaiter().GetResult();
             };
             owner.EnableRefresh(use);
-            Service = new ReadService(liveBook, requests, owner.Access);
+            Service = owner.CreateService(use, requests);
             if (!grant) return;
             Step("tasks");
             Step(multi ? "empty" : "calendar");
@@ -224,7 +228,7 @@ internal static class ScopeFixture
                 return;
             }
             var dialog = new AccessWindow(owner.Permissions);
-            bool grantDeletion = step is "manual-delete" or "auto-delete";
+            bool grantDeletion = step is "manual-delete" or "auto-delete" or "expanded";
             foreach (CheckBox choice in dialog.Choices.Children)
             {
                 var source = (AccessSource)choice.Tag;
@@ -236,6 +240,7 @@ internal static class ScopeFixture
                 delete.IsChecked = grantDeletion && !sibling;
             }
             dialog.Location.IsChecked = true;
+            dialog.Notes.IsChecked = dialog.CalendarLinks.IsChecked = dialog.Attachments.IsChecked = step == "expanded";
             dialog.AutoApprove.IsChecked = step is "automatic" or "manual-delete";
             dialog.AutoApproveDeletes.IsChecked = step == "auto-delete";
             Click(dialog.Apply);
@@ -244,7 +249,7 @@ internal static class ScopeFixture
 
         internal void Step(string step)
         {
-            if (step is "pair" or "peer" or "pair-write" or "other-write" or "automatic" or "manual-delete" or "auto-delete")
+            if (step is "expanded" or "pair" or "peer" or "pair-write" or "other-write" or "automatic" or "manual-delete" or "auto-delete")
             {
                 SelectSources(step);
                 return;
@@ -284,13 +289,16 @@ internal static class ScopeFixture
                     reader.ReadForSyncAsync(folder).GetAwaiter().GetResult()).ToArray()), true);
                 return;
             }
-            if (step is "calendar" or "replacement" or "empty")
+            if (step is "calendar" or "series" or "replacement" or "empty")
             {
                 fake.WorkId = step == "replacement" ? "replacement" : "work";
+                if (step != "empty") fake.Tag = "\"initial\"";
                 var books = client.DiscoverAsync().GetAwaiter().GetResult().Where(c => c.Name == "工作").ToArray();
                 var work = books.Single(c => client.Owns("fixture", c.Id));
                 fake.Address = step == "empty" ? null : new Uri(work.Address, "series.ics");
-                fake.Stored = step == "empty" ? null : Series;
+                // The original fixture intentionally has no DTSTAMP and must stay read-only.
+                fake.Stored = step == "empty" ? null : step == "series" ?
+                    Series.Replace("UID:fixture-series", "UID:fixture-series\r\nDTSTAMP:20250101T000000Z") : Series;
                 selected = new CalendarSelection(books, work);
                 var day = DateOnly.FromDateTime(DateTime.Today);
                 owner.ReadCalendars(selected, client.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),

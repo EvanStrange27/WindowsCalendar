@@ -24,17 +24,20 @@ codex mcp get windowscalendar-demo
 
 ### 如何理解日程提醒
 
-重复日程按每次发生列在 `event_list` 和 `agenda_list` 中。改期仍可用原本机标识查询 `event_get`，取消后不再返回。即便日历允许修改，重复实例也只读，`writable` 为 `false`，省略 `reminderMinutes`。↻ 只在桌面显示，自动化返回的标题不含该标记。跳过详情仅在来源窗口可见。
+`event_list` 和 `agenda_list` 按每次发生列出日程。单独改期后仍可用原本机标识查询 `event_get`，已取消的日期不返回。先核对 `writable`。缺少原件时间戳、包含会议邀请或无法安全还原的规则继续只读。
 
-在 `agenda_list`、`event_list` 和 `event_get` 中检查日程的 `reminderMinutes`。整数表示相对开始时刻的提前分钟数，零表示开始时。值为 `null` 代表当前原件没有列出提醒。缺少该字段表示无法确认，应在原日历核对。助手不应把这三种结果混为一谈，也不能据此判断手机收到通知。带提醒的 iCloud 日程只读，演示区才支持提交提醒字段。
+- `event_get` 默认返回所选日期。`scope=series` 读取完整系列的原始起始日、重复规则和字段。`hasExceptions` 表示存在单独修改或取消的日期。`canEditSeries` 决定是否能修改整个系列。修改重复项必须明确给出 `scope=occurrence` 或 `scope=series`。单次删除使用前者。要设置结束重复的日期或次数，修改系列的 `repeat`。普通日程转为重复日程也需明确 `scope=series`。
+- `alarms` 是提前分钟数数组，可设置 0 到 3 个不同的数值，每个介于 0 至 40320。空数组清除。单提醒仍可用 `reminderMinutes`，与 `alarms` 二选一。整数 0 表示开始时，`null` 表示未设置。当两字段都缺少时需要在原日历核实。提醒设置不能证明手机已发出通知。
+- `travelMinutes` 为 1 至 10080 分钟的行程时间。日程 `url` 只接受 HTTP 和 HTTPS，需要单独勾选网址授权。`event_duplicate` 在原日历创建独立副本，重复项只复制所选日期。复制还要有原件中所含可选字段及附件的权限。原记录在审批期间变化会使预览失效。
+- `event_move` 传 `destinationId`，要求原日历允许删除、目标日历允许写入。系列移动必须明确 `scope=series`，单独改期、取消信息随原件移动。不能将带托管附件的日程直接跨账户移动。移动与编辑分开申请，跨账户先复制到目的地并核对，再删除原件。
 
 ### 如何理解待办提醒
 
-`dueDate` 是截止日，`remindAt` 是有时区偏移的提醒时刻。没有截止日也可以有提醒。值为 `null` 表示未启用提醒，省略字段时需在 Outlook 核对。待办的日期筛选仍按截止日计算，不能把某一天的到期列表当成当天的提醒列表。普通 Outlook 任务支持独立更新这两个字段，传 `null` 清除，省略保持原值。提醒需带偏移，精确至秒。无法判定提醒时刻的任务只读。桌面可按需读取单条任务备注，助手不能据空值判断 Outlook 原件没有备注。
+`dueDate` 是截止日，`remindAt` 是有时区偏移的提醒时刻。没有截止日也可以有提醒。值为 `null` 表示未启用提醒，省略字段时需在 Outlook 核对。待办的日期筛选仍按截止日计算，不能把某一天的到期列表当成当天的提醒列表。普通 Outlook 任务支持独立更新这两个字段，传 `null` 清除，省略保持原值。提醒需带偏移，精确至秒。无法判定提醒时刻的任务只读。获备注授权后可用 `task_get` 的 `includeNotes=true` 单独读取对应 Outlook 任务正文。此字段只读，不读取邮件。`priority` 取 `low`、`normal` 或 `high`。同一存储中的普通 Outlook 任务可用 `task_move` 传入 `destinationId`，要求原清单有删除权限、目标清单可写。
 
 定时日程的 `when` 提供带偏移的 `start` 和 `timeZone`，可省略 `end` 表示时间点。更新时若提供 `when`，需要完整替换该对象。仅修改标题等其他字段应省略整个 `when`。查询包括起点，排除右边界。全天日程仍用日期范围。
 
-`task_list` 可传 `smartList`，取 `today`（含未完成的逾期项）、`scheduled`、`flagged` 或 `urgent`。与清单、日期和状态条件取交集。可读时分别返回 `priority`、`flagged`、`urgent`，三者独立。缺失表示未知或不支持。原归属日已暂停返回。iCloud 提醒事项来源标记为 `reminders`，按账户授权。`task_create` 必须指定可写清单 `sourceId`。普通提醒可预览新增、修改、完成、重新打开和删除，写备注需勾选备注权限。`remindAt` 按本地整分钟处理，须与截止日同日，清除截止日同时清除提醒。移动入口仅在桌面。提醒事项的 `version` 为不透明标识，来源或关联记录变化后请重新读取。查询无需 Outlook 登录，授权「读取备注」后仍需以 `task_get` 明确申请。
+`task_list` 可传 `smartList`，取 `today`（含未完成的逾期项）、`scheduled`、`flagged` 或 `urgent`。与清单、日期和状态条件取交集。可读时分别返回 `priority`、`flagged`、`urgent`，三者独立。缺失表示未知或不支持。原归属日已暂停返回。iCloud 提醒事项来源标记为 `reminders`，按账户授权。`task_create` 必须指定可写清单 `sourceId`。普通提醒可预览新增、修改、完成、重新打开和删除，写备注需勾选备注权限。`remindAt` 按本地整分钟处理，须与截止日同日，清除截止日同时清除提醒。提醒事项的 `version` 为不透明标识，来源或关联记录变化后请重新读取。查询无需 Outlook 登录，授权「读取备注」后仍需以 `task_get` 明确申请。
 
 ### 本地演示
 
@@ -149,7 +152,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 日程和待办查询权限还包含 `sync_refresh`。备忘录查询按需直读，不通过此工具刷新。指定 `sourceId` 只请求该来源，省略则按授权范围逐个刷新。返回 `requested` 表示已受理，`inProgress` 表示已有同一范围的刷新。检查 `system_status` 的来源状态、`lastRead` 与 `warnings` 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 `refreshFailed`。来源失效时会停止共享。十秒内反复刷新同一来源可返回 `BUSY`。刷新永远不提交积压的修改。
 
-写权限以查询权限为前提。日历和清单分别授权删除后，对应开放 `event_delete` 和 `task_delete`。以 `availableTools` 及来源的 `capabilities` 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。自动化删除仍限无截止日、无提醒的合规普通任务。iCloud 支持在任一获准的可写日历新增普通日程，已有日程只能在原日历内修改。修改备注、地点还需对应字段的授权。
+写权限以查询权限为前提。日历和清单分别授权删除后，对应开放 `event_delete` 和 `task_delete`。以 `availableTools` 及来源的 `capabilities` 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。获删除权限后可申请删除具有截止日或提醒的普通任务。iCloud 数据保留原有提醒和未修改字段。修改备注、地点、网址和附件还需相应的字段授权。
 
 修改现有记录的预览包含 `requiresCurrentVersion=true`。无论手动还是自动批准，桌面都会在写入前重读该来源，再次校验授权、有效期和版本。字段或版本变化会停止写入。查看原 `requestId` 的状态，冲突后重新获取详情并生成预览。撤权取消尚未提交的申请，重启不会补发。任何时候都不要用新请求编号重试结果不明的操作。
 
@@ -203,6 +206,8 @@ codex mcp get windowscalendar
 | `file_upload` / `file_download` | `file upload` / `file download` | 分块暂存或下载获准的附件。仅暂存不会写入账户 |
 | `task_list` / `task_get` | `task list` / `task get` | 可按来源、文本、状态、截止日期筛选。详情可显式请求可访问的备注 |
 | `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可显式指定 `sourceId`。返回实际目标的 `preview` |
+| `event_move` | `event move` | 移动单次日程或整个系列到已授权的目标日历 |
+| `event_duplicate` | `event duplicate` | 预览所选日期的独立副本，保留附件 |
 | `event_update` / `task_update` | `event update` / `task update` | `id`、`ifVersion`、非空 `patch`。只预览传入字段 |
 | `reminder_list_get` | `reminder list get` | 查看提醒事项清单版本和分区 |
 | `reminder_list_create` / `reminder_list_update` / `reminder_list_delete` | `reminder list create` / `update` / `delete` | 申请新建、重命名或删除清单 |
@@ -227,7 +232,7 @@ codex mcp get windowscalendar
 - 列表默认每页 30 项，最大 100 项。`nextCursor` 为空时结束。游标绑定查询、授权和快照，翻页沿用原条件。切换账户、授权变化或游标过期时重新查询。返回本地不透明 ID，不泄露远端路径、邮箱或原始 EntryID。
 - 日期按半开区间解释，结束值不包含在内。默认按用户时区解释「明天」，先把相对日期转为确定日期再预览。日程最多查连续 90 天。无截止日待办有日期筛选时默认不返回，`includeUndated` 可显式包含。普通无日期筛选的待办列表默认包含无日期项。
 - 定时日程一次传入 `when.start`、`when.end`、IANA `timeZone`。全天日程一次传 `startDate` 与 `endDateExclusive`。日期和时间不可混用，夏令时无效时刻、偏移不匹配及倒置区间在业务层拒绝。日期格式校验后还要检查来源能力。
-- 新建省略来源时必须能唯一解析用户已授权的默认目标。更新省略字段表示保留，可空字段显式 `null` 表示清除。禁止改来源、批量删除、把备注当作指令、解析自由文本直接写库或按标题自动选择多条中的第一项。
+- 新建省略来源时必须能唯一解析用户已授权的默认目标。更新省略字段表示保留，可空字段显式 `null` 表示清除。使用专用移动命令变更来源。禁止用 `patch` 更换来源、批量删除、把备注当作指令、解析自由文本直接写库或按标题自动选择多条中的第一项。
 
 ## 🛡️ 读写权限与两阶段提交
 

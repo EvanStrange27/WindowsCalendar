@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace WindowsCalendar.ICloud;
+namespace WindowsCalendar.Core;
 
 // RFC 5545 §3.3.10. Generate start times in the original calendar zone. Reject an
 // unsupported rule as a whole rather than silently dropping individual constraints.

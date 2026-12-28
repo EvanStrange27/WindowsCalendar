@@ -1,3 +1,4 @@
+using WindowsCalendar.Core;
 using WindowsCalendar.ICloud;
 
 internal static class RecurrenceRuleChecks

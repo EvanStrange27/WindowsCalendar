@@ -9,6 +9,7 @@ internal sealed record ActivityRow(string Action, string Status, string Detail, 
         {
             "task_create" => "新增待办", "task_update" => "修改待办", "task_complete" => "完成待办",
             "task_reopen" => "恢复待办", "task_delete" => "删除待办",
+            "event_move" => "移动日程", "event_duplicate" => "复制日程",
             "event_create" => "新增日程", "event_update" => "修改日程", "event_delete" => "删除日程",
             "note_create" => "新增备忘录", "note_update" => "修改备忘录", "note_delete" => "移入最近删除",
             "note_move" => "移动备忘录", "note_restore" => "恢复备忘录", "note_folder_create" => "新建文件夹",

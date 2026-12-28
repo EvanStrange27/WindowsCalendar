@@ -12,7 +12,7 @@ function Start-ScopeFixture {
 
 function Set-FixtureScope([string]$Value, [int]$Count) {
     $fixture.StandardInput.WriteLine($Value)
-    $limit = if ($Value -eq 'cloud-confirm') { [TimeSpan]::FromSeconds(20) } else { $timeout }
+    $limit = if ($Value -in 'cloud-confirm','approve') { [TimeSpan]::FromSeconds(20) } else { $timeout }
     if ($fixture.StandardOutput.ReadLineAsync().WaitAsync($limit).GetAwaiter().GetResult() -ne 'ok') {
         throw 'Scope update failed'
     }
@@ -252,7 +252,7 @@ function Test-ScopedOperations {
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
     Test-CloudScope
-    Set-FixtureScope write 16
+    Set-FixtureScope write 17
     $granted = (Test-ReadCall 'source_list' @{}).items
     $calendars = @($granted | Where-Object sourceType -eq 'calendar')
     $calendar = $calendars[0]
@@ -272,7 +272,7 @@ function Test-ScopedOperations {
     for ($i=0; $i -lt $series.Count; $i++) {
         $item = $series[$i]
         $startTime = $origin.AddDays($offsets[$i])
-        if ($item.writable -or $item.title -ne 'Fixture series' -or $item.sourceId -ne $calendar.id -or
+        if ($item.writable -or !$item.recurring -or $item.canEditSeries -or $item.title -ne 'Fixture series' -or $item.sourceId -ne $calendar.id -or
             $item.PSObject.Properties['reminderMinutes'] -or ([DateTimeOffset]$item.when.start) -ne $startTime -or
             ([DateTimeOffset]$item.when.end) -ne $startTime.AddHours(1)) { throw 'Incorrect read-only occurrence' }
     }
@@ -299,14 +299,14 @@ function Test-ScopedOperations {
         (Test-ReadCall 'change_status' @{requestId=$request.requestId}).state -ne 'cancelled') {
         throw 'Expected only the original task list, without a pending approval'
     }
-    Set-FixtureScope calendar 16
+    Set-FixtureScope calendar 17
     $both = (Test-ReadCall 'source_list' @{}).items
     Assert-EquivalentJson 'Restored sources and field capabilities' `
         (ConvertTo-WcalJson ($granted | Sort-Object id)) (ConvertTo-WcalJson ($both | Sort-Object id))
     Assert-EquivalentJson 'Stable occurrences after restart' (ConvertTo-WcalJson $series) `
         (ConvertTo-WcalJson (Test-ReadCall 'event_list' $seriesRange).items)
 
-    Set-FixtureScope pair 16
+    Set-FixtureScope pair 17
     $pair = (Test-ReadCall 'source_list' @{kind='calendar'}).items
     $peer = $pair | Where-Object id -ne $calendar.id
     if ($pair.Count -ne 2 -or ($pair | Where-Object isDefault).id -ne $calendar.id -or
@@ -323,7 +323,7 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'event_update' $peerEdit 4 'NOT_FOUND'
     Set-FixtureScope reopen 1
     Set-FixtureScope tasks 12
-    Set-FixtureScope calendar 16
+    Set-FixtureScope calendar 17
     $restoredPair = (Test-ReadCall 'source_list' @{kind='calendar'}).items
     Assert-EquivalentJson 'Restore both namesakes by ID and independent write scope' `
         (ConvertTo-WcalJson ($pair | Sort-Object id)) (ConvertTo-WcalJson ($restoredPair | Sort-Object id))
@@ -335,14 +335,14 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'event_list' $seriesRange 4 'NOT_FOUND'
     $null = Test-ReadCall 'event_get' @{id=$instance.id} 4 'NOT_FOUND'
     $null = Test-ReadCall 'sync_refresh' @{sourceId=$calendar.id} 4 'NOT_FOUND'
-    Set-FixtureScope pair-write 16
+    Set-FixtureScope pair-write 17
     $peerResult = Test-ScopedChange 'event_update' $peerEdit 'icloudConfirmed' -ExpectedSource $peer
     if ($peerResult.id -ne $entry.id -or (Test-ReadCall 'event_get' @{id=$entry.id}).title -ne 'Peer edit') {
         throw 'Non-default namesake write missed its original record'
     }
     Assert-EquivalentJson 'Peer edit leaves the default calendar untouched' (ConvertTo-WcalJson $series) `
         (ConvertTo-WcalJson (Test-ReadCall 'event_list' $seriesRange).items)
-    Set-FixtureScope empty 16
+    Set-FixtureScope empty 17
     $null = Test-ReadCall 'event_get' @{id=$instance.id} 4 'NOT_FOUND'
     $null = Test-ReadCall 'task_create' @{title='Fixture';notes='Blocked'} 3 'FORBIDDEN'
     $null = Test-ReadCall 'task_delete' @{id='anything';ifVersion='v1'} 3 'FORBIDDEN'
@@ -379,11 +379,77 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'event_get' @{id=$entry.id} 3 'FORBIDDEN'
     Test-ScopedAutoApproval
     Test-ExplicitCreation
+    Test-ExtendedCalendar
     'Passed scoped projection, same-name calendars, explicit creation on both providers, recurrence, pull, permission restore, automatic changes and deletions, and durable revocation on both adapters without an account'
 }
 
+function Test-ExtendedCalendar {
+    Set-FixtureScope calendar-tests 17
+    Set-FixtureScope expanded 23
+    $sources = (Test-ReadCall source_list @{}).items
+    $first = $sources | Where-Object { $_.provider -eq 'icloud' -and $_.isDefault }
+    $peer = $sources | Where-Object { $_.provider -eq 'icloud' -and !$_.isDefault }
+    $tasks = $sources | Where-Object { $_.provider -eq 'outlook' -and $_.isDefault }
+    $other = $sources | Where-Object { $_.provider -eq 'outlook' -and !$_.isDefault }
+    $job = Test-ScopedChange task_create @{sourceId=$tasks.id;title='Priority';priority='high';dueDate='2031-01-02'} outlookSaved -ToolCount 23
+    $read = Test-ReadCall task_get @{id=$job.id;includeNotes=$true}
+    if ($read.notes -ne 'Fixture task notes' -or $read.priority -ne 'high') { throw 'Read one verified task or its priority' }
+    $updated = Test-ScopedChange task_update @{id=$job.id;ifVersion=$job.version;patch=@{priority='low'}} outlookSaved -ToolCount 23
+    $null = Test-ReadCall task_delete @{id=$job.id;ifVersion=$updated.version}
+    $relocated = Test-ScopedChange task_move @{id=$job.id;ifVersion=$updated.version;destinationId=$other.id} outlookSaved -ToolCount 23
+    $next = Test-ReadCall task_get @{id=$job.id}
+    if ($next.sourceId -ne $other.id -or $next.priority -ne 'low' -or $next.version -ne $relocated.version) { throw 'Outlook move receipt' }
+    if ($other.capabilities -notcontains 'delete') { throw 'Same-store permission was not applied' }
+    $reverse = @{id=$job.id;ifVersion=$next.version;destinationId=$tasks.id}
+    $before = Test-ReadCall task_move $reverse
+    Set-FixtureScope pair-write 17
+    $null = Test-ReadCall task_move $reverse 3 FORBIDDEN
+    $null = Test-ReadCall change_apply @{previewId=$before.previewId;requestId=[guid]::NewGuid().ToString()} 5 PREVIEW_EXPIRED
+    Set-FixtureScope expanded 23
+    $day = [DateTime]::UtcNow.Date.AddDays(2)
+    $when = @{start=$day.AddHours(10).ToString('o');end=$day.AddHours(11).ToString('o');timeZone='Etc/UTC'}
+    $inputFields = @{sourceId=$first.id;title='Rich calendar';when=$when;url='https://example.org/events';alarms=@(0,10,60);travelMinutes=15}
+    $event = Test-ScopedChange event_create $inputFields icloudConfirmed -ToolCount 23
+    $detail = Test-ReadCall event_get @{id=$event.id}
+    if (!$detail.writable -or $detail.url -ne $inputFields.url -or $detail.travelMinutes -ne 15 -or
+        ($detail.alarms -join ',') -ne '0,10,60') { throw 'Missing event options' }
+    $change = Test-ScopedChange event_update @{id=$event.id;ifVersion=$event.version;
+        patch=@{url=$null;alarms=@(30);travelMinutes=$null}} icloudConfirmed -ToolCount 23
+    $detail = Test-ReadCall event_get @{id=$event.id}
+    if ($detail.url -or $detail.travelMinutes -or $detail.reminderMinutes -ne 30) { throw 'Clearing event options' }
+    $preview = Test-ReadCall event_duplicate @{id=$event.id;ifVersion=$change.version}
+    if ($preview.targetId -ne $event.id -or $preview.ifVersion -ne $change.version) { throw 'Duplicate guard' }
+    $moved = Test-ScopedChange event_move @{id=$event.id;ifVersion=$change.version;destinationId=$peer.id} icloudConfirmed -ToolCount 23
+    $detail = Test-ReadCall event_get @{id=$event.id}
+    if ($detail.sourceId -ne $peer.id -or $detail.version -ne $moved.version -or $detail.reminderMinutes -ne 30) {
+        throw 'Wrong move or version after move'
+    }
+    $null = Test-ReadCall change_apply @{previewId=$preview.previewId;requestId=[guid]::NewGuid().ToString()} 5 CONFLICT
+    Write-Output 'Passed scoped Outlook priority, body, list move and rich events including cross-account move'
+    Set-FixtureScope series 23
+    $range = @{sourceId=$first.id;from=$day.AddDays(-4).ToString('o');toExclusive=$day.AddDays(40).ToString('o')}
+    $series = (Test-ReadCall event_list $range).items
+    if ($series.Count -ne 3 -or !$series[1].writable -or !$series[1].canEditSeries) { throw 'No editable recurrence' }
+    $master = Test-ReadCall event_get @{id=$series[1].id;scope='series'}
+    if (!$master.hasExceptions -or $master.scope -ne 'series' -or $master.when.start -ne $series[0].when.start) { throw 'No master' }
+    $null = Test-ReadCall event_update @{id=$series[1].id;ifVersion=$series[1].version;patch=@{title='Ambiguous'}} 2 INVALID_INPUT
+    $null = Test-ScopedChange event_update @{id=$series[1].id;ifVersion=$series[1].version;scope='occurrence';
+        patch=@{title='Only this';alarms=@(20)}} icloudConfirmed -ToolCount 23
+    $after = (Test-ReadCall event_list $range).items
+    if ($after.Count -ne 3 -or $after[1].title -ne 'Only this' -or $after[1].reminderMinutes -ne 20 -or
+        $after[0].title -ne 'Fixture series') { throw 'Occurrence edit changed other dates' }
+    $whole = Test-ScopedChange event_update @{id=$after[0].id;ifVersion=$after[0].version;scope='series';
+        patch=@{title='Entire series';travelMinutes=10}} icloudConfirmed -ToolCount 23
+    $all = (Test-ReadCall event_list $range).items
+    if ($all.Count -ne 3 -or $all[0].title -ne 'Entire series' -or $all[1].title -ne 'Only this' -or
+        $all[2].travelMinutes -ne 10) { throw 'Series edit lost exceptions or ignored cancellation' }
+    $null = Test-ScopedChange event_delete @{id=$all[2].id;ifVersion=$all[2].version;scope='occurrence'} icloudDeleted -ToolCount 23
+    if ((Test-ReadCall event_list $range).items.Count -ne 2) { throw 'Occurrence removal failed' }
+    Write-Output 'Passed scoped series reads, occurrence edits, series updates preserving exceptions and single-occurrence deletion'
+}
+
 function Test-ExplicitCreation {
-    Set-FixtureScope target-tests 16
+    Set-FixtureScope target-tests 17
     $all = (Test-ReadCall 'source_list' @{}).items
     $calendar = $all | Where-Object { $_.sourceType -eq 'calendar' -and !$_.isDefault }
     $list = $all | Where-Object { $_.sourceType -eq 'taskList' -and !$_.isDefault }
@@ -403,7 +469,7 @@ function Test-ExplicitCreation {
     }
     $null = Test-ReadCall 'task_create' @{title='Wrong kind';sourceId=$calendar.id} 4 'TARGET_REQUIRED'
     $null = Test-ReadCall 'event_create' @{title='Missing';when=$when;sourceId='missing'} 4 'TARGET_REQUIRED'
-    Set-FixtureScope other-write 16
+    Set-FixtureScope other-write 17
     $limited = (Test-ReadCall 'source_list' @{}).items
     if (@($limited | Where-Object { ($_.capabilities -contains 'create') -eq $_.isDefault }).Count) {
         throw 'Only non-default destinations should now be writable'
@@ -418,20 +484,20 @@ function Test-ExplicitCreation {
         (Test-ReadCall 'event_get' @{id=$event.id}).sourceId -ne $calendar.id) {
         throw 'Explicit creation reached a different source'
     }
-    Set-FixtureScope check-targets 16
+    Set-FixtureScope check-targets 17
 }
 
 function Test-ScopedAutoApproval {
-    Set-FixtureScope auto-tests 16
-    Set-FixtureScope empty 16
-    Set-FixtureScope pair 16
+    Set-FixtureScope auto-tests 17
+    Set-FixtureScope empty 17
+    Set-FixtureScope pair 17
     if ((Test-ReadCall 'system_status' @{}).autoApprove -ne $false) { throw 'Auto-approval must be opt-in' }
     $manual = Test-ReadCall 'task_create' @{title='Before opt-in'}
     $pending = @{requestId=[guid]::NewGuid().ToString(); previewId=$manual.previewId}
     if ($manual.approval -ne 'local' -or (Test-ReadCall 'change_apply' $pending).state -ne 'awaitingApproval') {
         throw 'Expected a manual request before opt-in'
     }
-    Set-FixtureScope automatic 16
+    Set-FixtureScope automatic 17
     if (!(Test-ReadCall 'system_status' @{}).autoApprove -or
         (Test-ReadCall 'change_status' @{requestId=$pending.requestId}).state -ne 'cancelled') {
         throw 'Changing approval mode must not approve prior requests'
@@ -462,13 +528,13 @@ function Test-ScopedAutoApproval {
         (ConvertTo-WcalJson (Test-ReadCall 'change_apply' $mcpRequest))
 
     $stale = Test-ReadCall 'task_create' @{title='Before opt-out'}
-    Set-FixtureScope pair 16
+    Set-FixtureScope pair 17
     $null = Test-ReadCall 'change_apply' @{requestId=[guid]::NewGuid().ToString(); previewId=$stale.previewId} 5 'PREVIEW_EXPIRED'
     $manual = Test-ReadCall 'task_create' @{title='After opt-out'}
     $pending = @{requestId=[guid]::NewGuid().ToString(); previewId=$manual.previewId}
     if ((Test-ReadCall 'system_status' @{}).autoApprove -ne $false -or $manual.approval -ne 'local' -or
         (Test-ReadCall 'change_apply' $pending).state -ne 'awaitingApproval') { throw 'Manual approval was not restored' }
-    Set-FixtureScope check-auto 16
+    Set-FixtureScope check-auto 17
     Test-ScopedDeletion $cliRequest.requestId $mcpRequest.requestId
 }
 
@@ -482,7 +548,7 @@ function Test-ScopedDeletion([string]$TaskCreation, [string]$EventCreation) {
     $null = Test-ReadCall 'task_delete' $taskArgs 3 'FORBIDDEN'
     $null = Test-ReadCall 'event_delete' $eventArgs 3 'FORBIDDEN'
 
-    Set-FixtureScope manual-delete 18
+    Set-FixtureScope manual-delete 20
     $status = Test-ReadCall 'system_status' @{}
     $manual = Test-ReadCall 'task_delete' $taskArgs
     $pending = @{requestId=[guid]::NewGuid().ToString(); previewId=$manual.previewId}
@@ -491,7 +557,7 @@ function Test-ScopedDeletion([string]$TaskCreation, [string]$EventCreation) {
         throw 'Automatic changes must not imply automatic deletion'
     }
 
-    Set-FixtureScope auto-delete 18
+    Set-FixtureScope auto-delete 20
     $status = Test-ReadCall 'system_status' @{}
     if ($status.autoApprove -ne $false -or !$status.autoApproveDeletes -or
         (Test-ReadCall 'task_create' @{title='Still manual'}).approval -ne 'local' -or
@@ -507,6 +573,8 @@ function Test-ScopedDeletion([string]$TaskCreation, [string]$EventCreation) {
         sourceId=$peer.id; from=$day.ToString('o'); toExclusive=$day.AddDays(1).ToString('o')
     }).items[0]
     $null = Test-ReadCall 'event_delete' @{id=$entry.id; ifVersion=$entry.version} 3 'FORBIDDEN'
+    # This pair deliberately shares an identical DAV address. Never move onto the original resource.
+    $null = Test-ReadCall event_move ($eventArgs + @{destinationId=$peer.id}) 4 TARGET_REQUIRED
     $null = Test-ReadCall 'task_delete' @{id=$task.id; ifVersion='v999'} 5 'CONFLICT'
     foreach ($kind in 'task','event') {
         $deletion = if ($kind -eq 'task') { $taskArgs } else { $eventArgs }
@@ -524,7 +592,7 @@ function Test-ScopedDeletion([string]$TaskCreation, [string]$EventCreation) {
         if ((Test-ReadCall 'change_apply' $request).state -notin 'checking','queued') {
             throw 'Unverified deletion reported as final'
         }
-        Set-FixtureScope run-delete 18
+        Set-FixtureScope run-delete 20
         $expected = if ($kind -eq 'task') { 'outlookDeleted' } else { 'icloudDeleted' }
         $receipt = Test-ReadCall 'change_status' @{requestId=$request.requestId}
         if ($receipt.state -ne $expected -or $receipt.id -ne $deletion.id -or $receipt.PSObject.Properties['version']) {
@@ -534,12 +602,12 @@ function Test-ScopedDeletion([string]$TaskCreation, [string]$EventCreation) {
             (ConvertTo-WcalJson (Test-ReadCall 'change_apply' $request))
         $null = Test-ReadCall "${kind}_get" @{id=$deletion.id} 4 'NOT_FOUND'
     }
-    Set-FixtureScope check-deletes 18
-    Set-FixtureScope pair 16
+    Set-FixtureScope check-deletes 20
+    Set-FixtureScope pair 17
     $null = Test-ReadCall 'event_delete' $eventArgs 3 'FORBIDDEN'
 }
 
-function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve', $ExpectedSource=$null) {
+function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$Step='approve', $ExpectedSource=$null, [int]$ToolCount=17) {
     $preview = Test-ReadCall $Name $Value
     if ($preview.approval -ne 'local') { throw 'Missing local approval' }
     if ($ExpectedSource -and ($preview.sourceId -ne $ExpectedSource.id -or $preview.sourceName -ne $ExpectedSource.name)) {
@@ -548,10 +616,10 @@ function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$St
     $request = @{requestId=[guid]::NewGuid().ToString();previewId=$preview.previewId}
     $queued = Test-ReadCall 'change_apply' $request
     if ($queued.state -ne 'awaitingApproval') { throw 'Unexpected initial state' }
-    Set-FixtureScope $Step 16
+    Set-FixtureScope $Step $ToolCount
     $result = Test-ReadCall 'change_status' @{requestId=$request.requestId}
     if ($result.state -ne $Expected -or (Test-ReadCall 'change_apply' $request).state -ne $Expected) {
-        throw "Unverified scoped change for $Name"
+        throw "Unverified scoped change for $Name $($Value.scope). Expected $Expected, received $($result.state)"
     }
     return $result
 }

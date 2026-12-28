@@ -114,20 +114,25 @@ internal sealed partial class AccountWorkspace
                 calendar.DisplayName, when.AllDay, calendar.DisplayColor, checked((int)row.Revision),
                 item.Location, item.Notes, item.ReminderMinutes, when.Zone, item.UnresolvedReminder,
                 row.Value.Link?.Base.Recurring == true,
-                row.Value.Link?.Base.Recurring == true ? row.Value.Link.Base.UniqueId : null) { Options = item.Options };
+                row.Value.Link?.Base.Recurring == true ? row.Value.Link.Base.UniqueId : null)
+            {
+                Options = item.Options, SeriesMaster = row.Value.Link?.Base.SeriesMaster,
+                HasExceptions = row.Value.Link?.Base.HasExceptions == true
+            };
         });
         book.DisplayCalendarSnapshot(local.OrderBy(e => e.Start), unsupported, from, until, StatusFor(visible.Values));
     }
 
     internal EditorSession CalendarEditor(ICloudSession client, CalendarSelection selected, Func<bool> enabled,
-        Action refreshPanel, string? onlySource = null)
+        Action refreshPanel, string? onlySource = null, string? destination = null)
     {
-        var targets = visible.Values.Where(s => onlySource == null || s.Id == onlySource).ToArray();
+        var targets = visible.Values.Where(s => onlySource == null || s.Id == onlySource || s.Id == destination).ToArray();
+        if (destination != null && (onlySource == null || targets.Length != 2)) throw new ChangeRejected("TARGET_REQUIRED");
         if (!ReferenceEquals(selection, selected) || targets.Length == 0 || !targets.All(Queue.IsCurrent))
             throw new ChangeRejected("TARGET_REQUIRED");
-        if (onlySource != null && client is ICloudAccounts group) client = group.ForCalendar(targets.Single().Identity);
+        if (onlySource != null && destination == null && client is ICloudAccounts group) client = group.ForCalendar(targets.Single().Identity);
         var scoped = onlySource == null ? selected : new CalendarSelection(
-            selected.Visible.Where(c => visible[c.Id].Id == onlySource),
+            selected.Visible.Where(c => visible[c.Id].Id == onlySource || visible[c.Id].Id == destination),
             selected.ConfirmedDefault is { } original && !selected.IsDefaultHidden && visible[original.Id].Id == onlySource
                 ? original : null);
         var defaultId = scoped.ConfirmedDefault is { } calendar && !scoped.IsDefaultHidden

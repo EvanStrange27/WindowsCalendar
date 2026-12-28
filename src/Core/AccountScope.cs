@@ -8,6 +8,8 @@ public sealed record AccessSource(string Id, string Name, SourceKind Kind, bool 
 {
     // Only Name and the local binding are persisted. Labels can change as accounts reconnect.
     public string DisplayName => Label ?? Name;
+    // Present only on a validated two-source delivery. Never part of saved permissions.
+    public string? DestinationId { get; init; }
 }
 
 public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> current)
@@ -25,6 +27,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     public bool Locations { get; private set; }
     public bool Attachments { get; private set; }
     public bool ReminderDetails { get; private set; }
+    public bool CalendarLinks { get; private set; }
     public long Generation { get; private set; }
 
     private static bool ValidName(string value) => value.Length is > 0 and <= 256 && !value.Any(char.IsControl);
@@ -49,7 +52,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
 
     public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations,
         IReadOnlyList<string>? write = null, bool autoApprove = false,
-        IReadOnlyList<string>? delete = null, bool autoApproveDeletes = false, bool attachments = false, bool reminderDetails = false)
+        IReadOnlyList<string>? delete = null, bool autoApproveDeletes = false, bool attachments = false, bool reminderDetails = false, bool calendarLinks = false)
     {
         var live = Grantable;
         if (chosen.Count == 0 || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
@@ -66,6 +69,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         Locations = locations;
         Attachments = attachments;
         ReminderDetails = reminderDetails;
+        CalendarLinks = calendarLinks;
         if (write != null) writable.UnionWith(write);
         AutoApprove = autoApprove && HasWrite;
         if (delete != null) deletable.UnionWith(delete);
@@ -90,7 +94,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             RemoveWrite(source.Id);
             if (grants.Remove(source.Id)) Generation++;
         }
-        if (grants.Count == 0) Notes = Locations = Attachments = ReminderDetails = false;
+        if (grants.Count == 0) Notes = Locations = Attachments = ReminderDetails = CalendarLinks = false;
         if (before != Generation) PermissionsChanged?.Invoke();
     }
 
@@ -126,7 +130,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
                 Generation++;
             }
         }
-        if (grants.Count == 0) Notes = Locations = Attachments = ReminderDetails = false;
+        if (grants.Count == 0) Notes = Locations = Attachments = ReminderDetails = CalendarLinks = false;
         if (changed) PermissionsChanged?.Invoke();
     }
 
@@ -149,13 +153,16 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             "note_delete" => grants.Values.Any(s => s.Kind == SourceKind.Notes && CanDelete(s.Id)),
             "reminder_list_get" => grants.Values.Any(s => s.Kind == SourceKind.Reminders),
             "reminder_list_create" or "reminder_list_update" or "reminder_section_create" or
-                "task_move" or "task_section" => grants.Values.Any(s => s.Kind == SourceKind.Reminders && CanWrite(s.Id)),
+                "task_section" => grants.Values.Any(s => s.Kind == SourceKind.Reminders && CanWrite(s.Id)),
             "reminder_list_delete" => grants.Values.Any(s => s.Kind == SourceKind.Reminders && CanDelete(s.Id)),
             "task_list" or "task_get" => grants.Values.Any(s => s.Kind is SourceKind.Outlook or SourceKind.Reminders),
             "event_list" or "event_get" => grants.Values.Any(s => s.Kind == SourceKind.ICloud),
             "task_create" or "task_update" or "task_complete" or "task_reopen" =>
                 grants.Values.Any(s => s.Kind is SourceKind.Outlook or SourceKind.Reminders && CanWrite(s.Id)),
-            "event_create" or "event_update" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
+            "event_move" => CanMoveBetween(SourceKind.ICloud),
+            "task_move" => CanMoveBetween(SourceKind.Outlook) ||
+                grants.Values.Any(s => s.Kind == SourceKind.Reminders && CanWrite(s.Id)),
+            "event_create" or "event_update" or "event_duplicate" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
             "event_delete" => grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanDelete(s.Id)),
             "task_delete" => grants.Values.Any(s => s.Kind is SourceKind.Outlook or SourceKind.Reminders && CanDelete(s.Id)),
             "change_apply" or "change_status" => HasWrite,
@@ -163,10 +170,15 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         };
     }
 
+    private bool CanMoveBetween(SourceKind kind) =>
+        grants.Values.Any(s => s.Kind == kind && CanDelete(s.Id) &&
+            grants.Values.Any(t => t.Kind == kind && t.Id != s.Id && CanWrite(t.Id)));
+
     internal IEnumerable<string> Capabilities(AccessSource source)
     {
         yield return "read";
         if (Notes && source.Kind != SourceKind.Notes) yield return "readNotes";
+        if (CalendarLinks && source.Kind == SourceKind.ICloud) yield return "calendarLinks";
         if (Locations && source.Kind == SourceKind.ICloud) yield return "readLocation";
         if (Attachments && source.Kind is SourceKind.ICloud or SourceKind.Notes) yield return "attachments";
         if (source.Kind == SourceKind.Reminders && ReminderDetails) yield return "reminderDetails";

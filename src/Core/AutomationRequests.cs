@@ -4,12 +4,12 @@ using static WindowsCalendar.Core.ToolInput;
 namespace WindowsCalendar.Core;
 
 public sealed record LocalApproval(string PreviewId, DateTimeOffset ExpiresAt, string Action, string SourceName,
-    ItemChange Change, string[] Fields, bool Preauthorized = false, CloudMutation? Cloud = null);
+    ItemChange Change, string[] Fields, bool Preauthorized = false, CloudMutation? Cloud = null, ItemChange? CopyFrom = null);
 public sealed record LocalActivity(string ShortId, DateTimeOffset? RequestedAt, string Provider, string Action, string State,
     Guid? UndoId = null);
 
 // Only the desktop dispatcher can decide a request. The transports cannot supply a decision.
-public sealed class AutomationRequests
+public sealed partial class AutomationRequests
 {
     private sealed record Receipt(Guid RequestId, string PreviewId, string SourceId, string State,
         DateTimeOffset? RequestedAt = null, string? Action = null, SourceKind? Provider = null,
@@ -126,7 +126,12 @@ public sealed class AutomationRequests
     private SourceKind? CheckApproval(LocalApproval approval)
     {
         var change = approval.Change;
-        if (approval.Cloud == null) { CheckVersion(change); return null; }
+        if (approval.Cloud == null)
+        {
+            if (approval.CopyFrom is { } original) CheckVersion(original);
+            CheckVersion(change);
+            return null;
+        }
         var kind = approval.Action.StartsWith("note_", StringComparison.Ordinal) ? SourceKind.Notes : SourceKind.Reminders;
         var id = change.Data.SourceId;
         if (scope == null || !scope.Allows(kind, id) || !scope.CanWrite(id) ||
@@ -138,7 +143,7 @@ public sealed class AutomationRequests
     {
         var item = Queue.Item(change.ItemId);
         if ((item?.Revision ?? 0) != change.ExpectedRevision || item?.Value.Deleted == true ||
-            item?.Value.Data != change.Baseline)
+            (change.WholeSeries ? item?.Value.Link?.Base.SeriesMaster ?? item?.Value.Data : item?.Value.Data) != change.Baseline)
             throw new ChangeRejected("CONFLICT");
         if (scope != null)
         {
@@ -156,15 +161,21 @@ public sealed class AutomationRequests
             || change.Delete && (!scope.CanDelete(target.Id) || change.ExpectedRevision <= 0 ||
                 Queue.Drafts.Any(d => d.ItemId == change.ItemId)))
             throw new ChangeRejected("FORBIDDEN");
+        if (change.MoveTo != null)
+        {
+            Destination(change);
+            return target with { DestinationId = change.MoveTo };
+        }
         return target;
     }
 
     public bool CanModify(string id) =>
         Guid.TryParseExact(id, "N", out var key) && Queue.Item(key) is
-            { Value.Deleted: false, Value.Link: { Missing: false, Base: { Editable: true, Recurring: false } } } row &&
-        (row.Value.Data.When == null || !row.Value.Data.UnresolvedReminder && row.Value.Data.ReminderMinutes == null) &&
+            { Value.Deleted: false, Value.Link: { Missing: false, Observed: null, Base.CanEditHere: true } } row &&
+        (row.Value.Data.When == null || !row.Value.Data.UnresolvedReminder || row.Value.Data.Options?.First != null) &&
         scope?.CanWrite(row.Value.Data.SourceId) == true && Queue.Source(row.Value.Data.SourceId) is { } source &&
-        Queue.IsCurrent(source) && !Queue.Outstanding.Any(o => o.Change.ItemId == key);
+        Queue.IsCurrent(source) && !Queue.Outstanding.Any(o => o.Change.ItemId == key) &&
+        !Queue.SeriesPending(key) && !Queue.Drafts.Any(d => d.ItemId == key);
 
     // Run only on the desktop dispatcher. A second request may arrive while the first is reading its source.
     // A changed grant invalidates waiting entries, and a restart never queues them again.
@@ -283,7 +294,7 @@ public sealed class AutomationRequests
         if (!approved) { End(requestId, "rejected"); return; }
         try
         {
-            CheckVersion(approval.Change);
+            CheckApproval(approval);
             demo.Apply(approval.Change, clock());
             waiting.Remove(requestId);
         }
@@ -320,8 +331,13 @@ public sealed class AutomationRequests
             var item = Edit(Text(args, "id")!);
             if ((item.Data.When != null) != calendar) throw new ChangeRejected("NOT_FOUND");
             if (Text(args, "ifVersion") != $"v{item.ExpectedRevision}") throw new ChangeRejected("CONFLICT");
+            if (calendar) item = EventTarget(item, name, args);
             switch (name)
             {
+                case "event_move" or "task_move":
+                    change = item with { MoveTo = Text(args, "destinationId") };
+                    fields = ["destinationId"];
+                    break;
                 case "event_update" or "task_update":
                     var patch = args.GetProperty("patch");
                     change = item with { Data = Patch(item.Data, patch, files) };
@@ -346,38 +362,21 @@ public sealed class AutomationRequests
             var grant = VerifyScope(change);
             target = grant.DisplayName;
             change = change with { StrictVersion = true };
-            if (calendar)
+            if (!calendar)
             {
-                if (fields.Contains("attachments") && !scope.Attachments) throw new ChangeRejected("FORBIDDEN");
-                if (fields.Contains("reminderMinutes") || fields.Contains("notes") && !scope.Notes ||
-                    fields.Contains("location") && !scope.Locations) throw new ChangeRejected("FORBIDDEN");
-                if (fields.Contains("notes") && change.Data.Notes is { } notes)
-                {
-                    if (notes.Any(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n')))
-                        throw new ChangeRejected("INVALID_INPUT");
-                    change = change with { Data = change.Data with { Notes = notes.ReplaceLineEndings("\n") } };
-                }
-                var span = change.Data.When!;
-                if (!span.AllDay)
-                {
-                    string zone = change.Baseline?.When is { AllDay: false } prior ? prior.Zone : "UTC";
-                    var original = TimeZoneInfo.FindSystemTimeZoneById(zone);
-                    // Validate the supplied offset before normalizing the instant to the resource's original zone.
-                    change.Data.Validate();
-                    if (span.Start.Ticks % TimeSpan.TicksPerSecond != 0 || span.End.Ticks % TimeSpan.TicksPerSecond != 0)
-                        throw new ChangeRejected("INVALID_INPUT");
-                    change = change with { Data = change.Data with { When = new EventSpan(
-                        TimeZoneInfo.ConvertTime(span.Start, original), TimeZoneInfo.ConvertTime(span.End, original), zone) } };
-                }
-            }
-            else
-            {
-                if (fields.Contains("notes") || change.Delete && (change.Data.DueDate != null || change.Data.RemindAt != null))
-                    throw new ChangeRejected("FORBIDDEN");
-                if (change.ExpectedRevision == 0)
+                if (fields.Contains("notes")) throw new ChangeRejected("FORBIDDEN");
+                if (fields.Contains("location") || fields.Contains("priority") && change.Data.Priority == null)
+                    throw new ChangeRejected("INVALID_INPUT");
+                if (change.ExpectedRevision == 0 && change.Data.Priority == null)
                     change = change with { Data = change.Data with { Priority = TaskPriority.Normal } };
                 change.Data.ValidateOutlook();
             }
+        }
+        if (calendar) change = NormalizeEvent(change, fields);
+        if (change.MoveTo != null)
+        {
+            var destination = Destination(change);
+            target = target.Length + destination.Length <= 252 ? $"{target} → {destination}" : destination;
         }
         change.Data.Validate();
         return Preview(name, target, change, fields);
@@ -396,14 +395,16 @@ public sealed class AutomationRequests
         return Preview(name, mutation.TargetLabel ?? source.DisplayName, mutation.Change, mutation.Fields, mutation);
     }
 
-    private object Preview(string name, string target, ItemChange change, string[] fields, CloudMutation? cloud = null)
+    private object Preview(string name, string target, ItemChange change, string[] fields, CloudMutation? cloud = null,
+        ItemChange? copyFrom = null)
     {
         static long Size(ItemChange item, CloudMutation? action) => (action?.StagedBytes ?? 0) +
             item.Data.Files.Where(f => f.Kind == EventFileKind.Upload).Sum(f => f.Size ?? 0);
         if (Size(change, cloud) + previews.Values.Concat(waiting.Values).Sum(item => Size(item.Change, item.Cloud)) >
             48 * 1024 * 1024) throw new ChangeRejected("BUSY");
         var approval = new LocalApproval("pv_" + Guid.NewGuid().ToString("N"), clock().AddMinutes(5), name,
-            target, change, fields, Preauthorized: change.Delete ? AutoApproveDeletes : AutoApprove, Cloud: cloud);
+            target, change, fields, Preauthorized: change.Delete ? AutoApproveDeletes :
+                AutoApprove && (change.MoveTo == null || scope == null || AutoApproveDeletes), Cloud: cloud, CopyFrom: copyFrom);
         previews.Add(approval.PreviewId, approval);
         var output = new Dictionary<string, object>
         {
@@ -412,10 +413,14 @@ public sealed class AutomationRequests
             ["approval"] = approval.Preauthorized ? "preauthorized" : "local",
             ["fields"] = fields, ["summary"] = Summary(approval)
         };
-        if (change.ExpectedRevision > 0)
+        var original = copyFrom ?? change;
+        if (change.WholeSeries) output["scope"] = "series";
+        else if (original.Data.When != null && Queue.Item(original.ItemId)?.Value.Link?.Base.Recurring == true)
+            output["scope"] = "occurrence";
+        if (original.ExpectedRevision > 0)
         {
-            output["targetId"] = change.ItemId.ToString("N");
-            output["ifVersion"] = cloud?.Version ?? $"v{change.ExpectedRevision}";
+            output["targetId"] = original.ItemId.ToString("N");
+            output["ifVersion"] = cloud?.Version ?? $"v{original.ExpectedRevision}";
             output["requiresCurrentVersion"] = true;
         }
         return output;
@@ -454,6 +459,7 @@ public sealed class AutomationRequests
             "note_folder_create" => "新建文件夹", "task_section" => "更改分区", "task_move" => "移动",
             "reminder_list_create" => "新建清单", "reminder_list_update" => "重命名清单",
             "reminder_list_delete" => "删除清单", "reminder_section_create" => "新建分区",
+            "event_move" => "移动", "event_duplicate" => "复制",
             "task_delete" or "event_delete" => "删除", _ => "更新"
         };
         string schedule = change.Data.When is { } span
@@ -464,6 +470,17 @@ public sealed class AutomationRequests
         if (change.Data.RemindAt is { } alarm) schedule += $"  {alarm:yyyy/M/d HH:mm:ss zzz} 提醒";
         else if (change.Baseline?.RemindAt != null) schedule += "  取消提醒";
         if (change.Data.DueDate == null && change.Baseline?.DueDate != null) schedule += "  清除截止日";
+        if (change.WholeSeries) schedule += "  整个系列";
+        if (change.MoveTo != null) schedule += $"  {approval.SourceName}";
+        if (change.Data.When != null)
+        {
+            if (approval.Fields.Any(f => f is "alarms" or "reminderMinutes"))
+                schedule += change.Data.Alarms() is { Length: > 0 } alarms ? $"  提前 {string.Join("、", alarms)} 分钟提醒" : "  清除提醒";
+            if (approval.Fields.Contains("repeat")) schedule += "  设置重复";
+            if (approval.Fields.Contains("travelMinutes")) schedule += change.Data.Options?.TravelMinutes is int travel
+                ? $"  行程 {travel} 分钟" : "  清除行程时间";
+            if (approval.Fields.Contains("url")) schedule += change.Data.Options?.Url == null ? "  清除网址" : "  更新网址";
+        }
         if (approval.Cloud?.Details is { Length: > 0 } detail)
             schedule += "  " + (detail.Length <= 240 ? detail : detail[..(char.IsHighSurrogate(detail[239]) ? 239 : 240)] + "…");
         if (approval.Cloud == null && approval.Fields.Contains("attachments"))
@@ -537,6 +554,9 @@ public sealed class AutomationRequests
         if (operation != null)
         {
             var change = operation.Change;
+            if (change.WholeSeries && scope != null)
+                return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
+                    detail = result == "icloudConfirmed" ? "已核对系列原件，请重新查询更新后的日期和版本。" : "请核对系列原件，勿重复提交。" };
             if (change.Delete && scope != null)
                 return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
                     detail = result switch
@@ -547,7 +567,7 @@ public sealed class AutomationRequests
                         _ => "删除未完成，请重新读取原来源。"
                     } };
             return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
-                version = $"v{change.ExpectedRevision + (operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
+                version = $"v{change.ExpectedRevision + (change.MoveTo == null && operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
                 detail = result switch
                 {
                     "localSaved" => "已保存到本机演示区。",

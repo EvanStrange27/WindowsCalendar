@@ -4,9 +4,11 @@ public sealed partial class ChangeQueue
 {
     // A move is a separate, explicitly confirmed operation. The entry remains bound to
     // its original source until the provider verifies the destination AND the old path.
-    public Operation BeginMove(SourceBinding from, SourceBinding to, ItemChange edit, DateTimeOffset now, bool desktop = false)
+    public Operation BeginMove(SourceBinding from, SourceBinding to, ItemChange edit, DateTimeOffset now, bool desktop = false,
+        bool automation = false)
     {
-        if (edit.WholeSeries || from.Id == to.Id || from.Kind != to.Kind || !IsCurrent(from) || !IsCurrent(to) ||
+        if (automation && (desktop || edit.Data != edit.Baseline || drafts.ContainsKey(edit.ItemId)) ||
+            edit.WholeSeries || from.Id == to.Id || from.Kind != to.Kind || !IsCurrent(from) || !IsCurrent(to) ||
             edit.Data.SourceId != from.Id || edit.MoveTo != to.Id || edit.Delete ||
             edit.RequestId == Guid.Empty || Find(edit.RequestId) != null ||
             Item(edit.ItemId) is not { Value.Deleted: false, Value.Link: { Missing: false, Observed: null,
@@ -21,8 +23,8 @@ public sealed partial class ChangeQueue
         else edit.Data.Validate();
         // Keep unsubmitted field edits in a draft. A verified move will rebase them to
         // the new physical identity. A refused move leaves that draft at the original.
-        SaveDraft(edit);
-        var change = edit with { RequestId = Guid.NewGuid(), Data = remote.Data, StrictVersion = true };
+        if (!automation) SaveDraft(edit);
+        var change = edit with { RequestId = automation ? edit.RequestId : Guid.NewGuid(), Data = remote.Data, StrictVersion = true };
         var op = desktop ? new Operation(Guid.NewGuid(), change, DispatchState.Queued, now) { Desktop = true } :
             new Operation(Guid.NewGuid(), change, DispatchState.Sending, now, 1);
         store.Commit(new StoreEdit(Section.Operation, op.Id, 0, op));

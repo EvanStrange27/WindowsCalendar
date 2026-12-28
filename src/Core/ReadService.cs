@@ -19,6 +19,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     public Func<AccessSource, Appointment, EventFile, CancellationToken, Task<byte[]>>? ReadFile { get; init; }
+    public Func<AccessSource, Todo, CancellationToken, Task<string>>? ReadTaskNotes { get; init; }
+    public Func<AccessSource, Appointment, CancellationToken, Task<ItemChange>>? DuplicateEvent { get; init; }
     public void ExpireTransfers() => files.Expire();
     public void ResetTransfers() => files.Reset();
     private DateTimeOffset snapshot = book.AsOf;
@@ -79,7 +81,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
 
             bool Allowed(string? toolName) => toolName == "system_status" ||
                 enabled && toolName != null && (!(toolName.StartsWith("note_", StringComparison.Ordinal) ||
-                    toolName.StartsWith("reminder_", StringComparison.Ordinal) || toolName is "task_section" or "task_move") ||
+                    toolName.StartsWith("reminder_", StringComparison.Ordinal) || toolName == "task_section" || toolName == "task_move" && book.Demo) ||
                     !book.Demo && Cloud != null) &&
                 (book.Demo ? Writable || toolName is not ("file_upload" or "file_download") : scope!.Supports(toolName));
             if (!Allowed(name) || !book.Demo && NotesRequested(args) && scope?.Notes != true)
@@ -147,12 +149,39 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             {
                 if (book.Demo ? !Writable : scope?.Attachments != true) throw new ChangeRejected("FORBIDDEN");
             }
-            if (name == "event_get")
-                return Events.FirstOrDefault(e => e.Id == Text(args, "id")) is { } item ?
-                    Success(EventData(item, NotesRequested(args), attachments)) : Missing();
+            if (name is "event_get" or "event_duplicate")
+            {
+                if (Events.FirstOrDefault(e => e.Id == Text(args, "id")) is not { } item) return Missing();
+                if (name == "event_get")
+                    return Success(EventData(SelectEvent(item, args), NotesRequested(args), attachments, Text(args, "scope") == "series"));
+                if (paused) throw new ChangeRejected("BUSY");
+                if (!Writable) throw new ChangeRejected("READ_ONLY");
+                if (item.Recurring != (Text(args, "scope") == "occurrence")) throw new ChangeRejected("INVALID_INPUT");
+                if (Text(args, "ifVersion") != $"v{item.Revision}") throw new ChangeRejected("CONFLICT");
+                if (book.Demo) return Success(Actions!.Duplicate(item, null));
+                var original = grants.Single(s => s.Id == item.SourceId);
+                if (!scope!.CanWrite(item.SourceId) || DuplicateEvent == null ||
+                    item.Options?.Attachments != null && !scope.Attachments ||
+                    item.Notes != null && !scope.Notes || item.Location != null && !scope.Locations ||
+                    item.Options?.Url != null && !scope.CalendarLinks) throw new ChangeRejected("FORBIDDEN");
+                var copy = await WithAccess(original, ct => DuplicateEvent(original, item, ct), token);
+                if (!Events.Contains(item)) throw new ChangeRejected("CONFLICT");
+                return Success(Actions!.Duplicate(item, copy));
+            }
             if (name == "task_get")
-                return Todos.FirstOrDefault(t => t.Id == Text(args, "id")) is { } task ?
-                    Success(TaskData(task, NotesRequested(args), attachments)) : Missing();
+            {
+                if (Todos.FirstOrDefault(t => t.Id == Text(args, "id")) is not { } task) return Missing();
+                if (!book.Demo && !task.IsReminder && NotesRequested(args) && ReadTaskNotes != null)
+                {
+                    if (paused) throw new ChangeRejected("BUSY");
+                    var list = grants.Single(s => s.Kind == SourceKind.Outlook && s.Id == task.SourceId);
+                    string note = await WithAccess(list, ct => ReadTaskNotes(list, task, ct), token);
+                    if (!Todos.Contains(task)) throw new ChangeRejected("CONFLICT");
+                    if (note.Length > 4096 && !warnings.Contains("partial")) warnings.Add("partial");
+                    task = task with { Notes = note };
+                }
+                return Success(TaskData(task, NotesRequested(args), attachments));
+            }
 
             var source = Text(args, "sourceId");
             var query = Text(args, "query") ?? "";
@@ -170,14 +199,14 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                         if (!Writable || !book.Demo && !scope!.CanWrite(source!)) throw new ChangeRejected("FORBIDDEN");
                         return Success(files.Append(source!, args));
                     }
-                    if (binding?.Kind == SourceKind.Notes && Cloud != null && Text(args, "kind") == "note")
+                    if (binding?.Kind == SourceKind.Notes && Cloud != null && Text(args, "kind") == "note" && !args.TryGetProperty("scope", out _))
                         return Success(await DownloadCloud(binding, args, token));
                     if (Text(args, "kind") != "event" || args.TryGetProperty("trash", out _))
                         throw new ChangeRejected("FORBIDDEN");
                     var entry = Events.SingleOrDefault(e => e.SourceId == source && e.Id == Text(args, "id"))
                         ?? throw new ChangeRejected("NOT_FOUND");
                     if (Text(args, "ifVersion") != $"v{entry.Revision}") throw new ChangeRejected("CONFLICT");
-                    var file = entry.Options?.Attachments?.Items.SingleOrDefault(f => f.Key == Text(args, "fileId"))
+                    var file = SelectEvent(entry, args).Options?.Attachments?.Items.SingleOrDefault(f => f.Key == Text(args, "fileId"))
                         ?? throw new ChangeRejected("NOT_FOUND");
                     using (var authorized = CancellationTokenSource.CreateLinkedTokenSource(token))
                     {
@@ -317,6 +346,23 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         }
     }
 
+    private async Task<T> WithAccess<T>(AccessSource source, Func<CancellationToken, Task<T>> read, CancellationToken token)
+    {
+        using var authorized = CancellationTokenSource.CreateLinkedTokenSource(token);
+        scope!.PermissionsChanged += authorized.Cancel;
+        try
+        {
+            var result = await read(authorized.Token);
+            scope.Reconcile();
+            if (authorized.IsCancellationRequested || !scope.Allows(source.Kind, source.Id))
+                throw new ChangeRejected("FORBIDDEN");
+            return result;
+        }
+        catch (Exception ex) when (ex is not (ChangeRejected or OperationCanceledException))
+        { throw new ChangeRejected("SOURCE_UNAVAILABLE"); }
+        finally { scope.PermissionsChanged -= authorized.Cancel; }
+    }
+
     private async Task<object> DownloadCloud(AccessSource source, JsonElement args, CancellationToken token)
     {
         using var authorized = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -419,8 +465,18 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         return data;
     }
 
+    private static Appointment SelectEvent(Appointment entry, JsonElement args)
+    {
+        if (Text(args, "scope") != "series") return entry;
+        if (entry.SeriesMaster is not { When: { } when } master || master.SourceId != entry.SourceId)
+            throw new ChangeRejected("NOT_FOUND");
+        return entry with { Title = master.Title, Notes = master.Notes, Location = master.Location,
+            AllDay = when.AllDay, Start = when.Start, End = when.End, Zone = when.Zone,
+            ReminderMinutes = master.ReminderMinutes, UnresolvedReminder = master.UnresolvedReminder, Options = master.Options };
+    }
+
     private object EventData(Appointment entry) => EventData(entry, false);
-    private object EventData(Appointment entry, bool includeNotes, bool includeAttachments = false)
+    private object EventData(Appointment entry, bool includeNotes, bool includeAttachments = false, bool series = false)
     {
         object when = entry.AllDay
             ? new { startDate = DateOnly.FromDateTime(entry.Start.Date), endDateExclusive = DateOnly.FromDateTime(entry.End.Date) }
@@ -432,6 +488,21 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             ["title"] = Title(entry.Title), ["writable"] = CanModify(entry.Id), ["when"] = when
         };
         if (!entry.UnresolvedReminder) data["reminderMinutes"] = entry.ReminderMinutes;
+        else if (entry.AllDay && entry.Options is { First: { } first, Second: null }) data["reminderMinutes"] = first;
+        if (entry.Options?.First != null || entry.ReminderMinutes.HasValue)
+            data["alarms"] = new[] { entry.ReminderMinutes ?? entry.Options?.First, entry.Options?.Second,
+                entry.Options?.Third }.OfType<int>().ToArray();
+        if (entry.Options?.TravelMinutes is { } minutes) data["travelMinutes"] = minutes;
+        if ((book.Demo || scope?.CalendarLinks == true) && Detail(entry.Options?.Url, 2048) is { } url) data["url"] = url;
+        if (Detail(entry.Options?.Repeat ?? entry.SeriesMaster?.Options?.Repeat, 2048) is { } rule)
+            data["repeat"] = rule;
+        if (entry.Recurring || entry.Options?.Repeat != null)
+        {
+            data["recurring"] = true;
+            data["scope"] = series || book.Demo ? "series" : "occurrence";
+            data["hasExceptions"] = entry.HasExceptions;
+            data["canEditSeries"] = (book.Demo || entry.SeriesMaster != null) && CanModify(entry.Id);
+        }
         if (book.Demo || scope?.Locations == true) data["location"] = Detail(entry.Location, 256);
         if (includeNotes) data["notes"] = Detail(entry.Notes, 4096);
         if (includeAttachments)

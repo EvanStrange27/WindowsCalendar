@@ -26,6 +26,7 @@ internal partial class ConfirmWindow : Window
                     $"{span.Start:yyyy/M/d} 至 {span.End.AddDays(-1):yyyy/M/d}  全天"
                 : span.IsPoint ? $"{span.Start.LocalDateTime:yyyy/M/d HH:mm:ss}（本地时间）"
                 : $"{span.Start.LocalDateTime:yyyy/M/d HH:mm:ss} 至 {span.End.LocalDateTime:yyyy/M/d HH:mm:ss}（本地时间）";
+            if (approval?.CopyFrom != null) Heading.Text = "复制一条日程";
             Place.Text = data.Location ?? "无地点";
             foreach (int minutes in data.Alarms()) Schedule.Text += minutes == 0 ? "\n开始时提醒" : $"\n提前 {minutes} 分钟提醒";
             if (data.Options?.TravelMinutes is { } travel) Schedule.Text += $"\n行程时间 {travel} 分钟";
@@ -37,6 +38,8 @@ internal partial class ConfirmWindow : Window
                 else if (change.ExpectedRevision > 0) Heading.Text = change.Delete ? "仅删除此次日程" : "仅更改此次日程";
                 Schedule.Text += "\n" + RepeatPicker.Description(data.Options.Repeat);
             }
+            else if (approval != null && approval.Change.ExpectedRevision > 0 && approval.Fields.Contains("occurrence"))
+                Heading.Text = change.Delete ? "仅删除此次日程" : "仅更改此次日程";
             Hint.Text = change.WholeSeries || data.Options?.Repeat != null && change.ExpectedRevision == 0
                 ? "将按上方起始日和规则更新整个系列，包括过去的日期。已单独修改或取消的日期会保留。"
                 : "只向上方 iCloud 日历写入这一条日程，不发送邀请。";

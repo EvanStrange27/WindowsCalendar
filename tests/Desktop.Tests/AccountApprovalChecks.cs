@@ -103,19 +103,29 @@ internal static class AccountApprovalChecks
         check(State(confirmed) == "outlookSaved" && server.Saves == 2 && server.Added == 1, "Exact task update");
         var when = new { startDate = day, endDateExclusive = day.AddDays(1) };
         check(Blocked("event_create", new { title = "Calendar", when, notes = "not granted" }) &&
-            Blocked("event_create", new { title = "Calendar", when, reminderMinutes = 1 }),
-            "Unapproved notes and unsupported alarms cannot enter an account preview");
+            Blocked("event_create", new { title = "Calendar", when, url = "https://example.org" }) &&
+            Blocked("event_create", new { title = "Calendar", when, alarms = new[] { 10, 10 } }) &&
+            Blocked("event_create", new { title = "Calendar", when, alarms = new[] { 10 }, reminderMinutes = 1 }) &&
+            Blocked("event_create", new { title = "Calendar", when, repeat = "FREQ=INVALID" }),
+            "Unapproved notes, links, ambiguous alarms and invalid repeats cannot enter a preview");
+        check(Data("event_create", new { title = "Calendar", when, reminderMinutes = 1 }).GetProperty("kind").GetString() == "preview",
+            "All-day display alarms use the shared calendar editor model");
         owner.Access.Grant([list, calendar], true, true, [list.Id, calendar.Id]);
         check(Blocked("event_create", new { title = "Calendar", when, notes = "bad\0value" }),
             "Reject unsupported note controls before approval");
         fake.Queried.Clear();
-        var appointment = Apply("event_create", new { title = "Calendar", when, notes = "First\r\nSecond" });
+        var appointment = Apply("event_create", new { title = "Calendar", when, notes = "First\r\nSecond",
+            alarms = new[] { 0, 15, 720 }, travelMinutes = 35 });
         check(requests.Pending.Single().Change.Data.Notes == "First\nSecond",
             "Preview uses the same line breaks as the server readback");
         Confirm(appointment);
         check(State(appointment) == "icloudConfirmed" && fake.PutCount == 1 && fake.Queried.SetEquals([FakeServer.Home + "work/"]),
             "Only the granted calendar is queried and written");
         var row = book.Events.Single();
+        var detail = Data("event_get", new { id = row.Id });
+        check(detail.GetProperty("alarms").EnumerateArray().Select(v => v.GetInt32()).SequenceEqual([0, 15, 720]) &&
+            detail.GetProperty("travelMinutes").GetInt32() == 35 && detail.GetProperty("writable").GetBoolean(),
+            "A calendar with multiple alarms and travel remains editable");
         var move = Apply("event_update", new { id = row.Id, ifVersion = $"v{row.Revision}", patch = new { location = "Room" } });
         Confirm(move);
         check(State(move) == "icloudConfirmed" && fake.PutCount == 2 && book.Events.Single().Location == "Room",

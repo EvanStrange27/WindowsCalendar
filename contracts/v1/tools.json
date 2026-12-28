@@ -1,6 +1,18 @@
 {
   "tools": [
     {
+      "name": "event_duplicate",
+      "description": "预览在原日历中新建一份独立副本。重复项须指定 scope=occurrence，只复制所选日期。原件有附件时需附件授权。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"scope":{"enum":["occurrence"]}},"additionalProperties":false,"required":["id","ifVersion"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+    },
+    {
+      "name": "event_move",
+      "description": "预览移动至另一可写日历，需要原日历删除权限和目标写权限。移动重复日程须给 scope=series，单独例外随系列移动。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"destinationId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"scope":{"enum":["series"]}},"additionalProperties":false,"required":["id","ifVersion","destinationId"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+    },
+    {
       "name": "reminder_list_get",
       "description": "读取授权提醒事项清单的版本、功能和分区。每次最多 20 个分区，续读带 offset、ifVersion。",
       "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"offset":{"type":"integer","minimum":0,"maximum":50000},"ifVersion":{"type":"string","minLength":1,"maxLength":180}},"additionalProperties":false,"required":["sourceId"]},
@@ -38,7 +50,7 @@
     },
     {
       "name": "task_move",
-      "description": "预览同账户可移动待办移到另一已授权清单。",
+      "description": "预览把普通待办移到另一获准清单。iCloud 提醒事项仅限同账户，Outlook 仅限可移动的同存储清单。",
       "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"destinationId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["id","ifVersion","destinationId"]},
       "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
     },
@@ -69,7 +81,7 @@
     {
       "name": "file_download",
       "description": "按来源、条目、版本和附件标识读取文件分块。offset 按字节，从 0 开始，按 nextOffset 继续到 null。只读已授权的原件，不接受 URL 或路径。",
-      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"kind":{"enum":["event","note"]},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"fileId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"offset":{"type":"integer","minimum":0,"maximum":20971520},"trash":{"type":"boolean"}},"additionalProperties":false,"required":["sourceId","kind","id","ifVersion","fileId"]},
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"kind":{"enum":["event","note"]},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"fileId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"offset":{"type":"integer","minimum":0,"maximum":20971520},"trash":{"type":"boolean"},"scope":{"enum":["series"]}},"additionalProperties":false,"required":["sourceId","kind","id","ifVersion","fileId"]},
       "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}
     },
     {
@@ -166,169 +178,26 @@
     },
     {
       "name": "event_get",
-      "description": "按不透明 ID 获取一条日程及版本。默认省略备注和附件，includeAttachments 申请文件列表。reminderMinutes 为 null 表示原件未列出提醒，省略表示提醒无法确认。",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
-          "includeNotes": {"type":"boolean"},
-          "includeAttachments": {"type":"boolean"}
-        },
-        "additionalProperties": false,
-        "required": ["id"]
-      },
+      "description": "读取日程。scope=series 读取系列原件。includeNotes 和 includeAttachments 需要相应授权。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"includeNotes":{"type":"boolean"},"includeAttachments":{"type":"boolean"},"scope":{"enum":["occurrence","series"]}},"additionalProperties":false,"required":["id"]},
       "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
     },
     {
       "name": "event_create",
-      "description": "预览新增日程及实际目标。定时日程省略 when.end 表示只有开始时间。可用 sourceId 指定任一具有 create 权限的日历。省略时只使用已获授权的默认日历。提醒设置仅限演示区。未提交。",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "sourceId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
-          "title": {"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},
-          "when": {
-            "oneOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "start": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 40,
-                    "format": "date-time",
-                    "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
-                  },
-                  "end": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 40,
-                    "format": "date-time",
-                    "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
-                  },
-                  "timeZone": {"type":"string","minLength":1,"maxLength":100}
-                },
-                "additionalProperties": false,
-                "required": ["start","timeZone"]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "startDate": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 10,
-                    "format": "date",
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-                  },
-                  "endDateExclusive": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 10,
-                    "format": "date",
-                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-                  }
-                },
-                "additionalProperties": false,
-                "required": ["startDate","endDateExclusive"]
-              }
-            ]
-          },
-          "location": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
-          "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
-          "attachments": {"type":"array","items":{"type":"object","properties":{"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["uploadId"]},"minItems":0,"maxItems":20,"description":"先用 file_upload 上传分块。传已完成的 uploadId。"},
-          "reminderMinutes": {"anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]}
-        },
-        "additionalProperties": false,
-        "required": ["title","when"]
-      },
+      "description": "预览新增日程，可设置时区、URL、行程时长、至多三个提醒、重复规则与附件。alarms 为提前分钟数数组，不能与 reminderMinutes 同传。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"title":{"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},"when":{"oneOf":[{"type":"object","properties":{"start":{"type":"string","minLength":1,"maxLength":40,"format":"date-time","pattern":"(Z|[+-][0-9]{2}:[0-9]{2})$"},"end":{"type":"string","minLength":1,"maxLength":40,"format":"date-time","pattern":"(Z|[+-][0-9]{2}:[0-9]{2})$"},"timeZone":{"type":"string","minLength":1,"maxLength":100}},"additionalProperties":false,"required":["start","timeZone"]},{"type":"object","properties":{"startDate":{"type":"string","minLength":1,"maxLength":10,"format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},"endDateExclusive":{"type":"string","minLength":1,"maxLength":10,"format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false,"required":["startDate","endDateExclusive"]}]},"location":{"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},"notes":{"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},"attachments":{"type":"array","items":{"type":"object","properties":{"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["uploadId"]},"minItems":0,"maxItems":20,"description":"先用 file_upload 上传分块。传已完成的 uploadId。"},"reminderMinutes":{"anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]},"alarms":{"type":"array","items":{"type":"integer","minimum":0,"maximum":40320},"minItems":0,"maxItems":3},"travelMinutes":{"anyOf":[{"type":"integer","minimum":1,"maximum":10080},{"type":"null"}]},"url":{"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},"repeat":{"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]}},"additionalProperties":false,"required":["title","when"]},
       "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
     },
     {
       "name": "event_update",
-      "description": "预览对单条日程的局部修改。提供完整的 when 且省略 end 可改为时间点。仅接受原版本。含提醒、邀请或重复的 iCloud 日程只读。未提交。",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
-          "ifVersion": {"type":"string","minLength":1,"maxLength":180},
-          "patch": {
-            "type": "object",
-            "properties": {
-              "title": {"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},
-              "when": {
-                "oneOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "start": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 40,
-                        "format": "date-time",
-                        "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
-                      },
-                      "end": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 40,
-                        "format": "date-time",
-                        "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
-                      },
-                      "timeZone": {"type":"string","minLength":1,"maxLength":100}
-                    },
-                    "additionalProperties": false,
-                    "required": ["start","timeZone"]
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "startDate": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 10,
-                        "format": "date",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-                      },
-                      "endDateExclusive": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 10,
-                        "format": "date",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-                      }
-                    },
-                    "additionalProperties": false,
-                    "required": ["startDate","endDateExclusive"]
-                  }
-                ]
-              },
-              "location": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
-              "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
-              "attachments": {"type":"array","items":{"oneOf":[{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["id"]},{"type":"object","properties":{"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"replaceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["uploadId"]}]},"minItems":0,"maxItems":20,"description":"先用 file_upload 上传分块。传完整目标列表，原附件用 id 保留，替换传 uploadId 和 replaceId，空数组移除全部。省略保持原样。"},
-              "reminderMinutes": {"anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]}
-            },
-            "additionalProperties": false,
-            "minProperties": 1
-          }
-        },
-        "additionalProperties": false,
-        "required": ["id","ifVersion","patch"]
-      },
+      "description": "预览修改日程。重复项必须明确 scope=occurrence（仅此次）或 series（整个系列）。把单次设为重复也需 scope=series。alarms=[] 清除提醒，重复规则用 repeat。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"patch":{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},"when":{"oneOf":[{"type":"object","properties":{"start":{"type":"string","minLength":1,"maxLength":40,"format":"date-time","pattern":"(Z|[+-][0-9]{2}:[0-9]{2})$"},"end":{"type":"string","minLength":1,"maxLength":40,"format":"date-time","pattern":"(Z|[+-][0-9]{2}:[0-9]{2})$"},"timeZone":{"type":"string","minLength":1,"maxLength":100}},"additionalProperties":false,"required":["start","timeZone"]},{"type":"object","properties":{"startDate":{"type":"string","minLength":1,"maxLength":10,"format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},"endDateExclusive":{"type":"string","minLength":1,"maxLength":10,"format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"}},"additionalProperties":false,"required":["startDate","endDateExclusive"]}]},"location":{"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},"notes":{"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},"attachments":{"type":"array","items":{"oneOf":[{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["id"]},{"type":"object","properties":{"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"replaceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["uploadId"]}]},"minItems":0,"maxItems":20,"description":"先用 file_upload 上传分块。传完整目标列表，原附件用 id 保留，替换传 uploadId 和 replaceId，空数组移除全部。省略保持原样。"},"reminderMinutes":{"anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]},"alarms":{"type":"array","items":{"type":"integer","minimum":0,"maximum":40320},"minItems":0,"maxItems":3},"travelMinutes":{"anyOf":[{"type":"integer","minimum":1,"maximum":10080},{"type":"null"}]},"url":{"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},"repeat":{"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]}},"additionalProperties":false,"minProperties":1},"scope":{"enum":["occurrence","series"]}},"additionalProperties":false,"required":["id","ifVersion","patch"]},
       "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
     },
     {
       "name": "event_delete",
-      "description": "预览删除一条日程。账户模式要求来源有 delete 权限，只支持可编辑的普通日程，须匹配原版本。自动批准删除由用户单独设置。未提交。",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
-          "ifVersion": {"type":"string","minLength":1,"maxLength":180}
-        },
-        "additionalProperties": false,
-        "required": ["id","ifVersion"]
-      },
+      "description": "预览删除指定日程。重复日程需明确 scope=occurrence，仅删除这一次并保留其他日期。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"scope":{"enum":["occurrence"]}},"additionalProperties":false,"required":["id","ifVersion"]},
       "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
     },
     {

@@ -109,7 +109,7 @@ public sealed class AutomationFiles
     internal async Task<object> GetAsync(JsonElement args, Func<Task<AttachmentContent>> read, CancellationToken token)
     {
         Expire();
-        var key = string.Join('\0', new[] { "sourceId", "kind", "id", "ifVersion", "fileId" }.Select(k => Text(args, k)));
+        var key = string.Join('\0', new[] { "sourceId", "kind", "id", "ifVersion", "fileId", "scope" }.Select(k => Text(args, k)));
         if (args.TryGetProperty("trash", out var trash) && trash.GetBoolean()) key += "\0trash";
         int offset = args.TryGetProperty("offset", out var field) ? field.GetInt32() : 0;
         var file = offset > 0 ? downloads.FirstOrDefault(d => d.Key == key)?.File : null;

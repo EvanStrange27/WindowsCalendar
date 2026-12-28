@@ -23,7 +23,7 @@ public sealed record RemoteItem(string Id, string Version, ItemData Data, bool E
         copy.Data == (Data with { SourceId = destination }) &&
         copy.SeriesMaster == (SeriesMaster! with { SourceId = destination });
 
-    // An expanded instance is never itself a WebDAV resource or an automation write target.
+    // Every editable occurrence must have a verified key inside its original WebDAV resource.
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanEditHere => Editable || Recurring && OccurrenceKey != null;
 }

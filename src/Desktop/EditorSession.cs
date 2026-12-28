@@ -260,7 +260,7 @@ internal sealed class EditorSession
         return result;
     }
 
-    internal Operation Apply(ItemChange edit, DateTimeOffset now, bool desktop = false)
+    internal Operation Apply(ItemChange edit, DateTimeOffset now, bool desktop = false, bool automation = false)
     {
         if (!CanEdit(edit)) throw new ChangeRejected("FORBIDDEN");
         if (demo != null) return demo.Apply(edit, now);
@@ -277,7 +277,7 @@ internal sealed class EditorSession
         if (edit.MoveTo is { } to)
         {
             if (!Destinations(edit).Contains(to)) throw new ChangeRejected("FORBIDDEN");
-            var move = Queue.BeginMove(targets[edit.Data.SourceId], targets[to], edit, now, desktop);
+            var move = Queue.BeginMove(targets[edit.Data.SourceId], targets[to], edit, now, desktop, automation);
             changed();
             return move;
         }

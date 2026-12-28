@@ -15,7 +15,7 @@ public sealed record EventSpan(DateTimeOffset Start, DateTimeOffset End, string 
         start < until && (start == end ? start >= from : end > from);
 }
 
-// Desktop-only fields keep the original single-alarm projection used by v1 intact.
+// The first timed alarm keeps the original single-alarm projection used by v1 intact.
 // Additional display alarms are stored by value so that immutable draft comparisons work.
 public sealed record CalendarOptions(string? Url = null, int? TravelMinutes = null, string? Repeat = null,
     int? First = null, int? Second = null, int? Third = null, EventFiles? Attachments = null)

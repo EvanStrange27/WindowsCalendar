@@ -143,28 +143,33 @@ internal sealed partial class AccountWorkspace : IDisposable
             Access.PermissionsChanged += authorized.Cancel;
             try
             {
-                if (change.Delete) await session.DeleteVerifiedAsync(change, authorized.Token);
-                else
-                {
-                    var operation = session.Apply(change, DateTimeOffset.UtcNow);
-                    await session.DeliverAsync(operation, authorized.Token);
-                }
+                var operation = change.Delete ? await session.DeleteVerifiedAsync(change, authorized.Token)
+                    : change.WholeSeries ? await session.ChangeSeriesAsync(change, authorized.Token)
+                    : await session.DeliverAsync(session.Apply(change, DateTimeOffset.UtcNow, automation: true), authorized.Token);
+                // A write to one occurrence changes the resource version shared by every sibling.
+                if (operation.State == DispatchState.Confirmed && (change.WholeSeries || change.Data.Options?.Repeat != null))
+                    await session.RefreshAsync(authorized.Token, retainSnapshot: true);
             }
             finally { Access.PermissionsChanged -= authorized.Cancel; }
             Backup();
-        }));
+        }))
+    {
+        CalendarMoveAllowed = (from, to) => selection?.Visible.SingleOrDefault(c => visible[c.Id].Id == from) is { } origin &&
+            selection.Visible.SingleOrDefault(c => visible[c.Id].Id == to) is { } destination && origin.CanMoveTo(destination)
+    };
 
     internal EditorSession OutlookEditor(OutlookTaskReader reader, OutlookTaskFolder folder, Func<bool> enabled,
         Action refreshPanel) => OutlookEditor(reader, new OutlookSelection([folder], folder.Identity), enabled, refreshPanel);
 
     internal EditorSession OutlookEditor(OutlookTaskReader reader, OutlookSelection selected, Func<bool> enabled,
-        Action refreshPanel, string? onlySource = null)
+        Action refreshPanel, string? onlySource = null, string? destination = null)
     {
         if (selected.Folders.Length != taskSources.Count || selected.Folders.DistinctBy(f => f.Identity).Count() != taskSources.Count ||
             selected.DefaultIdentity != TaskSource?.Identity ||
             selected.Folders.Any(f => !taskSources.TryGetValue(f.Identity, out var binding) || binding.Name != f.Name))
             throw new ChangeRejected("TARGET_REQUIRED");
-        var targets = taskSources.Values.Where(f => onlySource == null || f.Id == onlySource).ToArray();
+        var targets = taskSources.Values.Where(f => onlySource == null || f.Id == onlySource || f.Id == destination).ToArray();
+        if (destination != null && (onlySource == null || targets.Length != 2)) throw new ChangeRejected("TARGET_REQUIRED");
         if (targets.Length == 0 || !targets.All(Queue.IsCurrent)) throw new ChangeRejected("TARGET_REQUIRED");
         var folders = selected.Folders.ToDictionary(f => f.Identity);
         bool Active() => enabled() && targets.All(f => ReferenceEquals(taskSources.GetValueOrDefault(f.Identity), f));
@@ -192,9 +197,9 @@ internal sealed partial class AccountWorkspace : IDisposable
                 folders[t.Identity].CanMoveTo(folders[other.Identity])).Select(other => other.Id).ToArray()),
             Deletable = targets.Select(t => t.Id).ToArray(),
             DisplayNames = targets.ToDictionary(t => t.Id, t => taskNames[t.Id]),
-            LoadTaskNotes = onlySource != null ? null : async (id, ct) =>
+            LoadTaskNotes = onlySource != null && !Access.Notes ? null : async (id, ct) =>
             {
-                if (!Active() || Queue.Item(id)?.Value.Link is not { Missing: false, Base: var original } ||
+                if (!Active() || onlySource != null && !Access.Notes || Queue.Item(id)?.Value.Link is not { Missing: false, Base: var original } ||
                     targets.SingleOrDefault(s => s.Id == original.Data.SourceId) is not { } source ||
                     !Queue.IsCurrent(source)) throw new ChangeRejected("FORBIDDEN");
                 var notes = await reader.ReadTaskNotesAsync(folders[source.Identity], original, ct);

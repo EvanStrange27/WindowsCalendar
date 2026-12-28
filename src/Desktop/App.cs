@@ -130,7 +130,7 @@ internal sealed partial class App : Application
                 WaitForUndo, RefreshAccount, () => Widgets.Palette.ResolveDark(state.Theme));
         }
         accounts?.EnableRefresh(UseAccount);
-        service = new ReadService(book, scope: accounts?.Access) { Cloud = accounts?.Reminders, ReadFile = ReadEventFileAsync };
+        service = accounts?.CreateService(UseAccount) ?? new ReadService(book);
         if (accounts != null) accounts.Access.PermissionsChanged += service.ResetTransfers;
         this.state = state;
         Widgets.WidgetFonts.Apply(state.Fonts);

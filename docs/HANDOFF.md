@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](..
 
 ## ▶️ 当前进度
 
+**P6.35 · 日程和 Outlook 待办三端联通** 接续 `74493de`。按 v1 契约先行补齐日程多提醒、行程时间、链接独立授权、时区、重复、单次及整组编辑、复制、跨日历移动，以及经典 Outlook 待办优先级、按需查询任务备注和同存储移动。沿用桌面校验、审批与唯一写入者。重复日程提交后重新拉取同系列，避免下一次直接使用旧版本。已执行 `Test-Contracts.ps1`、隔离项目测试、`scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 与 `-ExerciseScope`，均通过。未向真实日历或 Outlook 写入。接着核对备忘录目录刷新、桌面及订阅控制。
+
 **P6.34 · 提醒事项。** 接续 `999b8ef`。两端支持清单、分区、子任务、筛选、移动、旗标、紧急、优先级、重复、位置、网址、标签和图像上传。`source_list` 标明 `provider`。标签、位置和链接使用新字段授权。分项执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、`dotnet build`、桌面与 Python 测试、`scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 和 `-ExerciseScope -CloudOnly`、`node scripts/Build-Docs.cjs`。接下来补齐日程、Outlook 任务及桌面操作。
 
 **P6.33 · 备忘录双端编辑。** 接续 `953c4cf`。`note_document` 按版本分段读结构，`note_create`、`note_update` 直接提交编辑操作或用上传号提交长文。文件权限单列，移动、恢复和建文件夹均由桌面审批和提交。完成 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、`dotnet build`、桌面及 Python 分项测试、`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -CloudOnly` 和 `node scripts/Build-Docs.cjs`。接下来按同一约定补齐提醒事项、日历和桌面命令，最后验收正式包。

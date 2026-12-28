@@ -14,6 +14,10 @@ public sealed record Appointment(string Id, string Title, DateTimeOffset Start, 
     public CalendarOptions? Options { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string? DayMarkColor { get; init; }
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    public ItemData? SeriesMaster { get; init; }
+    [property: System.Text.Json.Serialization.JsonIgnore]
+    public bool HasExceptions { get; init; }
 }
 
 public enum TaskPriority { Low, Normal, High }

@@ -65,9 +65,19 @@ internal static class ToolInput
     internal static ItemData Patch(ItemData original, JsonElement fields, AutomationFiles? files = null)
     {
         var data = original;
+        int[]? alarms = null;
         foreach (var field in fields.EnumerateObject())
         {
             var value = field.Value;
+            if (field.Name is "alarms" or "reminderMinutes")
+            {
+                if (alarms != null) throw new ChangeRejected("INVALID_INPUT");
+                alarms = field.Name == "alarms" ? value.EnumerateArray().Select(n => n.GetInt32()).ToArray() :
+                    value.ValueKind == JsonValueKind.Null ? [] : [value.GetInt32()];
+                if (alarms.Distinct().Count() != alarms.Length) throw new ChangeRejected("INVALID_INPUT");
+                continue;
+            }
+            var options = data.Options ?? new();
             data = field.Name switch
             {
                 "sourceId" => data,
@@ -77,11 +87,23 @@ internal static class ToolInput
                 "location" when value.ValueKind is JsonValueKind.String or JsonValueKind.Null => data with { Location = value.GetString() },
                 "dueDate" => data with { DueDate = value.Deserialize<DateOnly?>() },
                 "remindAt" => data with { RemindAt = value.Deserialize<DateTimeOffset?>() },
-                "reminderMinutes" => data with { ReminderMinutes = value.Deserialize<int?>() },
+                "priority" => data with { Priority = value.GetString() switch
+                {
+                    "normal" => TaskPriority.Normal, "high" => TaskPriority.High, "low" => TaskPriority.Low,
+                    "none" when original.When == null => null, _ => throw new ChangeRejected("INVALID_INPUT")
+                } },
+                "url" when fields.TryGetProperty("when", out _) || original.When != null =>
+                    data with { Options = (options with { Url = value.GetString()?.Trim() }).Compact() },
+                "repeat" when fields.TryGetProperty("when", out _) || original.When != null =>
+                    data with { Options = (options with { Repeat = value.GetString() }).Compact() },
+                "travelMinutes" => data with { Options = (options with { TravelMinutes = value.Deserialize<int?>() }).Compact() },
                 "when" => data with { When = Schedule(value) },
                 _ => throw new ChangeRejected("INVALID_INPUT")
             };
         }
+        if (alarms != null) data = data.WithAlarms(alarms);
+        else if (original.When != null && original.When.AllDay != data.When?.AllDay && original.Alarms().Length > 0)
+            throw new ChangeRejected("INVALID_INPUT");
         return data;
     }
 

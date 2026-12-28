@@ -1,5 +1,7 @@
 {
   "validInputs": {
+    "event_duplicate": {"id":"event_demo","ifVersion":"v3"},
+    "event_move": {"id":"event_demo","ifVersion":"v3","destinationId":"cal_peer"},
     "reminder_list_get": {"sourceId":"list_demo"},
     "reminder_list_delete": {"sourceId":"list_demo","ifVersion":"rev_3"},
     "reminder_list_update": {"sourceId":"list_demo","ifVersion":"rev_3","name":"新书"},
@@ -26,16 +28,7 @@
     "task_list": {"smartList":"scheduled","query":"样书","state":"open"},
     "event_get": {"id":"evt_sample"},
     "event_create": {"sourceId":"cal_other","title":"示例开放日","when":{"startDate":"2031-06-10","endDateExclusive":"2031-06-11"}},
-    "event_update": {
-      "id": "evt_sample",
-      "ifVersion": "v2",
-      "patch": {
-        "when": {
-          "start": "2031-06-10T09:30:00+08:00",
-          "timeZone": "Asia/Shanghai"
-        }
-      }
-    },
+    "event_update": {"id":"event_demo","ifVersion":"v3","scope":"series","patch":{"alarms":[0,15,30],"travelMinutes":10,"url":"https://example.org/path","repeat":"FREQ=DAILY;COUNT=6"}},
     "event_delete": {"id":"evt_sample","ifVersion":"v2"},
     "task_get": {"id":"tsk_sample"},
     "task_create": {
@@ -53,6 +46,9 @@
     "sync_refresh": {}
   },
   "invalidInputs": [
+    ["event_move",{"id":"event_demo","ifVersion":"v3","destinationId":"other","scope":"occurrence"}],
+    ["event_update",{"id":"event_demo","ifVersion":"v3","patch":{"alarms":[1,2,3,4]}}],
+    ["event_delete",{"id":"event_demo","ifVersion":"v3","scope":"series"}],
     ["reminder_list_delete",{"sourceId":"list_demo"}],
     ["task_section",{"id":"task_demo","ifVersion":"rev_demo","sectionId":"books"}],
     ["task_update",{"id":"task_demo","ifVersion":"rev_demo","patch":{"location":{"name":"示例位置","lat":91,"lon":0,"radius":150,"leaving":false}}}],
@@ -103,6 +99,7 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"event","id":"evt_demo","version":"v3","sourceId":"cal_demo","title":"虚构活动","when":{"startDate":"2031-04-01","endDateExclusive":"2031-04-02"},"writable":true,"recurring":true,"scope":"series","canEditSeries":true,"hasExceptions":false,"alarms":[0,15,30],"travelMinutes":10,"url":"https://example.org/path","repeat":"FREQ=DAILY;COUNT=6"}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"page","items":[{"id":"list_demo","name":"演示","sourceType":"taskList","provider":"reminders","isDefault":false,"capabilities":["read","reminderDetails"]}],"nextCursor":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"task","sourceId":"list_demo","id":"task_demo","writable":true,"title":"示例待办","completed":false,"version":"rev_demo","parentId":null,"sectionId":"books","imageCount":1,"tags":["阅读"],"editableFields":["tags","priority","imageUploadId"]}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"reminderList","sourceId":"list_demo","name":"阅读","version":"rev_3","backend":"cloudkit","taskCount":1,"canManage":true,"canDelete":false,"canUrgent":true,"sectionsLoaded":true,"sections":[{"id":"books","name":"新书","version":"rev_1"}],"nextOffset":null}},

@@ -121,6 +121,14 @@
           ]
         },
         "location": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
+        "alarms": {"type":"array","items":{"type":"integer","minimum":0,"maximum":40320},"minItems":0,"maxItems":3},
+        "travelMinutes": {"anyOf":[{"type":"integer","minimum":1,"maximum":10080},{"type":"null"}]},
+        "url": {"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},
+        "repeat": {"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},
+        "recurring": {"type":"boolean"},
+        "scope": {"enum":["occurrence","series"]},
+        "canEditSeries": {"type":"boolean"},
+        "hasExceptions": {"type":"boolean"},
         "reminderMinutes": {
           "description":"以开始时刻为基准的整分钟数。0 为开始时，null 为原件未列出提醒，省略表示无法确认。此字段不表示通知已送达。",
           "anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]
@@ -211,9 +219,9 @@
         "mode": {"enum":["demo","account"]},
         "availableTools": {
           "type": "array",
-          "maxItems": 37,
+          "maxItems": 39,
           "uniqueItems": true,
-          "items": {"enum":["system_status","reminder_list_get","reminder_list_delete","reminder_list_update","reminder_list_create","reminder_section_create","task_section","task_move","note_document","note_folder_create","note_restore","note_move","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
+          "items": {"enum":["system_status","event_duplicate","event_move","reminder_list_get","reminder_list_delete","reminder_list_update","reminder_list_create","reminder_section_create","task_section","task_move","note_document","note_folder_create","note_restore","note_move","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
             "event_update","event_delete","task_list","task_get","task_create","task_update","task_complete",
             "task_reopen","task_delete","change_apply","change_status","sync_refresh",
             "note_folders","note_list","note_get","note_create","note_update","note_delete"]}
@@ -262,6 +270,7 @@
           "format": "date-time",
           "pattern": "(Z|[+-][0-9]{2}:[0-9]{2})$"
         },
+        "scope": {"enum":["occurrence","series"]},
         "action": {
           "enum": [
             "note_move",
@@ -273,6 +282,8 @@
             "reminder_list_create",
             "reminder_list_update",
             "reminder_list_delete",
+            "event_move",
+            "event_duplicate",
             "event_create",
             "event_update",
             "event_delete",

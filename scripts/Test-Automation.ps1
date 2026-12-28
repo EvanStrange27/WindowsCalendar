@@ -8,6 +8,7 @@ param(
     [switch]$ExpectAccountLocked,
     [switch]$ExerciseScope,
     [switch]$CloudOnly,
+    [switch]$CalendarOnly,
     [switch]$ExerciseLifecycle,
     [switch]$ExerciseDemoApprovals,
     [switch]$ExerciseCodex
@@ -125,7 +126,9 @@ try {
     $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
     $tools = (Invoke-WcalRpc 'tools/list' @{}).result.tools
     if ($ExerciseScope) {
-        if ($CloudOnly) { Test-CloudScope } else { Test-ScopedOperations }
+        if ($CloudOnly) { Test-CloudScope }
+        elseif ($CalendarOnly) { Test-ExtendedCalendar }
+        else { Test-ScopedOperations }
         return
     }
     if ($ExerciseLifecycle -and !$ExerciseDemoApprovals) {

@@ -1,3 +1,5 @@
+using WindowsCalendar.Core;
+
 namespace WindowsCalendar.ICloud;
 
 internal static partial class EventDocument
