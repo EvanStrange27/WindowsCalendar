@@ -53,7 +53,7 @@ public sealed partial class ChangeQueue
             return Update(op with { State = DispatchState.NeedsReview });
 
         var result = op with { State = DispatchState.Confirmed };
-        var next = new LocalItem(item.Data, false, new RemoteLink(item));
+        var next = row.Value.Confirmed(item);
         var prior = requests[change.RequestId];
         var edits = new List<StoreEdit>
         {

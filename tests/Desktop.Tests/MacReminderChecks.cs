@@ -50,7 +50,7 @@ internal static class MacReminderChecks
                     Item(Home, "预约周五的摄影课", 0, urgent: true, tags: ["摄影", "周末"]),
                     picnic,
                     .. Family ? new[] { Item(Home, "洗水果", 0, parent: picnic.Id), Item(Home, "准备餐具", parent: picnic.Id) } : [],
-                    Item(Home, "检查自行车胎压", done: true),
+                    Item(Home, "检查自行车胎压", done: true) with { CompletedAt = DateTime.Today.AddHours(11) },
                     LongText ? Item(work, "整理春季展览的设计评审笔记，与各个展厅的负责人逐项核对", 0,
                         LongNotes, flagged: true, urgent: true, tags: ["核对", "展览", "开幕", "标识"]) :
                         Item(Work, "整理春季展览的设计评审笔记", 0, "核对展厅和设备清单"),
@@ -136,6 +136,38 @@ internal static class MacReminderChecks
             view.Query.Text = "自行车";
             check(Rows().Count() == 1 && card.CompletedOnly, "Searching completed tasks retains completed results");
             view.Query.Clear();
+            var office = book.Tasks.Where(t => !t.IsReminder).ToArray();
+            var names = new Dictionary<string, string> { ["office-list"] = "我的任务" };
+            var day = DateOnly.FromDateTime(DateTime.Today);
+            Todo Done(string id, string title, int? hour = null, int offset = 0) =>
+                new(id, title, day.AddDays(-offset), true, SourceId: "office-list")
+                { CompletedAt = hour is { } h ? new DateTimeOffset(DateTime.Today.AddDays(offset).AddHours(h)) : null };
+            var past = Enumerable.Range(1, 122).Select(i => Done($"past{i}", $"已归档 {i}", 17, -i)).ToArray();
+            book.DisplayOutlookSnapshot("我的任务", [
+                Done("no-date", "历史任务"), Done("morning", "取包裹", 9), .. past.Reverse(),
+                Done("date", "整理发票") with { CompletedDate = day }, Done("recent", "整理书架", 16)
+            ], lists: names);
+            var previousSort = state.TaskSort;
+            state.TaskSort = TaskOrder.Manual;
+            view.RefreshData();
+            Draw("mac-completed");
+            Todo[] Visible() => Rows().Select(r => (Todo)r.Tag).ToArray();
+            check(Visible().Length == 120 && Visible()[1].Title == "检查自行车胎压" &&
+                Visible().Take(5).Select(t => t.Id).SequenceEqual(["recent", Visible()[1].Id, "morning", "date", "past1"]) &&
+                !WidgetChecks.Children(card.Rows).Any(x => x is TextBlock { Cursor: var c } && c == System.Windows.Input.Cursors.SizeNS),
+                "Completed combines lists by time before paging and ignores the manual order");
+            check(WidgetChecks.Children(card.Rows).OfType<TextBlock>().Any(t => t.Text == "完成时间　今天 11:00") &&
+                WidgetChecks.Children(card.Rows).OfType<TextBlock>().Any(t => t.Text == "完成日期　今天"),
+                "Completion and date-only precision are visible alongside the source");
+            Click(card.Rows.Children.OfType<Button>().Single(b => b.Content is string s && s.StartsWith("再显示")));
+            check(Visible().Skip(4).Select(t => t.Id).SequenceEqual(past.Select(t => t.Id).Append("no-date")),
+                "Older completions continue in order on the next page with unknown dates last");
+            view.Query.Text = "整理";
+            check(Visible().Select(t => t.Id).SequenceEqual(["recent", "date"]), "Completion order survives a search");
+            view.Query.Clear();
+            state.TaskSort = previousSort;
+            book.DisplayOutlookSnapshot("我的任务", office, lists: names);
+            view.RefreshData();
             var home = view.ListRows.Children.OfType<Button>().Single(b => Equals(b.Tag, lists.Home.Id));
             check(home.ContextMenu.Items.OfType<MenuItem>().Select(m => m.Header).SequenceEqual(["重命名列表", "新建分区", "删除列表"]),
                 "List context menu supports guarded management");

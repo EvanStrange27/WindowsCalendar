@@ -16,7 +16,7 @@ internal partial class SettingsWindow
     {
         if (download != null) { download.Cancel(); return; }
         if (demo || updates.Available is not { } release || InstallRequested == null || !Update.IsEnabled ||
-            MessageBox.Show(this, $"安装 WindowsCalendar {release.Tag}？\n\n验证通过后将退出并重启应用。请先保存编辑并关闭正在运行的 wcal 命令和 MCP 会话。",
+            MessageBox.Show(this, $"安装 WindowsCalendar {release.Tag}？\n\n请先保存编辑。验证通过后 WindowsCalendar 将自动重启，期间助手连接短暂不可用。可以保持 Codex 打开。",
                 "软件更新", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         download = cancel;
@@ -150,7 +150,7 @@ internal static class UpdateHelper
             finally
             {
                 gate.ReleaseMutex();
-                if (rolledBack) MessageBox.Show("更新未完成，已保留旧版。请先关闭使用程序文件的 CLI 和 MCP 客户端再重试。", "WindowsCalendar");
+                if (rolledBack) MessageBox.Show("更新未完成，已保留旧版。请检查安装目录的权限、可用空间和文件占用后重试。", "WindowsCalendar");
             }
         }
         catch { return 1; }

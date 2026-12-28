@@ -33,6 +33,12 @@ public sealed record Todo(string Id, string Title, DateOnly? DueDate, bool Compl
     [System.Text.Json.Serialization.JsonIgnore]
     public string? ReminderVersion { get; init; }
 
+    public DateTimeOffset? CompletedAt { get; init; }
+    // Classic Outlook may supply only a calendar date. Never display a made-up midnight.
+    public DateOnly? CompletedDate { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateOnly? CompletionDay => CompletedAt is { } at ? DateOnly.FromDateTime(at.LocalDateTime) : CompletedDate;
+
     public bool Matches(TaskFilter filter, DateOnly today)
     {
         DateOnly? alarm = !UnresolvedReminder && RemindAt is { } at ? DateOnly.FromDateTime(at.LocalDateTime) : null;
@@ -233,7 +239,8 @@ public sealed class CalendarBook
         var task = Tasks.FirstOrDefault(t => t.Id == preview.Id);
         if (!Demo || task == null || task.Revision != preview.ExpectedRevision || task.Completed == preview.Completed)
             return null;
-        var changed = task with { Completed = preview.Completed, Revision = task.Revision + 1 };
+        var changed = task with { Completed = preview.Completed, Revision = task.Revision + 1,
+            CompletedAt = preview.Completed ? DateTimeOffset.Now : null, CompletedDate = null };
         Tasks = Tasks.Select(t => t == task ? changed : t).ToArray();
         AsOf = DateTimeOffset.UtcNow;
         return changed;

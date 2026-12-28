@@ -1,8 +1,12 @@
 # 开发交接
 
-_2026-12-28 · 方案 2.0 · 分支 `codex/p646-phone-note-tables` · [仓库首页](../README.md)_
+_2026-12-28 · 方案 2.0 · 分支 `codex/p647-completion-time` · [仓库首页](../README.md)_
 
 ## ▶️ 当前进度
+
+**P6.47 · v1.0.0**　从 `1e7ece7` 继续，用户指定本轮正式发布。备忘录标题显示修改时间，右键保留滚动和选择。正文链接可打开、复制、编辑或移除。完成页按完成日期与时刻跨清单倒序排列。CLI、MCP 共享相同字段及顺序，定位链接需指定版本并由本人操作。更新器允许保留正在读取旧程序的 Codex 连接。日程详情区分排队、发送、待核对和冲突，连接页读取日历时也会核对普通修改。
+
+定点运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、隔离 Python 的 `-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`、`dotnet build` 后执行 `Updater.Tests.dll`、`Desktop.Tests.dll --render-reminders` 和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly`。结果见[验收](acceptance.md)。打包前按[本地发布流程](release.md)核对依赖。下一步在已标记的 main 本机构建签署，上传草稿后验收一次。其他电脑与真实账户的写入未测。
 
 **P6.46 · 本机预览已更新**　程序提交 [9e7767b](https://github.com/EvanStrange27/WindowsCalendar/commit/9e7767bf46e9984a2e9923cdad2a76d0475fc330)。从干净提交运行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，全部通过。另运行隔离 Python 脚本，验证 375 次连续修改。用 `Get-FileHash` 和 ZIP 条目核对旧版和预览各 510 件，备份 12 件程序文件。检查当前窗口、草稿加密备份和待提交数，从设置正常退出，原位替换并执行 `--check-installation` 与 `--restart --settings`。
 

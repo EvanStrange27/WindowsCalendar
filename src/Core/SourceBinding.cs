@@ -12,6 +12,7 @@ public sealed record RemoteItem(string Id, string Version, ItemData Data, bool E
     // A digest of the original resource, including exceptions outside the read range.
     // It is stored only for series that can be safely copied in their entirety.
     public string? SeriesContentTag { get; init; }
+    public DateOnly? CompletedDate { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool CanMoveSeries => Recurring && OccurrenceKey != null && SeriesMaster != null &&
@@ -108,7 +109,7 @@ public sealed partial class ChangeQueue
                 if (link.Base.UniqueId != update.UniqueId) throw new ChangeRejected("CONFLICT");
                 if (pending.Contains(row.Id) || row.Value.Deleted)
                     next = row.Value with { Link = new(link.Base, update == link.Base ? null : update) };
-                else next = new(update.Data, false, new RemoteLink(update));
+                else next = row.Value.Confirmed(update);
             }
             if (row.Value != next) changed.Add(new(row.Id, row.Revision + 1, next));
         }

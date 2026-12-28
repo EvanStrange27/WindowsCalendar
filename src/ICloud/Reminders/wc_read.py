@@ -223,6 +223,7 @@ class CloudSnapshot:
                     canSection=self.documents[item.list_id] is not None and not item.parent_reminder_id and
                     (not section_id or section is not None),
                     notes=item.desc, version=version, createdAt=instant(item.created), completed=item.completed,
+                    completedAt=instant(item.completed_date) if item.completed else None,
                     dueDate=due, time=at, priority=item.priority, flagged=item.flagged, urgent=flags[0],
                     tags=tag_names, parentId=self.key(item.parent_reminder_id) if item.parent_reminder_id else None,
                     url=urls[0] if urls else "", imageCount=len(images), location=location,
@@ -281,9 +282,13 @@ def legacy_data(data, account):
         if r.get("deleted") or not r.get("guid") or r.get("pGuid") not in lists:
             continue
         when = legacy_date(r.get("dueDate"), r.get("dueDateIsAllDay", False))
+        completed = r.get("completedDate")
+        date_only = isinstance(completed, list) and len(completed) < 6
         tasks.append(dict(id=key(r["guid"]), sourceId=key(r["pGuid"]), title=r.get("title") or "无标题",
                           notes=r.get("description") or r.get("notes") or "",
-                          completed=bool(r.get("completed") or r.get("completedDate")),
+                          completed=bool(r.get("completed") or completed),
+                          completedAt=None if date_only else legacy_date(completed),
+                          completedDate=legacy_date(completed, True) if date_only else None,
                           dueDate=when[:10] if when else None, time=when if when and "T" in when else None,
                           createdAt=legacy_date(r.get("createdDate")), priority=int(r.get("priority") or 0),
                           flagged=r.get("flagged") if isinstance(r.get("flagged"), bool) else None,

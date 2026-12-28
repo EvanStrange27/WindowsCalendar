@@ -35,7 +35,7 @@ internal sealed partial class NotesAutomation(ReminderManager manager)
 
     // A read-only item may not have a change tag. In that case bind continuations
     // to the exact text returned by the service, never to just a timestamp.
-    private static string Version(CloudNote note) => note.Revision ?? note.Version ??
+    internal static string Version(CloudNote note) => note.Revision ?? note.Version ??
         "ro_" + Digest($"notes.read.v1\0{note.Id}\0{note.Folder}\0{note.Modified:O}\0{note.Title}\0{note.Body}");
 
     private static CloudFolder[]? PathTo(Dictionary<string, CloudFolder> folders, string? id)

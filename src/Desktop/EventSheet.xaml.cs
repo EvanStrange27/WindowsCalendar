@@ -295,13 +295,21 @@ internal partial class EventSheet : Window
         SourceNotice.Text = LocalSeries && !editing ? "离线演示中的修改应用于整个系列。" : canEdit ? "请选择要保存到的日历。" :
             isSubscription ? "这是只读订阅。取消订阅只影响本机。" :
             session == null ? "只读预览。请在设置中启用日历的本机加密保存后重新读取。" :
-            session.Queue.Drafts.Any(d => d.ItemId == original.ItemId) ? "已有待编辑草稿。请在日程与草稿窗口继续。" :
-            session.Pending(original.ItemId) != null ? "还有尚未核对的修改，请先在日历连接中重新读取。" :
+            session.Queue.Drafts.Any(d => d.ItemId == original.ItemId) ? "已有本机草稿。请在「连接 iCloud 日历 → 编辑普通日程」中继续。" :
+            session.Pending(original.ItemId) is { } pending ? PendingNotice(pending.State) :
             !session.WritableCalendars.Contains(baseline.SourceId) ? "当前账户对这本日历只有读取权限。" :
             remote?.Recurring == true ? "无法核对系列规则或个别例外。请在原日历中修改。" :
             "包含邀请、特殊提醒或无法核对的内容。请在原日历中修改。";
         UpdateHeader();
     }
+
+    internal static string PendingNotice(DispatchState state) => state switch
+    {
+        DispatchState.Queued => "修改已保存在本机，正在等待同步。请关闭详情，稍后重开。也可以右键托盘图标，点「全局同步」。",
+        DispatchState.Sending => "正在同步这条日程。请关闭详情，稍后重新打开，无需再次提交。",
+        DispatchState.Conflict => "日程有版本冲突。请关闭详情，在「设置与布局 → 账户与订阅 → 连接 iCloud 日历」中点「读取所选日程」，再到「编辑普通日程」核对原条目。",
+        _ => "尚未确认上次修改是否成功。请关闭详情，在「设置与布局 → 账户与订阅 → 连接 iCloud 日历」中点「读取所选日程」，核对原条目。请勿重复提交。"
+    };
 
     private void ColorAndMove()
     {

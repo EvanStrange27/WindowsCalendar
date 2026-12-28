@@ -3,11 +3,13 @@ using System.Threading.Tasks;
 
 namespace WindowsCalendar.Desktop;
 
+internal sealed record NoteLinkRequest(string IfVersion, int Line, int Offset);
+
 internal sealed record WindowRequest(string Target, DateOnly? Date = null, string? SourceId = null,
     string? Id = null, string? Query = null, string? FolderId = null, string? Period = null,
     string? SmartList = null, bool? ShowCompleted = null, bool CompletedOnly = false, string[]? Tags = null,
     bool? AnyTag = null, bool? GroupToday = null, string? Sort = null, bool? Focus = null,
-    string? Find = null, bool Trash = false)
+    string? Find = null, bool Trash = false, NoteLinkRequest? NoteLink = null)
 {
     internal TaskFilter Filter => SmartList == null ? TaskFilter.All : Enum.Parse<TaskFilter>(SmartList, true);
     internal bool HasNoteOptions => SourceId != null || Id != null || FolderId != null || Query != null ||
@@ -24,6 +26,7 @@ internal sealed record WindowRequest(string Target, DateOnly? Date = null, strin
             request.Target == "calendar" && (request.SourceId != null && request.Id == null ||
                 request.Id != null && request.Date != null) ||
             request.Find != null && (request.Id == null || request.Focus == false) ||
+            request.NoteLink != null && (request.Id == null || request.Find != null || request.Target != "notes") ||
             request.Target is "reminders" or "widget" && request.SourceId != null && request.Filter != TaskFilter.All ||
             request.GroupToday != null && request.Filter != TaskFilter.Today ||
             request.AnyTag != null && request.Tags == null || request.Tags?.Any(t =>
@@ -102,6 +105,14 @@ internal partial class NotesWindow
             if (closed || !live() || account != cloudAccount || cloudNote?.Id != view.Id) return;
         }
         if (view.Focus != null || view.Find != null) FocusEditor(view.Focus ?? true);
+        if (view.NoteLink is { } link)
+        {
+            bool Current() => !closed && live() && account == cloudAccount && !EditingDraft && !cloudUncertain &&
+                !cloudConflict && cloudNote is { } selected && selected.Id == view.Id &&
+                NotesAutomation.Version(selected) == link.IfVersion && Snapshot()?.Outbox.Any(c => c.Id == selected.Id) != true;
+            if (!Current() || !CloudBody.ShowLink(link.Line, link.Offset, Current))
+                CloudStatus.Text = "备忘录版本或链接已变化，请重新核对。";
+        }
         if (view.Find != null) { PageFind.Text = view.Find; PageFind.Focus(); }
     }
 }

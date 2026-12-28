@@ -127,7 +127,9 @@ function Test-CloudScope {
     $row = (Test-ReadCall 'note_list' @{sourceId=$source;folderId=$folder.id;query='Test'}).items[0]
     if ($row.id -ne $note.id -or $row.PSObject.Properties['body']) { throw 'Unexpected note projection' }
     $read = @{sourceId=$source;id=$note.id}
-    if ((Test-ReadCall 'note_get' $read).body -ne 'First') { throw 'Missing selected note body' }
+    $noteDetail = Test-ReadCall 'note_get' $read
+    if ($noteDetail.body -ne 'First' -or !$noteDetail.modified -or !$noteDetail.syncedAt -or
+        ([DateTimeOffset]$noteDetail.modified) -ge ([DateTimeOffset]$noteDetail.syncedAt)) { throw 'Note modification and sync times' }
     $update = $read + @{ifVersion=$note.version;patch=@{body='Second'}}
     $edited = Test-CloudApproval note_update $update
     $null = Test-ReadCall 'note_update' $update 5 CONFLICT
@@ -193,8 +195,9 @@ function Test-CloudScope {
     $item = Test-CloudApproval task_update @{id=$item.id;ifVersion=$item.version;patch=@{title='Changed'}}
     $item = Test-CloudApproval task_complete @{id=$item.id;ifVersion=$item.version}
     $completed = Test-ReadCall 'task_get' @{id=$item.id}
-    if (!$completed.completed -or !$completed.writable -or $completed.title -ne 'Changed') { throw 'Reminder update' }
+    if (!$completed.completed -or !$completed.completedAt -or !$completed.writable -or $completed.title -ne 'Changed') { throw 'Reminder update' }
     $item = Test-CloudApproval task_reopen @{id=$item.id;ifVersion=$item.version}
+    if ((Test-ReadCall 'task_get' @{id=$item.id}).completedAt) { throw 'Reopened reminder retained a completion time' }
     $null = Test-CloudApproval task_delete @{id=$item.id;ifVersion=$item.version}
     $null = Test-ReadCall 'task_get' @{id=$item.id} 4 NOT_FOUND
     Set-FixtureScope cloud-off 1
@@ -254,6 +257,10 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'task_get' @{id='sibling'} 4 'NOT_FOUND'
     $null = Test-ReadCall 'task_get' @{id='apple-item'} 4 'NOT_FOUND'
     Set-FixtureScope reminders 8
+    $history = (Test-ReadCall task_list @{state='completed'}).items
+    if (($history.id -join ',') -cne 'late-done,early-done,date-done,unknown-done' -or
+        !$history[0].completedAt -or !$history[1].completedAt -or $history[2].completedAt -or !$history[2].completedDate -or
+        $history[3].completedDate -or $history[3].completedAt) { throw 'Cross-list completion order or precision' }
     $flagged = (Test-ReadCall 'task_list' @{smartList='flagged'}).items
     $urgent = (Test-ReadCall 'task_list' @{smartList='urgent';sourceId='apple'}).items
     $dueToday = (Test-ReadCall 'task_list' @{smartList='today';sourceId='apple'}).items
@@ -266,6 +273,7 @@ function Test-ScopedOperations {
     }
     $null = Test-ReadCall 'task_get' @{id='apple-item';includeNotes=$true} 3 'FORBIDDEN'
     Set-FixtureScope lists 8
+    if ((Test-ReadCall task_list @{state='completed'}).items.id -contains 'early-done') { throw 'Unauthorized completed reminder' }
     $null = Test-ReadCall 'task_get' @{id='apple-item'} 4 'NOT_FOUND'
     $lists = @((Test-ReadCall 'source_list' @{}).items | Where-Object sourceType -eq 'taskList')
     $subset = Test-ReadCall 'task_list' @{sourceId='other'}
@@ -735,7 +743,14 @@ function Test-DesktopScope {
     $null = Test-ReadCall app_open @{target='calendar';sourceId=$now.visibleSources[0];period='day'} 2 INVALID_INPUT
     $null = Test-ReadCall app_open @{target='reminders';smartList='today'} 3 FORBIDDEN
     $null = Test-ReadCall task_order @{} 3 FORBIDDEN
+    $link = @{target='notes';sourceId='00000000000000000000000000000047';id='note_sample';noteLink=@{line=1;offset=3;ifVersion='rev1'}}
+    $null = Test-ReadCall app_open $link 3 FORBIDDEN
+    Set-FixtureScope desktop-note-link 18
+    if ((Test-ReadCall app_open $link).state -ne 'interactionRequired') { throw 'Links require a local gesture' }
+    $null = Test-ReadCall app_open ($link + @{find='different'}) 2 INVALID_INPUT
+    $null = Test-ReadCall app_open @{target='notes';sourceId=$link.sourceId;noteLink=$link.noteLink} 2 INVALID_INPUT
     Set-FixtureScope desktop-order 18
+    $null = Test-ReadCall app_open $link 3 FORBIDDEN
     $order = Test-ReadCall task_order @{}
     if ($order.ids.Count -ne 2 -or $order.sort -ne 'priority' -or !$order.reverse) { throw 'Task order scope' }
     $ordered = (Test-ReadCall task_list @{sort='manual'}).items

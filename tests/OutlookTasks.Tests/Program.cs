@@ -35,6 +35,7 @@ static object Account(Store store, string name = "个人", int mode = 700) =>
 static object Ordinary(string id, bool complete, DateTime due) =>
     new { Class = 48, MessageClass = "IPM.Task", Ownership = 0, IsRecurring = false, EntryID = id,
         Subject = "归还样书", Complete = complete, DueDate = due, ReminderSet = false,
+        DateCompleted = new DateTime(2031, 7, 11),
         Status = complete ? 2 : 0, PercentComplete = complete ? 100 : 0,
         LastModificationTime = new DateTime(2030, 1, 1), Recipients = new Rows(), PropertyAccessor = new MissingKey() };
 
@@ -101,6 +102,8 @@ Check(data.State == OutlookState.TasksFound && data.Tasks.Count == 2 && data.IsO
 Check(data.Folders.Count == 0, "read does not return incomplete folder lists");
 Check(data.Tasks[0].DueDate == null && !data.Tasks[0].Completed, "undated");
 Check(data.Tasks[1].DueDate == new DateOnly(2031, 12, 31) && data.Tasks[1].Completed, "dated and completed");
+Check(data.Tasks[1].CompletedDate == new DateOnly(2031, 7, 11) && data.Tasks[0].CompletedDate == null,
+    "Read only a completed task's completion date, independent of due and modification dates");
 Check(selected.ReadCount == 1 && primary.ReadCount == 0 && other.ReadCount == 0, "selected list only");
 var binding = new SourceBinding(Guid.NewGuid().ToString("N"), SourceKind.Outlook, choice.Identity, choice.Name);
 try { data.ForSync(binding); throw new Exception("Offline snapshot accepted"); }

@@ -55,6 +55,7 @@ public sealed class OutlookTask
         Encoding.UTF8.GetBytes(listKey + "\0" + EntryId)))[..32];
     public string Title { get; }
     public bool Completed { get; }
+    public DateOnly? CompletedDate { get; internal init; }
     public DateTime? CreatedAt { get; internal init; }
     public TaskPriority? Priority { get; internal init; }
     public DateOnly? DueDate { get; }
@@ -72,7 +73,8 @@ public sealed class OutlookTask
         try { data.ValidateOutlook(); }
         catch (ChangeRejected) { editable = false; }
         string stamp = Modified?.ToString(CultureInfo.InvariantCulture) ?? throw new ChangeRejected("SOURCE_UNAVAILABLE");
-        return new RemoteItem(EntryId, ChangeKey == null ? stamp : $"{stamp}:{ChangeKey}", data, editable, CreatedAt: CreatedAt);
+        return new RemoteItem(EntryId, ChangeKey == null ? stamp : $"{stamp}:{ChangeKey}", data, editable, CreatedAt: CreatedAt)
+            { CompletedDate = CompletedDate };
     }
 }
 

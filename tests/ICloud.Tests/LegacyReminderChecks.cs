@@ -113,9 +113,10 @@ internal static class LegacyReminderChecks
         check(current.DueDate == new DateOnly(2035, 1, 16) && current.Time == null && !server.Value!.Contains("VALARM"),
             "Timed reminder to all-day removes only its alarm");
         current = (await Run(Edit("completed", true))).Tasks.Single();
-        check(current.Completed && server.Value!.Contains("PERCENT-COMPLETE:100"), "Complete");
+        check(current.Completed && current.CompletedAt is { } stamp && server.Value!.Contains("PERCENT-COMPLETE:100") &&
+            server.Value.Contains($"COMPLETED:{stamp.UtcDateTime:yyyyMMddTHHmmssZ}"), "Read the VTODO completion instant");
         current = (await Run(Edit("completed", false))).Tasks.Single();
-        check(!current.Completed && !server.Value!.Contains("COMPLETED:"), "Reopen");
+        check(!current.Completed && current.CompletedAt == null && !server.Value!.Contains("COMPLETED:"), "Reopen");
         var writes = server.Writes;
         server.Offline = true;
         await Reject("uncertain", Edit("title", "Saved before disconnect"));

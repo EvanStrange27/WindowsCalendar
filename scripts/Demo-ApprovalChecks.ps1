@@ -120,7 +120,9 @@ function Test-DemoApprovals {
     $next = Submit-FixtureChange 'task_update' @{id=$task.id; ifVersion=$task.version; patch=@{notes=$null;dueDate='2031-01-02'}}
     $null = Test-ReadCall 'task_complete' @{id=$task.id; ifVersion=$task.version} 5 'CONFLICT'
     $done = Submit-FixtureChange 'task_complete' @{id=$task.id; ifVersion=$next.version}
+    if (!(Test-ReadCall 'task_get' @{id=$task.id}).completedAt) { throw 'Missing local completion time' }
     $reopened = Submit-FixtureChange 'task_reopen' @{id=$task.id; ifVersion=$done.version}
+    if ((Test-ReadCall 'task_get' @{id=$task.id}).completedAt) { throw 'Reopened task kept a completion time' }
     $remove = @{id=$task.id; ifVersion=$reopened.version}
     $null = Submit-FixtureChange 'task_delete' $remove 'Refuse'
     $null = Submit-FixtureChange 'task_delete' $remove 'Revoke'

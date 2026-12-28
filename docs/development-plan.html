@@ -216,8 +216,10 @@ article .refs{word-break:break-word}
 <div class="summary"><p><strong>P0 桌面原型已可本地运行。</strong> 具体测试结果和未完成项见开发交接与验收记录。</p><p>本页由同一仓库的 Markdown 生成。上方可勾选或改期，演示数据不会写入任何账户。</p></div>
 <section id="handoff">
 <h2>开发交接</h2>
-<p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p646-phone-note-tables</code> · <a href="#start">仓库首页</a></em></p>
+<p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p647-completion-time</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.47 · v1.0.0</strong>　从 <code>1e7ece7</code> 继续，用户指定本轮正式发布。备忘录标题显示修改时间，右键保留滚动和选择。正文链接可打开、复制、编辑或移除。完成页按完成日期与时刻跨清单倒序排列。CLI、MCP 共享相同字段及顺序，定位链接需指定版本并由本人操作。更新器允许保留正在读取旧程序的 Codex 连接。日程详情区分排队、发送、待核对和冲突，连接页读取日历时也会核对普通修改。</p>
+<p>定点运行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、隔离 Python 的 <code>-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>、<code>dotnet build</code> 后执行 <code>Updater.Tests.dll</code>、<code>Desktop.Tests.dll --render-reminders</code> 和 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly</code>。结果见<a href="#tests">验收</a>。打包前按<a href="#release">本地发布流程</a>核对依赖。下一步在已标记的 main 本机构建签署，上传草稿后验收一次。其他电脑与真实账户的写入未测。</p>
 <p><strong>P6.46 · 本机预览已更新</strong>　程序提交 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/9e7767bf46e9984a2e9923cdad2a76d0475fc330">9e7767b</a>。从干净提交运行一次 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，全部通过。另运行隔离 Python 脚本，验证 375 次连续修改。用 <code>Get-FileHash</code> 和 ZIP 条目核对旧版和预览各 510 件，备份 12 件程序文件。检查当前窗口、草稿加密备份和待提交数，从设置正常退出，原位替换并执行 <code>--check-installation</code> 与 <code>--restart --settings</code>。</p>
 <p>用 <code>Get-Process</code>、<code>wcal.exe system status --json</code>、<code>wcal.exe note document --input - --json</code>、独立 stdio 的 <code>tools/list</code>、<code>system_status</code>、<code>note_document</code> 和窗口自动化核对。单实例、原账户模式、三个来源就绪。指定原件与草稿均显示两张表，已回到原有草稿，未写入真实账户。详情见验收。仅以 <code>node scripts/Build-Docs.cjs</code> 补记验收，无需再重启。后续跨设备写回需另获明确的测试范围。未打标签、未发布。</p>
 <p><strong>P6.46 · 手机表格显示、旧表增删行列和草稿兼容</strong> 从 <code>84cf503</code> 开始。修复了两条独立路径。手机表格数据容器上已识别的空字段按原样保留。旧版在空表或文字很少时可能少算行列标记所需的字符编号，后续扩表被拒绝。现在核对原单元格及标记历史，增删行列和文字共用文档编辑标识。联网打开旧缓存或手动草稿时，按原件和子版本补全表格，保留继续输入的内容。桌面、CLI、MCP 共用处理逻辑，公开参数未变。</p>
@@ -1212,10 +1214,14 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>桌面、CLI 和 MCP 按当前账户、笔记和版本读取选中正文。原件提供段落、字符样式、勾选身份和编辑历史模板。表格按子版本改动单元格，图片和文件只接受新媒体的单次上传回执。先验证附件归属，所有笔记改动和关联记录一次原子提交，按标识和回执重读核对。正文无法安全解析时仍独立核对文件夹移动权限。附件用一次性地址获取，不转发登录 Cookie，不跟随重定向，不运行下载内容。</p>
 <p>桌面正文直接显示标题层级、列表、勾选框和字符样式，表格可以逐格编辑、在末尾增减行列。点回形针、粘贴或拖入图片和文件，点击附件可另存原件。正文内联编码上限为 64 KiB，单张表格最多 32 行和 32 列，每篇最多 128 个内嵌对象。一次编辑新增附件合计至多 8 MiB，单次下载原件至多 20 MiB。手写内容使用已有预览，不改笔画。无法识别的对象保留原引用，不转成占位文字。只改单元格时直接复用原始正文数据。保留单元格内的原字符样式，编辑历史无法核实时单独将该表格设为只读。每个本机账户存档独立生成随机命名空间，不同笔记的编辑标识彼此独立，持续输入不会为每次自动保存分配新标识。</p>
 <p>手机表格数据容器中已核实的空字段原样保留。新建空表也为行列标记预留字符编号。旧表只有在原单元格历史和初始标记均能验证时，才在用户修改该表时补足标记范围。打开旧版显示为「表格（仅预览）」的缓存或草稿时，按账户、原件及表格版本重新核对。只补全匹配的占位符，保留本机输入和其他表格。单纯查看或关窗不会上传旧草稿。</p>
-<p>从同一账户的独立置顶索引读取状态，不因正文版本未变而略过置顶变化。置顶项在列表和卡片优先，最近删除不分置顶。标题上方居中显示该笔记最近一次成功同步或确认版本的本地时间，未确认的新笔记留空。悬停可区分同步与修改时间。</p>
+<p>从同一账户的独立置顶索引读取状态，不因正文版本未变而略过置顶变化。置顶项在列表和卡片优先，最近删除不分置顶。标题上方显示笔记的最后修改时间，转换为本机时区。缺失时留空。最近同步时间只在悬停提示中显示。右键另一条笔记时，临时标记菜单目标，保留当前正文和选择，刷新未变的行时沿用原列表。</p>
+<p>参考 <a href="https://support.apple.com/zh-cn/guide/notes/apde615d29c2/mac">Mac 备忘录的链接操作</a>。正文中的网页链接显示手形指针，悬停可核对地址。单击或 Ctrl+Enter 交给默认浏览器。拖选文字不打开。右键或 Shift+F10 可以打开、复制，允许编辑时还能修改和移除。Ctrl+K 可给选中文字添加链接。只直接打开不含用户凭据的 HTTP、HTTPS 网址。助手可按授权版本定位到链接，由本人选择操作。</p>
 <p>账户模式默认展开首个已连接账户，切换账户保留其他账户的展开状态。连接复用已验证的提醒事项登录会话，按请求核对地区、身份和账户。打开先显示加密存档，后台更新目录。目录仅含文件夹和标题、摘要、归属、修改日期和版本等元数据，锁定项隐藏标题与摘要。只读取选中项的正文。应用启动、每 3 分钟、手动刷新及收到同账户助手写入确认时核对目录。关窗后继续更新目录，开窗时还会核对选中项。服务明确返回尚未开启新版备忘录时，每小时重查，手动刷新可立即重查。旧版标成只读的缓存，联网选中时按账户、标识和版本重新核实一次。远端版本变化时跟随未编辑的原件，保留有冲突的输入，先存草稿再核对。小组件显示同一默认账户的存档，隐私模式不展示内容。</p>
 <p>存档按已验证账户隔离，使用 Windows 当前用户加密和原子替换。缓存私人目录和最近打开的至多 250 篇私人正文，正文合计上限 400 万 UTF-16 代码单元，已确认的媒体预览共用 16 MiB 缓存。同一存档的待传文件只保存一份，空间不足时仅缩减可重新下载的缓存。回执丢失时核对更新目标和重新下载的附件内容。目录刷新淘汰已删除、锁定、移出权限范围或版本失效的正文。输入时更新本机列表，停笔 650 毫秒、切换或关窗即写入带原版本的加密队列。标题中回车分段，粘贴多行文字时保留后续正文。输入法组词时暂停计时。Ctrl+S 可提前提交。断网可查看缓存和继续编辑。未发送的同一笔记编辑合并，发送期间的新输入在收到回执后按新版本提交。发送前落盘，确认未发送的临时故障可以退避重试。结果不明时只按原标识回查，无法核实的文本保留为独立草稿，绝不按标题猜测或重复创建。升级前的手动草稿不自动提交。侧栏可打开或丢弃草稿。旧的本机笔记文件原样保留，不自动迁移或上传。演示数据与账户隔离。自动化仅按授权直读云端，不公开离线存档。</p>
 <p>每次尝试只在私有 Notes 容器的固定地址提交一次，传输层不跟随重定向或自动重试。新建指定文件夹，也可在桌面新建顶层私人文件夹。更新、移动、移入最近删除和恢复均核对版本、私有文件夹链和文档格式。手机生成的私人笔记可能不含短标识，并使用 gzip 正文。以账户、完整记录标识及原版本定位，校验大小、段落、UTF-16 字符范围和编辑历史，保留格式元数据。移入最近删除和恢复不重新编码正文。桌面与自动化按原始文档更新格式、段落、清单、表格及文件。文本修改不能隐式清除对象。自动化按原版本预览，提交时再次核对目标路径、账户与本机未提交编辑。移动和删除单独判断，保留文档。提交后重读并核对归属、版本和内容。结果不明需人工核对。没有永久删除、解锁、共享或批量写入接口。自动化附件需额外授权，分块传输不得暴露原始服务地址。临时标识映射仅在内存持有。目录上限为 1000 个文件夹和 4000 条笔记。</p>
+<h3>完成时间与日程核对</h3>
+<p>提醒事项「完成」跨清单按本地完成日期从近到远，同一天按实际完成时刻倒序。完成时间来自提醒事项的完成字段、CalDAV COMPLETED 或本机观察到的完成操作。<a href="https://learn.microsoft.com/en-us/office/client-developer/outlook/mapi/pidlidtaskdatecompleted-canonical-property">Outlook 完成日期</a>仅精确到天。本机记录的时刻仅在回读日期匹配时保留。仅有日期的条目排在当天具体时刻之后，缺少日期的排在末尾。重新打开任务会清除完成时间。普通清单的排序偏好保留。</p>
+<p>日程详情会提示等待同步、正在同步、版本冲突或写入结果待核对。退出详情后，通过「账户与订阅 → 连接 iCloud 日历 → 读取所选日程」或后台刷新核对普通日程修改。核实同一来源、资源、UID、新版本和所改字段后解除待核对。旧快照、缺失或不匹配时保留本机记录。未知结果只回查。新建、移动、整组修改和附件仍各自核对原件及回执。</p>
 <h3>iCloud 提醒事项 · P6.28 开发预览</h3>
 <ul>
 <li><p><strong>账户范围</strong>　添加账户后接入所有个人清单，新增清单随账户显示。已隐藏的清单维持隐藏，全部取消勾选后停止自动显示新清单。桌面可操作范围取决于服务端授权，助手权限仍单独按来源核验。经典 Outlook 首次列出个人清单时预选不重名的任务文件夹及本机编辑，点击读取后生效。</p>
@@ -1644,7 +1650,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 &#39;{&quot;sourceId&quot;:&quot;sample_account&quot;}&#39; | .\wcal.exe note folders --input - --json
 &#39;{&quot;sourceId&quot;:&quot;sample_account&quot;,&quot;query&quot;:&quot;读书&quot;}&#39; | .\wcal.exe note list --input - --json
 </code></pre>
-<p><code>note_list</code> 置顶优先，也可用 <code>pinned</code> 筛选。默认搜索标题，传 <code>searchIn=preview</code> 同时搜索摘要，<code>includePreview=true</code> 返回摘要，<code>sort=title</code> 在各组内按标题排序。<code>note_get</code> 返回 <code>modified</code>、<code>syncedAt</code>、<code>pinned</code>、<code>writable</code> 和 <code>movable</code>。显式请求 <code>includeAttachments</code> 逐页取文件清单，用同一 <code>ifVersion</code> 和 <code>nextAttachmentOffset</code> 作为下一页的 <code>attachmentOffset</code>。新建、移动、恢复都要指定本账户私人目标文件夹。删除移入最近删除。云端修改统一经 <code>change_apply</code>，结果不确定时用原 <code>requestId</code> 核对。</p>
+<p><code>note_list</code> 置顶优先，也可用 <code>pinned</code> 筛选。默认搜索标题，传 <code>searchIn=preview</code> 同时搜索摘要，<code>includePreview=true</code> 返回摘要，<code>sort=title</code> 在各组内按标题排序。<code>note_get</code> 返回最后修改时间 <code>modified</code>、本机最近核对时间 <code>syncedAt</code>、<code>pinned</code>、<code>writable</code> 和 <code>movable</code>。显式请求 <code>includeAttachments</code> 逐页取文件清单，用同一 <code>ifVersion</code> 和 <code>nextAttachmentOffset</code> 作为下一页的 <code>attachmentOffset</code>。新建、移动、恢复都要指定本账户私人目标文件夹。删除移入最近删除。云端修改统一经 <code>change_apply</code>，结果不确定时用原 <code>requestId</code> 核对。</p>
 <p><code>note_document</code> 返回笔记的 <code>paper.lines</code> 和 <code>paper.objects</code>。<code>kind</code> 为 0、1、2、3、4 时分别表示标题、一级标题、二级标题、正文、等宽。100、101、102、103 表示圆点、短划线、编号、清单。<code>runs</code> 保留每段的文字与字符样式。每个对象有一个独立的 U+FFFC 标记。大文档返回 <code>json</code> 字符串片段，按 <code>nextOffset</code> 和同一 <code>ifVersion</code> 续读，将所有片段拼接后解析一次。对象的名字和下载需要附件权限。<code>file_download</code> 使用 <code>kind=note</code>，<code>fileId</code> 取文件清单中的 <code>id</code> 或对象的 <code>key</code>，最近删除还要传 <code>trash=true</code>。</p>
 <p>手机创建的可识别表格也以 <code>kind=table</code> 返回。按行读取 <code>cells</code>，有字符样式时查看 <code>cellStyles</code>。表格标为 <code>readOnly=true</code> 时保留该表，可继续编辑可写的正文。调整大小时从末尾增减行列，缩小会移除范围外的单元格。提交后按新版本调用 <code>note_document</code> 核对行列数和内容。</p>
 <p>新建可传入 <code>body</code> 作为起点。编辑可传 <code>patch.body</code> 替换完整文字，不能隐式删除对象。需要精确控制位置时，使用新建的 <code>edits</code> 或修改的 <code>patch.edits</code>。编辑按数组顺序执行，行、列、段落和对象均从 0 计数，<code>offset</code> 和 <code>length</code> 以 UTF-16 代码单元计，不能切开代理对。长数组可用 <code>file_upload</code> 上传 UTF-8 JSON，传 <code>editsUploadId</code> 代替内联数组。</p>
@@ -1697,11 +1703,13 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 <li>先读 <code>app_settings</code>，再用 <code>app_configure</code> 提交 <code>ifVersion</code> 和 <code>patch</code>。版本不同请重新读取。<code>layout</code> 从 0 到 5 依次为月历与大字日期、紧凑摘要、日程列表、双栏时间线、四栏时间线、月历与备忘录。<code>position</code> 的 <code>left</code>、<code>top</code> 使用虚拟桌面像素，应用会限制在显示器工作区域内。</li>
 <li><code>app_fonts</code> 按 <code>query</code> 搜索可选字体，传上次的 <code>nextOffset</code> 续读。<code>fonts</code> 的 <code>chinese</code>、<code>latin</code>、<code>display</code> 和 <code>numerals</code> 只接受返回的选择键，<code>null</code> 恢复默认。兼容窗口需要重启，其他外观变更即时反映在现有窗口中。</li>
 <li><code>calendar_display</code> 只调整已授权来源在本机的可见性。<code>app_settings.visibleSources</code> 仅返回获授权且当前可见的日历。<code>app_configure</code> 同时支持日、周、月、年视图，侧栏和小月历，周起始日，带日期提醒与已完成提醒的显示。</li>
+<li><code>task_list</code> 传 <code>{&quot;state&quot;:&quot;completed&quot;}</code> 时，默认按完成日期及时间从近到远，跨清单排序后分页。<code>task_list</code> 和 <code>task_get</code> 按精度返回带时区的 <code>completedAt</code> 或仅日期的 <code>completedDate</code>，来源未提供时省略。只有日期的排在当天有时刻的任务之后，未知的在末尾。显式指定排序仍然有效。</li>
 <li><code>task_list</code> 支持 <code>tags</code> 多标签交集，传 <code>anyTag=true</code> 改取并集，需要提醒详情权限。可按 <code>due</code>、<code>created</code>、<code>priority</code>、<code>title</code> 排序或用 <code>reverse</code> 反向排列。传 <code>sort=manual</code> 按本机手动顺序排列，需要桌面控制权限。</li>
 <li>若确需看到本机草稿标题，另开「本机副本」选项，同时授权桌面控制和具体来源。<code>recovery_list</code> 限定 <code>sourceId</code>，分页使用列表的 <code>ifVersion</code> 和 <code>offset</code>。<code>recovery_open</code> 和 <code>recovery_discard</code> 使用条目 <code>id</code> 和条目自己的 <code>ifVersion</code>。打开会由本人在原生窗口核对，不重发结果未知的写入。只在 <code>canDiscard=true</code> 时可申请移除本机副本，需原来源删除授权、本机确认和撤销等待。日程与 Outlook 未结案的提交只能核对。不会通过这些工具导出未提交的正文、凭据或文件。</li>
 <li><code>source_preferences</code> 传已授权的日历、Outlook 待办或提醒事项清单 <code>sourceId</code>，读取本机默认目标、显示、自动刷新和版本。<code>source_configure</code> 传相同 ID、<code>ifVersion</code> 和 <code>patch</code>，始终需要本人在本机核对。<code>isDefault</code> 可指定或取消日历、Outlook 当前默认目标。<code>autoRefresh</code> 对日历、Outlook 分别影响该类来源的本次会话，对提醒事项影响所属账户，随账户设置保存。<code>visible</code> 支持日历和提醒事项，隐藏后不会撤销授权。日历显示独立保存，请单独提交或使用 <code>calendar_display</code>。不会选入新的来源、更换凭据或开启本机存储。</li>
 <li><code>task_order</code> 可传 <code>sourceId</code>，返回有权限的待办 ID 顺序、版本和当前排序方式。分段续读时传 <code>offset</code> 和 <code>ifVersion</code>。<code>task_reorder</code> 传同样的来源范围、<code>ifVersion</code> 和排好的 <code>ids</code> 发起预览。仅调整这些 ID 占用的位置，保留其他清单和未选项目的位置。切换为手动排序后生效。</li>
 <li><code>app_open</code> 对日历支持 <code>period</code> 和搜索，对提醒事项和小组件支持清单、搜索、智能列表和显示已完成，对完整提醒窗口还支持多标签、仅已完成和今天分段。按 ID 定位需同时提供授权的 <code>sourceId</code>。备忘录可指定账户、文件夹、最近删除、标题排序、搜索、单篇、专注模式和页内查找。若视图已关闭、权限失效或编辑器有冲突，不会强行切换。</li>
+<li><code>app_open</code> 或 <code>wcal app open</code> 可用 <code>{&quot;target&quot;:&quot;notes&quot;,&quot;sourceId&quot;:&quot;notes_demo&quot;,&quot;id&quot;:&quot;note_demo&quot;,&quot;noteLink&quot;:{&quot;ifVersion&quot;:&quot;v1&quot;,&quot;line&quot;:2,&quot;offset&quot;:4}}</code> 定位正文链接。版本、行和 UTF-16 偏移取自同一份 <code>note_document</code>。需要桌面及对应来源授权，不能同时传 <code>find</code>。返回 <code>interactionRequired</code> 表示已请求桌面展示链接菜单，实际打开由本人决定。失效版本、草稿、待提交内容和未命中链接时不打开。读取链接用 <code>runs[].link</code>，改写或移除用 <code>note_update</code> 的 <code>format</code> 操作，传入 <code>link</code> 或 null。</li>
 <li><code>app_open</code> 可传 <code>target=calendar</code> 和 <code>date</code> 定位日期，或打开提醒事项、备忘录、各设置页、账户、订阅、助手、审批、字体目录和软件更新窗口。<code>requested</code> 表示已安排打开。<code>interactionRequired</code> 要由本人在窗口继续操作，包括登录、选择权限、批准和安装。</li>
 <li><code>app_command</code> 支持 <code>syncAll</code>、<code>shortcuts</code>、<code>revealShortcuts</code>、<code>resetLayout</code>、<code>undoDelete</code>、<code>privacy</code>、<code>pause</code>、<code>restart</code> 和 <code>quit</code>。<code>syncAll</code> 等同托盘全局同步，会唤醒桌面既有写队列，须本人批准。只拉取授权来源请用 <code>sync_refresh</code>。</li>
 <li><code>app_activity</code> 只列最近 20 条当前授权允许核对的申请。用 <code>change_cancel</code> 和完整的 <code>requestId</code> 撤回仍待批准的申请，或撤销还在宽限期中的自动化删除。已交付的请求不可撤回，工具不能批准或代替用户同意。</li>
@@ -1777,7 +1785,7 @@ codex mcp get windowscalendar
 <p>请在我已连接的 Windows 电脑上启动本地 Codex 任务。优先使用 WindowsCalendar 的 MCP，若不可用就用同一电脑上的 wcal CLI。先确认服务状态和当前时区，列出明天的日程与到期待办，只读。需要修改时先告诉我清单或日历、原时间和新时间。重名请让我选，未确认的结果不要重试创建。电脑离线请说明未执行。</p>
 </blockquote>
 <h3>🗂️ 命令与工具映射</h3>
-<p>v0.1.5 共定义 65 个工具，按当前模式与有效授权提供相应子集。工具名按下划线拆为命令词，如 <code>event_update</code> 对应 <code>wcal event update</code>。以下工具共用 <a href="../contracts/v1/tools.json">tools.json</a> 中的 <code>inputSchema</code>。命令行不要再维护第二套字段模型。</p>
+<p>v1.0.0 共定义 65 个工具，按当前模式与有效授权提供相应子集。工具名按下划线拆为命令词，如 <code>event_update</code> 对应 <code>wcal event update</code>。以下工具共用 <a href="../contracts/v1/tools.json">tools.json</a> 中的 <code>inputSchema</code>。命令行不要再维护第二套字段模型。</p>
 <div class="table-box" tabindex="0"><table>
 <thead>
 <tr>
@@ -1834,7 +1842,7 @@ codex mcp get windowscalendar
 <tr>
 <td><code>task_list</code> / <code>task_get</code></td>
 <td><code>task list</code> / <code>task get</code></td>
-<td>可按来源、文本、状态、截止日期筛选。详情可显式请求可访问的备注</td>
+<td>可按来源、文本、状态、截止日期筛选。已完成默认按完成时间倒序。详情可显式请求可访问的备注</td>
 </tr>
 <tr>
 <td><code>event_create</code> / <code>task_create</code></td>
@@ -2187,6 +2195,8 @@ codex mcp get windowscalendar
 <hr>
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。v0.1.3 及以前手动解压安装。自 v0.1.4 起可在应用内确认下载和安装更高的正式版。可执行文件没有 Authenticode 签名。</p>
 <p><strong>从 P6.19 起，同一候选版本发布前最多验收一轮。</strong> 正式包在下载草稿后统一验收。本机预览用一次打包命令完成验证。无需事先单独跑构建测试，也不在发布后重新下载和重复演练。应用内的手动检查更新和用户自行验签功能保持不变。</p>
+<h3>v1.0.0 正式版</h3>
+<p><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0">发行页</a>提供 Windows x64 自包含包、源码、摘要和签名清单。更新助手由本次下载并验签的包提供。v0.1.4 和 v0.1.5 确认框可能仍提醒断开 MCP，正常的 Codex 连接可以保留。更新时 WindowsCalendar 短暂离线，重连后新的 MCP 进程会加载新版。详见<a href="#tests">验收记录</a>。</p>
 <h3>v0.1.5 正式版</h3>
 <p><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5">正式发行页</a> 对应提交 <code>189dd53</code>。发布包及源码与标签一致。源码快照中的 Codex 检查脚本仍预期 20 个演示工具。复核 Codex 接入请使用 <code>ce8f4f1</code> 或之后的外部测试脚本，按实际权限逐项核对。本轮单次验收、定点补验与更新结果见<a href="#tests">验收记录</a>。</p>
 <h4>依赖核对</h4>
@@ -2291,7 +2301,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <p>独立验签时可从可信来源取得脚本，仅传 <code>-Directory</code> 校验签名、运行包及文件摘要。维护者单独使用 <code>-CheckSource</code> 时还会核对标签源码和隔离切换，不启动包内程序。这两种用法不属于额外发布步骤。签名清单只覆盖运行包。</p>
 <h3>🛰️ 托盘和设置中的更新</h3>
 <p>P6.27 在托盘和「设置与布局 → 软件更新」共用手动检查。只接受更高版本的稳定发行，演示不联网。点击「下载并安装」确认后，核对 GitHub 标签提交、资产大小、可用摘要和内置公钥签名。下载只访问允许的 HTTPS 主机，限制跳转、时间和字节数。可在校验前取消。</p>
-<p>安装前保留未保存编辑和未完成审批的退出保护。已验签暂存目录中的辅助进程核对原实例、启动时间与安装位置，等原进程正常退出，持有同一单实例锁后仅替换签名清单内变化的文件。旧文件保留在安装目录同级的更新目录中。文件占用会阻止切换。以新程序离线检查 WPF 资源并重启，替换或自检失败则回退。本流程不迁移账户数据库。以下的独立数据槽、断电恢复和联网前健康握手属于后续目标。</p>
+<p>安装前保留未保存编辑和未完成审批的退出保护。已验签暂存目录中的辅助进程核对原实例、启动时间与安装位置，等原进程正常退出，持有同一单实例锁后仅替换签名清单内变化的文件。先检查能否改名，把旧文件移入同卷备份目录，再将校验过的临时文件移入原路径。现有 MCP 可以继续读取原文件。禁止改名或正在写入的文件会阻止切换。以新程序离线检查 WPF 资源并重启，替换或自检失败则回退。本流程不迁移账户数据库。以下的独立数据槽、断电恢复和联网前健康握手属于后续目标。</p>
 <p><strong>查询地址</strong>　<a href="https://api.github.com/repos/EvanStrange27/WindowsCalendar/releases/latest">GitHub 最新稳定版 API</a> 与 <a href="https://github.com/EvanStrange27/WindowsCalendar/releases">Release 列表</a>。仅访问公开资源，发送可辨识的 User-Agent，复用 ETag 做条件请求。下载只解析该次响应中名称精确匹配的资产。不能从 main、任意分支、源代码压缩包或网页中的最新标签推断可升级版本。<sup><a href="#release-ref-3">[3]</a></sup></p>
 <div class="table-box" tabindex="0"><table>
 <thead>
@@ -2363,6 +2373,14 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<h4>P6.47 · 时间、列表、链接及更新（2026-12-28）</h4>
+<ul>
+<li>定点开发检查使用虚构数据。v1 契约 65 个工具、201 个样例通过。隔离 Python 工作进程 56 项通过。更新器 95 项通过，含允许共享删除的读取者、独占锁下停止及切换失败回退。</li>
+<li><code>Desktop.Tests.dll --render-reminders</code> 通过。模拟笔记修改早于下载、缺少修改时间、滚动长列表后右键和刷新摘要。修改前刷新会改变滚动位置，修改后保留选中项且不读取右键目标正文。以 WPF 布局命中链接并注入测试打开函数，覆盖拖选、只读、失效版本、分段样式、移除与撤销。原生撤销管理器无法序列化内嵌控件，菜单删除表格或附件时清除该编辑器的撤销历史，删除后恢复文字撤销。完成页覆盖不同清单、时区、分页、搜索、缺失时刻及手动排序偏好。</li>
+<li><code>Test-Automation.ps1 -ExerciseScope -DesktopOnly</code> 通过。CLI 和 stdio MCP 在隔离会话中验证链接定位的授权、参数、本人交互及撤权。未让助手直接启动外部程序。</li>
+<li>用隔离 WPF 程序执行 <code>CalendarEditorChecks.Recovery</code>，先复现普通修改已在模拟 CalDAV 落地、回执丢失后连接页重读未解锁。修复后 5 项通过。过期快照不解除保护，新的匹配快照解除只读，新建和修改总计两次 PUT，重读没有追加写入。</li>
+<li>两次 <code>Prepare-Packages.ps1</code>（默认和 <code>-Runtime</code>）共核对 6 个固定包，隔离 Python <code>pip check</code> 通过。15:02（UTC+8）OSV 查询 28 个 PyPI、6 个 NuGet 版本和 NuGet 两份漏洞公告均未命中。核对第三方声明与许可。结果仅覆盖查询时已收录的固定依赖。</li>
+</ul>
 <p><strong>P6.46 · 预览和本机核对，2026-12-28</strong>　提交 <code>9e7767b</code> 的一次 <code>New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code> 通过。契约 197、核心 128、Outlook 101、iCloud 562、WPF 1,464、离线账户 41、存储 172、更新 93。CLI 与 MCP 实测演示读取、审批、过期版本及权限拒绝，虚构账户的 2×2 表格扩到 5×3，核对新增单元格及移动、恢复后的样式和附件。Codex 隔离注册、重连、暂停、隐私、重启和托盘检查均通过。另在三类虚构表格上交替使用四个编辑标识完成 375 次改动，检查保留的行列标识、单元格值和版本时钟数量。</p>
 <p>安装前确认已打开的是本机存档草稿，未继续输入。核对标题、清单、单元格、草稿加密备份和待处理状态。系统自动化不能直接读取整段富文本，改用隔离 WPF 编辑器逐项比对存档结构。核对两包各 510 件，正常关闭草稿并从设置退出，备份并替换 12 件，安装自检通过。重启后单实例 <code>0.1.5+9e7767b</code>，自动化授权、订阅、笔记及其备份、日历显示、任务排序六份文件摘要均未变。面板始终可见，退出时原先滞后的隐藏标志随实际可见状态保存，布局、锁定、主题、穿透、暂停、隐私未变。更新前状态接口列出提醒事项和备忘录两类来源、30 个工具，重启后 iCloud 日历也就绪，新 CLI 和 MCP 均列出 37 个工具。没有更改授权或退出 Outlook。</p>
 <p>在实际备忘录窗口打开指定原件，旧占位自动更新成表格。切回原有草稿，两张表均显示，全部单元格与存档及原件对应值一致，可编辑。原有草稿与加密备份逐字节一致。安装版 CLI 与新建 stdio MCP 按同一来源、标识和原版本只读核对，正文、格式及两张表完全一致。复查无排队或结果不明操作，未对真实账户执行写入，未在手机端目测。</p>

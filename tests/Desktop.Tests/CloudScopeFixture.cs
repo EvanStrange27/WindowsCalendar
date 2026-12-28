@@ -127,7 +127,7 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
                     "title" => row with { Title = (string)obj! },
                     "notes" => row with { Notes = (string)obj! },
                     "url" => row with { Url = (string)obj! },
-                    "completed" => row with { Completed = (bool)obj! },
+                    "completed" => row with { Completed = (bool)obj!, CompletedAt = (bool)obj! ? DateTimeOffset.UtcNow : null },
                     "flagged" => row with { Flagged = (bool)obj! },
                     "urgent" => row with { Urgent = (bool)obj! },
                     "priority" => row with { Priority = (int)obj! },
@@ -198,7 +198,7 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
             var body = query.Body is { } text ? (paper == null && text.EndsWith('\n') ? text[..^1] : text) : note!.Body!;
             var target = query.Action == "trash" ? trash.Id : query.Folder ?? note!.Folder;
             var now = DateTimeOffset.UtcNow;
-            note = new(query.Id ?? Key(), target, query.Title ?? note!.Title, body.Split('\n')[0], now, false,
+            note = new(query.Id ?? Key(), target, query.Title ?? note!.Title, body.Split('\n')[0], now.AddDays(-3), false,
                 query.Action == "trash", body, version, true, version, true, Pinned: query.Action != "trash",
                 SyncedAt: now, Paper: paper ?? (query.Body == null ? note?.Paper : CloudPaper.FromText(body)));
         }

@@ -4,6 +4,11 @@ public enum TaskOrder { Manual, Due, Created, Priority, Title }
 
 public static class TaskOrdering
 {
+    // Nullable keys put unknown days last and date-only entries after timed entries on that day.
+    public static IEnumerable<Todo> ByCompletion(IEnumerable<Todo> items) =>
+        items.OrderByDescending(t => t.CompletionDay).ThenByDescending(t => t.CompletedAt)
+            .ThenBy(t => t.SourceId, StringComparer.Ordinal).ThenBy(t => t.Id, StringComparer.Ordinal);
+
     public static DateOnly? ScheduledDay(Todo t) => t.DueDate ??
         (!t.UnresolvedReminder && t.RemindAt is { } at ? DateOnly.FromDateTime(at.LocalDateTime) : null);
 

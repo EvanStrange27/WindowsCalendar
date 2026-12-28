@@ -11,7 +11,8 @@ internal sealed class NamePrompt : Window
     internal readonly ComboBox Choices;
     internal string Value => Input.Text.Trim();
 
-    internal NamePrompt(string title, string label, string current, string[]? options = null, int index = 0)
+    internal NamePrompt(string title, string label, string current, string[]? options = null, int index = 0,
+        int maxLength = 64, Func<string, bool>? validate = null)
     {
         Title = title;
         Width = 370;
@@ -32,7 +33,7 @@ internal sealed class NamePrompt : Window
             SelectedIndex = index, Visibility = options is { Length: > 1 } ? Visibility.Visible : Visibility.Collapsed };
         AutomationProperties.SetName(Choices, "账户");
         body.Children.Add(Choices);
-        Input = new TextBox { Text = current, MaxLength = 64, FontSize = 16, BorderThickness = new(0), Padding = new(4) };
+        Input = new TextBox { Text = current, MaxLength = maxLength, FontSize = 16, BorderThickness = new(0), Padding = new(4) };
         AutomationProperties.SetName(Input, "名称");
         body.Children.Add(new Border { Child = Input, CornerRadius = new(11), Padding = new(8, 4, 8, 4), Background = System.Windows.Media.Brushes.White });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 18, 0, 0) };
@@ -41,7 +42,8 @@ internal sealed class NamePrompt : Window
             Background = Palette.Color("#007AFF"), Foreground = System.Windows.Media.Brushes.White };
         buttons.Children.Add(save);
         body.Children.Add(buttons);
-        void Validate() => save.IsEnabled = Value.Length is > 0 and <= 64 && !Input.Text.Any(char.IsControl);
+        void Validate() => save.IsEnabled = Value.Length > 0 && Value.Length <= maxLength &&
+            !Input.Text.Any(char.IsControl) && (validate == null || validate(Value));
         Input.TextChanged += (_, _) => Validate();
         Validate();
         save.Click += (_, _) => DialogResult = true;

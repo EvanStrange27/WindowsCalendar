@@ -202,6 +202,12 @@
                 <Trigger Property="IsMouseOver" Value="True">
                   <Setter TargetName="Row" Property="Background" Value="{DynamicResource MacHover}"/>
                 </Trigger>
+                <Trigger Property="Tag" Value="MenuTarget">
+                  <Setter TargetName="Row" Property="Background" Value="{DynamicResource MacHover}"/>
+                  <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource NotesGold}"/>
+                  <Setter TargetName="Row" Property="BorderThickness" Value="1"/>
+                  <Setter TargetName="Row" Property="Padding" Value="21,9,15,9"/>
+                </Trigger>
                 <Trigger Property="IsSelected" Value="True">
                   <Setter TargetName="Row" Property="Background" Value="{DynamicResource NotesRowSelection}"/>
                   <Setter Property="Foreground" Value="{DynamicResource NotesSelectionInk}"/>
@@ -344,7 +350,8 @@
                Foreground="{DynamicResource MacText}" ItemContainerStyle="{StaticResource ListItem}"
                ItemTemplate="{StaticResource NoteRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-               VirtualizingPanel.ScrollUnit="Pixel" SelectedValuePath="Id" AutomationProperties.Name="备忘录列表">
+                 VirtualizingPanel.ScrollUnit="Pixel" SelectedValuePath="Id" IsSynchronizedWithCurrentItem="False"
+                 AutomationProperties.Name="备忘录列表">
         <ListBox.GroupStyle>
           <GroupStyle ContainerStyle="{StaticResource NoteGroupContainer}" HeaderTemplate="{StaticResource NoteGroup}"/>
         </ListBox.GroupStyle>
@@ -470,7 +477,7 @@
         <TextBox x:Name="CloudFind" Style="{StaticResource MacSearch}" Margin="15,3,15,6" Height="34" FontSize="14"
                  Tag="搜索标题与摘要" AutomationProperties.Name="搜索 iCloud 备忘录" Visibility="Collapsed"/>
         <ListBox x:Name="CloudList" Grid.Row="1" ItemTemplate="{StaticResource NoteRow}" ItemContainerStyle="{StaticResource ListItem}"
-                 BorderThickness="0" Background="Transparent" Padding="0,2,0,8" SelectedValuePath="Id"
+                 BorderThickness="0" Background="Transparent" Padding="0,2,0,8" SelectedValuePath="Id" IsSynchronizedWithCurrentItem="False"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.ScrollUnit="Pixel"
                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="iCloud 备忘录列表">
           <ListBox.GroupStyle>
@@ -558,7 +565,7 @@
           </Grid.RowDefinitions>
           <TextBlock x:Name="CloudStamp" Visibility="Collapsed" HorizontalAlignment="Center"
                      Foreground="{DynamicResource MacMuted}" FontSize="13" Margin="0,6,7,3"
-                     AutomationProperties.Name="最近同步时间"/>
+                     AutomationProperties.Name="上次修改时间"/>
           <TextBox x:Name="CloudTitle" Grid.Row="1" FontSize="26" FontWeight="Bold" Margin="0,9,0,0"
                    TextWrapping="Wrap" MaxHeight="110" MaxLength="512" AutomationProperties.Name="备忘录标题"/>
           <TextBlock Grid.Row="1" Text="标题" FontSize="26" Margin="2,9,0,0" FontWeight="Bold" IsHitTestVisible="False"

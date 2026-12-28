@@ -54,6 +54,11 @@ public partial class TaskCard
                 target is { Writable: true, Account.CanManage: true, List.SectionsLoaded: true, List.Version: not null });
             if (!section.IsEnabled) section.ToolTip = "当前清单不支持原生分区";
         }
+        if (CompletedOnly)
+        {
+            menu.Add("按完成时间从近到远", "\uE8CB").IsEnabled = false;
+            return menu;
+        }
         var sort = menu.Add("排序方式", "\uE8CB");
         foreach (var (mode, name) in new[] { (TaskOrder.Manual, "手动"), (TaskOrder.Due, "截止日期"),
             (TaskOrder.Created, "创建日期"), (TaskOrder.Priority, "优先级"), (TaskOrder.Title, "标题") })
@@ -75,8 +80,7 @@ public partial class TaskCard
             reverse.Click += (_, _) => { state.ReverseTaskSort = !state.ReverseTaskSort; Render(); SortChanged?.Invoke(); };
             sort.Items.Add(reverse);
         }
-        if (!CompletedOnly)
-            menu.Add(expanded ? "隐藏完成项目" : "显示完成项目", expanded ? "\uED1A" : "\uE7B3", ToggleCompleted);
+        menu.Add(expanded ? "隐藏完成项目" : "显示完成项目", expanded ? "\uED1A" : "\uE7B3", ToggleCompleted);
         if (full && smartList == TaskFilter.Today)
             menu.Add("按时段分组", run: () =>
             {
@@ -104,6 +108,7 @@ public partial class TaskCard
 
     internal IEnumerable<Todo> Sorted(IEnumerable<Todo> items)
     {
+        if (CompletedOnly) return TaskOrdering.ByCompletion(items);
         if (state.TaskSort == TaskOrder.Manual && order == null)
         {
             try { order = preferences?.LoadOrder().ToList() ?? []; }
@@ -218,7 +223,7 @@ public partial class TaskCard
 
     internal void Reorder(Todo item, Todo target, Todo[] group)
     {
-        if (state.Privacy || state.TaskSort != TaskOrder.Manual || item == target || order == null) return;
+        if (state.Privacy || CompletedOnly || state.TaskSort != TaskOrder.Manual || item == target || order == null) return;
         // Change only the slots visible in this filter, keeping the other lists in place.
         var slots = order.Concat(book.Tasks.Select(t => t.Id)).Distinct().ToList();
         var visible = group.Select(t => t.Id).ToList();

@@ -94,6 +94,11 @@ internal sealed partial class AccountWorkspace
                 o.Change.Data.Files.Any(f => f.Kind == EventFileKind.Upload)).ToArray();
             Queue.Refresh(source, calendar.Id, waiting.Length == 0 ? items :
                 items.Where(i => !waiting.Any(o => ICloudClient.IsCreationTarget(o, i, calendar))).ToArray(), now);
+            // The connection picker and background reads do not go through
+            // EditorSession.RefreshAsync. Reconcile ordinary edits here too.
+            foreach (var pending in Queue.Outstanding.Where(o => o.State == DispatchState.NeedsReview &&
+                o.Change.Data.SourceId == source.Id))
+                Queue.ConfirmObserved(source, pending.Change.RequestId, now);
         }
         from = start;
         until = end;

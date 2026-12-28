@@ -37,6 +37,7 @@ public sealed partial class CloudEditor : RichTextBox
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         AddHandler(DataObject.PastingEvent, new DataObjectPastingEventHandler(Pasting), true);
         CommandManager.AddPreviewExecutedHandler(this, Commands);
+        ConfigureLinks();
         PreviewKeyDown += KeyPressed;
         SizeChanged += (_, _) => FitObjects();
     }
@@ -118,7 +119,8 @@ public sealed partial class CloudEditor : RichTextBox
         if (part.Link != null)
         {
             run.Foreground = Palette.Color("#C48D0D");
-            run.ToolTip = part.Link;
+            if (WebAddress(part.Link) != null) run.Cursor = Cursors.Hand;
+            run.ToolTip = part.Link + (run.Cursor == Cursors.Hand ? "\n单击打开，右键查看更多操作" : "\n右键可复制链接");
         }
         else if (part.Color is { Length: 7 } color && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit))
             run.Foreground = Palette.Color(color);

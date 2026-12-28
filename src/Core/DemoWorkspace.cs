@@ -87,7 +87,8 @@ public sealed class DemoWorkspace
                     { Options = value.Options });
             else
                 tasks.Add(new(id, value.Title, value.DueDate, value.Completed, revision, SourceName(value.SourceId),
-                    value.Notes, value.RemindAt, Priority: value.Priority, CreatedAt: row.Value.CreatedAt));
+                    value.Notes, value.RemindAt, Priority: value.Priority, CreatedAt: row.Value.CreatedAt)
+                    { CompletedAt = row.Value.CompletedAt });
         }
         book.DisplayDemo(events.OrderBy(e => e.Start).ToArray(), tasks.OrderBy(t => t.DueDate ?? DateOnly.MaxValue).ToArray());
         Changed?.Invoke();

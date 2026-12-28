@@ -111,6 +111,10 @@ public partial class TaskCard
 
     private static DateOnly? ScheduledDay(Todo t) => TaskOrdering.ScheduledDay(t);
 
+    private static string CompletionLabel(DateOnly day, DateOnly today) =>
+        day == today ? "今天" : day == today.AddDays(-1) ? "昨天" :
+        day.ToString(day.Year == today.Year ? "M月d日 ddd" : "yyyy年M月d日 ddd", Dates.Chinese);
+
     // Full-window smart lists use day and source groups. Manual sorting only reorders
     // the visible rows within one group, leaving the widget's other lists untouched.
     private void AddFullRows(Todo[] tasks, Action<Todo, Todo[], int> add)
@@ -123,7 +127,11 @@ public partial class TaskCard
                 "yyyy年M月d日 ddd", Dates.Chinese), day, false);
         FullGroup Classify(Todo task)
         {
-            if (task.Completed && !CompletedOnly) return new(null, "已完成", null, true);
+            if (CompletedOnly)
+                return task.CompletionDay is { } completed
+                    ? new(null, CompletionLabel(completed, today), completed, true)
+                    : new(null, "完成时间未知", null, true);
+            if (task.Completed) return new(null, "已完成", null, true);
             if (smartList == TaskFilter.Today)
             {
                 bool late = ScheduledDay(task) < today;
@@ -147,11 +155,12 @@ public partial class TaskCard
         var sourceOrder = FullOwners.SelectMany(p => p.Account.View?.Lists ?? []).Select(l => l.Id)
             .Concat(book.TaskLists.Keys).Distinct().Select((id, index) => (id, index)).ToDictionary(p => p.id, p => p.index);
         var groups = tasks.GroupBy(Classify).ToDictionary(g => g.Key, g => g.ToArray());
-        if (smartList == TaskFilter.Today && splitToday)
+        if (!CompletedOnly && smartList == TaskFilter.Today && splitToday)
             for (int part = 1; part <= 3; part++) groups.TryAdd(Part(part), []);
-        if (smartList == TaskFilter.Scheduled)
+        if (!CompletedOnly && smartList == TaskFilter.Scheduled)
             for (int offset = 0; offset < 7; offset++) groups.TryAdd(Day(today.AddDays(offset)), []);
-        var ordered = groups.OrderBy(g => g.Key.Done).ThenBy(g => g.Key.Day).ThenBy(g => g.Key.Part)
+        var ordered = CompletedOnly ? groups.OrderByDescending(g => g.Key.Day) :
+            groups.OrderBy(g => g.Key.Done).ThenBy(g => g.Key.Day).ThenBy(g => g.Key.Part)
             .ThenBy(g => g.Key.Source is { } id ? sourceOrder.GetValueOrDefault(id) : 0);
         var displayed = new List<Todo>();
         int remaining = 0;
@@ -164,7 +173,7 @@ public partial class TaskCard
                 remaining += group.Length;
                 continue;
             }
-            if (key.Day is { } scheduled && scheduled >= today.AddDays(7))
+            if (!CompletedOnly && key.Day is { } scheduled && scheduled >= today.AddDays(7))
             {
                 var month = new DateOnly(scheduled.Year, scheduled.Month, 1);
                 if (lastMonth != month)
@@ -182,10 +191,22 @@ public partial class TaskCard
             }
             if (key.Title.Length != 0)
             {
-                var ink = key.Day < today ? (Brush)Resources["Overdue"] :
+                var ink = !key.Done && key.Day < today ? (Brush)Resources["Overdue"] :
                     key.Day != null || key.Source == null ? Foreground : LegibleAccent(key.Source);
                 AddHeading(key.Title, ink, group.Length, collapsed, key);
                 if (folded) continue;
+            }
+            // Each completion has its own place in time, including a child finished after its parent.
+            if (CompletedOnly)
+            {
+                int take = Math.Min(pageLimit - displayed.Count, group.Length);
+                foreach (var task in group.Take(take))
+                {
+                    displayed.Add(task);
+                    add(task, group, 0);
+                }
+                remaining += group.Length - take;
+                continue;
             }
             // Resolve families within this exact list, day and completion filter before
             // pagination. A child still stands alone when its parent is filtered out.
@@ -351,7 +372,7 @@ public partial class TaskCard
             if (info.Inlines.Count != 0) info.Inlines.Add(new Run("  ·  "));
             info.Inlines.Add(new Run(text) { Foreground = color });
         }
-        if (smartList is TaskFilter.Today or TaskFilter.Scheduled || task.Completed && !CompletedOnly)
+        if (smartList is TaskFilter.Today or TaskFilter.Scheduled || task.Completed)
             Part(source, muted);
         var today = DateOnly.FromDateTime(DateTime.Today);
         if (task.DueDate is { } due)
@@ -376,6 +397,14 @@ public partial class TaskCard
         {
             info.ToolTip = info.Text;
             panel.Children.Add(info);
+        }
+        if (CompletedOnly && task.CompletionDay is { } completed)
+        {
+            var text = task.CompletedAt is { } at
+                ? $"完成时间　{CompletionLabel(completed, today)} {at.LocalDateTime:HH:mm}"
+                : "完成日期　" + CompletionLabel(completed, today);
+            panel.Children.Add(new TextBlock { Text = text, Foreground = muted, FontSize = 13,
+                TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
         }
     }
 }

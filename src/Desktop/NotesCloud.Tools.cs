@@ -29,6 +29,7 @@ internal partial class NotesWindow
         {
             var menu = new AppMenu();
             AddAttachments(menu);
+            menu.Add("添加或编辑链接…", "\uE71B", CloudBody.EditLink).InputGestureText = "Ctrl+K";
             menu.Add("粘贴网页链接", "\uE71B", PasteLink);
             menu.Add("插入文本文件…", "\uE8A5", InsertFile);
             menu.Add("插入当前时间", "\uE823", () => InsertBody(DateTime.Now.ToString("yyyy年M月d日 HH:mm")));
@@ -55,6 +56,7 @@ internal partial class NotesWindow
                     if (CloudInsertLink.Visibility != Visibility.Visible)
                     {
                         AddAttachments(menu);
+                        menu.Add("添加或编辑链接…", "\uE71B", CloudBody.EditLink).InputGestureText = "Ctrl+K";
                         menu.Add("粘贴网页链接", "\uE71B", PasteLink);
                     }
                 }
@@ -222,8 +224,7 @@ internal partial class NotesWindow
         try
         {
             var text = Clipboard.GetText().Trim();
-            if (text.Length <= 4096 && !text.Any(char.IsControl) && Uri.TryCreate(text, UriKind.Absolute, out var url) &&
-                url.Scheme is "https" or "http" && url.UserInfo.Length == 0) CloudBody.InsertLink(text);
+            if (CloudEditor.WebAddress(text) != null) CloudBody.InsertLink(text);
             else CloudStatus.Text = "请先拷贝网页链接。";
         }
         catch (System.Runtime.InteropServices.ExternalException) { CloudStatus.Text = "剪贴板正忙。"; }

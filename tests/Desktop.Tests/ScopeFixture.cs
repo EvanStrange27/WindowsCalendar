@@ -14,6 +14,7 @@ internal static class ScopeFixture
         if (DesktopPipe.DemoScope == "Demo") throw new InvalidOperationException("Select an isolated fixture session");
         var day = new DateOnly(2031, 1, 2);
         var start = new DateTimeOffset(2031, 1, 2, 9, 0, 0, TimeSpan.Zero);
+        var done = new DateTimeOffset(day.ToDateTime(new TimeOnly(15, 30)));
         var now = DateTimeOffset.UtcNow;
         var book = new CalendarBook(false, day);
         var sources = new[] {
@@ -46,8 +47,14 @@ internal static class ScopeFixture
             new("todo", "Fixture task", day, RemindAt: start.AddDays(-1), SourceId: "tasks", Priority: TaskPriority.High),
             new("uncertain", "Unknown time", null, SourceId: "tasks", UnresolvedReminder: true),
             new("disabled", "Disabled reminder", null, SourceId: "tasks"),
+            new("unknown-done", "Finished", day.AddDays(-4), true, SourceId: "tasks"),
+            new("date-done", "Finished", day.AddDays(-3), true, SourceId: "tasks")
+                { CompletedDate = day },
+            new("late-done", "Finished", day.AddDays(1), true, SourceId: "tasks") { CompletedAt = done.ToUniversalTime() },
             new("sibling", "Other task", day, SourceId: "other")]);
         book.DisplayReminders([
+            new("early-done", "Finished", day.AddDays(-1), true, SourceId: "apple", IsReminder: true)
+                { CompletedAt = done.AddMinutes(-3).ToOffset(TimeSpan.FromHours(8)) },
             new("apple-item", "Train", DateOnly.FromDateTime(DateTime.Today), SourceId: "apple",
                 Notes: "Not shared", Flagged: true, Urgent: false, IsReminder: true) { ReminderVersion = "revision-a" },
             new("urgent", "Flight", day, SourceId: "apple", Flagged: false, Urgent: true, IsReminder: true)],

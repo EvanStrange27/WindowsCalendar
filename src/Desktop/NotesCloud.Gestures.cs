@@ -24,16 +24,17 @@ internal partial class NotesWindow
         };
         CloudList.PreviewMouseRightButtonUp += (_, e) =>
         {
-            if (Row(CloudList, e.OriginalSource) is not { } row) return;
+            if (ItemsControl.ContainerFromElement(CloudList, e.OriginalSource as DependencyObject) is not ListBoxItem item) return;
             e.Handled = true;
-            ShowCloudMenu(row, true);
+            ShowCloudMenu(item, true);
         };
         CloudList.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Apps && !(e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) ||
-                CloudList.SelectedItem is not NoteRow row) return;
+                CloudList.SelectedIndex < 0 ||
+                CloudList.ItemContainerGenerator.ContainerFromIndex(CloudList.SelectedIndex) is not ListBoxItem item) return;
             e.Handled = true;
-            ShowCloudMenu(row, false);
+            ShowCloudMenu(item, false);
         };
 
         Point start = default;
@@ -62,19 +63,38 @@ internal partial class NotesWindow
         };
     }
 
-    private void ShowCloudMenu(NoteRow row, bool mouse)
+    internal AppMenu? ShowCloudMenu(ListBoxItem target, bool mouse)
     {
-        if (CloudRowMenu(row.Id) is not { } menu) return;
+        if (target.DataContext is not NoteRow row || CloudRowMenu(row.Id) is not { } menu) return null;
         CancelCloudRefresh();
-        menu.PlacementTarget = CloudList.ItemContainerGenerator.ContainerFromItem(row) as UIElement ?? CloudList;
+        menu.PlacementTarget = target;
         menu.Placement = mouse ? PlacementMode.MousePoint : PlacementMode.Bottom;
         cloudMenu = menu;
-        menu.Closed += (_, _) => Dispatcher.BeginInvoke(() =>
+        // An unopened row gets a temporary outline without selecting it or reading its body.
+        target.Tag = "MenuTarget";
+        // WPF restores keyboard focus as the popup closes. An offscreen focus owner
+        // must not pull a mouse-opened menu back to a previously selected note.
+        void KeepPosition(object sender, RequestBringIntoViewEventArgs e)
         {
-            if (cloudMenu == menu) cloudMenu = null;
-            ResumeCloudSync();
-        });
+            if (e.TargetObject is ListBoxItem) e.Handled = true;
+        }
+        if (mouse) CloudList.RequestBringIntoView += KeepPosition;
+        var open = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(ContextMenu.IsOpenProperty, typeof(AppMenu));
+        void OnOpenChanged(object? sender, EventArgs args)
+        {
+            if (menu.IsOpen) return;
+            open.RemoveValueChanged(menu, OnOpenChanged);
+            target.ClearValue(TagProperty);
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+            {
+                if (mouse) CloudList.RequestBringIntoView -= KeepPosition;
+                if (cloudMenu == menu) cloudMenu = null;
+                ResumeCloudSync();
+            });
+        }
+        open.AddValueChanged(menu, OnOpenChanged);
         menu.IsOpen = true;
+        return menu;
     }
 
     internal AppMenu? CloudRowMenu(string id)

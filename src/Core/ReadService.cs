@@ -472,6 +472,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         if (Text(args, "sort") is not { } sort)
         {
             if (args.TryGetProperty("reverse", out _)) throw new ChangeRejected("INVALID_INPUT");
+            if (state == "completed") return TaskOrdering.ByCompletion(matching).Select(TaskData);
             return matching.OrderBy(t => t.DueDate ?? DateOnly.MaxValue).Select(TaskData);
         }
         var order = Enum.Parse<TaskOrder>(sort, true);
@@ -506,6 +507,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             ["writable"] = task.IsReminder ? Writable && scope?.CanWrite(task.SourceId!) == true &&
                 Cloud?.CanAutomate(task) == true : CanModify(task.Id)
         };
+        if (task.Completed && task.CompletedAt is { } at) data["completedAt"] = at;
+        else if (task.Completed && task.CompletedDate is { } date) data["completedDate"] = date;
         if (task.Flagged is { } flagged) data["flagged"] = flagged;
         if (task.Urgent is { } urgent) data["urgent"] = urgent;
         if (task.Priority is { } priority) data["priority"] = priority.ToString().ToLowerInvariant();

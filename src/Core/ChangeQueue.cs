@@ -105,7 +105,18 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
 public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
     bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false, string? MoveTo = null, bool WholeSeries = false);
 public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
-public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null, DateTime? CreatedAt = null);
+public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null, DateTime? CreatedAt = null)
+{
+    // Local observation, separate from writable fields and the remote conflict baseline.
+    public DateTimeOffset? CompletedAt { get; init; }
+
+    internal LocalItem Confirmed(RemoteItem item) => this with
+    {
+        Data = item.Data, Link = new RemoteLink(item),
+        CompletedAt = item.Data.Completed && CompletedAt is { } at &&
+            item.CompletedDate == DateOnly.FromDateTime(at.LocalDateTime) ? at : null
+    };
+}
 public enum DispatchState { Queued, Sending, NeedsReview, Confirmed, Conflict, Cancelled, LocalOnly, Failed }
 public enum Delivery { Verified, NotSent, Uncertain, Conflict }
 public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
@@ -307,7 +318,10 @@ public sealed partial class ChangeQueue
             data = data with { SourceId = destination };
         }
         var item = new LocalItem(data, change.Delete, before?.Value.Link,
-            before?.Value.CreatedAt ?? (localOnly && before == null && data.When == null ? now.LocalDateTime : null));
+            before?.Value.CreatedAt ?? (localOnly && before == null && data.When == null ? now.LocalDateTime : null))
+        {
+            CompletedAt = !data.Completed ? null : before?.Value.Data.Completed == true ? before.Value.CompletedAt : now
+        };
         var op = new Operation(Guid.NewGuid(), change, localOnly ? DispatchState.LocalOnly : DispatchState.Queued,
             change.Delete ? now.AddSeconds(10) : now) { Desktop = desktop && !localOnly };
         List<StoreEdit> edits = [

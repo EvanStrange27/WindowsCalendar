@@ -89,12 +89,15 @@ internal sealed record PendingReminder(string Key, string Region, string Account
                 DateTimeStyles.None, out var clock) ? new DateTimeOffset(day.Value.ToDateTime(clock)) : null;
         }
         var repeat = Has("repeat") ? Text("repeat") : item.Repeat;
+        bool completed = Value("completed") as bool? ?? item.Completed;
         return item with
         {
             Version = Key, Title = Text("title") ?? item.Title, Notes = Text("notes") ?? item.Notes,
             Url = Text("url") ?? item.Url, DueDate = day, Time = at,
             Flagged = Value("flagged") as bool? ?? item.Flagged, Urgent = Value("urgent") as bool? ?? item.Urgent,
-            Completed = Value("completed") as bool? ?? item.Completed, Priority = Value("priority") as int? ?? item.Priority,
+            Completed = completed, CompletedAt = !completed ? null : item.Completed ? item.CompletedAt : Created,
+            CompletedDate = completed && item.Completed ? item.CompletedDate : null,
+            Priority = Value("priority") as int? ?? item.Priority,
             Tags = Value("tags") as string[] ?? item.Tags, SourceId = Text("destination") ?? item.SourceId,
             Location = Has("location") ? Value("location") as ReminderLocation : item.Location,
             ImageCount = item.ImageCount + (Has("image") ? 1 : 0),

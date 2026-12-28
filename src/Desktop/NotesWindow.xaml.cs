@@ -1,7 +1,9 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace WindowsCalendar.Desktop;
@@ -61,7 +63,10 @@ internal partial class NotesWindow : Window
         Rows.PreviewMouseRightButtonDown += (_, e) =>
         {
             if (ItemsControl.ContainerFromElement(Rows, e.OriginalSource as DependencyObject) is ListBoxItem item)
+            {
+                e.Handled = true;
                 item.IsSelected = true;
+            }
         };
         Rows.PreviewKeyDown += (_, e) =>
         {
@@ -277,7 +282,7 @@ internal partial class NotesWindow : Window
         Pin.ToolTip = current?.Pinned == true ? "取消置顶" : "置顶备忘录";
         Pin.SetResourceReference(Control.ForegroundProperty, current?.Pinned == true ? "NotesGold" : "MacMuted");
         More.IsEnabled = current != null;
-        Timestamp.Text = (current?.Modified ?? DateTimeOffset.Now).LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese);
+        Timestamp.Text = current?.Modified.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese) ?? "";
         Rows.ContextMenu = NotesMenu();
         FitTools();
     }
@@ -582,6 +587,49 @@ internal partial class NotesWindow : Window
     private sealed record NoteRow(string Id, string Title, string Preview, string Sample, string Time, string Group,
         string Folder, Visibility ShowFolder);
 
+    private (string? Account, string? Folder, string Query, bool Alphabetical) cloudListScope;
+    private (string? Folder, string? Tag, string? Smart, string Query) localListScope;
+
+    // Setting ItemsSource on a grouped ListBox discards its containers, focus and scroll position.
+    // An open, a menu close or a sync receipt often changes only the selection.
+    private static void BindRows(ListBox list, List<NoteRow> rows, string? selected, bool sameView)
+    {
+        static ScrollViewer? Scroller(DependencyObject node)
+        {
+            if (node is ScrollViewer scroller) return scroller;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                if (Scroller(VisualTreeHelper.GetChild(node, i)) is { } child) return child;
+            return null;
+        }
+        static bool Patch(ObservableCollection<NoteRow> old, List<NoteRow> next)
+        {
+            int first = 0, common = Math.Min(old.Count, next.Count);
+            while (first < common && old[first] == next[first]) first++;
+            if (first == old.Count && first == next.Count) return true;
+            // Keep other groups (and their measured heights) alive for a small change.
+            int tail = 0;
+            while (tail < common - first && old[^(tail + 1)] == next[^(tail + 1)]) tail++;
+            int remove = old.Count - first - tail, add = next.Count - first - tail;
+            if (remove > 1 || add > 1) return false;
+            if (add == 0) old.RemoveAt(first);
+            else if (remove == 1 && old[first].Group == next[first].Group) old[first] = next[first];
+            else if (remove == 0 && old.Any(row => row.Group == next[first].Group)) old.Insert(first, next[first]);
+            else return false;
+            return true;
+        }
+        if (!sameView || list.ItemsSource is not ListCollectionView { SourceCollection: ObservableCollection<NoteRow> previous } ||
+            !Patch(previous, rows))
+        {
+            var scroll = sameView ? Scroller(list) : null;
+            double top = scroll?.VerticalOffset ?? 0;
+            var view = new ListCollectionView(new ObservableCollection<NoteRow>(rows));
+            view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NoteRow.Group)));
+            list.ItemsSource = view;
+            if (top > 0) scroll!.ScrollToVerticalOffset(top);
+        }
+        if ((list.SelectedItem as NoteRow)?.Id != selected) list.SelectedValue = selected;
+    }
+
     private static string GroupFor(LocalNote item)
     {
         if (item.Pinned && item.Deleted == null) return "置顶";
@@ -623,11 +671,11 @@ internal partial class NotesWindow : Window
                 names.GetValueOrDefault(n.FolderId, ""), folder == null || Query.Length > 0 ?
                     Visibility.Visible : Visibility.Collapsed);
         }).ToList();
-        var view = new ListCollectionView(rows);
-        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NoteRow.Group)));
+        var scope = (folder, tag, smart, Query);
         grouping = true;
-        Rows.ItemsSource = view;
-        SelectRow();
+        try { BindRows(Rows, rows, current?.Id, scope == localListScope); }
+        finally { grouping = false; }
+        localListScope = scope;
         if (reveal && Rows.SelectedItem != null) Rows.ScrollIntoView(Rows.SelectedItem);
         NoResults.Text = Query.Length == 0 ? "没有备忘录" : "找不到结果";
         NoResults.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;

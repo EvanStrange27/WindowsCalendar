@@ -311,7 +311,7 @@ public partial class TaskCard : UserControl
                 if (nested < 0 || !full && item?.ParentId != null) row.Margin = new Thickness(full ? 26 : 18, 0, 0, 0);
                 bool open = inline?.Id == task.Id && inline.SourceId == task.SourceId && !selecting && (book.Demo || !state.Paused);
                 bool decorated = open || ListStyle;
-                if (state.TaskSort == TaskOrder.Manual && !selecting) AddGrip(row, task, group);
+                if (!CompletedOnly && state.TaskSort == TaskOrder.Manual && !selecting) AddGrip(row, task, group);
                 var check = new CheckBox { Width = 28, IsChecked = selecting ? selectedItems.Contains(task.Id) : task.Completed,
                     Margin = full ? new Thickness(0, 2, 0, 0) : default,
                     VerticalAlignment = VerticalAlignment.Top,

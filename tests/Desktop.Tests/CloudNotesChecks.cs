@@ -33,10 +33,11 @@ internal static partial class ReminderChecks
         var work = new CloudFolder(Key(), "灵感", null, false);
         var trash = new CloudFolder(Key(), "最近删除", null, true);
         var folders = new[] { home, work, trash };
-        var note = new CloudNote(Key(), home.Id, "周末骑行路线", "从滨河公园出发", DateTimeOffset.Now, false, false,
+        var modified = new DateTimeOffset(2024, 8, 27, 23, 34, 0, TimeSpan.FromHours(-4));
+        var note = new CloudNote(Key(), home.Id, "周末骑行路线", "从滨河公园出发", modified, false, false,
             "从滨河公园出发，沿南岸骑行。\n\n09:30  咖啡店集合\n10:00  到达观景台\n12:00  野餐", Key(), true);
         note = note with { Revision = note.Version };
-        var extra = new CloudNote(Key(), work.Id, "书架上的新书", "建筑与城市", DateTimeOffset.Now.AddDays(-1), false, false, Pinned: true);
+        var extra = new CloudNote(Key(), work.Id, "书架上的新书", "建筑与城市", modified.AddDays(-1), false, false, Pinned: true);
         var locked = new CloudNote(Key(), work.Id, "", "", DateTimeOffset.Now.AddDays(-4), true, false);
         var calls = new List<string>();
         string? fail = null;
@@ -80,8 +81,11 @@ internal static partial class ReminderChecks
         wait(window.SelectCloudNoteAsync(note.Id));
         check(window.CloudBody.Text.ReplaceLineEndings("\n") == note.Body && !window.CloudTitle.IsReadOnly &&
             !window.CanSubmit && !window.CloudBody.CanUndo, "Load just one supported text note");
-        check(window.CloudStamp.Visibility == Visibility.Visible && window.CloudStamp.Text.Contains('年') &&
-            window.CloudStamp.ToolTip.ToString()!.Contains("最近同步"), "Confirmed sync time is shown above the heading");
+        check(window.CloudStamp.Visibility == Visibility.Visible &&
+            window.CloudStamp.Text == modified.LocalDateTime.ToString("yyyy年M月d日 HH:mm") &&
+            window.CloudStamp.ToolTip.ToString()!.Contains("最近同步") &&
+            !window.CloudStamp.ToolTip.ToString()!.Contains("最近同步 " + window.CloudStamp.Text),
+            "The heading shows the local modification time even when downloaded years later");
         var openedMenu = window.CloudRowMenu(note.Id)!;
         var oldMove = openedMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "移至文件夹"));
         check(window.Sources.Children.OfType<Button>().Count(b => b.AllowDrop) == folders.Length &&
@@ -184,9 +188,13 @@ internal static partial class ReminderChecks
         check(calls.Skip(before).SequenceEqual(["browse"]) && window.CloudList.SelectedValue as string == note.Id &&
             window.CloudFind.Text == "读书" && window.CloudBody.SelectionLength == 2 && window.CloudSyncLabel.Visibility == Visibility.Collapsed,
             "Unchanged revision refresh reads metadata only and retains search, selection and caret");
+        check(window.CloudStamp.Text == note.Modified?.LocalDateTime.ToString("yyyy年M月d日 HH:mm"),
+            "Refreshing an unchanged note does not change its modification time");
         string revision = Key();
-        note = note with { Body = "带两本喜欢的书。", Paper = CloudPaper.FromText("带两本喜欢的书。"), Version = revision, Revision = revision };
+        note = note with { Body = "带两本喜欢的书。", Paper = CloudPaper.FromText("带两本喜欢的书。"), Version = revision, Revision = revision, Modified = null };
         wait(window.RefreshCloudAsync());
+        check(window.CloudStamp.Visibility == Visibility.Collapsed && window.CloudStamp.Text == "",
+            "A missing modification time never falls back to the download time");
         check(calls.TakeLast(2).SequenceEqual(["browse", "open"]) && window.CloudBody.Text == note.Body &&
             window.CloudTitle.SelectionStart == 1 && window.CloudTitle.SelectionLength == 1 &&
             window.CloudBody.SelectionStart == 1 && window.CloudBody.SelectionLength == 2 &&

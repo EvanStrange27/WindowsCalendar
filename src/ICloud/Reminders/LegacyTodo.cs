@@ -132,6 +132,7 @@ internal sealed class LegacyTodo
             Notes = Decode(Field("DESCRIPTION")) ?? "", Url = Field("URL") ?? "",
             CreatedAt = Instant(fields.GetValueOrDefault("CREATED")), DueDate = day, Time = time, Priority = priority,
             Completed = Field("COMPLETED") != null || string.Equals(Field("STATUS"), "COMPLETED", StringComparison.OrdinalIgnoreCase),
+            CompletedAt = Instant(fields.GetValueOrDefault("COMPLETED")),
             Editable = safe, Recurring = recurring, CanUrl = safe,
             CanSchedule = safe && sameStart && (due == null || day != null) && knownAlarm
         };

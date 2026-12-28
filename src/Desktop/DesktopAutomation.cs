@@ -99,7 +99,7 @@ internal sealed partial class DesktopAutomation(PanelState state, Func<DesktopVi
                 var view = WindowRequest.Parse(args, scope);
                 var target = view.Target;
                 open(view);
-                return new { kind = "appOpen", target, state = target is "installUpdate" or "permissions" or "assistants" or
+                return new { kind = "appOpen", target, state = view.NoteLink != null || target is "installUpdate" or "permissions" or "assistants" or
                     "approvals" or "icloud" or "outlook" or "reminderAccounts" ? "interactionRequired" : "requested" };
             case "app_command": return Command(Text(args, "action")!);
             case "app_configure": return Configure(scope, Text(args, "ifVersion")!, args.GetProperty("patch"));

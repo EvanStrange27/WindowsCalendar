@@ -99,7 +99,7 @@ public sealed partial class ChangeQueue
                     data = data.WithFiles(projected.Files);
                 operation = operation with { Change = change with { Data = projected } };
             }
-            next = next with { Data = data, Link = new RemoteLink(item) };
+            next = data == item.Data ? next.Confirmed(item) : next with { Data = data, Link = new RemoteLink(item) };
             status = DispatchState.Confirmed;
         }
         else if (remote != null)
@@ -129,6 +129,7 @@ public sealed partial class ChangeQueue
             operation.Change.Data.SourceId != source.Id || operation.Change.ExpectedRevision == 0 ||
             operation.Change.WholeSeries || operation.Change.MoveTo != null || operation.Change.Delete || Item(operation.Change.ItemId)?.Value.Link is not
                 { Missing: false, Observed: { } latest } link || !latest.CanEditHere ||
+            source.Kind == SourceKind.ICloud && latest.Version == link.Base.Version ||
             !MatchesChange(operation.Change, link.Base, latest)) return false;
         var attempt = new DeliveryAttempt(source, operation, link.Base);
         return FinishDelivery(attempt, new(Delivery.Verified, latest), now).State == DispatchState.Confirmed;

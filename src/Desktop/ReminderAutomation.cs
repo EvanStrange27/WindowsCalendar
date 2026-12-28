@@ -46,7 +46,8 @@ internal sealed partial class ReminderManager
         List: label, Notes: t.Notes, RemindAt: t.Time, SourceId: t.SourceId,
         Priority: Level(t.Priority),
         CreatedAt: t.CreatedAt?.LocalDateTime, Flagged: t.Flagged, Urgent: t.Urgent, IsReminder: true)
-        { ReminderVersion = t.Version };
+        { ReminderVersion = t.Version, CompletedAt = t.Completed ? t.CompletedAt : null,
+            CompletedDate = t.Completed ? t.CompletedDate : null };
 
     internal IEnumerable<Todo> AutomationTasks()
     {

@@ -190,6 +190,20 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
         }
     }
 
+    private static DateOnly? CompletionDate(object value)
+    {
+        try
+        {
+            if (((dynamic)value).DateCompleted is not DateTime day || day.Year < 1601 || day.Year >= 4501)
+                return null;
+            return DateOnly.FromDateTime(day.Kind == DateTimeKind.Utc ? day.ToLocalTime() : day);
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            return null;
+        }
+    }
+
     private static TaskPriority? ReadPriority(object value)
     {
         try
@@ -210,18 +224,20 @@ internal sealed class OutlookScan(OutlookTaskFolder? selection, CancellationToke
         DateOnly? dueDate = due == new DateOnly(4501, 1, 1) ? null : due;
         string subject = task.Subject ?? "";
         bool complete = task.Complete;
+        var completedDate = complete ? CompletionDate(value) : null;
         var alarm = ReadAlarm(value, zone ?? TimeZoneInfo.Local);
         var priority = ReadPriority(value);
         var created = Created(value);
         if (!readVersion) return new OutlookTask(id, subject, complete, dueDate)
-            { RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved, Priority = priority, CreatedAt = created };
+            { RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved, Priority = priority, CreatedAt = created,
+                CompletedDate = completedDate };
         using var recipients = new Lease(task.Recipients);
         var ordinary = !alarm.Unresolved && (int)recipients.Value.Count == 0 &&
             (int)task.Status == (complete ? 2 : 0) && (int)task.PercentComplete == (complete ? 100 : 0);
         return new OutlookTask(id, subject, complete, dueDate)
         {
             RemindAt = alarm.Time, UnresolvedReminder = alarm.Unresolved,
-            Priority = priority, CreatedAt = created, Modified = ((DateTime)task.LastModificationTime).Ticks,
+            Priority = priority, CreatedAt = created, CompletedDate = completedDate, Modified = ((DateTime)task.LastModificationTime).Ticks,
             ChangeKey = ordinary ? ReadChangeKey(value) : null,
             Editable = ordinary && subject.Length <= 255
         };

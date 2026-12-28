@@ -3,7 +3,6 @@ using System.Threading.Tasks;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using WindowsCalendar.ICloud.Reminders;
 
@@ -320,12 +319,11 @@ internal partial class NotesWindow
                     n.Folder is { } id ? names.GetValueOrDefault(id, "") : "",
                     cloudFolder == null ? Visibility.Visible : Visibility.Collapsed);
             }).ToList();
+        var scope = (cloudId, cloudFolder, query, alphabetical);
         cloudDrawing = true;
-        var view = new ListCollectionView(rows);
-        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(NoteRow.Group)));
-        CloudList.ItemsSource = view;
-        CloudList.SelectedValue = selectedId;
-        cloudDrawing = false;
+        try { BindRows(CloudList, rows, selectedId, scope == cloudListScope); }
+        finally { cloudDrawing = false; }
+        cloudListScope = scope;
         CloudNoRows.Visibility = rows.Count == 0 && !CloudBusy ? Visibility.Visible : Visibility.Collapsed;
         CloudNoRows.Text = query.Length == 0 ? "没有备忘录" : "没有搜索结果";
         CloudCaption();
@@ -468,11 +466,11 @@ internal partial class NotesWindow
     {
         var folder = cloudFolders.FirstOrDefault(f => f.Id == (cloudCreating ?? cloudNote?.Folder));
         string name = folder?.Trash == true ? "最近删除" : folder?.Name ?? "iCloud";
-        var confirmed = cloudNote?.SyncedAt;
-        CloudStamp.Text = confirmed?.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese) ?? "";
-        CloudStamp.Visibility = confirmed.HasValue ? Visibility.Visible : Visibility.Collapsed;
-        string? modified = cloudNote?.Modified?.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese);
-        CloudStamp.ToolTip = CloudTitle.ToolTip = name + (confirmed.HasValue ? " · 最近同步 " + CloudStamp.Text : "") +
-            (modified == null ? "" : " · 修改于 " + modified);
+        var modified = cloudNote?.Modified?.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese);
+        var synced = cloudNote?.SyncedAt?.LocalDateTime.ToString("yyyy年M月d日 HH:mm", Chinese);
+        CloudStamp.Text = modified ?? "";
+        CloudStamp.Visibility = modified == null ? Visibility.Collapsed : Visibility.Visible;
+        CloudStamp.ToolTip = CloudTitle.ToolTip = name + (modified == null ? "" : " · 修改于 " + modified) +
+            (synced == null ? "" : " · 最近同步 " + synced);
     }
 }

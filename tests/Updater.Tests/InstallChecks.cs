@@ -53,13 +53,31 @@ internal static class InstallChecks
                 try { ProgramInstall.Apply(live, next, Backup(), files, () => { }); throw new Exception(); }
                 catch (IOException) { check(!File.Exists(extra), "A locked file postpones the whole update"); }
             }
-            try { ProgramInstall.Apply(live, next, Backup(), files, () => throw new IOException()); throw new Exception(); }
+            using (File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                try { ProgramInstall.Apply(live, next, Backup(), [files[1], files[0]], () => { }); throw new Exception(); }
+                catch (IOException) { check(!File.Exists(extra), "A reader denying rename blocks the update before installation"); }
+            }
+            using var oldReader = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            FileStream? newReader = null;
+            try
+            {
+                ProgramInstall.Apply(live, next, Backup(), files, () =>
+                {
+                    newReader = File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    throw new IOException();
+                });
+                throw new Exception();
+            }
             catch (IOException)
             {
-                check(File.ReadAllText(target) == "old" && !File.Exists(extra), "Failed startup rolls back all signed files");
+                check(File.ReadAllText(target) == "old" && !File.Exists(extra) && newReader?.ReadByte() == 'u',
+                    "Failed startup rolls back signed files with active readers on both versions");
             }
+            finally { newReader?.Dispose(); }
             string backup = Backup();
             ProgramInstall.Apply(live, next, backup, files, () => check(File.ReadAllText(target) == "updated", "Probe sees updated code"));
+            check(oldReader.ReadByte() == 'o', "An existing client still reads its original image across replacement");
             check(File.ReadAllText(Path.Combine(backup, "app.dll")) == "old" && File.ReadAllText(extra) == "updated" &&
                 File.ReadAllText(user) == "keep", "Update backs up the original and leaves unrelated files untouched");
         }

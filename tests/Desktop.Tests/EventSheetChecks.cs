@@ -289,6 +289,12 @@ internal static partial class ReminderChecks
             EventSheet.SafeUrl("https://example.invalid", out _), "Open only explicit web URLs");
         if (path != null) Picture(path, "event-readonly", readOnly.Shell, 440, 778);
         readOnly.Close();
+        check(EventSheet.PendingNotice(DispatchState.Queued).Contains("全局同步") &&
+            EventSheet.PendingNotice(DispatchState.Sending).Contains("正在同步") &&
+            EventSheet.PendingNotice(DispatchState.Conflict).Contains("编辑普通日程") &&
+            EventSheet.PendingNotice(DispatchState.NeedsReview).Contains("读取所选日程") &&
+            EventSheet.PendingNotice(DispatchState.NeedsReview).Contains("请勿重复提交"),
+            "Calendar detail distinguishes queued edits, delivery, conflict and unknown outcome");
         SeriesSheet(check, root, path);
     }
 

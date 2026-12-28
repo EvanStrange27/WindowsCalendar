@@ -25,6 +25,57 @@ internal static partial class ReminderChecks
         ], [original, attachment]);
 
         var editor = new CloudEditor();
+        var pageWithLink = new CloudPaper([new([new("查阅"), new("线路", 1, "https://example.org/a"),
+            new("地图", 2, "https://example.org/a"), new("。")])], []);
+        editor.Load(pageWithLink.Text, pageWithLink);
+        editor.Measure(new Size(500, 260));
+        editor.Arrange(new Rect(0, 0, 500, 260));
+        editor.UpdateLayout();
+        var launches = new List<Uri>();
+        editor.LaunchLink = launches.Add;
+        var label = ((Paragraph)editor.Document.Blocks.FirstBlock).Inlines.OfType<Run>().Single(r => r.Text == "线路");
+        var rect = label.ContentStart.GetPositionAtOffset(1)!.GetCharacterRect(LogicalDirection.Forward);
+        var point = new Point(rect.Left + 1, rect.Top + rect.Height / 2);
+        editor.StartLink(point, true);
+        editor.EndLink(point);
+        check(launches.Count == 1 && launches[0].AbsoluteUri == "https://example.org/a", "Hit a rendered link in the note");
+        editor.StartLink(point, true);
+        editor.TrackLink(new Point(point.X + SystemParameters.MinimumHorizontalDragDistance + 1, point.Y), true);
+        editor.EndLink(point);
+        editor.StartLink(point, true);
+        editor.Select(2, 2);
+        editor.EndLink(point);
+        editor.Select(2, 0);
+        check(launches.Count == 1, "Dragging or selecting link text does not open a browser");
+        launches.Clear();
+        var range = editor.LinkAt(4)!;
+        check(range is { Start: 2, Length: 4 } && editor.LinkAt(1) == null && editor.LinkAt(6) == null,
+            "A link spans differently formatted runs and excludes neighboring punctuation");
+        MenuItem Command(AppMenu menu, string label) => menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, label));
+        editor.IsReadOnly = true;
+        var menu = editor.LinkMenu(range, true);
+        Command(menu, "打开链接").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        check(launches.Single().AbsoluteUri == range.Address && !menu.Items.OfType<MenuItem>().Any(m => Equals(m.Header, "移除链接")) &&
+            editor.Capture().Same(pageWithLink), "Read-only links open without changing the note");
+        editor.IsReadOnly = false;
+        var expired = editor.LinkMenu(range, true, () => false);
+        Command(expired, "打开链接").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        check(launches.Count == 1 && !editor.ShowLink(0, 4, () => false) && !editor.ShowLink(1, 1, () => true),
+            "Expired navigation cannot request an external launch");
+        editor.SetLink(2, 4, "https://example.org/b");
+        editor.OpenLink(range);
+        check(launches.Count == 1 && editor.LinkAt(5)?.Address == "https://example.org/b",
+            "Editing a link invalidates the old target");
+        Command(editor.LinkMenu(editor.LinkAt(2)!, true), "移除链接").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        check(editor.LinkAt(3) == null && editor.Text == pageWithLink.Text &&
+            editor.Capture().Lines[0].Runs.Select(r => r.Marks).SequenceEqual([0, 1, 2, 0]),
+            "Removing a link preserves its label and formatting");
+        editor.SetLink(1, 3, "https://example.org/c");
+        check(editor.LinkAt(1) is { Start: 1, Length: 3 } && editor.Text == pageWithLink.Text, "Link a selected substring");
+        editor.Undo();
+        check(editor.LinkAt(1) == null && editor.Text == pageWithLink.Text, "Link formatting is one undo step");
+        foreach (string invalid in new[] { "file:///sample", "javascript:void(0)", "https://user@example.org", "a.exe", "https://example.org/\n" })
+            check(CloudEditor.WebAddress(invalid) == null, "Do not launch an unsafe target");
         var placeholder = new CloudPiece(original.Key, "preview", "表格（仅预览）", original.Version);
         var legacy = sample with { Objects = [placeholder, attachment] };
         var otherVersion = sample with { Objects = [original with { Version = Key() }, attachment] };

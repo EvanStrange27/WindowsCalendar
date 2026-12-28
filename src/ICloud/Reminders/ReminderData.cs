@@ -34,6 +34,8 @@ public sealed record ReminderItem
     public DateOnly? DueDate { get; init; }
     public DateTimeOffset? Time { get; init; }
     public bool Completed { get; init; }
+    public DateTimeOffset? CompletedAt { get; init; }
+    public DateOnly? CompletedDate { get; init; }
     public bool? Flagged { get; init; }
     public bool? Urgent { get; init; }
     public int Priority { get; init; }

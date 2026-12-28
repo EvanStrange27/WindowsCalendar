@@ -59,10 +59,13 @@ internal static class AccountWorkspaceChecks
             using (var restored = new AccountWorkspace(book, () => new WorkspaceStore(path)))
             {
                 check(restored.TaskSource == null && book.Tasks.Count == 0, "Reopen without automatic account access");
-                var updated = new OutlookTask("entry", "phone", true, null) { Modified = 11, Editable = true };
+                var updated = new OutlookTask("entry", "phone", true, null)
+                    { Modified = 11, Editable = true, CompletedDate = new(2031, 9, 28) };
                 restored.ReadOutlook(target, data with { Tasks = [updated] }, true);
                 check(book.Tasks.Single() is { Title: "phone", Completed: true, Revision: 2 } entry && entry.Id == id,
                     "Fresh proof restores prior local identity");
+                check(book.Tasks.Single().CompletionDay == new DateOnly(2031, 9, 28) && book.Tasks.Single().CompletedAt == null,
+                    "The tracked Outlook snapshot preserves date-only precision after restart");
             }
             var prior = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));

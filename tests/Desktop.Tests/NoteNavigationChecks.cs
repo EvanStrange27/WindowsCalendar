@@ -37,7 +37,8 @@ internal static partial class ReminderChecks
         CloudNote[] examples = [favorite, Sample("露台花园", "薄荷和迷迭香可以一起种吗", 0),
             Sample("给春天的歌单", "选几首适合在路上听的歌", 2), Sample("书架上的新书", "建筑、城市与设计", 4),
             Sample("早餐清单", "酸奶、蓝莓、全麦面包", 8), Sample("照片整理", "按年份和地点归档", 14),
-            Sample("南方的小城", "在老街找一家小茶馆", 20, travel), Sample("夏夜", "风吹过了窗台", 42, personal)];
+            Sample("南方的小城", "在老街找一家小茶馆", 20, travel), Sample("夏夜", "风吹过了窗台", 42, personal),
+            .. Enumerable.Range(1, 48).Select(i => Sample($"记事 {i}", "随笔", 50 + i))];
         var disk = new NotesArchive(Path.Combine(directory, "notes-navigation"));
         var create = new TaskCompletionSource<CloudNotesResult>();
         var undo = new TaskCompletionSource<bool>();
@@ -126,6 +127,38 @@ internal static partial class ReminderChecks
             Picture(path, "notes-evening", (FrameworkElement)view.Content, 1080, 670);
         }
 
+        Fit(760, 400);
+        var scroller = WidgetChecks.Children(view.CloudList).OfType<ScrollViewer>().First();
+        void Layout()
+        {
+            view.Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { }));
+            Fit(760, 400);
+        }
+        scroller.ScrollToVerticalOffset(980);
+        Layout();
+        var position = scroller.VerticalOffset;
+        var visible = WidgetChecks.Children(view.CloudList).OfType<ListBoxItem>().First(x =>
+            x.TranslatePoint(default, scroller).Y is > 0 and < 170);
+        var source = view.CloudList.ItemsSource;
+        var menu = view.ShowCloudMenu(visible, true)!;
+        check(position > 700 && menu.IsOpen && Equals(visible.Tag, "MenuTarget") && opened == 1 &&
+            view.CloudList.SelectedValue as string == favorite.Id, "Context target leaves the open note selected without another read");
+        menu.IsOpen = false;
+        Layout();
+        var afterClose = scroller.VerticalOffset;
+        wait(view.SelectCloudNoteAsync(favorite.Id));
+        Layout();
+        check(visible.Tag == null && view.CloudList.ItemsSource == source && Math.Abs(scroller.VerticalOffset - position) < 2 &&
+            view.CloudList.SelectedValue as string == favorite.Id, $"Menu close and cached note retain position ({position}, {afterClose}, {scroller.VerticalOffset}), highlight ({visible.Tag == null}, {view.CloudList.SelectedValue as string == favorite.Id}) and rows ({view.CloudList.ItemsSource == source})");
+        examples[2] = examples[2] with { Snippet = "更新后的摘要" };
+        wait(view.RefreshCloudAsync());
+        Layout();
+        check(Math.Abs(scroller.VerticalOffset - position) < 2 && view.CloudList.SelectedValue as string == favorite.Id,
+            $"Actual catalog change keeps the scroll position and selection by ID ({position}, {scroller.VerticalOffset})");
+        scroller.ScrollToHome();
+        Layout();
+        check(WidgetChecks.Children(view.CloudList).OfType<ListBoxItem>().Count(i => i.IsSelected) == 1,
+            "The original selection remains highlighted after returning to the top");
         view.CloudNew.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         view.CloudTitle.Text = remote.Title;
         view.CloudBody.Text = remote.Body!;

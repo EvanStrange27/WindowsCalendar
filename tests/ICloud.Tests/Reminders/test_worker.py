@@ -157,6 +157,19 @@ class TestBridge(unittest.TestCase):
             with self.assertRaises(session.Failure):
                 self.change(patch_fields)
 
+    def test_completion_time(self):
+        stamp = datetime(2031, 3, 12, 20, 45, tzinfo=timezone.utc)
+        for done in (True, False):
+            self.records[self.name] = record(self.name, List=write.reference(self.list),
+                Completed=write.field("INT64", int(done)),
+                CompletionDate=write.field("TIMESTAMP", int(stamp.timestamp() * 1000)))
+            item = self.snapshot().data()["tasks"][0]
+            self.assertEqual(done, item["completed"])
+            if done:
+                self.assertEqual(stamp, datetime.fromisoformat(item["completedAt"]))
+            else:
+                self.assertIsNone(item["completedAt"])
+
     def test_only_changed_fields(self):
         op = self.change({"flagged": False}).operations()[0]
         self.assertEqual({"LastModifiedDate", "ResolutionTokenMap", "Flagged"}, set(op.record.fields))
@@ -335,12 +348,18 @@ class TestBridge(unittest.TestCase):
     def test_legacy(self):
         data = dict(Collections=[dict(guid="a", title="One"), dict(guid="b", title="Two", deleted=True)],
                     Reminders=[dict(guid="1", pGuid="a", title="Example",
-                                    dueDate=[20310312, 2031, 3, 12, 9, 30, 0], dueDateIsAllDay=False),
+                                    dueDate=[20310312, 2031, 3, 12, 9, 30, 0], dueDateIsAllDay=False,
+                                    completedDate=[20310311, 2031, 3, 11, 18, 45, 1125]),
                                dict(guid="2", pGuid="b", title="Hidden")])
         result = read.legacy_data(data, "example")
         self.assertEqual(1, len(result["tasks"]))
         self.assertFalse(result["tasks"][0]["editable"])
         self.assertEqual("2031-03-12", result["tasks"][0]["dueDate"])
+        self.assertTrue(result["tasks"][0]["completedAt"].startswith("2031-03-11T18:45:00"))
+        data["Reminders"][0]["completedDate"] = [20310311, 2031, 3, 11]
+        item = read.legacy_data(data, "example")["tasks"][0]
+        self.assertEqual("2031-03-11", item["completedDate"])
+        self.assertIsNone(item["completedAt"])
 
 
 class TestNotes(unittest.TestCase):

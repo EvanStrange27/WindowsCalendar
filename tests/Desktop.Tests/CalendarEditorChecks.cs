@@ -472,11 +472,30 @@ internal static class CalendarEditorChecks
         using var next = new ICloudClient("fixture", "fixture-only", false, server);
         var target = CalendarSelection.SuggestDefault(Pump(next.DiscoverAsync()))!;
         var selected = new CalendarSelection([target], target);
-        restored.ReadCalendars(selected, Pump(next.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
-            DateTime.Today.AddDays(181))), day.AddDays(-30), day.AddDays(181));
-        check(book.Events.Single().Id == id && server.PutCount == 1 &&
-            restored.CalendarEditor(next, selected, () => true, () => { }).Queue.Outstanding.Count == 0,
+        CalendarSnapshot Read() => Pump(next.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
+            DateTime.Today.AddDays(181)));
+        void Pull(CalendarSnapshot snapshot) => restored.ReadCalendars(selected, snapshot, day.AddDays(-30), day.AddDays(181));
+        var before = Read();
+        Pull(before);
+        var session = restored.CalendarEditor(next, selected, () => true, () => { });
+        check(book.Events.Single().Id == id && server.PutCount == 1 && session.Queue.Outstanding.Count == 0,
             "Match exact path and UID after restart, no duplicate or resubmission");
+
+        var original = session.Edit(id);
+        var edit = original with { Data = original.Data with { Title = "Revised" } };
+        server.Override = r => r.Method == HttpMethod.Get && server.PutCount == 2
+            ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : null;
+        var queued = session.Apply(edit, DateTimeOffset.UtcNow);
+        check(Pump(session.DeliverAsync(queued, default)).State == DispatchState.NeedsReview,
+            "A saved edit without a readback stays pending");
+        server.Override = null;
+        Pull(before);
+        check(session.Queue.Outstanding.Count == 1 && !session.CanEdit(session.Edit(id)) && server.PutCount == 2,
+            "Reading an old snapshot cannot clear an unverified edit");
+        Pull(Read());
+        check(session.Queue.Outstanding.Count == 0 && session.CanEdit(session.Edit(id)) &&
+            book.Events.Single().Title == "Revised" && server.PutCount == 2,
+            "Reading the selected calendars verifies an exact edit and unlocks it without another PUT");
     }
 
     private static void Pump(Task operation)

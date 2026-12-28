@@ -42,8 +42,13 @@ public sealed partial class CloudEditor
     {
         if (IsReadOnly || !ContainsObject(view)) return;
         Focus();
-        using (DeclareChangeBlock())
+        // WPF tries to serialize the entire embedded control when recording
+        // deletion for undo. It owns editor callbacks and cannot round-trip as XAML.
+        var undo = IsUndoEnabled;
+        try
         {
+            IsUndoEnabled = false;
+            using var changes = DeclareChangeBlock();
             foreach (var p in Paragraphs())
             {
                 var inline = Elements(p.Inlines).OfType<InlineUIContainer>().FirstOrDefault(b => b.Child == view);
@@ -53,6 +58,7 @@ public sealed partial class CloudEditor
                 break;
             }
         }
+        finally { IsUndoEnabled = undo; }
         Changed();
     }
 

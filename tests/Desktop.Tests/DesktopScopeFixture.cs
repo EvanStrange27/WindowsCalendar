@@ -20,6 +20,7 @@ internal sealed class DesktopScopeFixture : IDisposable
     private readonly AccessSource work = new(Guid.NewGuid().ToString("N"), "Fixture", SourceKind.ICloud, true, DateTimeOffset.Now);
     private readonly AccessSource tasks = new(Guid.NewGuid().ToString("N"), "Inbox", SourceKind.Outlook, true, DateTimeOffset.Now, CanWrite: true, SupportsDelete: true);
     private readonly AccessSource hidden = new(Guid.NewGuid().ToString("N"), "Other", SourceKind.Outlook, true, DateTimeOffset.Now);
+    private readonly AccessSource notes = new("00000000000000000000000000000047", "Notebook", SourceKind.Notes, false, DateTimeOffset.Now);
     private readonly string[] manual = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid().ToString("N")).ToArray();
     private DesktopView view = new(true, true, true, false, new Point(8, 8), [], [], null);
     private readonly string path;
@@ -31,7 +32,7 @@ internal sealed class DesktopScopeFixture : IDisposable
     {
         path = Path.Combine(folder, "panel.json");
         saved = new SavedConnections(folder);
-        var scope = new AccountScope(() => [work, tasks, hidden]);
+        var scope = new AccountScope(() => [work, tasks, hidden, notes]);
         permissions = new AccountPermissions(scope, saved);
         store = new WorkspaceStore(Path.Combine(folder, "desktop.db"));
         requests = new AutomationRequests(new ChangeQueue(store), scope, (_, _, _, _) => throw new InvalidOperationException());
@@ -124,6 +125,9 @@ internal sealed class DesktopScopeFixture : IDisposable
                 break;
             case "desktop-order":
                 permissions.Apply([tasks], false, false, [], app: new(true, true));
+                break;
+            case "desktop-note-link":
+                permissions.Apply([tasks, notes], false, false, [], app: new(true, true));
                 break;
             case "desktop-recovery":
                 permissions.Apply([tasks], false, false, [tasks.Id], deletable: [tasks.Id],
