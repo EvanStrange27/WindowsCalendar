@@ -21,7 +21,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     private readonly HashSet<string> deletable = [];
     public event Action? PermissionsChanged;
     public AppAccess App { get; private set; } = new();
-    public bool HasWrite => writable.Count > 0 || App.Enabled;
+    public bool HasWrite => writable.Count > 0 || App.Writable;
     public bool AutoApprove { get; private set; }
     public bool AutoApproveDeletes { get; private set; }
     public bool CanDelete(string id) => deletable.Contains(id) && CanWrite(id);
@@ -99,7 +99,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             RemoveWrite(source.Id);
             if (grants.Remove(source.Id)) Generation++;
         }
-        if (grants.Count == 0) Notes = Locations = Attachments = ReminderDetails = CalendarLinks = false;
+        if (grants.Count == 0 && !App.Subscriptions) Notes = Locations = Attachments = ReminderDetails = CalendarLinks = false;
         if (before != Generation) PermissionsChanged?.Invoke();
     }
 
@@ -135,7 +135,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
                 Generation++;
             }
         }
-        if (grants.Count == 0) Notes = Locations = Attachments = ReminderDetails = CalendarLinks = false;
+        if (grants.Count == 0 && !App.Subscriptions) Notes = Locations = Attachments = ReminderDetails = CalendarLinks = false;
         if (changed) PermissionsChanged?.Invoke();
     }
 
@@ -145,9 +145,10 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     internal bool Supports(string tool)
     {
         if (tool == "system_status") return true;
-        if (AppAccess.Area(tool) is { } area) return App.Allows(area) &&
+        if (AppAccess.Area(tool) != null) return App.Supports(tool) &&
             (tool != "calendar_display" || grants.Values.Any(g => g.Kind == SourceKind.ICloud));
         if (tool is "change_apply" or "change_status") return HasWrite;
+        if (tool == "file_download" && App.Subscriptions && Attachments) return true;
         if (grants.Count == 0) return false;
         return tool switch
         {

@@ -1,5 +1,13 @@
 {
   "validInputs": {
+    "subscription_refresh": {"id":"feed_sample"},
+    "subscription_remove": {"id":"feed_sample","ifVersion":"feed_1"},
+    "subscription_enable_all": {"ifVersion":"catalog_1","enabled":false},
+    "subscription_update": {"id":"feed_sample","ifVersion":"feed_1","patch":{"enabled":true,"refreshHours":12}},
+    "subscription_add": {"code":"cn_zh"},
+    "subscription_events": {"id":"feed_sample","includeAttachments":true},
+    "subscription_list": {"limit":20},
+    "subscription_catalog": {},
     "change_cancel": {"requestId":"e2893917-b5a9-44d7-a83b-1ae7ba8a94ab"},
     "app_activity": {},
     "calendar_display": {"ifVersion":"cfg_1","sourceIds":["calendar_demo"],"visible":true},
@@ -54,6 +62,11 @@
     "sync_refresh": {"sourceId":"notes-personal"}
   },
   "invalidInputs": [
+    ["subscription_events",{"includeAttachments":1}],
+    ["subscription_update",{"id":"feed_sample","ifVersion":"v1","patch":{"color":"white"}}],
+    ["subscription_update",{"id":"feed_sample","ifVersion":"v1","patch":{"refreshHours":7}}],
+    ["subscription_add",{"code":"cn_zh","url":"https://example.org/demo.ics"}],
+    ["subscription_add",{"name":"Bad","url":"file:///calendar"}],
     ["change_cancel",{"requestId":"e2893917-b5a9-44d7-a83b-1ae7ba8a94ab","approve":true}],
     ["app_command",{"action":"enableAccess"}],
     ["app_open",{"target":"url"}],
@@ -114,6 +127,10 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"refresh","sourceId":"feed_sample","state":"requested"}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"feedEvents","items":[{"id":"event_demo","sourceId":"feed_sample","version":"e1","title":"Gallery","allDay":false,"start":"2031-06-10T09:00:00Z","end":"2031-06-10T10:00:00Z","recurring":false,"holiday":"none","color":"#00898A","partial":false}],"version":"snapshot_1","nextOffset":null,"partial":false}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"subscriptions","items":[{"id":"feed_sample","name":"Gallery","version":"feed_1","enabled":true,"visible":true,"code":null,"refreshHours":24,"color":"#00898A","dayOffColor":"#E43848","workdayColor":"#70717A","showSolarTerms":true,"useSystemProxy":false,"resolveAtProxy":false,"state":"ready","lastRead":"2031-06-10T09:00:00Z","skipped":0,"start":"2031-06-01","until":"2031-07-01"}],"version":"catalog_1","nextOffset":null,"canManage":true}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"subscriptionCatalog","items":[{"code":"cn_zh","region":"中国大陆","color":"#E43848","subscriptionId":null}]}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"activity","items":[{"requestId":"e2893917-b5a9-44d7-a83b-1ae7ba8a94ab","action":"app_command","provider":"desktop","state":"requested","requestedAt":"2031-06-10T09:00:00Z","canCancel":false}]}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"change","requestId":"e2893917-b5a9-44d7-a83b-1ae7ba8a94ab","state":"requested"}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"preview","previewId":"pv_desktop","expiresAt":"2031-06-10T09:05:00Z","sourceId":"desktop","sourceName":"本机应用","action":"app_configure","summary":"切换主题","fields":["theme"],"approval":"local"}},

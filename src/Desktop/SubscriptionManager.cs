@@ -21,7 +21,7 @@ internal sealed record SubscriptionRow(string Id, string Name, bool Enabled, str
 }
 
 // The desktop owns the schedule even when the settings dialog is closed.
-internal sealed class SubscriptionManager : IDisposable
+internal sealed partial class SubscriptionManager : IDisposable
 {
     private sealed class Feed(SavedSubscription setting, IcsSubscription client)
     {
@@ -45,6 +45,7 @@ internal sealed class SubscriptionManager : IDisposable
                 _ => null
             }
         });
+        internal long NextAutomationRead;
         internal DateTimeOffset? ReadAt;
         internal DateTimeOffset? Attempted;
         internal bool Due(DateTimeOffset now) => Setting.Enabled && (Attempted == null ||
@@ -158,11 +159,16 @@ internal sealed class SubscriptionManager : IDisposable
     {
         var existing = feeds.Values.FirstOrDefault(f => f.Client.Holidays == calendar);
         if (existing != null) return SetEnabledAsync(existing.Id, true);
+        return AddAsync(HolidayName(calendar), calendar.Url, useSystemProxy, resolveAtProxy);
+    }
+
+    private string HolidayName(AppleHolidayCalendar calendar)
+    {
         string name = calendar.Region + "节假日";
         var used = feeds.Values.Select(f => f.Setting.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string candidate = name;
         for (int i = 2; used.Contains(candidate); i++) candidate = $"{name} ({i})";
-        return AddAsync(candidate, calendar.Url, useSystemProxy, resolveAtProxy);
+        return candidate;
     }
 
     internal Task SetColorAsync(string id, SubscriptionColor target, string? color) =>
@@ -178,16 +184,33 @@ internal sealed class SubscriptionManager : IDisposable
         ChangeAppearanceAsync(id, s => s with { HideSolarTerms = !show });
 
     private Task ChangeAppearanceAsync(string id, Func<SavedSubscription, SavedSubscription> change) =>
-        RunAsync(_ =>
+        ConfigureAsync(id, change, "已保存显示设置。");
+
+    // One encrypted write per logical change, even when multiple display or refresh options change together.
+    private Task ConfigureAsync(string id, Func<SavedSubscription, SavedSubscription> change, string message) =>
+        RunAsync(async ct =>
         {
-            if (!feeds.TryGetValue(id, out var feed)) return Task.CompletedTask;
-            var setting = change(feed.Setting);
-            if (setting == feed.Setting) return Task.CompletedTask;
-            Persist(feeds.Values.Select(f => f == feed ? setting : f.Setting));
-            feed.Setting = setting;
-            Message = "已保存显示设置。";
-            return Task.CompletedTask;
+            if (!feeds.TryGetValue(id, out var feed)) return;
+            var before = feed.Setting;
+            var next = change(before);
+            if (before == next) return;
+            Persist(feeds.Values.Select(f => f == feed ? next : f.Setting));
+            feed.Setting = next;
+            Message = message;
+            bool route = next.UseSystemProxy != before.UseSystemProxy || next.ResolveAtProxy != before.ResolveAtProxy;
+            if (route || !next.Enabled) feed.CancelRead();
+            if (!next.Enabled) Clear(feed);
+            else if (route || !before.Enabled || before.RefreshHours != next.RefreshHours && feed.Due(clock.GetUtcNow()))
+                await TryReadAsync(feed, ct);
         });
+
+    private static void Clear(Feed feed)
+    {
+        feed.Events = [];
+        feed.ReadAt = null;
+        feed.Error = null;
+        feed.Skipped = 0;
+    }
 
     internal Task AddAsync(string name, string url, bool useSystemProxy = false, bool resolveAtProxy = false) => RunAsync(async ct =>
     {
@@ -204,27 +227,13 @@ internal sealed class SubscriptionManager : IDisposable
         await TryReadAsync(feed, ct);
     });
 
-    internal Task SetIntervalAsync(string id, int hours) => RunAsync(async ct =>
-    {
-        if (!SavedSubscription.Intervals.Contains(hours) || !feeds.TryGetValue(id, out var feed) ||
-            feed.Setting.RefreshHours == hours) return;
-        var next = feed.Setting with { RefreshHours = hours };
-        Persist(feeds.Values.Select(f => f == feed ? next : f.Setting));
-        feed.Setting = next;
-        Message = $"已设置为每 {hours} 小时刷新。";
-        if (feed.Due(clock.GetUtcNow())) await TryReadAsync(feed, ct);
-    });
+    internal Task SetIntervalAsync(string id, int hours) =>
+        SavedSubscription.Intervals.Contains(hours)
+            ? ConfigureAsync(id, s => s with { RefreshHours = hours }, $"已设置为每 {hours} 小时刷新。")
+            : Task.CompletedTask;
 
-    internal Task SetProxyAsync(string id, bool useSystemProxy, bool resolveAtProxy) => RunAsync(async ct =>
-    {
-        if (!feeds.TryGetValue(id, out var feed)) return;
-        var next = feed.Setting with { UseSystemProxy = useSystemProxy, ResolveAtProxy = resolveAtProxy };
-        if (next == feed.Setting) return;
-        Persist(feeds.Values.Select(f => f == feed ? next : f.Setting));
-        feed.Setting = next;
-        feed.CancelRead();
-        if (next.Enabled) await TryReadAsync(feed, ct);
-    });
+    internal Task SetProxyAsync(string id, bool useSystemProxy, bool resolveAtProxy) =>
+        ConfigureAsync(id, s => s with { UseSystemProxy = useSystemProxy, ResolveAtProxy = resolveAtProxy }, "");
 
     internal Task SetEnabledAsync(string id, bool enabled) => ChangeEnabledAsync(f => f.Id == id, enabled);
 
@@ -245,14 +254,12 @@ internal sealed class SubscriptionManager : IDisposable
             else
             {
                 feed.CancelRead();
-                feed.Events = [];
-                feed.ReadAt = null;
-                feed.Error = null;
+                Clear(feed);
             }
         }
     });
 
-    internal bool Remove(string id)
+    internal bool Remove(string id, bool allowUndo = true)
     {
         if (!CanModify || !feeds.TryGetValue(id, out var feed)) return false;
         int index = Array.IndexOf(feeds.Keys.ToArray(), id);
@@ -262,7 +269,7 @@ internal sealed class SubscriptionManager : IDisposable
             feeds.Remove(id);
             feed.CancelRead();
             Warnings?.Success("feed:" + id);
-            if (Undo != null) _ = RestoreIfUndoneAsync(feed, index, ct);
+            if (allowUndo && Undo != null) _ = RestoreIfUndoneAsync(feed, index, ct);
             return Task.CompletedTask;
         });
         return !feeds.ContainsKey(id);

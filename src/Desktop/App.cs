@@ -161,7 +161,7 @@ internal sealed partial class App : Application
         panel.Tasks.SortChanged += () => remindersWindow?.RefreshData();
         notes.Changed += panel.RefreshNotes;
         if (accounts != null)
-            service.App = new DesktopAutomation(state, DesktopSnapshot, ScheduleWindow, ApplyPreferences, RunDesktopAsync);
+            service.App = new DesktopAutomation(state, DesktopSnapshot, ScheduleWindow, ApplyPreferences, RunDesktopAsync) { Feeds = subscriptions };
         MainWindow = panel;
         BindTaskEditing(panel.Tasks);
         if (workspace != null)

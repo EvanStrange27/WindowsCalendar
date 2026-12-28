@@ -20,6 +20,8 @@ _这是一份可以直接转交的操作约定。先从状态中检查当前模�
 
 ## 📎 可直接交给助手的指令
 
+订阅和私人日历分别授权。订阅用 `subscription_list` 查看日期范围、版本和读取状态，用 `subscription_events` 读事件。配置回执成功不等同于已经获取远程数据。不要把带令牌的订阅地址放在命令行或日志里。
+
 只有 `system_status.availableTools` 中列出的本机功能可用。`app_open` 提交窗口请求不会替用户同意登录或授权。修改偏好先读 `app_settings.version`，用 `app_configure` 或 `calendar_display` 预览，检查 `approval` 后再登记。全局同步会恢复桌面已有写入，普通查询只用 `sync_refresh`。
 
 首次连接时，可先从「设置与布局 → 连接 Codex 与 Dot」复制只读指令。演示区服务名为 `windowscalendar-demo`，账户区服务名为 `windowscalendar`。任务未连接这台电脑或没有工具时，请报告未执行。不要自行安装、授权或切换账户。仅核对连接时只调用 `system_status`，不要取回记录或展示来源名称。

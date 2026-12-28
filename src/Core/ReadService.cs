@@ -208,6 +208,14 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             {
                 case "file_upload" or "file_download":
                     if (paused) throw new ChangeRejected("BUSY");
+                    if (name == "file_download" && Text(args, "kind") == "subscription")
+                    {
+                        if (scope?.App.Subscriptions != true || !scope.Attachments || App == null)
+                            throw new ChangeRejected("FORBIDDEN");
+                        var inline = App.SubscriptionFile(args);
+                        return Success(await files.GetAsync(args, () => Task.FromResult(
+                            new AttachmentContent(inline.Name, inline.MediaType, inline.Bytes())), token));
+                    }
                     var binding = grants.SingleOrDefault(row => row.Id == source);
                     if (book.Demo ? source is not (DemoWorkspace.Work or DemoWorkspace.Life) :
                         scope?.Attachments != true || binding?.Kind is not (SourceKind.ICloud or SourceKind.Notes or SourceKind.Reminders))

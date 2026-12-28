@@ -125,7 +125,8 @@ internal sealed class SavedConnections(string directory)
             hidden.Distinct().Count() == hidden.Length) return;
         if (value is string[] order && order.All(id => Guid.TryParseExact(id, "N", out _)) && order.Distinct().Count() == order.Length) return;
         if (value is SavedAccess { Sources: not null } rule && (rule.Sources.Length > 0 || rule.App?.Enabled == true) &&
-            (rule.App is not { Automatic: true } || rule.App.Enabled) &&
+            (rule.App is not { Automatic: true } || rule.App.Writable) &&
+            rule.App is not { ManageSubscriptions: true, Subscriptions: false } &&
             rule.Sources.All(s => s != null && Guid.TryParseExact(s.Id, "N", out _) && Enum.IsDefined(s.Kind) &&
                 s.Name is { Length: > 0 and <= 256 } && !s.Name.Any(char.IsControl) && (!s.Delete || s.Write)) &&
             (!rule.AutoApprove || rule.Sources.Any(s => s.Write)) &&

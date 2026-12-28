@@ -138,6 +138,8 @@ internal partial class AccessWindow : Window
         CalendarLinks.IsChecked = scope.CalendarLinks;
         Attachments.IsChecked = scope.Attachments;
         DesktopAccess.IsChecked = scope.App.Desktop;
+        SubscriptionAccess.IsChecked = scope.App.Subscriptions;
+        SubscriptionWrites.IsChecked = scope.App.ManageSubscriptions;
         LocalAutomatic.IsChecked = scope.App.Automatic;
         Revoke.IsEnabled = permissions.CanRevoke;
         Guide.Visibility = choices.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -178,10 +180,12 @@ internal partial class AccessWindow : Window
         updating = true;
         try
         {
-            LocalAutomatic.IsEnabled = DesktopAccess.IsChecked == true;
+            SubscriptionWrites.IsEnabled = SubscriptionAccess.IsChecked == true;
+            if (!SubscriptionWrites.IsEnabled) SubscriptionWrites.IsChecked = false;
+            LocalAutomatic.IsEnabled = DesktopAccess.IsChecked == true || SubscriptionWrites.IsChecked == true;
             if (!LocalAutomatic.IsEnabled) LocalAutomatic.IsChecked = false;
             Apply.IsEnabled = !Suspended && (Choices.Children.OfType<CheckBox>().Any(b => b.IsEnabled) ||
-                LocalAutomatic.IsEnabled || permissions.Scope.App.Enabled);
+                LocalAutomatic.IsEnabled || SubscriptionAccess.IsChecked == true || permissions.Scope.App.Enabled);
             UpdateGroup(Choices, SelectAllSources);
             AutoApprove.IsEnabled = UpdateGroup(WriteChoices, SelectAllWrites);
             AutoApproveDeletes.IsEnabled = UpdateGroup(DeleteChoices, SelectAllDeletes);
@@ -207,7 +211,8 @@ internal partial class AccessWindow : Window
             permissions.ApplyGroups(chosen, Notes.IsChecked == true, Location.IsChecked == true,
                 Selected(WriteChoices), AutoApprove.IsChecked == true, Selected(DeleteChoices), AutoApproveDeletes.IsChecked == true, preserve,
                 Attachments.IsChecked == true, ReminderDetails.IsChecked == true, CalendarLinks.IsChecked == true,
-                new AppAccess(DesktopAccess.IsChecked == true, LocalAutomatic.IsChecked == true));
+                new AppAccess(DesktopAccess.IsChecked == true, LocalAutomatic.IsChecked == true,
+                    SubscriptionAccess.IsChecked == true, SubscriptionWrites.IsChecked == true));
             Reload();
             Changed?.Invoke();
         }

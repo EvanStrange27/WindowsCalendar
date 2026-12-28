@@ -8,6 +8,8 @@ _用于跨会话移交 · Windows x64 · [下一项任务](HANDOFF.md)_
 
 ## 📋 当前证据
 
+**P6.38 · 双端订阅访问** 55 工具 167 个契约示例及 1437 项隔离 WPF 检查通过。使用 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -SubscriptionOnly`，CLI 与 MCP 运行时经过相同的订阅解析、权限和本机加密存储，模拟 HTTP 响应。验证只读及管理授权、链接遮蔽、长备注续读、内嵌文件回读、拒绝抓取外链、节假日和标记颜色、节气、批量启停、代理审批、版本与限流，移除后旧标识失效。另单独回读已获准的临时备忘录，格式、表格和清单仍在，媒体和文件字节与测试原件一致。
+
 **P6.37 · 桌面自动化** 47 个工具的 150 个 v1 用例和 1437 项隔离 WPF 检查通过。使用 `dotnet build` 编译 Automation、Desktop 与 Desktop.Tests，`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly` 跑两端。验证仅桌面授权、权限持久化、字体键、布局、任务排序、周视图与侧栏、过滤已授权日历、版本冲突、拒绝、撤回、重放及撤权。测试主机共用 WPF 选项、加密授权文件、预览与回执，系统窗口、快捷方式、启动项、退出和同步用隔离回调替代。
 
 **P6.36 · 备忘录刷新** v1 契约通过 39 工具 130 例。运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -CloudOnly`，只授权备忘录时发现 7 个工具，首次读取时间为空，指定来源刷新后有实测目录时间，CLI 和 MCP 重复调用均收到限流。隔离 WPF 1437 项通过，离线草稿在目录拉取时保持零写入，恢复普通同步才提交。未操作真实笔记。

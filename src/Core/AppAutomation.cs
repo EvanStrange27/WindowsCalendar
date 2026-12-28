@@ -3,12 +3,26 @@ using System.Text.Json;
 namespace WindowsCalendar.Core;
 
 // Independent of account consent. Existing grants never acquire local privileges on upgrade.
-public sealed record AppAccess(bool Desktop = false, bool Automatic = false)
+public sealed record AppAccess(bool Desktop = false, bool Automatic = false,
+    bool Subscriptions = false, bool ManageSubscriptions = false)
 {
-    public bool Enabled => Desktop;
-    public bool Allows(string area) => area == "desktop" && Desktop;
+    public bool Enabled => Desktop || Subscriptions;
+    public bool Writable => Desktop || Subscriptions && ManageSubscriptions;
+    public bool Allows(string area) => area switch
+    {
+        "desktop" => Desktop,
+        "subscriptions" => Subscriptions && ManageSubscriptions,
+        _ => false
+    };
+    public bool Supports(string name) => name switch
+    {
+        "subscription_catalog" or "subscription_list" or "subscription_events" or "subscription_refresh" => Subscriptions,
+        _ => Area(name) is { } area && Allows(area)
+    };
     public static string? Area(string tool) => tool switch
     {
+        "subscription_catalog" or "subscription_list" or "subscription_events" or "subscription_add" or
+            "subscription_update" or "subscription_remove" or "subscription_enable_all" or "subscription_refresh" => "subscriptions",
         "app_settings" or "app_fonts" or "app_open" or "app_configure" or "app_command" or
             "calendar_display" or "app_activity" or "change_cancel" => "desktop",
         _ => null
@@ -18,6 +32,7 @@ public sealed record AppAccess(bool Desktop = false, bool Automatic = false)
 public interface IAppAutomation
 {
     bool Supports(string name);
+    EventFile SubscriptionFile(JsonElement args);
     // Only settings snapshots, a scheduled interaction or an inert preview.
     object Prepare(string name, JsonElement args, AccountScope scope);
 }
@@ -78,6 +93,6 @@ public sealed partial class AutomationRequests
         if (previews.Count >= 64) throw new ChangeRejected("BUSY");
         command.Validate();
         var change = new ItemChange(Guid.Empty, Guid.NewGuid(), 0, new ItemData(area, command.Summary), Delete: command.Delete);
-        return Preview(name, "本机应用", change, command.Fields, app: command);
+        return Preview(name, area == "subscriptions" ? "订阅日历" : "本机应用", change, command.Fields, app: command);
     }
 }

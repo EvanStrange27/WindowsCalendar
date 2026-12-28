@@ -14,10 +14,11 @@ using WindowsCalendar.ICloud;
 
 internal static class SubscriptionChecks
 {
-    private sealed class Feeds : HttpMessageHandler
+    internal sealed class Feeds : HttpMessageHandler
     {
         internal int Calls;
         internal bool FailFirst;
+        internal bool Rich;
         internal TaskCompletionSource<HttpResponseMessage>? Hold;
         internal string Title = "Gallery";
 
@@ -75,6 +76,9 @@ internal static class SubscriptionChecks
                     DTSTART:{SimpleEvent.Utc(start)}
                     DTEND:{SimpleEvent.Utc(start.AddHours(1))}
                     RRULE:FREQ=DAILY;COUNT=2
+                    {(Rich ? "LOCATION:Annex\\nEast\r\nURL:https://example.org/info\r\nDESCRIPTION:" + new string('x', 4300) +
+                        "\r\nATTACH;FMTTYPE=text/plain;FILENAME=a.txt;VALUE=BINARY;ENCODING=BASE64:SGk=\r\n" +
+                        "ATTACH;FILENAME=b.txt:https://example.org/external" : "")}
                     END:VEVENT
                     END:VCALENDAR
                     """)

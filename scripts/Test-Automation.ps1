@@ -10,6 +10,7 @@ param(
     [switch]$CloudOnly,
     [switch]$CalendarOnly,
     [switch]$DesktopOnly,
+    [switch]$SubscriptionOnly,
     [switch]$ExerciseLifecycle,
     [switch]$ExerciseDemoApprovals,
     [switch]$ExerciseCodex
@@ -130,6 +131,7 @@ try {
         if ($CloudOnly) { Test-CloudScope }
         elseif ($CalendarOnly) { Test-ExtendedCalendar }
         elseif ($DesktopOnly) { Test-DesktopScope }
+        elseif ($SubscriptionOnly) { Set-FixtureScope desktop 10; Test-SubscriptionScope }
         else { Test-ScopedOperations }
         return
     }

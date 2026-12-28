@@ -70,11 +70,23 @@ internal sealed partial class DesktopAutomation(PanelState state, Func<DesktopVi
             nextOffset = page.Length > limit ? (int?)(offset + limit) : null };
     }
 
-    public bool Supports(string name) => AppAccess.Area(name) == "desktop";
+    internal SubscriptionManager? Feeds { get; init; }
+
+    public EventFile SubscriptionFile(JsonElement args) => Feeds?.SubscriptionFile(args)
+        ?? throw new ChangeRejected("FORBIDDEN");
+
+    public bool Supports(string name) => AppAccess.Area(name) switch
+    {
+        "desktop" => true,
+        "subscriptions" => Feeds != null,
+        _ => false
+    };
 
     public object Prepare(string name, JsonElement args, AccountScope scope)
     {
-        if (AppAccess.Area(name) is not { } area || !scope.App.Allows(area)) throw new ChangeRejected("FORBIDDEN");
+        if (!scope.App.Supports(name)) throw new ChangeRejected("FORBIDDEN");
+        if (AppAccess.Area(name) == "subscriptions" && Feeds != null)
+            return Feeds.PrepareAutomation(name, args, scope, state.CalendarDisplay);
         switch (name)
         {
             case "app_settings": return Settings(scope);

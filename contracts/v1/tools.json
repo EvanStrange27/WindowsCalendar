@@ -1,6 +1,54 @@
 {
   "tools": [
     {
+      "name": "subscription_refresh",
+      "description": "请求重新读取已启用的订阅。可指定单个 id，随后通过 subscription_list 核对最新时间和状态。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+    },
+    {
+      "name": "subscription_remove",
+      "description": "预览移除一项本机订阅，不会删除远程日历。必须本人批准。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180}},"additionalProperties":false,"required":["id","ifVersion"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "subscription_enable_all",
+      "description": "预览启用或停用全部订阅。使用 subscription_list 返回的顶层 version。",
+      "inputSchema": {"type":"object","properties":{"ifVersion":{"type":"string","minLength":1,"maxLength":180},"enabled":{"type":"boolean"}},"additionalProperties":false,"required":["ifVersion","enabled"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+    },
+    {
+      "name": "subscription_update",
+      "description": "预览修改订阅。颜色 null 还原默认。enabled 控制是否读取，visible 只控制显示。休息日、工作日标记和节气选项仅适用于中国大陆节假日。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"patch":{"type":"object","properties":{"color":{"anyOf":[{"type":"string","minLength":7,"maxLength":7,"pattern":"^#[A-Fa-f0-9]{6}$"},{"type":"null"}]},"dayOffColor":{"anyOf":[{"type":"string","minLength":7,"maxLength":7,"pattern":"^#[A-Fa-f0-9]{6}$"},{"type":"null"}]},"workdayColor":{"anyOf":[{"type":"string","minLength":7,"maxLength":7,"pattern":"^#[A-Fa-f0-9]{6}$"},{"type":"null"}]},"enabled":{"type":"boolean"},"visible":{"type":"boolean"},"showSolarTerms":{"type":"boolean"},"refreshHours":{"enum":[1,2,3,6,12,24,48,72,168]},"useSystemProxy":{"type":"boolean"},"resolveAtProxy":{"type":"boolean"}},"additionalProperties":false,"minProperties":1}},"additionalProperties":false,"required":["id","ifVersion","patch"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+    },
+    {
+      "name": "subscription_add",
+      "description": "预览订阅。选 code，或填写 name 和公网 HTTPS / webcal 地址 url。新增和代理变更必须本人确认。",
+      "inputSchema": {"type":"object","properties":{"code":{"type":"string","minLength":1,"maxLength":30,"pattern":"^[a-z]{2}_[a-z]{2}$"},"useSystemProxy":{"type":"boolean"},"resolveAtProxy":{"type":"boolean"},"name":{"type":"string","minLength":1,"maxLength":80},"url":{"type":"string","minLength":1,"maxLength":4096,"pattern":"^(https|webcal)://"}},"additionalProperties":false,"oneOf":[{"type":"object","properties":{"code":{"type":"string","minLength":1,"maxLength":30,"pattern":"^[a-z]{2}_[a-z]{2}$"},"useSystemProxy":{"type":"boolean"},"resolveAtProxy":{"type":"boolean"}},"additionalProperties":false,"required":["code"]},{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":80},"url":{"type":"string","minLength":1,"maxLength":4096,"pattern":"^(https|webcal)://"},"useSystemProxy":{"type":"boolean"},"resolveAtProxy":{"type":"boolean"}},"additionalProperties":false,"required":["name","url"]}]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+    },
+    {
+      "name": "subscription_events",
+      "description": "读取已启用订阅的本机快照。可指定 id、eventId、query、当地日期范围 [from, until)、可选内容字段。续页传 ifVersion 和 offset。",
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"eventId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"query":{"type":"string","minLength":1,"maxLength":256},"limit":{"type":"integer","minimum":1,"maximum":50},"offset":{"type":"integer","minimum":0,"maximum":1000000},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"from":{"type":"string","minLength":10,"maxLength":10,"format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},"until":{"type":"string","minLength":10,"maxLength":10,"format":"date","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},"includeNotes":{"type":"boolean"},"includeLocation":{"type":"boolean"},"includeUrl":{"type":"boolean"},"includeAttachments":{"type":"boolean"},"notesOffset":{"type":"integer","minimum":0,"maximum":16384}},"additionalProperties":false},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "subscription_list",
+      "description": "查询本机订阅选项、刷新结果和有效日期区间。不会返回订阅地址。续页传 ifVersion 和 offset。",
+      "inputSchema": {"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":50},"offset":{"type":"integer","minimum":0,"maximum":1000000},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
+      "name": "subscription_catalog",
+      "description": "列出应用自带的节假日日历、地区代码和已有的订阅 ID。",
+      "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
       "name": "change_cancel",
       "description": "撤回尚未批准的申请或撤销宽限期中的删除。不能批准请求或撤回已交付内容。",
       "inputSchema": {"type":"object","properties":{"requestId":{"type":"string","format":"uuid","pattern":"^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$"}},"additionalProperties":false,"required":["requestId"]},
@@ -93,7 +141,7 @@
     {
       "name": "task_section",
       "description": "预览将 iCloud 提醒事项放入指定分区。sectionId 为 null 时移出分区，也可用 sectionName 新建分区并归入。",
-      "inputSchema": {"oneOf":[{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sectionId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"sectionVersion":{"type":"string","minLength":1,"maxLength":180}},"additionalProperties":false,"required":["id","ifVersion","sectionId","sectionVersion"]},{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sectionId":{"type":"null"}},"additionalProperties":false,"required":["id","ifVersion","sectionId"]},{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sectionName":{"type":"string","minLength":1,"maxLength":64,"pattern":"\\S"}},"additionalProperties":false,"required":["id","ifVersion","sectionName"]}],"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sectionId":{"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},"sectionVersion":{"type":"string","minLength":1,"maxLength":180},"sectionName":{"type":"string","minLength":1,"maxLength":64}},"additionalProperties":false,"required":["id","ifVersion"]},
+      "inputSchema": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sectionId":{"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},"sectionVersion":{"type":"string","minLength":1,"maxLength":180},"sectionName":{"type":"string","minLength":1,"maxLength":64,"pattern":"\\S"}},"additionalProperties":false,"required":["id","ifVersion"],"oneOf":[{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sectionId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"sectionVersion":{"type":"string","minLength":1,"maxLength":180}},"additionalProperties":false,"required":["id","ifVersion","sectionId","sectionVersion"]},{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sectionId":{"type":"null"}},"additionalProperties":false,"required":["id","ifVersion","sectionId"]},{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"sectionName":{"type":"string","minLength":1,"maxLength":64,"pattern":"\\S"}},"additionalProperties":false,"required":["id","ifVersion","sectionName"]}]},
       "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
     },
     {
@@ -128,8 +176,8 @@
     },
     {
       "name": "file_download",
-      "description": "按来源、条目、版本和附件标识读取文件分块。offset 按字节，从 0 开始，按 nextOffset 继续到 null。只读已授权的原件，不接受 URL 或路径。",
-      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"kind":{"enum":["event","note"]},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"fileId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"offset":{"type":"integer","minimum":0,"maximum":20971520},"trash":{"type":"boolean"},"scope":{"enum":["series"]}},"additionalProperties":false,"required":["sourceId","kind","id","ifVersion","fileId"]},
+      "description": "分块读取已授权日程、备忘录或订阅日程的附件。用详情中的 fileId、id、ifVersion、sourceId。订阅仅支持已下载快照内嵌的原件，永不请求外部附件链接。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"kind":{"enum":["event","note","subscription"]},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"fileId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"offset":{"type":"integer","minimum":0,"maximum":20971520},"trash":{"type":"boolean"},"scope":{"enum":["series"]}},"additionalProperties":false,"required":["sourceId","kind","id","ifVersion","fileId"]},
       "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}
     },
     {

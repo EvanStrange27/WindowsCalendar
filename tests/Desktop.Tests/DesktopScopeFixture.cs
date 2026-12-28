@@ -4,12 +4,15 @@ using System.Windows.Controls;
 using WindowsCalendar.Core;
 using WindowsCalendar.Desktop;
 using WindowsCalendar.Storage;
+using WindowsCalendar.ICloud;
 
 // Real access store, preview/receipt pipeline and desktop preferences. Shell actions
 // are simulated and deliberately cannot touch real shortcuts, windows or accounts.
 internal sealed class DesktopScopeFixture : IDisposable
 {
     private readonly WorkspaceStore store;
+    private readonly SubscriptionChecks.Feeds feedServer = new() { Rich = true };
+    private readonly SubscriptionManager subscriptions;
     private readonly AccountPermissions permissions;
     private readonly AutomationRequests requests;
     private readonly PanelState state;
@@ -28,6 +31,9 @@ internal sealed class DesktopScopeFixture : IDisposable
         store = new WorkspaceStore(Path.Combine(folder, "desktop.db"));
         requests = new AutomationRequests(new ChangeQueue(store), scope, (_, _, _, _) => throw new InvalidOperationException());
         state = new PanelState { CalendarDisplay = new CalendarVisibility(saved) };
+        var book = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
+        subscriptions = new SubscriptionManager(saved, book, (name, url) => new IcsSubscription(name, url, feedServer));
+        subscriptions.SetActiveAsync(true).GetAwaiter().GetResult();
         var host = new DesktopAutomation(state, () => view,
             (target, date) => view = view with { Windows = [target] },
             (visible, position, startup) =>
@@ -40,8 +46,8 @@ internal sealed class DesktopScopeFixture : IDisposable
                 if (action == "shortcuts") view = view with { Shortcuts = ["calendar", "reminders", "notes"] };
                 else if (action != "syncAll") throw new InvalidOperationException("Ineligible fixture action");
                 return Task.CompletedTask;
-            });
-        Service = new ReadService(new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today)), requests, scope) { App = host };
+            }) { Feeds = subscriptions };
+        Service = new ReadService(book, requests, scope) { App = host };
 
         var options = new AccessWindow(permissions);
         if (options.DesktopAccess.IsChecked == true || options.LocalAutomatic.IsChecked == true) throw new Exception("Opt-in");
@@ -64,6 +70,12 @@ internal sealed class DesktopScopeFixture : IDisposable
                 dialog.Close();
                 requests.DecideAsync(pending.Change.RequestId, step == "desktop-confirm").GetAwaiter().GetResult();
                 break;
+            case "desktop-subscriptions":
+            case "desktop-sub-read":
+                bool manage = step == "desktop-subscriptions";
+                permissions.Apply([], manage, manage, [], attachments: manage, calendarLinks: manage,
+                    app: new(false, manage, true, manage));
+                break;
             case "desktop-auto":
                 permissions.Apply([work], false, false, [], app: new(true, true));
                 break;
@@ -85,5 +97,10 @@ internal sealed class DesktopScopeFixture : IDisposable
         }
     }
 
-    public void Dispose() => store.Dispose();
+    public void Dispose()
+    {
+        subscriptions.Dispose();
+        feedServer.Dispose();
+        store.Dispose();
+    }
 }

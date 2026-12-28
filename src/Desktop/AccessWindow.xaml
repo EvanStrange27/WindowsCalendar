@@ -105,8 +105,10 @@
             <TextBlock Text="本机操作" FontWeight="SemiBold" Margin="0,0,0,9"/>
             <CheckBox x:Name="DesktopAccess" Content="允许查询和调整小组件、日历显示与应用设置" Margin="0,0,0,4"/>
             <TextBlock Text="允许打开窗口、查询可选字体和申请全局同步，不额外共享账户内容。" Foreground="#626268" FontSize="13" Margin="22,0,0,10"/>
-            <CheckBox x:Name="LocalAutomatic" Content="自动批准一般本机设置修改" IsEnabled="False"/>
-            <TextBlock Text="开机启动、暂停、隐私、重启、退出和全局同步仍需逐次批准。" Foreground="#626268" FontSize="13" Margin="22,4,0,0"/>
+            <CheckBox x:Name="SubscriptionAccess" Content="允许查询和刷新节假日与 ICS 订阅" Margin="0,0,0,5"/>
+            <CheckBox x:Name="SubscriptionWrites" Content="允许申请管理订阅与显示选项" Margin="22,0,0,10" IsEnabled="False"/>
+            <CheckBox x:Name="LocalAutomatic" Content="自动批准一般本机设置和订阅显示修改" IsEnabled="False"/>
+            <TextBlock Text="新增或移除订阅、修改代理、开机启动、全局同步、撤销删除、暂停、隐私、重启和退出仍需逐次批准。" Foreground="#626268" FontSize="13" Margin="22,4,0,0"/>
           </StackPanel>
         </Border>
       </StackPanel>

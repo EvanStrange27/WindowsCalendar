@@ -117,6 +117,15 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 2. 新建日程传 `attachments` 数组，每项为 `{"uploadId":"…"}`。更新时 `patch.attachments` 是**完整目标清单**，`{"id":"…"}` 表示保留，`{"uploadId":"…","replaceId":"…"}` 表示替换。省略清单保持原样，空数组移除全部。提交仍需预览及 `change_apply`。新附件得到独立的已核实标识，写入后重新读取。
 3. 下载用 `file_download`，传 `kind=event`、来源 `sourceId`、日程 `id`、`ifVersion` 和 `fileId`。按 `nextOffset` 续读到 `null`，逐块解码后拼接。不要将令牌、文件或真实数据写入命令历史。桌面程序不按命令行传入的本机路径读取文件。
 
+### 节假日与 ICS 订阅
+
+在「自动化权限 → 本机操作」可单独授权查询订阅，管理订阅需要再勾选申请管理。订阅权限不包含私人日历，私人日历授权也不包含订阅。现有订阅链接、下载地址和远端错误正文不会返回给 CLI 或 MCP。
+
+- `subscription_catalog` 给出内置节假日的 `code` 和已订阅的标识。`subscription_list` 顶层 `version` 适用于整组选项，各项 `version` 用于更新和移除。`enabled` 决定是否读取，`visible` 决定应用是否在日历中显示。`lastRead`、`state`、`skipped` 和 `start`、`until` 可核对覆盖范围和读取结果。
+- `subscription_events` 支持可选订阅 `id`、`eventId`、`query` 和本地日期范围 `[from, until)`。用返回的 `version` 作为 `ifVersion`，搭配 `nextOffset` 续页。订阅内容按只读快照提供。`includeLocation`、`includeNotes`、`includeUrl` 与 `includeAttachments` 分别受对应字段授权限制。长备注锁定同一订阅和 `eventId`，用 `nextNotesOffset` 续读。附件按事件自身 `version` 和文件 `id`，通过 `file_download` 传 `kind=subscription`。只传输内嵌原件，不追踪外部地址。
+- `subscription_add` 传节假日 `code`，或传名称 `name` 和公网 `https://` 或 `webcal://` 链接 `url`。用标准输入传私有网址，避免放入命令历史。`subscription_update` 可改颜色、显示、刷新间隔和代理。中国大陆节假日还可设置休息日、工作日颜色和节气显示。`subscription_enable_all` 批量启停，`subscription_remove` 仅移除本机订阅。
+- 新增、移除和代理变更须经本人核对。`localSaved` 表示本机设置已生效，外部读取由桌面后台处理。用 `subscription_refresh` 拉取已启用的订阅，可传单个 `id`。随后查询 `subscription_list` 核对最新状态和数据时间。
+
 ### 本机操作与显示偏好
 
 在「自动化权限 → 本机操作」可单独允许桌面控制。升级不会替已授权的账户开启本机权限。即使未共享日历和待办，也可只开启本机操作。只通过本机管道调用，沿用桌面配置、版本核对、请求号和审批历史。
@@ -236,6 +245,10 @@ codex mcp get windowscalendar
 | `note_update` / `note_delete` | `note update` / `note delete` | `sourceId`、`id`、`ifVersion`。修改需 `patch`，删除只移至最近删除 |
 | `change_apply` | `change apply` | `previewId` 和调用方生成的 UUID `requestId`。唯一能提交内容变更的入口 |
 | `change_status` | `change status` | 按 `requestId` 获取 `change`。超时后首先调用它 |
+| `subscription_catalog` / `subscription_list` | `subscription catalog` / `subscription list` | 内置节假日和已授权订阅 |
+| `subscription_events` / `subscription_refresh` | `subscription events` / `subscription refresh` | 按范围读取快照，申请刷新 |
+| `subscription_add` / `subscription_update` / `subscription_remove` | `subscription add` / `subscription update` / `subscription remove` | 申请添加、管理或移除本机订阅 |
+| `subscription_enable_all` | `subscription enable all` | 批量启停，使用订阅目录版本 |
 | `app_activity` / `change_cancel` | `app activity` / `change cancel` | 核对申请或在允许的时间内撤回 |
 | `app_settings` / `app_fonts` | `app settings` / `app fonts` | 本机配置、窗口与可选字体 |
 | `app_configure` / `calendar_display` | `app configure` / `calendar display` | 预览版本匹配的配置变更 |

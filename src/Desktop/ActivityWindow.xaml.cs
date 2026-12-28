@@ -7,6 +7,8 @@ internal sealed record ActivityRow(string Action, string Status, string Detail, 
     {
         var action = entry.Action switch
         {
+            "subscription_add" => "添加订阅", "subscription_update" => "修改订阅",
+            "subscription_remove" => "移除订阅", "subscription_enable_all" => "调整全部订阅",
             "app_configure" => "修改本机设置", "app_command" => "执行本机操作", "calendar_display" => "调整日历显示",
             "task_create" => "新增待办", "task_update" => "修改待办", "task_complete" => "完成待办",
             "task_reopen" => "恢复待办", "task_delete" => "删除待办",
@@ -20,7 +22,7 @@ internal sealed record ActivityRow(string Action, string Status, string Detail, 
         };
         var provider = entry.Provider switch
         {
-            "desktop" => "本机", "reminders" => "iCloud 提醒事项", "notes" => "iCloud 备忘录",
+            "subscriptions" => "订阅日历", "desktop" => "本机", "reminders" => "iCloud 提醒事项", "notes" => "iCloud 备忘录",
             "icloud" => "iCloud", "outlook" => "Outlook", "demo" => "离线演示", _ => "账户"
         };
         var status = entry.State switch

@@ -12,7 +12,7 @@ function Start-ScopeFixture {
 
 function Set-FixtureScope([string]$Value, [int]$Count) {
     $fixture.StandardInput.WriteLine($Value)
-    $limit = if ($Value -in 'cloud-confirm','approve') { [TimeSpan]::FromSeconds(20) } else { $timeout }
+    $limit = if ($Value -in 'cloud-confirm','approve','desktop-confirm') { [TimeSpan]::FromSeconds(20) } else { $timeout }
     if ($fixture.StandardOutput.ReadLineAsync().WaitAsync($limit).GetAwaiter().GetResult() -ne 'ok') {
         throw 'Scope update failed'
     }
@@ -263,6 +263,7 @@ function Test-ScopedOperations {
     Set-FixtureScope off 1
     $null = Test-ReadCall 'event_get' @{id='first'} 3 'FORBIDDEN'
     Test-DesktopScope
+    Test-SubscriptionScope
     Test-CloudScope
     Set-FixtureScope write 17
     $granted = (Test-ReadCall 'source_list' @{}).items
@@ -636,6 +637,21 @@ function Test-ScopedChange([string]$Name, $Value, [string]$Expected, [string]$St
     return $result
 }
 
+function Submit-LocalPreview($Preview, [string]$Outcome, [string]$Step, [int]$Count) {
+    $manual = $Step -ne 'desktop-drain'
+    $expected = if ($manual) { 'local' } else { 'preauthorized' }
+    if ($Preview.approval -ne $expected) { throw 'Unexpected local approval policy' }
+    $apply = @{previewId=$Preview.previewId;requestId=[guid]::NewGuid().ToString()}
+    $phase = (Test-ReadCall change_apply $apply).state
+    if ($phase -ne $(if ($manual) { 'awaitingApproval' } else { 'checking' })) { throw "Incorrect phase $phase" }
+    Set-FixtureScope $Step $Count
+    $receipt = Test-ReadCall change_status @{requestId=$apply.requestId}
+    if ($receipt.state -ne $Outcome -or (Test-ReadCall change_apply $apply).state -ne $Outcome) {
+        throw "Unverified local action $($Preview.action) $($receipt.state)"
+    }
+    return $receipt
+}
+
 function Test-DesktopScope {
     Set-FixtureScope desktop 10
     $null = Test-ReadCall source_list @{} 3 FORBIDDEN
@@ -657,20 +673,6 @@ function Test-DesktopScope {
         sidebarHidden=$true;miniHidden=$true;mondayFirst=$true;scheduledReminders=$false;completedReminders=$true;
         fonts=@{latin=$fonts.items[0].key};position=@{left=34;top=56}}
     $data = @{ifVersion=$start.version;patch=$patch}
-    function Submit-LocalPreview($Preview, [string]$Outcome, [string]$Step, [int]$Count) {
-        $manual = $Step -ne 'desktop-drain'
-        $expected = if ($manual) { 'local' } else { 'preauthorized' }
-        if ($Preview.approval -ne $expected) { throw 'Unexpected local approval policy' }
-        $apply = @{previewId=$Preview.previewId;requestId=[guid]::NewGuid().ToString()}
-        $phase = (Test-ReadCall change_apply $apply).state
-        if ($phase -ne $(if ($manual) { 'awaitingApproval' } else { 'checking' })) { throw "Incorrect phase $phase" }
-        Set-FixtureScope $Step $Count
-        $receipt = Test-ReadCall change_status @{requestId=$apply.requestId}
-        if ($receipt.state -ne $Outcome -or (Test-ReadCall change_apply $apply).state -ne $Outcome) {
-            throw "Unverified local action $($Preview.action) $($receipt.state)"
-        }
-        return $receipt
-    }
     $null = Submit-LocalPreview (Test-ReadCall app_configure $data) rejected desktop-reject 10
     if ((Test-ReadCall app_settings @{}).version -ne $start.version) { throw 'Rejected request changed settings' }
     $pending = Test-ReadCall app_configure $data
@@ -711,4 +713,73 @@ function Test-DesktopScope {
     Set-FixtureScope desktop-off 1
     $null = Test-ReadCall app_settings @{} 3 FORBIDDEN
     'Passed isolated local settings, fonts, window requests, display filters, consent, receipts and revocation'
+}
+
+function Test-SubscriptionScope {
+    Set-FixtureScope desktop-sub-read 5
+    $null = Test-ReadCall app_settings @{} 3 FORBIDDEN
+    $null = Test-ReadCall subscription_add @{code='cn_zh'} 3 FORBIDDEN
+    if ((Test-ReadCall subscription_catalog @{}).items.code -notcontains 'cn_zh') { throw 'Missing holiday catalog' }
+    $null = Test-ReadCall subscription_events @{includeNotes=$true} 3 FORBIDDEN
+    $null = Test-ReadCall subscription_events @{includeLocation=$true} 3 FORBIDDEN
+    $null = Test-ReadCall subscription_events @{includeAttachments=$true} 3 FORBIDDEN
+    Set-FixtureScope desktop-subscriptions 12
+    $null = Test-ReadCall subscription_add @{name='Private';url='https://localhost/test.ics'} 2 INVALID_INPUT
+    $custom = @{name='Test feed';url='webcal://fixture.example/a.ics?key=opaque'}
+    $preview = Test-ReadCall subscription_add $custom
+    if ((ConvertTo-WcalJson $preview) -match 'opaque|a\.ics') { throw 'Subscription address in preview' }
+    $created = Submit-LocalPreview $preview localSaved desktop-confirm 12
+    $null = Test-ReadCall subscription_add $custom 5 CONFLICT
+    $recent = Test-ReadCall subscription_list @{}
+    if ((ConvertTo-WcalJson $recent) -match 'opaque|a\.ics' -or $recent.items[0].id -ne $created.id -or
+        $recent.items[0].version -ne $created.version -or $recent.items[0].state -ne 'ready') { throw 'Incorrect new subscription' }
+    $null = Test-ReadCall subscription_update @{id=$created.id;ifVersion=$created.version;patch=@{showSolarTerms=$false}} 2 INVALID_INPUT
+    $first = Test-ReadCall subscription_events @{id=$created.id;limit=1;includeNotes=$true;includeLocation=$true;includeAttachments=$true;includeUrl=$true}
+    $cal = $first.items[0]
+    if ($cal.title -ne 'Gallery' -or $cal.url -ne 'https://example.org/info' -or $cal.location -notlike 'Annex*' -or
+        $first.nextOffset -ne 1 -or $cal.notes.Length -ne 4096 -or $cal.nextNotesOffset -ne 4096 -or
+        $cal.attachments.Count -ne 2 -or (ConvertTo-WcalJson $first) -match 'external') { throw 'Subscription details or file metadata' }
+    $more = Test-ReadCall subscription_events @{id=$created.id;eventId=$cal.id;includeNotes=$true;notesOffset=$cal.nextNotesOffset;ifVersion=$first.version}
+    if ($more.items[0].notes.Length -ne 204) { throw 'Description continuation' }
+    $next = Test-ReadCall subscription_events @{id=$created.id;offset=$first.nextOffset;ifVersion=$first.version}
+    if ($next.items.Count -ne 1 -or $next.items[0].id -eq $cal.id) { throw 'Subscription paging' }
+    $read = @{sourceId=$created.id;kind='subscription';id=$cal.id;ifVersion=$cal.version;fileId=($cal.attachments | Where-Object downloadable).id}
+    if ((Test-ReadCall file_download $read).base64 -cne 'SGk=') { throw 'Inline subscription file' }
+    $other = $read.Clone()
+    $other.fileId = ($cal.attachments | Where-Object { !$_.downloadable }).id
+    $null = Test-ReadCall file_download $other 3 READ_ONLY
+    $change = @{id=$created.id;ifVersion=$created.version;patch=@{refreshHours=12;color='#aabbcc';visible=$false}}
+    $edited = Submit-LocalPreview (Test-ReadCall subscription_update $change) localSaved desktop-drain 12
+    $null = Test-ReadCall subscription_update $change 5 CONFLICT
+    $details = (Test-ReadCall subscription_list @{id=$created.id}).items[0]
+    if ($details.color -cne '#AABBCC' -or $details.visible -or !$details.enabled -or $details.refreshHours -ne 12) { throw 'Display settings' }
+    $route = @{id=$created.id;ifVersion=$edited.version;patch=@{useSystemProxy=$true;resolveAtProxy=$true}}
+    $null = Submit-LocalPreview (Test-ReadCall subscription_update $route) rejected desktop-reject 12
+    $cn = Submit-LocalPreview (Test-ReadCall subscription_add @{code='cn_zh'}) localSaved desktop-confirm 12
+    $settings = @{id=$cn.id;ifVersion=$cn.version;patch=@{showSolarTerms=$false;dayOffColor='#FF8888';workdayColor='#333333'}}
+    $null = Submit-LocalPreview (Test-ReadCall subscription_update $settings) localSaved desktop-drain 12
+    $days = (Test-ReadCall subscription_events @{id=$cn.id}).items
+    if ($days.holiday -contains 'solarterm' -or $days.dayMarkColor -notcontains '#FF8888' -or
+        $days.dayMarkColor -notcontains '#333333') { throw 'Holiday override' }
+    $line = (ConvertTo-WcalJson @{id=$cn.id}) | & $wcal subscription refresh @mode --json --input -
+    if ($LASTEXITCODE -or !(Test-Json -Json $line -Schema $schema) -or
+        ($line | ConvertFrom-Json).data.state -ne 'requested') { throw 'Subscription refresh' }
+    $null = Test-ReadCall subscription_refresh @{id=$cn.id} 6 BUSY
+    $catalog = Test-ReadCall subscription_list @{limit=1}
+    $null = Test-ReadCall subscription_list @{offset=1;ifVersion='old'} 5 CONFLICT
+    $null = Submit-LocalPreview (Test-ReadCall subscription_enable_all @{ifVersion=$catalog.version;enabled=$false}) localSaved desktop-drain 12
+    $null = Test-ReadCall file_download $read 4 NOT_FOUND
+    $null = Test-ReadCall subscription_events @{id=$cn.id} 4 TARGET_REQUIRED
+    $list = Test-ReadCall subscription_list @{}
+    if ($list.items.enabled -contains $true) { throw 'Bulk disable' }
+    $null = Submit-LocalPreview (Test-ReadCall subscription_enable_all @{ifVersion=$list.version;enabled=$true}) localSaved desktop-drain 12
+    $item = (Test-ReadCall subscription_list @{id=$created.id}).items[0]
+    $null = Submit-LocalPreview (Test-ReadCall subscription_remove @{id=$created.id;ifVersion=$item.version}) localSaved desktop-confirm 12
+    $null = Test-ReadCall file_download $read 4 NOT_FOUND
+    Set-FixtureScope desktop-sub-read 5
+    $null = Test-ReadCall file_download $read 3 FORBIDDEN
+    $null = Test-ReadCall subscription_remove @{id=$cn.id;ifVersion=$cn.version} 3 FORBIDDEN
+    if ((Test-ReadCall subscription_list @{}).items.Count -ne 1) { throw 'Removal did not persist' }
+    Set-FixtureScope desktop-off 1
+    'Passed permission-scoped holiday and ICS subscriptions, projection, attachments, edits, refresh and removal'
 }
