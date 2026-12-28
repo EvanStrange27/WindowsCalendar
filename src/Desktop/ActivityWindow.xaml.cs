@@ -11,6 +11,9 @@ internal sealed record ActivityRow(string Action, string Status, string Detail, 
             "task_reopen" => "恢复待办", "task_delete" => "删除待办",
             "event_create" => "新增日程", "event_update" => "修改日程", "event_delete" => "删除日程",
             "note_create" => "新增备忘录", "note_update" => "修改备忘录", "note_delete" => "移入最近删除",
+            "note_move" => "移动备忘录", "note_restore" => "恢复备忘录", "note_folder_create" => "新建文件夹",
+            "task_move" => "移动待办", "task_section" => "更改分区", "reminder_section_create" => "新建分区",
+            "reminder_list_create" => "新建清单", "reminder_list_update" => "重命名清单", "reminder_list_delete" => "删除清单",
             _ => "早期版本的申请"
         };
         var provider = entry.Provider switch

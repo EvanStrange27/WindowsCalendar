@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using WindowsCalendar.Core;
 using WindowsCalendar.Desktop;
 using WindowsCalendar.ICloud.Reminders;
@@ -10,8 +11,11 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
 {
     private static string Key() => Guid.NewGuid().ToString("N");
     private readonly string account = Key();
-    private readonly ReminderList list = new(Key(), "Projects", "#007AFF", true);
-    private readonly ReminderList other = new(Key(), "Reading", "#339966", true);
+    private readonly List<ReminderList> lists =
+    [
+        new(Key(), "Projects", "#007AFF", true) { Version = Key(), IsDefault = true, SectionsLoaded = true },
+        new(Key(), "Reading", "#339966", true) { Version = Key(), SectionsLoaded = true }
+    ];
     private readonly CloudFolder folder = new(Key(), "Notes", null, false, true, true);
     private readonly AccountWorkspace workspace;
     private readonly AutomationRequests requests;
@@ -19,7 +23,7 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
     private readonly CloudFolder trash = new(Key(), "Trash", null, true, IsPrivate: true);
     private readonly List<CloudFolder> added = [];
     private readonly Dictionary<string, byte[]> files = [];
-    private ReminderItem? reminder;
+    private readonly Dictionary<string, ReminderItem> reminders = [];
     internal ReadService Service { get; }
     public bool Installed => true;
     internal CloudScopeFixture(string directory)
@@ -47,7 +51,7 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
         if (groups.Length != 2 || workspace.Access.Grantable.Count != 3) throw new Exception("Account grouping");
         string[] ids = groups.Select(g => g.Id).ToArray();
         workspace.Permissions.ApplyGroups(groups, true, false, ids, false, step == "cloud-delete" ? ids : [],
-            false, [], attachments: step == "cloud-delete");
+            false, [], attachments: step == "cloud-delete", reminderDetails: step == "cloud-delete");
     }
 
     public Task<ReminderBatch> RunAsync(ReminderRequest request, Func<bool, string?>? challenge, CancellationToken token)
@@ -56,21 +60,97 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
         string? id = null;
         if (request.Change is { } c)
         {
-            if (c.SourceId != list.Id || c.Id != reminder?.Id || c.Version != reminder?.Version)
-                throw new ReminderException("conflict");
-            id = c.Id ?? Key();
-            reminder = c.Action == "delete" ? null : new()
+            var p = c.Patch ?? new Dictionary<string, object?>();
+            if (c.Action == "createList" && c.SourceId == account)
             {
-                SourceId = list.Id, Version = Key(), Id = id, Editable = true,
-                Title = c.Patch!.GetValueOrDefault("title") as string ?? reminder!.Title,
-                Completed = c.Patch!.GetValueOrDefault("completed") as bool? ?? reminder?.Completed ?? false
-            };
+                id = Key();
+                lists.Add(new(id, (string)p["name"]!, null, true) { Version = Key(), SectionsLoaded = true });
+            }
+            else
+            {
+                var list = lists.Single(l => l.Id == c.SourceId);
+                int index = lists.IndexOf(list);
+                if (c.IsCatalog && list.Version != c.Version) throw new ReminderException("conflict");
+                lists[index] = list with { Version = Key() };
+                id = list.Id;
+                switch (c.Action)
+                {
+                    case "renameList": lists[index] = lists[index] with { Name = (string)p["name"]! }; break;
+                    case "createSection":
+                        id = Key();
+                        lists[index] = lists[index] with { Sections = [.. list.Sections, new(id, (string)p["name"]!, Key())] };
+                        break;
+                    case "deleteList":
+                        if (list.IsDefault) throw new ReminderException("lastList");
+                        lists.RemoveAt(index);
+                        foreach (var key in reminders.Values.Where(r => r.SourceId == list.Id).Select(r => r.Id).ToArray())
+                            reminders.Remove(key);
+                        break;
+                    default: id = ApplyTask(c, list, index, p); break;
+                }
+            }
         }
         return Task.FromResult(new ReminderBatch
         {
-            Backend = "cloudkit", Account = account, Session = "fixture", Lists = [list, other],
-            Tasks = reminder == null ? [] : [reminder], ChangedId = id
+            Backend = "cloudkit", Account = account, Session = "fixture", Lists = lists.ToArray(),
+            Tasks = reminders.Values.ToArray(), ChangedId = id, CanUrgent = true
         });
+    }
+
+    private string ApplyTask(ReminderChange c, ReminderList list, int index, IReadOnlyDictionary<string, object?> patch)
+    {
+        var id = c.Id ?? Key();
+        if (c.Id != null && (!reminders.TryGetValue(id, out var item) || item.SourceId != list.Id || item.Version != c.Version))
+            throw new ReminderException("conflict");
+        var row = reminders.GetValueOrDefault(id) ?? new ReminderItem
+        {
+            Id = id, Title = "", Version = Key(), SourceId = list.Id, ParentId = c.ParentId, Editable = true,
+            CanSchedule = true, CanSection = c.ParentId == null, CanLocation = true, CanUrgent = true, CanTags = true,
+            CanUrl = true, Flagged = false, Urgent = false
+        };
+        if (c.ParentId != null && reminders[c.ParentId].Version != c.ParentVersion) throw new ReminderException("conflict");
+        if (c.Action == "delete") reminders.Remove(id);
+        else
+        {
+            foreach (var (key, obj) in patch)
+            {
+                row = key switch
+                {
+                    "title" => row with { Title = (string)obj! },
+                    "notes" => row with { Notes = (string)obj! },
+                    "url" => row with { Url = (string)obj! },
+                    "completed" => row with { Completed = (bool)obj! },
+                    "flagged" => row with { Flagged = (bool)obj! },
+                    "urgent" => row with { Urgent = (bool)obj! },
+                    "priority" => row with { Priority = (int)obj! },
+                    "tags" => row with { Tags = (string[])obj! },
+                    "location" => row with { Location = (ReminderLocation?)obj },
+                    "image" when obj is ReminderImage { Width: > 0, Height: > 0 } => row with { ImageCount = row.ImageCount + 1 },
+                    "repeat" => row with { Recurring = obj != null, Repeat = (string?)obj },
+                    "dueDate" => row with { DueDate = obj is string day ? DateOnly.Parse(day) : null },
+                    "time" => row with { Time = obj is string time ? new DateTimeOffset(DateTime.Parse($"{patch["dueDate"]} {time}")) : null },
+                    "section" => row with { SectionId = Section(obj) },
+                    "destination" => row with { SourceId = (string)obj!, SectionId = null },
+                    _ => throw new ReminderException("input")
+                };
+            }
+            reminders[id] = row with { Version = Key() };
+        }
+        if (row.ParentId is { } parent)
+            reminders[parent] = reminders[parent] with { HasChildren = reminders.Values.Any(r => r.ParentId == parent), Version = Key() };
+        return id;
+
+        string? Section(object? input)
+        {
+            if (input == null) return null;
+            var value = JsonSerializer.SerializeToElement(input);
+            if (value.TryGetProperty("id", out var key))
+                return list.Sections.Single(s => s.Id == key.GetString() &&
+                    s.Version == value.GetProperty("version").GetString()).Id;
+            var section = new ReminderSection(Key(), value.GetProperty("name").GetString()!, Key());
+            lists[index] = lists[index] with { Sections = [.. list.Sections, section] };
+            return section.Id;
+        }
     }
 
     public Task<CloudNotesResult> RunNotesAsync(string region, string owner, string session, NotesQuery query,

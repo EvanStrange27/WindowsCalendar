@@ -23,6 +23,8 @@ internal sealed class ReminderDelivery(ReminderManager manager, SavedConnections
     internal string? Pending => running.Keys.FirstOrDefault();
     internal IEnumerable<PendingReminder> Reviews => queues.Values.SelectMany(q => q).Where(q => q.Problem != null);
 
+    internal bool HasUnsent(string owner) => Read(owner).Length > 0 || badStorage.Contains(owner);
+
     private PendingReminder[] Read(string owner)
     {
         if (queues.TryGetValue(owner, out var cached)) return cached;

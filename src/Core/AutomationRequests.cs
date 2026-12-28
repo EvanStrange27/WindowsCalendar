@@ -13,7 +13,7 @@ public sealed class AutomationRequests
 {
     private sealed record Receipt(Guid RequestId, string PreviewId, string SourceId, string State,
         DateTimeOffset? RequestedAt = null, string? Action = null, SourceKind? Provider = null,
-        string? Target = null, string? Version = null);
+        string? Target = null, string? Version = null, string? CatalogAccount = null);
     private readonly DemoWorkspace? demo;
     private readonly AccountScope? scope;
     private readonly Func<AccessSource, ItemChange, Action, DateTimeOffset, Task>? deliver;
@@ -391,7 +391,7 @@ public sealed class AutomationRequests
             !scope.CanWrite(source.Id) || mutation.Change.Delete && !scope.CanDelete(source.Id) ||
             source.Kind != (name.StartsWith("note_", StringComparison.Ordinal) ? SourceKind.Notes : SourceKind.Reminders) ||
             mutation.Change.Delete != name.EndsWith("_delete", StringComparison.Ordinal) ||
-            (mutation.Version == null) != name.EndsWith("_create", StringComparison.Ordinal))
+            (mutation.Version == null) != (name.EndsWith("_create", StringComparison.Ordinal) && name != "reminder_section_create"))
             throw new ChangeRejected("FORBIDDEN");
         return Preview(name, mutation.TargetLabel ?? source.DisplayName, mutation.Change, mutation.Fields, mutation);
     }
@@ -451,7 +451,9 @@ public sealed class AutomationRequests
         {
             "note_create" or "event_create" or "task_create" => "新增", "task_complete" => "完成", "task_reopen" => "恢复",
             "note_delete" => "移入最近删除", "note_move" => "移动", "note_restore" => "恢复",
-            "note_folder_create" => "新建文件夹",
+            "note_folder_create" => "新建文件夹", "task_section" => "更改分区", "task_move" => "移动",
+            "reminder_list_create" => "新建清单", "reminder_list_update" => "重命名清单",
+            "reminder_list_delete" => "删除清单", "reminder_section_create" => "新建分区",
             "task_delete" or "event_delete" => "删除", _ => "更新"
         };
         string schedule = change.Data.When is { } span
@@ -473,7 +475,7 @@ public sealed class AutomationRequests
     {
         if (receipts.TryGetValue(requestId, out var known))
         {
-            if (scope != null && !scope.CanWrite(known.Value.SourceId)) throw new ChangeRejected("NOT_FOUND");
+            if (!CanReadReceipt(known.Value)) throw new ChangeRejected("NOT_FOUND");
             return known.Value.PreviewId == previewId ? Status(requestId) :
                 throw new ChangeRejected("IDEMPOTENCY_MISMATCH");
         }
@@ -483,7 +485,8 @@ public sealed class AutomationRequests
         if (waiting.Count >= 12) throw new ChangeRejected("BUSY");
         var provider = CheckApproval(preview);
         var receipt = new Receipt(requestId, previewId, preview.Change.Data.SourceId, "awaitingApproval",
-            clock(), preview.Action, provider);
+            clock(), preview.Action, provider, CatalogAccount: preview.Action == "reminder_list_delete"
+                ? scope!.Granted.Single(s => s.Id == preview.Change.Data.SourceId).AccountId : null);
         var key = Guid.NewGuid();
         Queue.Store.Commit(new StoreEdit(Section.Request, key, 0, receipt));
         receipts.Add(requestId, new(key, 1, receipt));
@@ -514,10 +517,16 @@ public sealed class AutomationRequests
         return approval.Preauthorized ? "checking" : "awaitingApproval";
     }
 
+    // After a confirmed list deletion the old list no longer exists. Keep its receipt
+    // queryable only while the same account still grants deletion on a remaining list.
+    private bool CanReadReceipt(Receipt receipt) => scope == null || scope.CanWrite(receipt.SourceId) ||
+        receipt is { Action: "reminder_list_delete", CatalogAccount: { } account, State: "icloudDeleted" } &&
+        scope.Granted.Any(s => s.Kind == SourceKind.Reminders && s.AccountId == account && scope.CanDelete(s.Id));
+
     private object Status(Guid requestId)
     {
         if (!receipts.TryGetValue(requestId, out var receipt)) throw new ChangeRejected("NOT_FOUND");
-        if (scope != null && !scope.CanWrite(receipt.Value.SourceId)) throw new ChangeRejected("NOT_FOUND");
+        if (!CanReadReceipt(receipt.Value)) throw new ChangeRejected("NOT_FOUND");
         var operation = Queue.Find(requestId);
         var result = State(receipt.Value, operation);
         if (receipt.Value is { Target: { } id, Provider: SourceKind.Notes or SourceKind.Reminders } saved)

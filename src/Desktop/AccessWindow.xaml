@@ -93,6 +93,7 @@
             <TextBlock Margin="0,5,0,10" Text="默认提供标题、时间、完成状态和所选来源名称。" Foreground="#626268" FontSize="13"/>
             <StackPanel x:Name="FieldChoices">
               <CheckBox x:Name="Attachments" Content="允许读取附件原件，并在已获写权限的来源修改附件" Margin="0,0,0,10"/>
+              <CheckBox x:Name="ReminderDetails" Content="允许读取提醒事项的标签、网址和位置，并在可写清单中修改" Margin="0,0,0,10"/>
               <CheckBox x:Name="Location" Content="返回日程地点"/>
               <CheckBox x:Name="Notes" Content="允许读取日程与待办的备注，允许修改受支持的备注" Margin="0,10,0,0"/>
             </StackPanel>

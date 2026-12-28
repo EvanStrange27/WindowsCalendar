@@ -28,7 +28,7 @@ internal sealed record SavedGrant(string Id, SourceKind Kind, string Name, bool 
     bool WholeAccount = false);
 internal sealed record SavedCalendarDisplay(string[] Hidden, bool CompletedReminders, bool MondayFirst = false);
 internal sealed record SavedAccess(SavedGrant[] Sources, bool Notes, bool Locations,
-    bool AutoApprove = false, bool AutoApproveDeletes = false, bool Attachments = false);
+    bool AutoApprove = false, bool AutoApproveDeletes = false, bool Attachments = false, bool ReminderDetails = false);
 internal sealed record SavedSubscription(string Name, string Url, bool Enabled, string? Color = null,
     bool HideSolarTerms = false, string? DayOffColor = null, string? WorkdayColor = null,
     bool UseSystemProxy = false, bool ResolveAtProxy = false, int RefreshHours = 24)

@@ -78,7 +78,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 return Invalid();
 
             bool Allowed(string? toolName) => toolName == "system_status" ||
-                enabled && toolName != null && (!toolName.StartsWith("note_", StringComparison.Ordinal) ||
+                enabled && toolName != null && (!(toolName.StartsWith("note_", StringComparison.Ordinal) ||
+                    toolName.StartsWith("reminder_", StringComparison.Ordinal) || toolName is "task_section" or "task_move") ||
                     !book.Demo && Cloud != null) &&
                 (book.Demo ? Writable || toolName is not ("file_upload" or "file_download") : scope!.Supports(toolName));
             if (!Allowed(name) || !book.Demo && NotesRequested(args) && scope?.Notes != true)
@@ -151,7 +152,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     Success(EventData(item, NotesRequested(args), attachments)) : Missing();
             if (name == "task_get")
                 return Todos.FirstOrDefault(t => t.Id == Text(args, "id")) is { } task ?
-                    Success(TaskData(task, NotesRequested(args))) : Missing();
+                    Success(TaskData(task, NotesRequested(args), attachments)) : Missing();
 
             var source = Text(args, "sourceId");
             var query = Text(args, "query") ?? "";
@@ -162,7 +163,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     if (paused) throw new ChangeRejected("BUSY");
                     var binding = grants.SingleOrDefault(row => row.Id == source);
                     if (book.Demo ? source is not (DemoWorkspace.Work or DemoWorkspace.Life) :
-                        scope?.Attachments != true || binding?.Kind is not (SourceKind.ICloud or SourceKind.Notes))
+                        scope?.Attachments != true || binding?.Kind is not (SourceKind.ICloud or SourceKind.Notes or SourceKind.Reminders))
                         throw new ChangeRejected("FORBIDDEN");
                     if (name == "file_upload")
                     {
@@ -228,6 +229,15 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     break;
                 case "sync_refresh" when !book.Demo:
                     return Success(new { kind = "refresh", state = scope!.RequestRefresh(source, paused) });
+                case "reminder_list_get" or "reminder_list_create" or "reminder_list_update" or
+                    "reminder_list_delete" or "reminder_section_create":
+                    var catalog = grants.SingleOrDefault(g => g.Id == source && g.Kind == SourceKind.Reminders);
+                    if (Cloud == null || catalog == null) throw new ChangeRejected("FORBIDDEN");
+                    if (name == "reminder_list_get") return Success(Cloud.ReminderListInfo(catalog, args));
+                    if (paused) throw new ChangeRejected("BUSY");
+                    if (!Writable || !scope!.CanWrite(catalog.Id) ||
+                        name == "reminder_list_delete" && !scope.CanDelete(catalog.Id)) throw new ChangeRejected("FORBIDDEN");
+                    return Success(Actions!.PreviewCloud(name, catalog, Cloud.PrepareReminder(catalog, name, args)));
                 case "source_list":
                     rows = Sources(Text(args, "kind"));
                     break;
@@ -276,7 +286,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                         {
                             if (Cloud == null || !scope!.CanWrite(list.Id) || name == "task_delete" && !scope.CanDelete(list.Id))
                                 throw new ChangeRejected("FORBIDDEN");
-                            return Success(Actions!.PreviewCloud(name, list, Cloud.PrepareReminder(list, name, args)));
+                            return Success(Actions!.PreviewCloud(name, list, Cloud.PrepareReminder(list, name, args, scope.Attachments ? files : null)));
                         }
                     }
                     return Success(Actions!.Call(name, args, paused, files));
@@ -335,12 +345,13 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                 var type = grant.Kind switch { SourceKind.ICloud => "calendar", SourceKind.Notes => "noteAccount", _ => "taskList" };
                 if (kind == null || kind == type)
                     yield return new { id = grant.Id, name = grant.DisplayName, sourceType = type, isDefault = grant.IsDefault,
+                        provider = grant.Kind.ToString().ToLowerInvariant(),
                         capabilities = scope.Capabilities(grant) };
             }
             yield break;
         }
         object Source(string id, string name, string sourceType) =>
-            new { id, name, sourceType, isDefault = Writable && id != DemoWorkspace.Life,
+            new { id, name, sourceType, provider = "demo", isDefault = Writable && id != DemoWorkspace.Life,
                 capabilities = Writable ? new[] { "read", "create", "update", "delete" } : ["read"] };
         if (kind is null or "calendar")
             foreach (var id in new[] { DemoWorkspace.Work, DemoWorkspace.Life })
@@ -363,7 +374,11 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             "flagged" => TaskFilter.Flagged, "urgent" => TaskFilter.Urgent, _ => TaskFilter.All
         };
         var today = DateOnly.FromDateTime(DateTime.Today);
-        return Todos.Where(t => t.Matches(filter, today)).Where(t => !args.TryGetProperty("sourceId", out var source) || source.ValueEquals(t.SourceId ?? TaskSource))
+        bool tag = args.TryGetProperty("tag", out _);
+        bool filterReminder = tag || args.TryGetProperty("sectionId", out _) || args.TryGetProperty("parentId", out _);
+        if (tag && scope?.ReminderDetails != true) throw new ChangeRejected("FORBIDDEN");
+        return Todos.Where(t => !filterReminder || t.IsReminder && Cloud?.MatchesReminder(t, args) == true)
+            .Where(t => t.Matches(filter, today)).Where(t => !args.TryGetProperty("sourceId", out var source) || source.ValueEquals(t.SourceId ?? TaskSource))
             .Where(t => state == "all" || t.Completed == (state == "completed"))
             .Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
             .Where(t => t.DueDate is { } d ? (first == null || d >= first) && (after == null || d < after) : undated)
@@ -384,8 +399,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
 
     private static string? Detail(string? value, int limit) => value is { Length: > 0 } && value.Length <= limit ? value : null;
 
-    private object TaskData(Todo task) => TaskData(task, false);
-    private object TaskData(Todo task, bool includeNotes)
+    private object TaskData(Todo task) => TaskData(task, false, null);
+    private object TaskData(Todo task, bool includeNotes, bool? attachments)
     {
         var data = new Dictionary<string, object?>
         {
@@ -400,6 +415,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         if (task.Priority is { } priority) data["priority"] = priority.ToString().ToLowerInvariant();
         if (!task.UnresolvedReminder) data["remindAt"] = task.RemindAt;
         if (includeNotes) data["notes"] = Detail(task.Notes, 4096);
+        if (task.IsReminder && attachments is { } readFiles) Cloud?.AddReminderDetails(task, data, readFiles);
         return data;
     }
 

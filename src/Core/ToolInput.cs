@@ -35,6 +35,10 @@ internal static class ToolInput
                     value.EnumerateArray().All(v => Valid(v, rule.GetProperty("items")));
             case "null": return value.ValueKind == JsonValueKind.Null;
             case "boolean": return value.ValueKind is JsonValueKind.True or JsonValueKind.False;
+            case "number":
+                return value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number) &&
+                    double.IsFinite(number) && number >= rule.GetProperty("minimum").GetDouble() &&
+                    number <= rule.GetProperty("maximum").GetDouble();
             case "integer":
                 return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var n) &&
                     n >= rule.GetProperty("minimum").GetInt32() && n <= rule.GetProperty("maximum").GetInt32();
@@ -70,7 +74,7 @@ internal static class ToolInput
                 "attachments" when files != null => files.Patch(data, value),
                 "title" => data with { Title = value.GetString()! },
                 "notes" => data with { Notes = value.GetString() },
-                "location" => data with { Location = value.GetString() },
+                "location" when value.ValueKind is JsonValueKind.String or JsonValueKind.Null => data with { Location = value.GetString() },
                 "dueDate" => data with { DueDate = value.Deserialize<DateOnly?>() },
                 "remindAt" => data with { RemindAt = value.Deserialize<DateTimeOffset?>() },
                 "reminderMinutes" => data with { ReminderMinutes = value.Deserialize<int?>() },

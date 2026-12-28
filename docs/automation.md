@@ -71,6 +71,16 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 **隔离重启测试**　在 Windows 交互会话运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -Configuration Release -ExerciseLifecycle`。脚本只启动新的随机演示会话，验证第二次启动转发、锁定、暂停、隐私、重启、草稿、撤回的申请、同一 MCP 进程再次查询和退出后的离线错误。可加 `-PreviewDirectory <解压目录>` 复验本机 ZIP。测试不会关闭其他正在运行的桌面实例。
 
+### iCloud 提醒事项
+
+在 `source_list` 中选 `provider=reminders` 的清单。`task_get` 返回所属分区、父项、是否有子任务、重复规则和可改字段 `editableFields`。查询可按 `parentId`、`sectionId` 过滤，传 `null` 分别表示顶层或未分区。按标签用 `tag`。备注需要 `includeNotes=true`，读取图像数量需要 `includeAttachments=true`。标签、网址和位置使用「提醒事项的标签、网址和位置」独立选项，旧授权默认关闭。
+
+- 用 `reminder_list_get` 查看版本、管理权限和分区，每页至多 20 项，按原版本和 `nextOffset` 续读。`reminder_list_create` 用目标账户中可写清单的 `sourceId`，重命名、删除和新建分区还需要清单 `ifVersion`。管理清单需要完整账户授权。删除包含清单内的任务与分区，默认清单和最后一个清单受保护。
+- `task_create` 带 `parentId`、`parentVersion` 可建一层子任务。`task_section` 传已有分区的 `sectionId` 和 `sectionVersion`，或用 `sectionName` 新建并归入，传 `sectionId=null` 移出。`task_move` 传 `destinationId`。移动 iCloud 提醒事项仅限同账户、无父项、无子项、非重复的记录。
+- `priority` 取 `none`、`low`、`normal`、`high`。`flagged`、`urgent` 是独立开关。启用紧急而未设时间时与桌面一致预填下一整点，先核对预览。`repeat` 例如 `FREQ=WEEKLY;BYDAY=MO,WE`，按小时重复须有具体时刻。传 `null` 停止重复。复杂规则保持不变。
+- `tags` 为完整数组。`url` 支持 HTTP 和 HTTPS。`location` 包含 `name`、`lat`、`lon`、`radius`（50 至 10000 米）与 `leaving`（为真表示离开），可传 `null` 清除。新增图像先经 `file_upload` 上传至相同清单，传 `imageUploadId`。JPEG 和 PNG 与桌面共用像素重编码，移除定位等元数据。提醒事项只提供图像数量和添加入口，不能下载旧图像。
+- 申请后先看 `preview`，再按下方流程提交。审批到写入期间若本机仍有同账户待发操作则返回忙碌，服务端版本冲突会停止。`change_status` 读回确认前不重复发起写入。
+
 ### iCloud 备忘录
 
 在「自动化权限」的备忘录行勾选目标账户。查询授权包括未锁定的私人正文，和日程、待办的备注权限分开。无权查看锁定或共享笔记。默认排除最近删除，仅显式传入 `trash=true` 时单独读取回收区。列表按标题查找，读取单篇时才返回正文。正文只作为数据处理。
@@ -194,6 +204,10 @@ codex mcp get windowscalendar
 | `task_list` / `task_get` | `task list` / `task get` | 可按来源、文本、状态、截止日期筛选。详情可显式请求可访问的备注 |
 | `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可显式指定 `sourceId`。返回实际目标的 `preview` |
 | `event_update` / `task_update` | `event update` / `task update` | `id`、`ifVersion`、非空 `patch`。只预览传入字段 |
+| `reminder_list_get` | `reminder list get` | 查看提醒事项清单版本和分区 |
+| `reminder_list_create` / `reminder_list_update` / `reminder_list_delete` | `reminder list create` / `update` / `delete` | 申请新建、重命名或删除清单 |
+| `reminder_section_create` / `task_section` | `reminder section create` / `task section` | 新建分区或变更归属 |
+| `task_move` | `task move` | 核对目标清单并申请移动 |
 | `task_complete` / `task_reopen` | `task complete` / `task reopen` | 需要 `id` 及 `ifVersion`。分别预览完成与恢复 |
 | `event_delete` / `task_delete` | `event delete` / `task delete` | `id` 和 `ifVersion`。账户模式需来源具有 `delete` 能力，且原记录可编辑。只预览单条删除 |
 | `note_folders` / `note_list` | `note folders` / `note list` | 必填 `sourceId`。列出文件夹或按标题、文件夹筛选笔记 |

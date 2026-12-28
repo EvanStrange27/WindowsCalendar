@@ -23,6 +23,7 @@
         {"$ref":"#/$defs/upload"},
         {"$ref":"#/$defs/download"},
         {"$ref":"#/$defs/noteDocument"},
+        {"$ref":"#/$defs/reminderList"},
         {"$ref":"#/$defs/page"},
         {"$ref":"#/$defs/event"},
         {"$ref":"#/$defs/task"},
@@ -46,12 +47,14 @@
     "download": {"type":"object","properties":{"kind":{"const":"download"},"name":{"type":"string","minLength":1,"maxLength":255},"mediaType":{"type":"string","minLength":1,"maxLength":127,"pattern":"^[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$"},"size":{"type":"integer","minimum":0,"maximum":20971520},"offset":{"type":"integer","minimum":0,"maximum":20971520},"base64":{"type":"string","minLength":0,"maxLength":32768},"nextOffset":{"anyOf":[{"type":"integer","minimum":0,"maximum":20971520},{"type":"null"}]}},"additionalProperties":false,"required":["kind","name","mediaType","size","offset","base64","nextOffset"]},
     "file": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":"string","minLength":1,"maxLength":255},"mediaType":{"type":"string","minLength":1,"maxLength":127,"pattern":"^[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$"},"size":{"anyOf":[{"type":"integer","minimum":0,"maximum":2147483647},{"type":"null"}]},"downloadable":{"type":"boolean"}},"additionalProperties":false,"required":["id","name","mediaType","size","downloadable"]},
     "noteDocument": {"type":"object","properties":{"kind":{"const":"noteDocument"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"version":{"type":"string","minLength":1,"maxLength":180},"nextOffset":{"anyOf":[{"type":"integer","minimum":1,"maximum":33554432},{"type":"null"}]},"paper":{"type":"object","properties":{"lines":{"type":"array","items":{"type":"object","properties":{"runs":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string","minLength":0,"maxLength":2000000},"marks":{"type":"integer","minimum":0,"maximum":15},"piece":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"link":{"type":"string","minLength":0,"maxLength":8192},"font":{"type":"string","minLength":0,"maxLength":8192},"color":{"type":"string","minLength":0,"maxLength":16},"points":{"type":"number"},"shift":{"type":"integer"},"highlight":{"type":"integer"}},"additionalProperties":false,"required":["text","marks"]},"minItems":0,"maxItems":65536},"kind":{"type":"integer","minimum":0,"maximum":103},"done":{"type":"boolean"},"indent":{"type":"integer","minimum":0,"maximum":1000000},"align":{"type":"integer","minimum":0,"maximum":4},"quote":{"type":"boolean"},"start":{"type":"integer","minimum":0,"maximum":1000000}},"additionalProperties":false,"required":["runs","kind","done","indent","align","quote","start"]},"minItems":1,"maxItems":65536},"objects":{"type":"array","items":{"type":"object","properties":{"key":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"kind":{"enum":["table","file","image","preview"]},"name":{"type":"string","minLength":0,"maxLength":256},"width":{"type":"integer"},"height":{"type":"integer"},"size":{"type":"integer"},"cells":{"type":"array","items":{"type":"array","items":{"type":"string","minLength":0,"maxLength":65536},"minItems":0,"maxItems":32},"minItems":0,"maxItems":32},"cellStyles":{"type":"array","items":{"type":"array","items":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string","minLength":0,"maxLength":2000000},"marks":{"type":"integer","minimum":0,"maximum":15},"piece":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"link":{"type":"string","minLength":0,"maxLength":8192},"font":{"type":"string","minLength":0,"maxLength":8192},"color":{"type":"string","minLength":0,"maxLength":16},"points":{"type":"number"},"shift":{"type":"integer"},"highlight":{"type":"integer"}},"additionalProperties":false,"required":["text","marks"]},"minItems":0,"maxItems":65536},"minItems":0,"maxItems":32},"minItems":0,"maxItems":32},"readOnly":{"type":"boolean"},"downloadable":{"type":"boolean"}},"additionalProperties":false,"required":["key","kind","readOnly"]},"minItems":0,"maxItems":128}},"additionalProperties":false,"required":["lines","objects"]},"json":{"type":"string","minLength":0,"maxLength":8192}},"additionalProperties":false,"required":["kind","id","sourceId","version","nextOffset"],"oneOf":[{"required":["paper"]},{"required":["json"]}]},
+    "reminderList": {"type":"object","properties":{"kind":{"enum":["reminderList"]},"name":{"type":"string","minLength":1,"maxLength":256},"version":{"anyOf":[{"type":"string","minLength":1,"maxLength":180},{"type":"null"}]},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"backend":{"enum":["cloudkit","caldav","legacy"]},"taskCount":{"type":"integer","minimum":0,"maximum":50000},"canManage":{"type":"boolean"},"canDelete":{"type":"boolean"},"canUrgent":{"type":"boolean"},"sectionsLoaded":{"type":"boolean"},"sections":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":"string","minLength":1,"maxLength":256},"version":{"type":"string","minLength":1,"maxLength":180}},"additionalProperties":false,"required":["id","name","version"]},"minItems":0,"maxItems":20},"nextOffset":{"anyOf":[{"type":"integer","minimum":0,"maximum":50000},{"type":"null"}]}},"additionalProperties":false,"required":["kind","sourceId","name","backend","taskCount","canManage","canDelete","canUrgent","sectionsLoaded","sections"]},
     "source": {
       "type": "object",
       "properties": {
         "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
         "name": {"type":"string","minLength":1,"maxLength":256,"description":"本机显示名，可含账户或同名日历编号。请使用 id 定位来源。"},
         "sourceType": {"enum":["calendar","taskList","noteAccount"]},
+        "provider": {"enum":["icloud","outlook","reminders","notes","demo","subscription"]},
         "isDefault": {"type":"boolean","description":"省略 sourceId 时的默认目标。新增权限由 capabilities 中的 create 表示。"},
         "capabilities": {"type":"array","items":{"type":"string","minLength":1,"maxLength":48},
           "description":"create 表示可指定此来源新增，无需设为默认。delete 表示该来源允许申请删除，仍须逐条核对可写性和版本。"}
@@ -152,6 +155,17 @@
             {"type":"null"}
           ]
         },
+        "url": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+        "location": {"anyOf":[{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":160},"lat":{"type":"number","minimum":-90,"maximum":90},"lon":{"type":"number","minimum":-180,"maximum":180},"radius":{"type":"number","minimum":50,"maximum":10000},"leaving":{"type":"boolean"}},"additionalProperties":false,"required":["name","lat","lon","radius","leaving"]},{"type":"null"}]},
+        "tags": {"type":"array","items":{"type":"string","minLength":1,"maxLength":64},"minItems":0,"maxItems":32},
+        "repeat": {"anyOf":[{"type":"string","minLength":1,"maxLength":2048},{"type":"null"}]},
+        "recurring": {"type":"boolean"},
+        "parentId": {"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},
+        "sectionId": {"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},
+        "hasChildren": {"type":"boolean"},
+        "messaging": {"type":"boolean"},
+        "imageCount": {"type":"integer","minimum":0,"maximum":50000},
+        "editableFields": {"type":"array","items":{"type":"string","minLength":1,"maxLength":64},"minItems":0,"maxItems":30},
         "remindAt": {
           "description":"独立于截止日的提醒时刻，包含时区偏移。null 表示提醒未启用，省略表示无法可靠读取。",
           "anyOf": [
@@ -197,9 +211,9 @@
         "mode": {"enum":["demo","account"]},
         "availableTools": {
           "type": "array",
-          "maxItems": 30,
+          "maxItems": 37,
           "uniqueItems": true,
-          "items": {"enum":["system_status","note_document","note_folder_create","note_restore","note_move","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
+          "items": {"enum":["system_status","reminder_list_get","reminder_list_delete","reminder_list_update","reminder_list_create","reminder_section_create","task_section","task_move","note_document","note_folder_create","note_restore","note_move","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
             "event_update","event_delete","task_list","task_get","task_create","task_update","task_complete",
             "task_reopen","task_delete","change_apply","change_status","sync_refresh",
             "note_folders","note_list","note_get","note_create","note_update","note_delete"]}
@@ -253,6 +267,12 @@
             "note_move",
             "note_restore",
             "note_folder_create",
+            "task_move",
+            "task_section",
+            "reminder_section_create",
+            "reminder_list_create",
+            "reminder_list_update",
+            "reminder_list_delete",
             "event_create",
             "event_update",
             "event_delete",

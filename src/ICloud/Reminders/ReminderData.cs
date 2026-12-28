@@ -9,6 +9,7 @@ public sealed record ReminderSection(string Id, string Name, string Version)
 
 public sealed record ReminderList(string Id, string Name, string? Color, bool Writable)
 {
+    public bool IsDefault { get; init; }
     public string? Version { get; init; }
     public ReminderSection[] Sections { get; init; } = [];
     public bool SectionsLoaded { get; init; }

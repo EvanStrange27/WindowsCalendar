@@ -12,7 +12,11 @@ public interface ICloudAutomation
 {
     IEnumerable<Todo> AutomationTasks();
     bool CanAutomate(Todo task);
-    CloudMutation PrepareReminder(AccessSource source, string name, System.Text.Json.JsonElement args);
+    void AddReminderDetails(Todo task, Dictionary<string, object?> data, bool attachments);
+    bool MatchesReminder(Todo task, System.Text.Json.JsonElement args);
+    object ReminderListInfo(AccessSource source, System.Text.Json.JsonElement args);
+    CloudMutation PrepareReminder(AccessSource source, string name, System.Text.Json.JsonElement args,
+        AutomationFiles? files = null);
     Task<object> NotesAsync(AccessSource source, string name, System.Text.Json.JsonElement args,
         bool canWrite, CancellationToken token, AutomationFiles? files = null);
 }

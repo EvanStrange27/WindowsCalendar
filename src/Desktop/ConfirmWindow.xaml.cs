@@ -50,6 +50,21 @@ internal partial class ConfirmWindow : Window
             if (data.DueDate is { } date) Schedule.Text += $"  ·  {date:yyyy/M/d} 截止";
             if (data.RemindAt is { } remind) Schedule.Text += $"\n{remind.LocalDateTime:yyyy/M/d HH:mm:ss} 提醒";
             Hint.Text = $"保存后会从 {provider} 读回这条待办。手机同步结果请在手机核对。";
+            if (!isNote && approval?.Cloud?.Details is { } details)
+            {
+                Heading.Text = approval.Action switch
+                {
+                    "reminder_list_create" => "新建提醒事项清单", "reminder_list_update" => "重命名提醒事项清单",
+                    "reminder_list_delete" => "删除整个提醒事项清单", "reminder_section_create" => "新建分区",
+                    "task_move" => "移动一条待办", "task_section" => "更改待办分区", _ => Heading.Text
+                };
+                if (approval.Action.StartsWith("reminder_", StringComparison.Ordinal))
+                {
+                    Schedule.Text = details;
+                    Hint.Text = "保存后会从 iCloud 读回核对清单。";
+                }
+                else Schedule.Text += "\n" + details;
+            }
             if (isNote)
             {
                 NotesLabel.Text = "正文";
@@ -86,6 +101,8 @@ internal partial class ConfirmWindow : Window
             if (before.Options?.TravelMinutes != data.Options?.TravelMinutes) fields.Add("行程时间");
             if (isNote && approval?.Cloud?.Details != null)
                 fields.Add(approval.Action is "note_move" or "note_restore" ? "文件夹" : "格式或对象");
+            if (fields.Count == 0 || approval?.Action.StartsWith("reminder_", StringComparison.Ordinal) == true)
+                Changes.Visibility = Visibility.Collapsed;
             Changes.Text = "本次修改" + string.Join("、", fields);
             if (before.Title != data.Title) Changes.Text += $"\n原标题「{before.Title}」";
         }

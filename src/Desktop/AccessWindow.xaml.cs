@@ -134,6 +134,7 @@ internal partial class AccessWindow : Window
         AutoApproveDeletes.IsChecked = scope.AutoApproveDeletes;
         Notes.IsChecked = scope.Notes;
         Location.IsChecked = scope.Locations;
+        ReminderDetails.IsChecked = scope.ReminderDetails;
         Attachments.IsChecked = scope.Attachments;
         Apply.IsEnabled = grantable.Count > 0;
         Revoke.IsEnabled = permissions.CanRevoke;
@@ -196,7 +197,8 @@ internal partial class AccessWindow : Window
         try
         {
             permissions.ApplyGroups(chosen, Notes.IsChecked == true, Location.IsChecked == true,
-                Selected(WriteChoices), AutoApprove.IsChecked == true, Selected(DeleteChoices), AutoApproveDeletes.IsChecked == true, preserve, Attachments.IsChecked == true);
+                Selected(WriteChoices), AutoApprove.IsChecked == true, Selected(DeleteChoices), AutoApproveDeletes.IsChecked == true, preserve,
+                Attachments.IsChecked == true, ReminderDetails.IsChecked == true);
             Reload();
             Changed?.Invoke();
         }

@@ -21,13 +21,14 @@ function Set-FixtureScope([string]$Value, [int]$Count) {
 }
 
 function Test-CloudScope {
-    Set-FixtureScope cloud 20
+    Set-FixtureScope cloud 26
     $catalog = (Test-ReadCall 'source_list' @{}).items
     $books = (Test-ReadCall 'source_list' @{kind='noteAccount'}).items
     $tasks = @($catalog | Where-Object sourceType -eq 'taskList')
     if ($books.Count -ne 1 -or $tasks.Count -ne 2 -or $catalog.Count -ne 3) { throw 'Incorrect account projection' }
     $source = $books[0].id
     $list = ($tasks | Where-Object name -like 'Projects*').id
+    if ($tasks[0].provider -ne 'reminders' -or $books[0].provider -ne 'notes') { throw 'Provider identification' }
     $folder = (Test-ReadCall 'note_folders' @{sourceId=$source}).items[0]
     if (!$folder.isDefault) { throw 'Missing personal folder' }
     $null = Test-ReadCall 'note_list' @{sourceId=$list} 3 FORBIDDEN
@@ -37,15 +38,18 @@ function Test-CloudScope {
     $null = Test-ReadCall 'task_delete' @{id='missing';ifVersion='old'} 3 FORBIDDEN
     $data = @{sourceId=$source; folderId=$folder.id; title='Test note'; body='First'}
     $null = Test-ReadCall 'file_upload' @{sourceId=$source;name='sample.txt';offset=0;base64='SGk=';final=$true} 3 FORBIDDEN
+    $null = Test-ReadCall 'task_create' @{sourceId=$list;title='No tag';tags=@('private')} 3 FORBIDDEN
+    $null = Test-ReadCall 'task_list' @{tag='private'} 3 FORBIDDEN
+    $null = Test-ReadCall 'reminder_list_get' @{sourceId=$source} 3 FORBIDDEN
     $revoked = Test-ReadCall 'note_create' $data
-    Set-FixtureScope cloud-delete 24
+    Set-FixtureScope cloud-delete 31
     $null = Test-ReadCall 'change_apply' @{previewId=$revoked.previewId;requestId=[guid]::NewGuid().ToString()} 5 PREVIEW_EXPIRED
     function Test-CloudApproval([string]$Name, $Arguments) {
         $preview = Test-ReadCall $Name $Arguments
         $key = [guid]::NewGuid().ToString()
         $apply = @{requestId=$key;previewId=$preview.previewId}
         if ((Test-ReadCall 'change_apply' $apply).state -ne 'awaitingApproval') { throw 'Local approval was skipped' }
-        Set-FixtureScope cloud-confirm 24
+        Set-FixtureScope cloud-confirm 31
         $result = Test-ReadCall 'change_status' @{requestId=$key}
         $expected = if ($Name.EndsWith('_delete')) { 'icloudDeleted' } else { 'icloudConfirmed' }
         if ($result.state -ne $expected -or !$result.id -or (Test-ReadCall 'change_apply' $apply).state -ne $expected) {
@@ -53,6 +57,53 @@ function Test-CloudScope {
         }
         return $result
     }
+    $initial = Test-ReadCall reminder_list_get @{sourceId=$list}
+    if (!$initial.canManage -or $initial.canDelete -or !$initial.canUrgent) { throw 'Default list permissions' }
+    $null = Test-ReadCall reminder_list_delete @{sourceId=$list;ifVersion=$initial.version} 3 READ_ONLY
+    $newList = Test-CloudApproval reminder_list_create @{sourceId=$list;name='Personal'}
+    $rename = Test-CloudApproval reminder_list_update @{sourceId=$newList.id;ifVersion=$newList.version;name='Favorite'}
+    $null = Test-ReadCall reminder_list_delete @{sourceId=$newList.id;ifVersion=$newList.version} 5 CONFLICT
+    $division = Test-CloudApproval reminder_section_create @{sourceId=$newList.id;ifVersion=$rename.version;name='New section'}
+    $fresh = Test-ReadCall reminder_list_get @{sourceId=$newList.id}
+    if ($fresh.name -ne 'Favorite' -or $fresh.sections[0].id -ne $division.id -or
+        $fresh.sections[0].version -ne $division.version) { throw 'Stale catalog after section creation' }
+    $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwC' + 'AAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+    $image = Test-ReadCall file_upload @{sourceId=$list;name='test.png';base64=$png;offset=0;final=$true}
+    $null = Test-ReadCall task_create @{sourceId=$newList.id;title='Blocked';imageUploadId=$image.uploadId} 4 NOT_FOUND
+    $entry = @{sourceId=$list;title='Parent';notes='Test';url='https://example.org';priority='high';flagged=$true;
+        remindAt='2031-03-01T09:00:00+08:00';urgent=$true;tags=@('Gift','清单');imageUploadId=$image.uploadId;
+        location=@{name='Place';lat=0.125;lon=-0.5;radius=100;leaving=$true};repeat='FREQ=WEEKLY;BYDAY=SA'}
+    $parent = Test-CloudApproval task_create $entry
+    $verify = Test-ReadCall task_get @{id=$parent.id;includeNotes=$true;includeAttachments=$true}
+    if (!$verify.urgent -or !$verify.flagged -or !$verify.recurring -or $verify.tags.Count -ne 2 -or
+        $verify.imageCount -ne 1 -or $verify.url -ne $entry.url -or $verify.notes -ne 'Test' -or
+        $verify.location.lat -ne 0.125 -or !$verify.location.leaving -or $verify.priority -ne 'high' -or
+        $verify.editableFields -notcontains 'tags' -or $verify.repeat -ne $entry.repeat) { throw 'Rich reminder readback' }
+    $null = Test-ReadCall task_delete @{id=$parent.id;ifVersion=$parent.version} 3 READ_ONLY
+    $selection = Test-ReadCall task_list @{tag='gift';parentId=$null}
+    if ($selection.items.Count -ne 1 -or $selection.items[0].id -ne $parent.id) { throw 'Tag projection' }
+    $plain = Test-CloudApproval task_update @{id=$parent.id;ifVersion=$parent.version;patch=@{
+        flagged=$false;urgent=$false;tags=@();priority='none';location=$null;url=$null;repeat=$null;dueDate=$null}}
+    $child = Test-CloudApproval task_create @{sourceId=$list;title='Child';parentId=$parent.id;parentVersion=$plain.version}
+    $latest = Test-ReadCall task_get @{id=$parent.id}
+    if (!$latest.hasChildren -or $latest.recurring -or $latest.flagged -or $latest.urgent -or $latest.dueDate -or
+        (Test-ReadCall task_list @{parentId=$parent.id}).items[0].id -ne $child.id) { throw 'Parent / child query' }
+    $null = Test-ReadCall task_delete @{id=$parent.id;ifVersion=$latest.version} 3 READ_ONLY
+    $null = Test-CloudApproval task_delete @{id=$child.id;ifVersion=$child.version}
+    $latest = Test-ReadCall task_get @{id=$parent.id}
+    $moved = Test-CloudApproval task_move @{id=$latest.id;ifVersion=$latest.version;destinationId=$newList.id}
+    $classified = Test-CloudApproval task_section @{id=$moved.id;ifVersion=$moved.version;
+        sectionId=$division.id;sectionVersion=$division.version}
+    $filtered = Test-ReadCall task_list @{sourceId=$newList.id;sectionId=$division.id}
+    if ($filtered.items.Count -ne 1 -or $filtered.items[0].id -ne $moved.id) { throw 'Section filter' }
+    $removed = Test-CloudApproval task_section @{id=$moved.id;ifVersion=$classified.version;sectionId=$null}
+    $null = Test-CloudApproval task_section @{id=$moved.id;ifVersion=$removed.version;sectionName='Another'}
+    $recent = Test-ReadCall reminder_list_get @{sourceId=$newList.id}
+    if ($recent.taskCount -ne 1 -or $recent.sections.Count -ne 2 -or !$recent.canDelete) { throw 'List preview' }
+    $null = Test-CloudApproval reminder_list_delete @{sourceId=$newList.id;ifVersion=$recent.version}
+    $null = Test-ReadCall task_get @{id=$parent.id} 4 NOT_FOUND
+    $null = Test-ReadCall reminder_list_get @{sourceId=$newList.id} 3 FORBIDDEN
+    Write-Output 'Passed scoped reminder catalogs, tasks, subtasks, sections, recurrence, details and image upload'
     $note = Test-CloudApproval note_create $data
     $row = (Test-ReadCall 'note_list' @{sourceId=$source;folderId=$folder.id;query='Test'}).items[0]
     if ($row.id -ne $note.id -or $row.PSObject.Properties['body']) { throw 'Unexpected note projection' }

@@ -23,11 +23,11 @@ internal sealed class AccountPermissions
     }
 
     internal void Apply(AccessSource[] chosen, bool notes, bool locations, string[] writable, bool autoApprove = false,
-        string[]? deletable = null, bool autoApproveDeletes = false, SavedGrant[]? accountRules = null, bool attachments = false)
+        string[]? deletable = null, bool autoApproveDeletes = false, SavedGrant[]? accountRules = null, bool attachments = false, bool reminderDetails = false)
     {
         if (chosen.Length == 0) { Revoke(); return; }
         // Validate the dialog against current bindings on the desktop dispatcher.
-        Scope.Grant(chosen, notes, locations, writable, autoApprove, deletable, autoApproveDeletes, attachments);
+        Scope.Grant(chosen, notes, locations, writable, autoApprove, deletable, autoApproveDeletes, attachments, reminderDetails);
         if (store == null)
         {
             transientAccounts.Clear();
@@ -36,7 +36,7 @@ internal sealed class AccountPermissions
         }
         var selection = new SavedAccess(accountRules ?? Scope.Granted.Select(s =>
             new SavedGrant(s.Id, s.Kind, s.Name, s.IsDefault, Scope.CanWrite(s.Id), Scope.CanDelete(s.Id))).ToArray(),
-            notes, locations, Scope.AutoApprove, Scope.AutoApproveDeletes, attachments);
+            notes, locations, Scope.AutoApprove, Scope.AutoApproveDeletes, attachments, reminderDetails);
         try
         {
             store.SaveAccess(selection);
@@ -84,7 +84,7 @@ internal sealed class AccountPermissions
         saved?.Sources.Any(s => s.WholeAccount && s.Id == group.Id && s.Kind == group.Kind) != true;
 
     internal void ApplyGroups(AccessSource[] groups, bool notes, bool locations, string[] writes, bool automatic,
-        string[] deletes, bool automaticDeletes, string[] preserve, bool attachments = false)
+        string[] deletes, bool automaticDeletes, string[] preserve, bool attachments = false, bool reminderDetails = false)
     {
         var current = Groups();
         var chosen = new List<AccessSource>();
@@ -114,7 +114,7 @@ internal sealed class AccountPermissions
                 rules.Add(new(group.Id, group.Kind, group.Kind.ToString(), false, writes.Contains(group.Id),
                     deletes.Contains(group.Id), WholeAccount: true));
         }
-        Apply(chosen.ToArray(), notes, locations, write.ToArray(), automatic, delete.ToArray(), automaticDeletes, rules.ToArray(), attachments);
+        Apply(chosen.ToArray(), notes, locations, write.ToArray(), automatic, delete.ToArray(), automaticDeletes, rules.ToArray(), attachments, reminderDetails);
     }
 
     internal void Revoke()
@@ -170,10 +170,11 @@ internal sealed class AccountPermissions
         bool autoApproveDeletes = saved.AutoApproveDeletes && deletable.Count > 0;
         if (Scope.AutoApprove == autoApprove && Scope.AutoApproveDeletes == autoApproveDeletes &&
             Scope.Notes == saved.Notes && Scope.Locations == saved.Locations && Scope.Attachments == saved.Attachments &&
+            Scope.ReminderDetails == saved.ReminderDetails &&
             chosen.Count == current.Count && chosen.All(s => current.Contains(s.Id) &&
             Scope.CanWrite(s.Id) == writable.Contains(s.Id) && Scope.CanDelete(s.Id) == deletable.Contains(s.Id))) return;
         if (chosen.Count == 0) Scope.Revoke();
         else Scope.Grant(chosen, saved.Notes, saved.Locations, writable.ToArray(), autoApprove,
-            deletable.ToArray(), autoApproveDeletes, saved.Attachments);
+            deletable.ToArray(), autoApproveDeletes, saved.Attachments, saved.ReminderDetails);
     }
 }

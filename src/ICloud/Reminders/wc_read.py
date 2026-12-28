@@ -242,6 +242,7 @@ class CloudSnapshot:
     def data(self):
         lists = [dict(id=k, version=self.list_version(r), name=str(r.fields.get_value("Name") or "未命名"),
                       color=r.fields.get_value("Color"), writable=bool(r.recordChangeTag),
+                      isDefault=bool(r.fields.get_value("IsDefault")),
                       sections=[dict(id=s, name=v.fields.get_value("DisplayName") or "未命名分区",
                                      version=opaque(v.recordChangeTag))
                                 for s, v in self.sections[r.recordName].items()],

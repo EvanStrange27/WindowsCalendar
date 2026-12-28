@@ -79,6 +79,15 @@ internal static class ReminderAutomationChecks
                 try { run(); throw new InvalidOperationException("Missed guard " + code); }
                 catch (ChangeRejected e) { check(e.Code == code, "Reminder automation rejects " + code); }
             }
+            check(ReminderManager.ValidReminderRepeat("FREQ=WEEKLY;BYDAY=TU,SA;COUNT=8") &&
+                ReminderManager.ValidReminderRepeat("FREQ=MONTHLY;BYDAY=3FR;BYMONTHDAY=-1") &&
+                !ReminderManager.ValidReminderRepeat("FREQ=DAILY;BYDAY=3FR") &&
+                !ReminderManager.ValidReminderRepeat("FREQ=WEEKLY;BYMONTHDAY=1") &&
+                !ReminderManager.ValidReminderRepeat("FREQ=HOURLY;INTERVAL=0") &&
+                !ReminderManager.ValidReminderRepeat("FREQ=YEARLY;BYMONTH=14") &&
+                !ReminderManager.ValidReminderRepeat("FREQ=YEARLY;BYMONTH=5,5") &&
+                !ReminderManager.ValidReminderRepeat("FREQ=DAILY;COUNT=3;COUNT=2"),
+                "Reminder previews validate the same selectors and intervals as the provider");
             Wait(manager.SetActiveAsync(true));
             Wait(manager.ConnectAsync(new("import", "CN", Session: "fixture"), null, default));
             var account = manager.Account("CN");
@@ -98,6 +107,10 @@ internal static class ReminderAutomationChecks
             Grant(false, false);
             Reject("FORBIDDEN", () => Build("task_create", create));
             Grant();
+            Reject("FORBIDDEN", () => Build("reminder_list_create", new { sourceId = source.Id, name = "New" }));
+            Reject("FORBIDDEN", () => Build("task_create", new { sourceId = source.Id, title = "New", url = "https://example.org/" }));
+            Reject("FORBIDDEN", () => Build("task_create", new { sourceId = source.Id, title = "New", imageUploadId = "unknown" }));
+            Reject("INVALID_INPUT", () => Build("task_create", new { sourceId = source.Id, title = "New", parentId = "missing" }));
             manager.Select(account, [client.Main.Id], false);
             int reads = client.Reads;
             Wait(manager.RefreshSourceAsync(scope.Granted.Single(s => s.Id == source.Id), default));

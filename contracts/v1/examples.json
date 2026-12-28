@@ -1,5 +1,12 @@
 {
   "validInputs": {
+    "reminder_list_get": {"sourceId":"list_demo"},
+    "reminder_list_delete": {"sourceId":"list_demo","ifVersion":"rev_3"},
+    "reminder_list_update": {"sourceId":"list_demo","ifVersion":"rev_3","name":"新书"},
+    "reminder_list_create": {"sourceId":"list_demo","name":"阅读"},
+    "reminder_section_create": {"sourceId":"list_demo","ifVersion":"rev_3","name":"待阅读"},
+    "task_section": {"id":"task_demo","ifVersion":"rev_demo","sectionId":"books","sectionVersion":"rev_1"},
+    "task_move": {"id":"task_demo","ifVersion":"rev_demo","destinationId":"list_reading"},
     "note_document": {"sourceId":"sample","id":"note_a","ifVersion":"revision","includeAttachments":true},
     "note_folder_create": {"sourceId":"sample","name":"读书笔记"},
     "note_restore": {"sourceId":"sample","id":"note_a","ifVersion":"revision","folderId":"folder_b"},
@@ -37,7 +44,7 @@
       "dueDate": "2031-06-10",
       "remindAt": "2031-06-10T08:00:00+08:00"
     },
-    "task_update": {"id":"tsk_sample","ifVersion":"v1","patch":{"dueDate":null,"notes":"更改说明"}},
+    "task_update": {"id":"task_demo","ifVersion":"rev_demo","patch":{"flagged":true,"priority":"high","tags":["阅读"],"location":{"name":"示例位置","lat":0.125,"lon":0.75,"radius":150,"leaving":false}}},
     "task_complete": {"id":"tsk_sample","ifVersion":"v1"},
     "task_reopen": {"id":"tsk_sample","ifVersion":"v2"},
     "task_delete": {"id":"tsk_sample","ifVersion":"v1"},
@@ -46,6 +53,9 @@
     "sync_refresh": {}
   },
   "invalidInputs": [
+    ["reminder_list_delete",{"sourceId":"list_demo"}],
+    ["task_section",{"id":"task_demo","ifVersion":"rev_demo","sectionId":"books"}],
+    ["task_update",{"id":"task_demo","ifVersion":"rev_demo","patch":{"location":{"name":"示例位置","lat":91,"lon":0,"radius":150,"leaving":false}}}],
     ["note_restore",{"sourceId":"sample","id":"note_a","ifVersion":"revision"}],
     ["note_update",{"sourceId":"sample","id":"note_a","ifVersion":"revision","patch":{"edits":[{"op":"file","line":2,"path":"example.png"}]}}],
     ["note_update",{"sourceId":"sample","id":"note_a","ifVersion":"revision","patch":{"edits":[{"op":"check","line":-1,"done":true}]}}],
@@ -93,6 +103,9 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"page","items":[{"id":"list_demo","name":"演示","sourceType":"taskList","provider":"reminders","isDefault":false,"capabilities":["read","reminderDetails"]}],"nextCursor":null}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"task","sourceId":"list_demo","id":"task_demo","writable":true,"title":"示例待办","completed":false,"version":"rev_demo","parentId":null,"sectionId":"books","imageCount":1,"tags":["阅读"],"editableFields":["tags","priority","imageUploadId"]}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"reminderList","sourceId":"list_demo","name":"阅读","version":"rev_3","backend":"cloudkit","taskCount":1,"canManage":true,"canDelete":false,"canUrgent":true,"sectionsLoaded":true,"sections":[{"id":"books","name":"新书","version":"rev_1"}],"nextOffset":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"noteDocument","id":"note_a","sourceId":"sample","version":"rev","nextOffset":null,"paper":{"lines":[{"kind":103,"indent":0,"align":0,"quote":false,"start":0,"done":true,"runs":[{"text":"订票","marks":1}]}],"objects":[]}}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"download","name":"sample.txt","mediaType":"text/plain","size":2,"offset":0,"base64":"SGk=","nextOffset":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"upload","uploadId":"f1","size":2,"complete":true}},
