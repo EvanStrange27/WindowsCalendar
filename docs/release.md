@@ -8,7 +8,11 @@ _Windows x64 自包含 ZIP · [主方案](development-plan.md) · [更新故障�
 
 **从 P6.19 起，同一候选版本发布前最多验收一轮。** 正式包在下载草稿后统一验收。本机预览用一次打包命令完成验证。无需事先单独跑构建测试，也不在发布后重新下载和重复演练。应用内的手动检查更新和用户自行验签功能保持不变。
 
-## v0.1.5 发布前核对
+## v0.1.5 正式版
+
+[正式发行页](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5) 对应提交 `189dd53`。发布包及源码与标签一致。源码快照中的 Codex 检查脚本仍预期 20 个演示工具。复核 Codex 接入请使用 `ce8f4f1` 或之后的外部测试脚本，按实际权限逐项核对。本轮单次验收、定点补验与更新结果见[验收记录](acceptance.md)。
+
+### 依赖核对
 
 在 Windows x64 主机核对固定的 .NET 与 Python 依赖。执行 `Prepare-Packages.ps1` 和 `Prepare-Packages.ps1 -Runtime` 校验两个离线源，并在隔离的 Python 环境执行 `pip check`。按锁定版本查询 [OSV](https://google.github.io/osv.dev/post-v1-querybatch/) 和 [NuGet 漏洞公告](https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages)，记录本轮检查时间与命中情况。包内保留 WinMacCalendar、PyiCloud 和存储依赖各自的许可与声明，见 `third-party` 目录。用户指定正式发布的这一轮，使用通过下述验收的同一份正式包原位更新本机，保留备份和独立用户目录。
 

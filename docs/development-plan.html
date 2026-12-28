@@ -218,6 +218,8 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p630-rich-notes</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.45 · <a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5">v0.1.5 正式版</a> 已发布并原位安装</strong> 标签 <code>189dd53</code>。接续 <code>ce8f4f1</code>，在原草稿解压目录完成此前未执行的 <code>Test-Automation.ps1 -ExerciseScope</code> 和 <code>Test-PreviewLauncher</code>。两端的授权范围、删除、订阅、日程、待办、提醒事项、备忘录与托盘全部通过。GitHub 已将同一草稿公开为 Latest，五件资产与候选摘要一致。仅补充测试和文档，标签、程序和包均未修改。</p>
+<p>本机已备份 16 件旧程序文件，从设置正常退出旧版后替换 16 件、新增 3 件，核对 510 个程序文件，自检后以原账户模式重启。单实例、三个来源就绪，无排队或待核对。实际窗口验证快捷方式和定位、置顶分组、居中时间、直接勾选与单元格修改。授权的唯一临时笔记已恢复测试内容并移至「最近删除」，从 iCloud 再次读回原始附件一致。唯一临时日程已确认删除，无遗留清理。旧记录仅查格式。现有助手连接可能保留旧清单，重新连接可按实际授权发现工具，无需重新授权。未做 iPhone、iPad 屏幕端复核。后续如有设备侧反馈按格式和具体版本复现，不沿用本轮临时测试授权。</p>
 <p><strong>P6.44 · Codex 接入脚本校正</strong> 接续 <code>189dd53</code>。v0.1.5 已在 Windows 本机构建并签署更新清单。GitHub 草稿下载后单次执行 <code>Test-Release.ps1 -Directory $download -VerifyApps</code>。前面的套件及双端演示通过，Codex 脚本仍断言 20 个工具，实际已扩展到 25 个，验收在此中断。保持草稿、标签和五件资产不变，只改外部测试和说明。<code>node --check scripts/Test-Codex.mjs</code> 和原解压目录的 <code>Test-Automation.ps1 -ExerciseCodex -ExerciseLifecycle</code> 通过。剩余作用域和托盘项完成前不发布。</p>
 <p><strong>P6.43 · v0.1.5 发布准备</strong> 接续 <code>eb0c4c5</code>。更新版本、升级权限提示、助手速查与包内说明，契约检查新增 MCP 名称和完整 CLI 命令逐项核对。执行 <code>Test-Contracts.ps1</code>、包源检查、<code>pip check</code>、依赖公告和许可检查、源码路径与增量历史检查，通过。上个正式版 v0.1.4，远端 main 尚在 <code>fb3b027</code>，无同名标签或草稿。下一步快进 main，在 Windows 本机签署候选，仅对下载的草稿执行一次正式验收。公网发布、安装和虚构笔记回收待核实。</p>
 <p><strong>P6.42 · 离线演示备忘录</strong> 接续 <code>38e8deb</code>。本机文档使用可点选的清单和可另存的文件，兼容旧圆圈标记。演示模式经明确授权后可用 CLI 与 MCP 分页查询、分块导出、回写完整结构并管理文件夹。<code>Test-Contracts.ps1</code>、隔离 WPF、<code>scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code> 通过。首轮发现审批目标缺少演示标识，已修正。下一步更新正式版说明并核对来源和安装包。</p>
@@ -2179,7 +2181,9 @@ codex mcp get windowscalendar
 <hr>
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。v0.1.3 及以前手动解压安装。自 v0.1.4 起可在应用内确认下载和安装更高的正式版。可执行文件没有 Authenticode 签名。</p>
 <p><strong>从 P6.19 起，同一候选版本发布前最多验收一轮。</strong> 正式包在下载草稿后统一验收。本机预览用一次打包命令完成验证。无需事先单独跑构建测试，也不在发布后重新下载和重复演练。应用内的手动检查更新和用户自行验签功能保持不变。</p>
-<h3>v0.1.5 发布前核对</h3>
+<h3>v0.1.5 正式版</h3>
+<p><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5">正式发行页</a> 对应提交 <code>189dd53</code>。发布包及源码与标签一致。源码快照中的 Codex 检查脚本仍预期 20 个演示工具。复核 Codex 接入请使用 <code>ce8f4f1</code> 或之后的外部测试脚本，按实际权限逐项核对。本轮单次验收、定点补验与更新结果见<a href="#tests">验收记录</a>。</p>
+<h4>依赖核对</h4>
 <p>在 Windows x64 主机核对固定的 .NET 与 Python 依赖。执行 <code>Prepare-Packages.ps1</code> 和 <code>Prepare-Packages.ps1 -Runtime</code> 校验两个离线源，并在隔离的 Python 环境执行 <code>pip check</code>。按锁定版本查询 <a href="https://google.github.io/osv.dev/post-v1-querybatch/">OSV</a> 和 <a href="https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages">NuGet 漏洞公告</a>，记录本轮检查时间与命中情况。包内保留 WinMacCalendar、PyiCloud 和存储依赖各自的许可与声明，见 <code>third-party</code> 目录。用户指定正式发布的这一轮，使用通过下述验收的同一份正式包原位更新本机，保留备份和独立用户目录。</p>
 <h3>Windows 本机预览</h3>
 <h4>每轮开发结束时更新运行中的预览</h4>
@@ -2353,6 +2357,9 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<p><strong>P6.45 · <a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5">v0.1.5</a> 发布回执，2026-12-28 UTC。</strong> 同一份已验签的草稿解压目录执行 <code>Test-Automation.ps1 -Configuration Release -PreviewDirectory $target -ExerciseScope</code>，通过本机配置与恢复、节假日和 ICS、提醒事项、结构化备忘录与文件、日程及跨账户移动、系列与例外、Outlook 任务、冲突与撤权。<code>Test-PreviewLauncher</code> 通过启动脚本、通知区域、隐藏与恢复、任务栏回调、二次启动及退出。没有重新运行整轮验收。通过 GitHub Release API 将原草稿发布为 Latest，核对标签指向 <code>189dd5316761a705e06af56469fc8432ec1a798a</code>，五件资产摘要一致。Windows x64 安装包 SHA-256 为 <code>30BBCEA121BB31D2EFAA6B19626713BD1B4B1E8002F7C217F7CD562E24CA6BC8</code>。外部验收脚本及说明的修订提交为 <code>ce8f4f1</code>，公开资产未变更。</p>
+<p><strong>本机更新。</strong> 旧版 <code>0.1.3+4474734</code> 的 507 件全部匹配。核对单实例、无待办审批或编辑窗口，备份并逐件复核旧文件，从设置中正常退出。核对新版 510 件并运行 <code>--check-installation</code>，<code>--restart --settings</code> 重启为 <code>0.1.5+189dd53</code>。授权、笔记与备份、显示、排序和订阅六份资料摘要相同。旧配置的隐藏字段在正常退出保存时从隐藏改为可见，重启后可见，位置锁定、布局、主题、穿透、暂停及隐私状态不变。<code>wcal system status --json</code> 和新启动的 stdio MCP 均列出 37 个获准工具，原自动批准状态保留。附件、桌面控制、草稿及订阅权限未自动开启。三个来源就绪，排队和待核对为零。原会话的工具清单仍为 24 项，保留现有客户端进程。未关闭 Outlook。</p>
+<p><strong>正式版窗口与 iCloud 回读。</strong> 通过 Windows UI 自动化点击创建快捷方式，已有三项均显示明确反馈，三个目标、图标、启动参数匹配。定位后资源管理器选中恰好这三个文件，随后还原原有选择。从备忘录快捷方式打开同一进程，指定的真实置顶行显示在分组标题下、普通行上方，未打开旧笔记正文。仅打开获准的临时笔记，核对时间位于标题上方居中、无保存按钮、两个可勾选项、六个可写单元格、图片及文件。切换一项和更改一格即时可见，独立进程读回同一记录的新版本，全部段落、链接、样式和对象与预期相符。复原两处后再次逐项比对。使用窗口内「移至最近删除」，普通列表不再显示该行，独立读回同一记录在回收区，正文和对象仍匹配，图片和文件逐字节一致。保留回收区记录，未永久清除。未在 Apple 设备上目测，也未在真实待办上模拟鼠标右键。</p>
 <p><strong>P6.44 · 同一草稿定点补验</strong> 运行包清单含 510 个文件，已核对签名、版本、源码归档与隔离切换。下载后的单轮验收通过契约 197、核心 128、Outlook 101、iCloud 562、WPF 1458、离线账户 41、存储 172、更新 93，以及两端演示只读 7 和授权 25 个工具。随后 Codex 旧计数断言失败。修改外部脚本按桌面授权核对全量名称，保留关键工具和只读范围检查。在同一解压目录通过 Codex 注册、25 个工具发现、演示备忘录目录、待办任务审批及重放，继续通过缩放、自带运行时、暂停、隐私、重启、草稿恢复与重连。未更换上线文件。</p>
 <p><strong>P6.43 · v0.1.5 发布前</strong> 完成 65 个工具、197 个样例与 65 组 CLI 命令名检查。<code>Prepare-Packages.ps1</code> 和 <code>-Runtime</code> 各核对三个固定包，隔离环境 <code>pip check</code> 通过。2026-12-28 UTC，按 34 个固定版本查询 OSV 并复核 NuGet 公告，未命中适用记录。核对已有第三方许可和打包清单。检查 <code>git ls-remote</code>、GitHub 最新发行、作者邮箱、增量历史、源码白名单与签名密钥匹配。尚未验收或公开 v0.1.5。</p>
 <p><strong>P6.42 · 离线演示</strong>　<code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 65 个工具、197 个样例。构建并运行 Desktop.Tests 通过 1,458 项，含旧清单、点击勾选、照片与普通文件加密回读。<code>scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code> 通过初始 7 项只读查询及授权后 25 个工具的 CLI 和 MCP 运行测试。导出再写入含勾选、表格样式和文件的演示笔记，回读字节相同，拒绝用纯文本覆盖。历史记录核对包括新增的四次审批，未泄露测试标题或文件名。</p>
