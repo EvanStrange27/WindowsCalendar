@@ -76,6 +76,7 @@ internal sealed partial class DesktopAutomation(PanelState state, Func<DesktopVi
 
     public bool Supports(string name) => AppAccess.Area(name) switch
     {
+        "desktop" when name is "source_preferences" or "source_configure" => Preferences != null,
         "desktop" => name is not ("task_order" or "task_reorder") || OrderStore != null && TaskSnapshot != null,
         "subscriptions" => Feeds != null,
         _ => false
@@ -88,6 +89,7 @@ internal sealed partial class DesktopAutomation(PanelState state, Func<DesktopVi
             return Feeds.PrepareAutomation(name, args, scope, state.CalendarDisplay);
         switch (name)
         {
+            case "source_preferences" or "source_configure": return SourceOptions(name, args, scope);
             case "task_order" or "task_reorder": return Order(name, args, scope);
             case "app_settings": return Settings(scope);
             case "app_fonts": return Fonts(args);

@@ -104,7 +104,9 @@ internal static partial class ReminderChecks
             check(book.Tasks.Count == 2 && Granted() && !store.LoadReminders("CN")!.Refresh &&
                 manager.AutomationTasks().Any(t => t.Id == item.Id),
                 "Hiding all lists changes only the desktop and leaves explicit grants intact");
-            manager.Select(cn, [list.Id], true);
+            manager.Preferences(list.Id).Change(true, true, null);
+            check(manager.Preferences(list.Id) is { Refresh: true, Visible: true, CanSetDefault: false } &&
+                store.LoadReminders("CN")!.Visible.SequenceEqual([list.Id]), "Apply a single reminder list preference");
             check(Granted(), "Revealing one list leaves account access unchanged");
             fake.Error = "uncertain";
             Fails("uncertain", () => manager.SaveAsync(ReminderChange.Delete(item), default));

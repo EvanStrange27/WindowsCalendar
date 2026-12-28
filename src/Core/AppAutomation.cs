@@ -24,6 +24,7 @@ public sealed record AppAccess(bool Desktop = false, bool Automatic = false,
         "subscription_catalog" or "subscription_list" or "subscription_events" or "subscription_add" or
             "subscription_update" or "subscription_remove" or "subscription_enable_all" or "subscription_refresh" => "subscriptions",
         "app_settings" or "app_fonts" or "app_open" or "app_configure" or "app_command" or
+            "source_preferences" or "source_configure" or
             "task_order" or "task_reorder" or "calendar_display" or "app_activity" or "change_cancel" => "desktop",
         _ => null
     };

@@ -375,7 +375,7 @@ internal partial class ICloudWindow : Window
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    private void UpdateSelection(Func<SavedICloud, SavedICloud> update, bool revoking = false)
+    private void UpdateSelection(Func<SavedICloud, SavedICloud> update, bool revoking = false, bool strict = false)
     {
         if (rebuilding || remembered.Count == 0 || saved == null) return;
         try
@@ -387,6 +387,7 @@ internal partial class ICloudWindow : Window
         }
         catch (Exception error) when (App.IsStorageError(error))
         {
+            if (strict) throw;
             if (!revoking)
             {
                 Notice.Text += "未能保存新选择，请检查目录权限和磁盘空间。";
@@ -719,6 +720,10 @@ internal partial class ICloudWindow : Window
             SkipScroll.ScrollToTop();
             SkipDetails.Visibility = Visibility.Visible;
         }
+        PersistSelection(selection, track);
+    }
+
+    private void PersistSelection(CalendarSelection selection, bool track = true, bool strict = false) =>
         UpdateSelection(s => client.Accounts.Contains(s.Account, StringComparer.OrdinalIgnoreCase)
             ? s with
             {
@@ -726,8 +731,7 @@ internal partial class ICloudWindow : Window
                 DefaultId = selection.ConfirmedDefault is { } target && client.Owns(s.Account, target.Id) ? target.Id : null,
                 Track = track
             }
-            : selection.ConfirmedDefault == null ? s : s with { DefaultId = null });
-    }
+            : selection.ConfirmedDefault == null ? s : s with { DefaultId = null }, strict: strict);
 
     private void ClearSkipDetails()
     {

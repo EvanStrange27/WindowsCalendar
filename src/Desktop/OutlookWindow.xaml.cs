@@ -165,7 +165,7 @@ internal partial class OutlookWindow : Window
         return result;
     }
 
-    private void SaveSelection(SavedOutlook choice, bool restricting = false)
+    private void SaveSelection(SavedOutlook choice, bool restricting = false, bool strict = false)
     {
         if (saved == null || Remember.IsChecked != true) return;
         if (remembered != null && choice.Identity == remembered.Identity && choice.Track == remembered.Track &&
@@ -179,6 +179,7 @@ internal partial class OutlookWindow : Window
         }
         catch (Exception error) when (App.IsStorageError(error))
         {
+            if (strict) throw;
             if (restricting || !choice.Track && remembered?.Track == true)
             {
                 // A failed reduction must not silently restore the old scope.

@@ -147,6 +147,27 @@ internal static class ConnectionChecks
         check(account.Access.Granted.Count == 2 && account.Access.Granted.All(s =>
             !s.RefreshFailed && s.LastRead > prior[s.Id]) && !cloud.IsVisible && !outlook.IsVisible,
             "Assistant refresh completes without reopening a picker or changing the grant");
+        var preferences = new CalendarVisibility(saved);
+        var list = account.Access.Granted.Single(s => s.Kind == SourceKind.Outlook);
+        SourceSettings Current(AccessSource selected) => account.Preferences(selected, sessions, preferences, () => { });
+        check(Current(source).IsDefault && Current(list).IsDefault && Current(source).Refresh && Current(list).Refresh,
+            "Both pickers report verified defaults and independent watchers");
+        Current(source).Change(false, null, null);
+        check(!Current(source).Visible && account.CanOpenCalendars && account.Access.CanWrite(source.Id),
+            "Presentation visibility keeps the verified range");
+        Current(source).Change(true, null, null);
+        Current(source).Change(null, false, false);
+        Current(list).Change(null, false, false);
+        check(saved.LoadICloud()?.DefaultId == null && saved.LoadOutlook() is { Additional.Length: 0, DefaultIdentity: null } &&
+            !Current(source).Refresh && !Current(list).Refresh && !Current(source).IsDefault && !Current(list).IsDefault &&
+            !account.Access.CanWrite(source.Id) && cloud.Confirm.IsChecked == false && outlook.NewList.SelectedIndex == 0,
+            "Clearing defaults never silently grants a new write destination");
+        Current(source).Change(null, true, true);
+        Current(list).Change(null, true, true);
+        check(saved.LoadICloud()?.DefaultId == work.Id && saved.LoadOutlook()?.Additional == null &&
+            Current(source).Refresh && Current(list).Refresh && Current(source).IsDefault && Current(list).IsDefault &&
+            account.Access.CanWrite(source.Id) && cloud.Confirm.IsChecked == true && outlook.NewList.SelectedIndex == 1,
+            "Both defaults survive the round trip with the original verified grants");
         var lastScan = book.EventsReadAt;
         calendar.Override = _ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
         var missed = cloud.RefreshSelectionAsync(manual: true);

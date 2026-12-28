@@ -1,5 +1,7 @@
 {
   "validInputs": {
+    "source_configure": {"sourceId":"list_demo","ifVersion":"v1","patch":{"visible":true,"autoRefresh":true}},
+    "source_preferences": {"sourceId":"list_demo"},
     "task_reorder": {"sourceId":"tasks_demo","ifVersion":"order1","ids":["second","first"]},
     "task_order": {"sourceId":"tasks_demo"},
     "subscription_refresh": {"id":"feed_sample"},
@@ -64,6 +66,9 @@
     "sync_refresh": {"sourceId":"notes-personal"}
   },
   "invalidInputs": [
+    ["source_configure",{"sourceId":"list_demo","ifVersion":"v1","patch":{"track":true}}],
+    ["source_configure",{"sourceId":"list_demo","ifVersion":"v1","patch":{}}],
+    ["source_preferences",{"sourceId":"hidden","includeAll":true}],
     ["task_reorder",{"ifVersion":"order1","ids":["one"]}],
     ["app_open",{"target":"general","query":"ignored"}],
     ["note_list",{"sourceId":"notes_demo","sort":"content"}],
@@ -133,6 +138,7 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"sourcePreferences","sourceId":"list_demo","version":"v1","provider":"reminders","visible":true,"isDefault":false,"autoRefresh":true,"refreshScope":"account","canSetDefault":false,"canSetVisible":true}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"taskOrder","version":"order1","ids":["first","second"],"sort":"due","reverse":false,"nextOffset":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"page","items":[{"kind":"note","sourceId":"notes_demo","id":"note_demo","folderId":"folder_demo","title":"Sample","modified":null,"pinned":true,"version":"v1","preview":"Sample text"}],"nextCursor":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"refresh","sourceId":"feed_sample","state":"requested"}},

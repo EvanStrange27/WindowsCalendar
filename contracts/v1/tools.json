@@ -1,6 +1,18 @@
 {
   "tools": [
     {
+      "name": "source_configure",
+      "description": "申请修改已授权来源偏好，始终由本人确认。iCloud 日历和 Outlook 支持默认目标及本次会话自动刷新，提醒事项支持清单显示与账户自动刷新。不会开通授权或连接新来源。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"patch":{"type":"object","properties":{"visible":{"type":"boolean"},"autoRefresh":{"type":"boolean"},"isDefault":{"type":"boolean"}},"additionalProperties":false,"minProperties":1}},"additionalProperties":false,"required":["sourceId","ifVersion","patch"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
+      "name": "source_preferences",
+      "description": "读取已授权的日历或待办来源的本机显示、自动刷新范围和默认目标。需桌面控制权限。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["sourceId"]},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+    },
+    {
       "name": "task_reorder",
       "description": "预览调整本机手动顺序。传要调整的两条或多条任务 ID，顺序即目标顺序，只改变它们各自占用的位置。用 task_order 获取同一范围的 ifVersion。",
       "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"ids":{"type":"array","items":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"minItems":2,"maxItems":400}},"additionalProperties":false,"required":["ifVersion","ids"]},

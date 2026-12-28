@@ -44,6 +44,7 @@ internal sealed class DesktopScopeFixture : IDisposable
         saved.SaveOrder(manual);
         subscriptions = new SubscriptionManager(saved, book, (name, url) => new IcsSubscription(name, url, feedServer));
         subscriptions.SetActiveAsync(true).GetAwaiter().GetResult();
+        bool watch = true, useByDefault = false;
         var host = new DesktopAutomation(state, () => view,
             requested => view = view with { Windows = [requested.Target] },
             (visible, position, startup) =>
@@ -56,7 +57,17 @@ internal sealed class DesktopScopeFixture : IDisposable
                 if (action == "shortcuts") view = view with { Shortcuts = ["calendar", "reminders", "notes"] };
                 else if (action != "syncAll") throw new InvalidOperationException("Ineligible fixture action");
                 return Task.CompletedTask;
-            }) { Feeds = subscriptions, OrderStore = saved, TaskSnapshot = () => book.Tasks };
+            })
+        {
+            Feeds = subscriptions, OrderStore = saved, TaskSnapshot = () => book.Tasks,
+            Preferences = source => new(state.CalendarDisplay.Visible(source.Id), watch, useByDefault, true,
+                useByDefault ? source.Id : null, (visible, refresh, standard) =>
+                {
+                    if (visible.HasValue) state.CalendarDisplay.Show([source.Id], visible.Value);
+                    watch = refresh ?? watch;
+                    useByDefault = standard ?? useByDefault;
+                })
+        };
         Service = new ReadService(book, requests, scope) { App = host };
 
         var options = new AccessWindow(permissions);

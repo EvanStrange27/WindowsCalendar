@@ -163,6 +163,12 @@ internal sealed partial class App : Application
         if (accounts != null)
             service.App = new DesktopAutomation(state, DesktopSnapshot, ScheduleWindow, ApplyPreferences, RunDesktopAsync)
             {
+                SelectingReminders = () => reminderAccounts?.IsVisible == true,
+                Preferences = source => accounts.Preferences(source, connections, state.CalendarDisplay, () =>
+                {
+                    calendarWindow?.ApplyPreferences();
+                    if (!RefreshView()) throw new ChangeRejected("NEEDS_REVIEW");
+                }),
                 Feeds = subscriptions, OrderStore = new SavedConnections(PanelState.DirectoryFor(false)),
                 TaskSnapshot = () => book.Tasks.Concat(accounts.Reminders?.AutomationTasks() ?? [])
                     .DistinctBy(t => t.Id).ToArray(),

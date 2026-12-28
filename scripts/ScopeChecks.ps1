@@ -703,26 +703,35 @@ function Test-DesktopScope {
         !$now.sidebarHidden -or $now.sidebarWidth -ne 271 -or $now.position.left -ne 34 -or $now.position.top -ne 56) {
         throw 'Missing desktop changes'
     }
-    Set-FixtureScope desktop-auto 15
+    Set-FixtureScope desktop-auto 17
     $now = Test-ReadCall app_settings @{}
     if (!$now.automatic -or $now.visibleSources.Count -ne 1) { throw 'Unexpected source visibility' }
     $null = Test-ReadCall calendar_display @{ifVersion=$now.version;sourceIds=@('other');visible=$false} 3 FORBIDDEN
+    $sourceId = $now.visibleSources[0]
+    $null = Test-ReadCall source_preferences @{sourceId='other'} 3 FORBIDDEN
+    $prefs = Test-ReadCall source_preferences @{sourceId=$sourceId}
+    if (!$prefs.autoRefresh -or !$prefs.visible -or $prefs.isDefault -or $prefs.refreshScope -ne 'session') { throw 'Calendar options' }
+    $option = @{sourceId=$sourceId;ifVersion=$prefs.version;patch=@{isDefault=$true;autoRefresh=$false}}
+    $null = Submit-LocalPreview (Test-ReadCall source_configure $option) localSaved desktop-confirm 17
+    $null = Test-ReadCall source_configure $option 5 CONFLICT
+    $savedOptions = Test-ReadCall source_preferences @{sourceId=$sourceId}
+    if ($savedOptions.autoRefresh -or !$savedOptions.isDefault) { throw 'Default target not changed' }
     $hide = Test-ReadCall calendar_display @{ifVersion=$now.version;sourceIds=@($now.visibleSources);visible=$false}
-    $null = Submit-LocalPreview $hide localSaved desktop-drain 15
-    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='shortcuts'}) localSaved desktop-drain 15
-    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='syncAll'}) requested desktop-confirm 15
-    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='quit'}) rejected desktop-reject 15
+    $null = Submit-LocalPreview $hide localSaved desktop-drain 17
+    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='shortcuts'}) localSaved desktop-drain 17
+    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='syncAll'}) requested desktop-confirm 17
+    $null = Submit-LocalPreview (Test-ReadCall app_command @{action='quit'}) rejected desktop-reject 17
     $final = Test-ReadCall app_settings @{}
     if ($final.visibleSources.Count -or $final.shortcuts.Count -ne 3) { throw 'Local action not reflected' }
-    $null = Submit-LocalPreview (Test-ReadCall app_configure @{ifVersion=$final.version;patch=@{startOnLogin=$true}}) rejected desktop-reject 15
+    $null = Submit-LocalPreview (Test-ReadCall app_configure @{ifVersion=$final.version;patch=@{startOnLogin=$true}}) rejected desktop-reject 17
     $revoked = Test-ReadCall app_command @{action='resetLayout'}
-    Set-FixtureScope desktop-restore 15
+    Set-FixtureScope desktop-restore 17
     $null = Test-ReadCall change_apply @{previewId=$revoked.previewId;requestId=[guid]::NewGuid().ToString()} 5 PREVIEW_EXPIRED
     $null = Test-ReadCall app_open @{target='notes';sourceId='private';id='no'} 3 FORBIDDEN
     $null = Test-ReadCall app_open @{target='calendar';sourceId=$now.visibleSources[0];period='day'} 2 INVALID_INPUT
     $null = Test-ReadCall app_open @{target='reminders';smartList='today'} 3 FORBIDDEN
     $null = Test-ReadCall task_order @{} 3 FORBIDDEN
-    Set-FixtureScope desktop-order 16
+    Set-FixtureScope desktop-order 18
     $order = Test-ReadCall task_order @{}
     if ($order.ids.Count -ne 2 -or $order.sort -ne 'priority' -or !$order.reverse) { throw 'Task order scope' }
     $ordered = (Test-ReadCall task_list @{sort='manual'}).items
@@ -738,8 +747,8 @@ function Test-DesktopScope {
     if ((Test-ReadCall task_order @{offset=1;ifVersion=$order.version}).ids[0] -ne $ordered[1].id) { throw 'Order page' }
     $null = Test-ReadCall task_reorder @{ids=@('private',$order.ids[0]);ifVersion=$order.version} 4 NOT_FOUND
     $swap = @{ids=@($order.ids[1],$order.ids[0]);ifVersion=$order.version}
-    $null = Submit-LocalPreview (Test-ReadCall task_reorder $swap) localSaved desktop-drain 16
-    Set-FixtureScope desktop-verify 16
+    $null = Submit-LocalPreview (Test-ReadCall task_reorder $swap) localSaved desktop-drain 18
+    Set-FixtureScope desktop-verify 18
     $null = Test-ReadCall task_reorder $swap 5 CONFLICT
     if ((Test-ReadCall task_list @{sort='manual'}).items[0].title -ne 'Echo') { throw 'Order not applied' }
     Set-FixtureScope desktop-off 1

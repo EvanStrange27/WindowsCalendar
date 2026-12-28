@@ -134,6 +134,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 - `app_fonts` 按 `query` 搜索可选字体，传上次的 `nextOffset` 续读。`fonts` 的 `chinese`、`latin`、`display` 和 `numerals` 只接受返回的选择键，`null` 恢复默认。兼容窗口需要重启，其他外观变更即时反映在现有窗口中。
 - `calendar_display` 只调整已授权来源在本机的可见性。`app_settings.visibleSources` 仅返回获授权且当前可见的日历。`app_configure` 同时支持日、周、月、年视图，侧栏和小月历，周起始日，带日期提醒与已完成提醒的显示。
 - `task_list` 支持 `tags` 多标签交集，传 `anyTag=true` 改取并集，需要提醒详情权限。可按 `due`、`created`、`priority`、`title` 排序或用 `reverse` 反向排列。传 `sort=manual` 按本机手动顺序排列，需要桌面控制权限。
+- `source_preferences` 传已授权的日历、Outlook 待办或提醒事项清单 `sourceId`，读取本机默认目标、显示、自动刷新和版本。`source_configure` 传相同 ID、`ifVersion` 和 `patch`，始终需要本人在本机核对。`isDefault` 可指定或取消日历、Outlook 当前默认目标。`autoRefresh` 对日历、Outlook 分别影响该类来源的本次会话，对提醒事项影响所属账户，随账户设置保存。`visible` 支持日历和提醒事项，隐藏后不会撤销授权。日历显示独立保存，请单独提交或使用 `calendar_display`。不会选入新的来源、更换凭据或开启本机存储。
 - `task_order` 可传 `sourceId`，返回有权限的待办 ID 顺序、版本和当前排序方式。分段续读时传 `offset` 和 `ifVersion`。`task_reorder` 传同样的来源范围、`ifVersion` 和排好的 `ids` 发起预览。仅调整这些 ID 占用的位置，保留其他清单和未选项目的位置。切换为手动排序后生效。
 - `app_open` 对日历支持 `period` 和搜索，对提醒事项和小组件支持清单、搜索、智能列表和显示已完成，对完整提醒窗口还支持多标签、仅已完成和今天分段。按 ID 定位需同时提供授权的 `sourceId`。备忘录可指定账户、文件夹、最近删除、标题排序、搜索、单篇、专注模式和页内查找。若视图已关闭、权限失效或编辑器有冲突，不会强行切换。
 - `app_open` 可传 `target=calendar` 和 `date` 定位日期，或打开提醒事项、备忘录、各设置页、账户、订阅、助手、审批、字体目录和软件更新窗口。`requested` 表示已安排打开。`interactionRequired` 要由本人在窗口继续操作，包括登录、选择权限、批准和安装。
@@ -228,6 +229,7 @@ codex mcp get windowscalendar
 | `agenda_list` | `agenda list` | `from`、`toExclusive` 为日期，另传 `timeZone`。返回相交日程与范围内的未完成到期待办 |
 | `event_list` / `event_get` | `event list` / `event get` | 查询起止为含偏移量的时间。详情按本地 `id` 获取当前 `version` |
 | `file_upload` / `file_download` | `file upload` / `file download` | 分块暂存或下载获准的附件。仅暂存不会写入账户 |
+| `source_preferences` / `source_configure` | `source preferences` / `source configure` | 查询来源偏好或申请修改本机选项 |
 | `task_order` / `task_reorder` | `task order` / `task reorder` | 读取手动顺序，预览对所选待办的本机重排 |
 | `task_list` / `task_get` | `task list` / `task get` | 可按来源、文本、状态、截止日期筛选。详情可显式请求可访问的备注 |
 | `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可显式指定 `sourceId`。返回实际目标的 `preview` |
