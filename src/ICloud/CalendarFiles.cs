@@ -102,7 +102,7 @@ public sealed partial class ICloudClient
                     var delta = next.Data.Files.Except(current.Data.Files).ToArray();
                     if (delta is not [var uploaded] || uploaded.Kind != EventFileKind.Managed ||
                         next.Data.Files.Count != current.Data.Files.Count + 1 ||
-                        uploaded.Name != DavTransport.TransferName(file) || uploaded.Size != file.Size)
+                        uploaded.Name != file.TransferName() || uploaded.Size != file.Size)
                         return new(Delivery.Uncertain);
                     var bytes = await transport.DownloadAsync(EventDocument.LocateFile(next, uploaded), ct);
                     if (!bytes.AsSpan().SequenceEqual(file.Bytes())) return new(Delivery.Uncertain);

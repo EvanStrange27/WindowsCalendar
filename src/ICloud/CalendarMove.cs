@@ -8,6 +8,37 @@ public sealed partial class ICloudClient
     private static Uri MoveAddress(CloudCalendar target, Operation op) =>
         DavTransport.Child(target.Address, $"wcal-move-{op.Id:N}.ics");
 
+    // A native iCloud MOVE can keep the original member name despite Destination.
+    // Never use this alternative for a copy/delete, another owner or a series.
+    // A range query alone cannot distinguish a missing resource from a rescheduled one.
+    public async Task<RemoteItem?> ReadRetainedMoveAsync(CalendarSelection selection, DeliveryAttempt attempt,
+        CancellationToken ct)
+    {
+        var change = attempt.Operation.Change;
+        if (attempt.Operation.State is not (DispatchState.Sending or DispatchState.NeedsReview) ||
+            change.WholeSeries || change.Delete || !change.StrictVersion || change.ExpectedRevision <= 0 ||
+            attempt.Remote is not { UniqueId.Length: > 0 } prior || !EventDocument.CanDelete(prior) ||
+            !EventDocument.Strong(prior.Version) || prior.Data != change.Data || change.Baseline != change.Data ||
+            attempt.Target.Id != change.Data.SourceId || attempt.Destination is not { } dest || change.MoveTo != dest.Id ||
+            !Bound(attempt.Target, out var from) || !Bound(dest, out var to) || !from.CanMoveTo(to)) return null;
+
+        var old = DavTransport.Child(from.Address, prior.Id);
+        if (old.AbsolutePath != prior.Id) return null;
+        var path = DavTransport.Child(to.Address, old.Segments[^1]).AbsolutePath;
+        using var missing = await transport.ResourceAsync(from.Address, prior.Id, ct);
+        if (missing.StatusCode != HttpStatusCode.NotFound) return null;
+        var item = await ReadOriginalAsync(to, dest.Id, path, prior.UniqueId, ct);
+        return item.Data == (prior.Data with { SourceId = dest.Id }) && EventDocument.CanDelete(item) ? item : null;
+
+        bool Bound(SourceBinding binding, out CloudCalendar calendar)
+        {
+            calendar = calendars.GetValueOrDefault(binding.Identity)!;
+            var selected = selection.Visible.SingleOrDefault(c => c.Id == binding.Identity);
+            return binding.Kind == SourceKind.ICloud && calendar != null && calendar.AccountKey == accountKey &&
+                calendar.Name == binding.Name && selected?.Address == calendar.Address && selected.AccountKey == accountKey;
+        }
+    }
+
     public static bool MatchesMove(CloudCalendar target, Operation op, RemoteItem old, RemoteItem item) =>
         op.Change.MoveTo == item.Data.SourceId && item.UniqueId == old.UniqueId && EventDocument.Strong(item.Version) &&
         (op.Change.WholeSeries
@@ -76,12 +107,14 @@ public sealed partial class ICloudClient
 
         // Never send a cross-account URL, credential or conditional header to the other
         // owner. Only an explicit refusal of MOVE permits a fallback for a single owner.
+        bool nativeMove = !crossAccount;
         try
         {
             using var response = crossAccount ? null : await transport.MoveAsync(from.Address, path, to.Address,
                 newPath.AbsolutePath, prior.Version, ct);
             if (response == null || response.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
             {
+                nativeMove = false;
                 // Revalidate the original before copying, and preserve the complete iCalendar
                 // document. No field projection, generated UID, overwrite or compensating delete.
                 if (EventDocument.Lines(original.Original).Any(l => l.Name == "ATTACH" &&
@@ -120,6 +153,15 @@ public sealed partial class ICloudClient
             if (old.StatusCode == HttpStatusCode.NotFound && MatchesMove(to, op, prior, moved) &&
                 Check(await Refresh(), out _, out _))
                 return new(Delivery.Verified, key == null ? moved : moved with { Original = null });
+        }
+        catch (ChangeRejected ex) when (ex.Code == "NOT_FOUND" && nativeMove && key == null && !ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (await ReadRetainedMoveAsync(selection, attempt, ct) is { } retained &&
+                    Check(await Refresh(), out _, out _)) return new(Delivery.Verified, retained);
+            }
+            catch (Exception) { }
         }
         catch (Exception) { }
         return new(Delivery.Uncertain);

@@ -12,6 +12,7 @@ internal sealed class FakeServer : HttpMessageHandler
     internal bool Duplicate { get; set; }
     internal bool OnlyStored { get; set; }
     internal bool LoseResponse { get; set; }
+    internal bool RetainMoveName { get; set; }
     internal bool Conflict { get; set; }
     internal int Sent;
     internal int PutCount;
@@ -162,7 +163,7 @@ internal sealed class FakeServer : HttpMessageHandler
                     throw new InvalidOperationException("Unexpected move");
                 if (RefuseMove.HasValue) return new HttpResponseMessage(RefuseMove.Value);
                 deleted = Address;
-                Address = destination;
+                Address = RetainMoveName ? new Uri(destination, uri.Segments[^1]) : destination;
                 Tag = "\"moved\"";
                 if (LoseResponse) throw new TaskCanceledException("Simulated move response loss");
                 return new HttpResponseMessage(HttpStatusCode.Created);
@@ -188,6 +189,8 @@ internal sealed class FakeServer : HttpMessageHandler
                 };
             case "GET" when uri == deleted:
                 DeletionReads++;
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            case "GET" when RetainMoveName && uri.AbsolutePath.Contains("/wcal-move-"):
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             case "DELETE":
                 DeleteCount++;

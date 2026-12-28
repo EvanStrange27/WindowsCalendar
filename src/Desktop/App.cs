@@ -650,7 +650,7 @@ internal sealed partial class App : Application
         {
             accounts!.DetachCalendars();
             RefreshAccount();
-        }, saved: saved) { VerifyFiles = accounts!.VerifyFilesAsync };
+        }, saved: saved) { VerifyPending = accounts!.VerifyPendingAsync };
         window.TrackedRead += (selection, snapshot, from, until) =>
         {
             try

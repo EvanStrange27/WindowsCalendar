@@ -94,6 +94,8 @@ internal static partial class ReminderChecks
     private static void EventSheets(Action<bool, string> check, string root, string? path)
     {
         RecoverEventFiles(check, root);
+        RecoverSeriesUpload(check, root);
+        RecoverRetainedMove(check, root);
         CopyEventAttachments(check, root);
         var external = new Rect(-1800, 100, 1800, 1024);
         var size = new Size(550, 950);

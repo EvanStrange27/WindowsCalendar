@@ -24,6 +24,7 @@ public sealed partial class ICloudClient
         string uid, CancellationToken ct, string? occurrenceKey = null)
     {
         using var response = await transport.ResourceAsync(calendar.Address, path, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) throw new ChangeRejected("NOT_FOUND");
         if ((int)response.StatusCode is 408 or 429 or >= 500)
             throw new CalDavException("暂时无法核对原日程。", true, DavTransport.RetryDelay(response));
         if (response.StatusCode != HttpStatusCode.OK || response.Headers.Contains("Schedule-Tag") ||

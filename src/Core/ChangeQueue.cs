@@ -114,6 +114,10 @@ public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
     // Explicit desktop edits only. Older queues, drafts and automation approvals
     // must never be adopted by the background desktop dispatcher.
     public bool Desktop { get; init; }
+    // A refresh may have advanced the row while the MOVE receipt was missing.
+    public long? ConfirmedRevision { get; init; }
+    // Preserve upload names in the encrypted receipt if the server kept an ASCII transfer name.
+    public Dictionary<string, string>? OriginalUploadNames { get; init; }
 }
 
 /// <summary>Owned by the desktop dispatcher. No network or user interaction occurs inside a transaction.</summary>

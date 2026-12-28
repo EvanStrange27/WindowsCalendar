@@ -9,6 +9,8 @@ public interface ICloudSession
         DateTimeOffset toExclusive, CancellationToken ct = default);
     Task<byte[]> FileAsync(CalendarSelection selection, SourceBinding source, RemoteItem item, EventFile file,
         CancellationToken ct = default) => throw new ChangeRejected("READ_ONLY");
+    Task<RemoteItem?> ReadRetainedMoveAsync(CalendarSelection selection, DeliveryAttempt attempt,
+        CancellationToken ct) => Task.FromResult<RemoteItem?>(null);
     Task<DeliveryReceipt> SaveAsync(CalendarSelection selection, DeliveryAttempt attempt,
         CancellationToken ct = default);
 }
@@ -128,6 +130,9 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
         var member = members.Values.Single(m => m.Client == client);
         return client.FileAsync(Scope(member, selection), source, item, file, ct);
     }
+
+    public Task<RemoteItem?> ReadRetainedMoveAsync(CalendarSelection selection, DeliveryAttempt attempt,
+        CancellationToken ct) => ForCalendar(attempt.Target.Identity).ReadRetainedMoveAsync(selection, attempt, ct);
 
     public Task<DeliveryReceipt> SaveAsync(CalendarSelection selection, DeliveryAttempt attempt,
         CancellationToken ct = default)

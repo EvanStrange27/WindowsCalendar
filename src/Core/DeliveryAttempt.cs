@@ -87,7 +87,7 @@ public sealed partial class ChangeQueue
         if (receipt.Result == Delivery.Verified)
         {
             var projected = VerifiedUpload.Resolve(change.Data, item.Data, receipt.Uploads);
-            if (projected == null || (remote == null ? item.Data != projected :
+            if (projected == null || (remote == null ? item.Data != projected && !HasConfirmedSeriesEdit(operation, item) :
                 !MatchesChange(change with { Data = projected }, remote, item)))
                 return Complete(operation, Delivery.Uncertain, now);
             var data = row.Value.Data == change.Data ? item.Data : row.Value.Data;
@@ -97,7 +97,12 @@ public sealed partial class ChangeQueue
                 // the exact pending files that were confirmed, never later input.
                 if (data != item.Data && Equals(data.Options?.Attachments, change.Data.Options?.Attachments))
                     data = data.WithFiles(projected.Files);
-                operation = operation with { Change = change with { Data = projected } };
+                var names = change.Data.Files.Where(f => f.Kind == EventFileKind.Upload &&
+                        projected.Files.Any(saved => saved.Name != f.Name && f.MatchesUpload(saved) &&
+                            receipt.Uploads!.Any(proof => proof.Key == f.Key && proof.SavedKey == saved.Key)))
+                    .ToDictionary(f => f.TransferName(), f => f.Name);
+                operation = operation with { Change = change with { Data = projected },
+                    OriginalUploadNames = names.Count == 0 ? null : names };
             }
             next = next with { Data = data, Link = new RemoteLink(item) };
             status = DispatchState.Confirmed;
@@ -105,6 +110,29 @@ public sealed partial class ChangeQueue
         else if (remote != null)
             next = next with { Link = new RemoteLink(remote, item) };
         return SaveDelivery(operation with { State = status }, row, next);
+    }
+
+    // A sibling can be edited while the first occurrence is still awaiting
+    // attachment readback. Only an acknowledged edit to this very same series
+    // can account for newer fields. File receipts are checked independently.
+    public bool HasConfirmedSeriesEdit(Operation creation, RemoteItem first)
+    {
+        var change = creation.Change;
+        if (creation.State != DispatchState.NeedsReview || change.ExpectedRevision != 0 ||
+            change.Delete || change.WholeSeries || change.MoveTo != null ||
+            !change.Data.Files.Any(f => f.Kind == EventFileKind.Upload) ||
+            first is not { Recurring: true, OccurrenceKey: not null, SeriesMaster: { } master } ||
+            first.UniqueId != $"wcal-{creation.Id:N}" || master != first.Data ||
+            master.SourceId != change.Data.SourceId || master.When != change.Data.When ||
+            master.Options?.Repeat != change.Data.Options?.Repeat ||
+            Item(change.ItemId)?.Value is not { Deleted: false, Link: null } row || row.Data != change.Data)
+            return false;
+        return requests.Values.Any(r => r.Value is { State: DispatchState.Confirmed,
+                Change: { WholeSeries: true, Delete: false, MoveTo: null } edit } &&
+            r.Value.NotBefore >= creation.NotBefore && edit.Data == master &&
+            Item(edit.ItemId)?.Value.Link is { Missing: false, Observed: null, Base: { } sibling } &&
+            sibling.UniqueId == first.UniqueId && sibling.SeriesMaster == master &&
+            sibling.Id.Split('#')[0] == first.Id.Split('#')[0]);
     }
 
     private Operation SaveDelivery(Operation result, Stored<LocalItem> row, LocalItem next)

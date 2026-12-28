@@ -9,7 +9,7 @@ internal static class MoveChecks
         await CrossAccount(check);
         await Series(check);
         foreach (var fault in new[] { "ok", "unsupported", "not implemented", "bad copy", "stale",
-            "denied", "conflict", "missing reply", "hidden destination", "different account" })
+            "denied", "conflict", "missing reply", "retained name", "hidden destination", "different account" })
         {
             var server = new FakeServer { OnlyStored = true };
             using var client = new ICloudClient("fixture", "fixture-only", false, server);
@@ -37,14 +37,16 @@ internal static class MoveChecks
                 case "denied": server.RefuseMove = HttpStatusCode.Forbidden; break;
                 case "conflict": server.RefuseMove = HttpStatusCode.PreconditionFailed; break;
                 case "missing reply": server.LoseResponse = true; break;
+                case "retained name": server.RetainMoveName = server.LoseResponse = true; break;
                 case "hidden destination": scope = new CalendarSelection([work]); break;
                 case "different account": dest = dest with { Identity = "other" }; break;
             }
             var result = await client.SaveAsync(scope, new(source, op, prior, dest));
-            if (fault is "ok" or "missing reply" or "unsupported" or "not implemented")
+            if (fault is "ok" or "missing reply" or "unsupported" or "not implemented" or "retained name")
             {
                 bool fallback = server.RefuseMove != null;
                 check(result.Result == Delivery.Verified && result.Item is not null && result.Item.UniqueId == prior.UniqueId &&
+                    (!server.RetainMoveName || result.Item.Id == life.Address.AbsolutePath + "original.ics") &&
                     result.Item.Data == (data with { SourceId = "to" }) && result.Item.Original == prior.Original &&
                     server.MoveCount == 1 && server.DeleteCount == (fallback ? 1 : 0) && server.PutCount == server.DeleteCount,
                     "Verified single move: " + fault);

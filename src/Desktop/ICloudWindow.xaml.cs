@@ -43,7 +43,7 @@ internal partial class ICloudWindow : Window
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(2) };
     private DateTimeOffset retryAfter;
     internal TimeSpan PollInterval { get => poll.Interval; set => poll.Interval = value; }
-    internal Func<ICloudSession, CalendarSelection, CalendarSnapshot, CancellationToken, Task>? VerifyFiles { get; init; }
+    internal Func<ICloudSession, CalendarSelection, CalendarSnapshot, CancellationToken, Task>? VerifyPending { get; init; }
     internal event Action<CalendarSelection, CalendarSnapshot, DateOnly, DateOnly>? TrackedRead;
     internal event Action<ICloudSession, CalendarSelection, EditorRequest>? EditorRequested;
     internal event Action? TrackingEnded;
@@ -683,7 +683,7 @@ internal partial class ICloudWindow : Window
         ct.ThrowIfCancellationRequested();
         if (track)
         {
-            if (VerifyFiles != null) await VerifyFiles(session, selection, snapshot, ct);
+            if (VerifyPending != null) await VerifyPending(session, selection, snapshot, ct);
             ct.ThrowIfCancellationRequested();
             TrackedRead!(selection, snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
             browsing = null;

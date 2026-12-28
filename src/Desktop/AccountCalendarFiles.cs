@@ -28,7 +28,8 @@ internal sealed partial class AccountWorkspace
             if (candidate is not { CanEditHere: true, UniqueId: { } uid }) continue;
             var saved = change.WholeSeries ? candidate.SeriesMaster : candidate.Data;
             var desired = change.Data;
-            if (saved == null || saved.WithFiles([]) != desired.WithFiles([]) || saved.Files.Count != desired.Files.Count ||
+            if (saved == null || (saved.WithFiles([]) != desired.WithFiles([]) && !Queue.HasConfirmedSeriesEdit(pending, candidate)) ||
+                saved.Files.Count != desired.Files.Count ||
                 desired.Files.Any(f => f.Kind != EventFileKind.Upload && !saved.Files.Contains(f))) continue;
             try
             {
@@ -42,7 +43,7 @@ internal sealed partial class AccountWorkspace
                 foreach (var upload in desired.Files.Where(f => f.Kind == EventFileKind.Upload))
                 {
                     var expected = upload.Bytes();
-                    foreach (var file in extra.Where(f => f.Name == upload.Name && f.Size == expected.Length).ToArray())
+                    foreach (var file in extra.Where(upload.MatchesUpload).ToArray())
                     {
                         if (!contents.TryGetValue(file.Key, out var bytes))
                         {

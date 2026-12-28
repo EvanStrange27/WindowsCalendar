@@ -48,17 +48,28 @@ public sealed partial class ChangeQueue
             return Update(op with { State = DispatchState.Failed });
         if (receipt.Result != Delivery.Verified || receipt.Item is not { Editable: true, Recurring: false } item ||
             string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Version) ||
-            item.UniqueId != attempt.Remote.UniqueId || item.Data != (change.Data with { SourceId = to.Id }) ||
-            entries.Values.Any(e => e.Id != row.Id && e.Value.Data.SourceId == to.Id && e.Value.Link?.Base.Id == item.Id))
+            item.UniqueId != attempt.Remote.UniqueId || item.Data != (change.Data with { SourceId = to.Id }))
             return Update(op with { State = DispatchState.NeedsReview });
 
-        var result = op with { State = DispatchState.Confirmed };
+        // A destination-only refresh can import the exact member before both sides
+        // of an uncertain move are readable. Only coalesce an untouched cache entry.
+        var aliases = entries.Values.Where(e => e.Id != row.Id && e.Value.Data.SourceId == to.Id &&
+            e.Value.Link?.Base.Id == item.Id).ToArray();
+        if (aliases.Length != 0 && (op.State != DispatchState.NeedsReview || to.Kind != SourceKind.ICloud ||
+            attempt.Target.Kind != SourceKind.ICloud || string.IsNullOrEmpty(item.UniqueId) ||
+            row.Value.Data != change.Data || row.Value.Link?.Observed != null ||
+            aliases is not [var cached] || cached.Value != new LocalItem(item.Data, false, new RemoteLink(item)) ||
+            drafts.ContainsKey(cached.Id) || requests.Values.Any(r => r.Value.Change.ItemId == cached.Id)))
+            return op.State == DispatchState.NeedsReview ? op : Update(op with { State = DispatchState.NeedsReview });
+
+        var result = op with { State = DispatchState.Confirmed, ConfirmedRevision = row.Revision + 1 };
         var next = new LocalItem(item.Data, false, new RemoteLink(item));
         var prior = requests[change.RequestId];
         var edits = new List<StoreEdit>
         {
             new(Section.Operation, prior.Id, prior.Revision, result), new(Section.Entry, row.Id, row.Revision, next)
         };
+        foreach (var alias in aliases) edits.Add(new(Section.Entry, alias.Id, alias.Revision, null));
         ItemChange? rebased = null;
         var draft = drafts.GetValueOrDefault(row.Id);
         if (draft != null)
@@ -69,6 +80,7 @@ public sealed partial class ChangeQueue
             edits.Add(new(Section.Draft, row.Id, draft.Revision, rebased));
         }
         store.Commit(edits.ToArray());
+        foreach (var alias in aliases) entries.Remove(alias.Id);
         entries[row.Id] = new(row.Id, row.Revision + 1, next);
         requests[change.RequestId] = new(prior.Id, prior.Revision + 1, result);
         if (rebased != null) drafts[row.Id] = new(row.Id, draft!.Revision + 1, rebased);

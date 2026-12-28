@@ -591,7 +591,7 @@ public sealed partial class AutomationRequests
                         _ => "删除未完成，请重新读取原来源。"
                     } };
             return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
-                version = $"v{change.ExpectedRevision + (change.MoveTo == null && operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
+                version = $"v{operation.ConfirmedRevision ?? change.ExpectedRevision + (change.MoveTo == null && operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
                 detail = result switch
                 {
                     "localSaved" => "已保存到本机演示区。",

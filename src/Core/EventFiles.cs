@@ -55,6 +55,19 @@ public sealed record EventFile(string Key, string Name, string MediaType, long? 
         return bytes;
     }
 
+    // The initial HTTP upload uses an ASCII name. A lost reply can leave that
+    // name on the server before the conditional calendar rename takes place.
+    public string TransferName()
+    {
+        if (Name.All(c => char.IsAscii(c) && c is not (';' or ',' or '%' or '^'))) return Name;
+        var ext = Path.GetExtension(Name);
+        return "file-" + Key + (ext.Length <= 16 && ext.All(c => char.IsAsciiLetterOrDigit(c) || c == '.') ? ext : "");
+    }
+
+    public bool MatchesUpload(EventFile saved) =>
+        Kind == EventFileKind.Upload && saved.Kind == EventFileKind.Managed && Size == saved.Size &&
+        (Name == saved.Name || saved.Name == TransferName() && saved.MediaType == MediaType);
+
     public override string ToString() => $"EventFile({Kind}, {Size})";
 }
 
@@ -113,8 +126,7 @@ public sealed record VerifiedUpload(string Key, string SavedKey, string Sha256)
 {
     public static VerifiedUpload From(EventFile upload, EventFile saved, byte[] bytes)
     {
-        if (upload.Kind != EventFileKind.Upload || saved.Kind != EventFileKind.Managed ||
-            upload.Name != saved.Name || saved.Size != bytes.Length || !bytes.AsSpan().SequenceEqual(upload.Bytes()))
+        if (!upload.MatchesUpload(saved) || saved.Size != bytes.Length || !bytes.AsSpan().SequenceEqual(upload.Bytes()))
             throw new ChangeRejected("CONFLICT");
         return new(upload.Key, saved.Key, Convert.ToHexString(SHA256.HashData(bytes)));
     }
@@ -135,8 +147,7 @@ public sealed record VerifiedUpload(string Key, string SavedKey, string Sha256)
             }
             var proof = checks.FirstOrDefault(c => c.Key == file.Key);
             if (proof == null || requested.Files.Any(f => f.Key == proof.SavedKey) ||
-                !saved.Files.Any(f => f.Kind == EventFileKind.Managed && f.Key == proof.SavedKey &&
-                    f.Name == file.Name && f.Size == file.Size) ||
+                !saved.Files.Any(f => f.Key == proof.SavedKey && file.MatchesUpload(f)) ||
                 proof.Sha256 != Convert.ToHexString(SHA256.HashData(file.Bytes()))) return null;
         }
         return requested.WithFiles(saved.Files);
