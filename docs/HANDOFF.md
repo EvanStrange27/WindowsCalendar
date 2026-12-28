@@ -4,6 +4,10 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p646-phone-note-tables` · [仓库首
 
 ## ▶️ 当前进度
 
+**P6.46 · 本机预览已更新**　程序提交 [9e7767b](https://github.com/EvanStrange27/WindowsCalendar/commit/9e7767bf46e9984a2e9923cdad2a76d0475fc330)。从干净提交运行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，全部通过。另运行隔离 Python 脚本，验证 375 次连续修改。用 `Get-FileHash` 和 ZIP 条目核对旧版和预览各 510 件，备份 12 件程序文件。检查当前窗口、草稿加密备份和待提交数，从设置正常退出，原位替换并执行 `--check-installation` 与 `--restart --settings`。
+
+用 `Get-Process`、`wcal.exe system status --json`、`wcal.exe note document --input - --json`、独立 stdio 的 `tools/list`、`system_status`、`note_document` 和窗口自动化核对。单实例、原账户模式、三个来源就绪。指定原件与草稿均显示两张表，已回到原有草稿，未写入真实账户。详情见验收。仅以 `node scripts/Build-Docs.cjs` 补记验收，无需再重启。后续跨设备写回需另获明确的测试范围。未打标签、未发布。
+
 **P6.46 · 手机表格显示、旧表增删行列和草稿兼容** 从 `84cf503` 开始。修复了两条独立路径。手机表格数据容器上已识别的空字段按原样保留。旧版在空表或文字很少时可能少算行列标记所需的字符编号，后续扩表被拒绝。现在核对原单元格及标记历史，增删行列和文字共用文档编辑标识。联网打开旧缓存或手动草稿时，按原件和子版本补全表格，保留继续输入的内容。桌面、CLI、MCP 共用处理逻辑，公开参数未变。
 
 已执行 `python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`、`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> -p:NuGetAudit=false`、`dotnet <隔离目录中的 Desktop.Tests.dll>`，分别通过 55 和 1,464 项。单篇只读模拟见验收。已补充启动时目录尚未就绪的处理，运行 `node scripts/Build-Docs.cjs`。下一步从干净提交一次打包验证，检查双端扩表及安装后的旧草稿，保持原件不变。
