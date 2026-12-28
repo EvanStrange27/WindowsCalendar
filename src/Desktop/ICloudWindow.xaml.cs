@@ -43,7 +43,7 @@ internal partial class ICloudWindow : Window
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(2) };
     private DateTimeOffset retryAfter;
     internal TimeSpan PollInterval { get => poll.Interval; set => poll.Interval = value; }
-    internal Func<ICloudSession, CalendarSelection, CalendarSnapshot, CancellationToken, Task>? VerifyFiles { get; init; }
+    internal Func<ICloudSession, CalendarSelection, CalendarSnapshot, CancellationToken, Task>? VerifyPending { get; init; }
     internal event Action<CalendarSelection, CalendarSnapshot, DateOnly, DateOnly>? TrackedRead;
     internal event Action<ICloudSession, CalendarSelection, EditorRequest>? EditorRequested;
     internal event Action? TrackingEnded;
@@ -69,16 +69,22 @@ internal partial class ICloudWindow : Window
         Track.Unchecked += (_, _) =>
         {
             trackingPending = false;
+            TrackReceipts([]);
             ResetEditor();
             Notice.Text = "后续只在内存中显示。已保存的本机副本不会自动删除。";
             UpdateSelection(s => s with { Track = false }, revoking: true);
         };
         Watch.Checked += (_, _) =>
         {
-            if (Watch.Visibility == Visibility.Visible && !lifetime.IsCancellationRequested) poll.Start();
+            if (Watch.Visibility == Visibility.Visible && !lifetime.IsCancellationRequested)
+            {
+                poll.Start();
+                if (round >= 5) review.Stop();
+            }
         };
-        Watch.Unchecked += (_, _) => poll.Stop();
+        Watch.Unchecked += (_, _) => { poll.Stop(); ScheduleReview(); };
         poll.Tick += (_, _) => Poll();
+        review.Tick += async (_, _) => await ReviewDueAsync();
         Loaded += async (_, _) =>
         {
             await RestoreAsync();
@@ -99,11 +105,15 @@ internal partial class ICloudWindow : Window
     {
         Watch.Visibility = Visibility.Visible;
         if (Watch.IsChecked == true) poll.Start();
+        ScheduleReview();
     }
 
     private void StopPolling()
     {
         poll.Stop();
+        review.Stop();
+        waiting.Clear();
+        round = 0;
         Watch.Visibility = Visibility.Collapsed;
         reconnect.Clear();
         retryAfter = default;
@@ -121,8 +131,7 @@ internal partial class ICloudWindow : Window
 
     internal async Task RefreshSelectionAsync(bool manual = false)
     {
-        if (!manual && (!poll.IsEnabled || Watch.IsChecked != true) || editing || !Proceed.IsEnabled ||
-            lifetime.IsCancellationRequested || DateTimeOffset.UtcNow < retryAfter) return;
+        if (!manual && (!poll.IsEnabled || Watch.IsChecked != true) || !CanReadSelection) return;
         // Even a tray request cannot submit a login, enable storage, or apply
         // uncommitted choices from the picker.
         if (Credentials.Visibility == Visibility.Visible && (IsVisible || client.Accounts.Count > 0)) return;
@@ -132,16 +141,18 @@ internal partial class ICloudWindow : Window
         else if (Choices.Visibility == Visibility.Visible) await RunAsync(restore: false, background: true);
     }
 
-    internal async Task UseVerified(Func<ICloudSession, CalendarSelection, CancellationToken, Task> action)
+    internal async Task UseVerified(Func<ICloudSession, CalendarSelection, CancellationToken, Task> action,
+        bool desktopDelivery = false)
     {
-        if (Credentials.Visibility == Visibility.Visible || tracked == null || !Proceed.IsEnabled || Track.IsChecked != true || editing)
+        if (Credentials.Visibility == Visibility.Visible || tracked == null || !Proceed.IsEnabled || Track.IsChecked != true ||
+            editing && !(desktopDelivery && WaitingForCalendar?.Invoke() == true))
             throw new ChangeRejected("BUSY");
-        editing = true;
+        // Proceed guards asynchronous provider work. The modal editor has a
+        // separate lifetime and may close while this operation awaits I/O.
         Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = false;
         try { await action(client, tracked, lifetime.Token); }
         finally
         {
-            editing = false;
             if (!lifetime.IsCancellationRequested) Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = true;
         }
     }
@@ -179,7 +190,7 @@ internal partial class ICloudWindow : Window
 
     private async Task RunAsync(bool restore, bool retry = false, bool background = false)
     {
-        if (editing || !Proceed.IsEnabled || lifetime.IsCancellationRequested) return;
+        if (editing && !(background && WaitingForCalendar?.Invoke() == true) || !Proceed.IsEnabled || lifetime.IsCancellationRequested) return;
         initialized = true;
         var ct = lifetime.Token;
         Inputs.IsEnabled = Proceed.IsEnabled = Forget.IsEnabled = false;
@@ -202,7 +213,8 @@ internal partial class ICloudWindow : Window
         catch (Exception error)
         {
             if (ct.IsCancellationRequested) return;
-            if (!adding) Warnings?.Failed("calendar:read", "日历");
+            if (!adding && !(background && waiting.Count > 0 && error is CalDavException { Retryable: true }))
+                Warnings?.Failed("calendar:read", "日历");
             if (!adding || client.Accounts.Count == 0)
             {
                 ResetEditor();
@@ -683,12 +695,12 @@ internal partial class ICloudWindow : Window
         ct.ThrowIfCancellationRequested();
         if (track)
         {
-            if (VerifyFiles != null) await VerifyFiles(session, selection, snapshot, ct);
+            if (VerifyPending != null) await VerifyPending(session, selection, snapshot, ct);
             ct.ThrowIfCancellationRequested();
+            tracked = selection;
             TrackedRead!(selection, snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
             browsing = null;
             files.Clear();
-            tracked = selection;
             Editor.Visibility = Visibility.Visible;
         }
         else
@@ -770,6 +782,8 @@ internal partial class ICloudWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         poll.Stop();
+        review.Stop();
+        waiting.Clear();
         ClearSkipDetails();
         tracked = null;
         lifetime.Cancel();

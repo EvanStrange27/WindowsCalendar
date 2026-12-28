@@ -8,10 +8,21 @@ internal sealed class SyncWarnings
 {
     private readonly Dictionary<string, int> failures = [];
     private readonly Dictionary<string, string> pending = [];
+    private HashSet<Guid> conflicts = [];
+    private readonly HashSet<Guid> unseen = [];
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     internal Action<string>? Show { get; set; }
 
     internal SyncWarnings() => timer.Tick += (_, _) => Flush();
+
+    internal void CalendarConflicts(IEnumerable<Guid> requests)
+    {
+        var current = requests.ToHashSet();
+        unseen.IntersectWith(current);
+        unseen.UnionWith(current.Except(conflicts));
+        conflicts = current;
+        if (unseen.Count != 0 && Show != null) timer.Start();
+    }
 
     internal void Failed(string key, string source)
     {
@@ -30,6 +41,11 @@ internal sealed class SyncWarnings
     internal void Flush()
     {
         timer.Stop();
+        if (unseen.Count != 0)
+        {
+            unseen.Clear();
+            Show?.Invoke("日程有版本冲突。打开对应日程，点「核对修改」选择要保留的内容。");
+        }
         if (pending.Count == 0) return;
         string labels = string.Join("、", pending.Values.Distinct());
         bool reminders = pending.Keys.Any(k => k.StartsWith("reminder:write:", StringComparison.Ordinal));
@@ -43,5 +59,7 @@ internal sealed class SyncWarnings
         timer.Stop();
         pending.Clear();
         failures.Clear();
+        conflicts.Clear();
+        unseen.Clear();
     }
 }

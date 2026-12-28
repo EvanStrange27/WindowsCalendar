@@ -472,7 +472,7 @@
     },
     {
       "name": "change_status",
-      "description": "按 requestId 查看审批、提交、冲突或待核对状态。localSaved 仅表示已保存到本机演示区，outlookDeleted 和 icloudDeleted 表示相应来源的删除已核对。所有状态均不能证明手机已同步。",
+      "description": "按原 requestId 查看审批、提交、冲突或待核对状态。日程修改处于 needsReview 时，桌面应用会在原连接可用时自动回读，请勿重复提交。核对成功返回 icloudConfirmed，冲突时返回 conflict。localSaved 仅表示已保存到本机演示区，outlookDeleted 和 icloudDeleted 表示相应来源的删除已核对。所有状态均不能证明手机已同步。",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using WindowsCalendar.ICloud;
 
 namespace WindowsCalendar.Desktop;
@@ -8,6 +10,28 @@ internal sealed partial class AccountWorkspace
     private CalendarSelection? selection;
     private DateOnly from, until;
     private int unsupported;
+
+    internal void TrackCalendarChanges(ICloudWindow cloud, SyncWarnings warnings)
+    {
+        if (!CanOpenCalendars || cloud.Applied == null) return;
+        var changes = PendingCalendarChanges().ToArray();
+        cloud.TrackReceipts(changes.Where(o => o.State == DispatchState.NeedsReview ||
+            o is { Desktop: true, State: DispatchState.Queued, Attempts: >= 3 } ||
+            o is { State: DispatchState.Conflict, Change.ExpectedRevision: > 0 } &&
+            Queue.Item(o.Change.ItemId)?.Value.Link?.Observed == null).Select(o => o.Change.RequestId));
+        warnings.CalendarConflicts(changes.Where(o => EditorSession.CanReviewCalendar(Queue, o))
+            .Select(o => o.Change.RequestId));
+    }
+
+    internal IEnumerable<Operation> PendingCalendarChanges()
+    {
+        if (selection == null) yield break;
+        var connected = visible.Values.Select(s => s.Id).ToHashSet();
+        foreach (var op in Queue.Outstanding)
+            if (op.Change.Data.When != null && connected.Contains(op.Change.Data.SourceId) &&
+                (op.Change.MoveTo == null || connected.Contains(op.Change.MoveTo)))
+                yield return op;
+    }
 
     internal void DetachCalendars()
     {
@@ -40,6 +64,42 @@ internal sealed partial class AccountWorkspace
         {
             DetachCalendars();
             throw;
+        }
+    }
+
+    internal async Task VerifyPendingAsync(ICloudSession session, CalendarSelection selected,
+        CalendarSnapshot snapshot, CancellationToken ct)
+    {
+        await VerifyFilesAsync(session, selected, snapshot, ct);
+        foreach (var op in Queue.Outstanding.Where(o => o.State == DispatchState.NeedsReview &&
+            o.Change.MoveTo != null && !o.Change.WholeSeries))
+        {
+            ct.ThrowIfCancellationRequested();
+            var change = op.Change;
+            if (Queue.Source(change.Data.SourceId) is not { Kind: SourceKind.ICloud } from ||
+                Queue.Source(change.MoveTo!) is not { Kind: SourceKind.ICloud } to ||
+                selected.Visible.SingleOrDefault(c => c.Id == from.Identity && c.Name == from.Name) is not { } origin ||
+                selected.Visible.SingleOrDefault(c => c.Id == to.Identity && c.Name == to.Name) is not { } target ||
+                !origin.CanMoveTo(target) || origin.AccessAccountId == null || origin.AccessAccountId != target.AccessAccountId ||
+                Queue.Item(change.ItemId)?.Value.Link?.Base is not { UniqueId.Length: > 0 } prior ||
+                snapshot.ForSync(from).Any(i => i.Id == prior.Id || i.UniqueId == prior.UniqueId) ||
+                snapshot.ForSync(to).Where(i => i.UniqueId == prior.UniqueId).Take(2).ToArray() is not [var observed] ||
+                observed.Id.Split('/')[^1] != prior.Id.Split('/')[^1] ||
+                observed.Data != (change.Data with { SourceId = to.Id })) continue;
+
+            var attempt = new DeliveryAttempt(from, op, prior, to);
+            RemoteItem? verified;
+            try { verified = await session.ReadRetainedMoveAsync(selected, attempt, ct); }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException) && !App.IsStorageError(ex))
+            {
+                ct.ThrowIfCancellationRequested();
+                continue; // Do not replay a MOVE or let an unavailable receipt block other calendars.
+            }
+            ct.ThrowIfCancellationRequested();
+            if (verified == null || verified.Id != observed.Id || verified.Version != observed.Version ||
+                verified.UniqueId != observed.UniqueId || verified.Data != observed.Data || !observed.Editable ||
+                Queue.Source(from.Id) != from || Queue.Source(to.Id) != to || Queue.Find(change.RequestId) != op) continue;
+            Queue.FinishMove(attempt, new(Delivery.Verified, observed));
         }
     }
 
@@ -161,7 +221,7 @@ internal sealed partial class AccountWorkspace
             var snapshot = await client.ReadForSyncAsync(fresh, start, end, ct);
             ct.ThrowIfCancellationRequested();
             if (!Active()) throw new ChangeRejected("FORBIDDEN");
-            await VerifyFilesAsync(client, fresh, snapshot, ct);
+            await VerifyPendingAsync(client, fresh, snapshot, ct);
             ct.ThrowIfCancellationRequested();
             if (!Active()) throw new ChangeRejected("FORBIDDEN");
             int oldSkipped = unsupported;

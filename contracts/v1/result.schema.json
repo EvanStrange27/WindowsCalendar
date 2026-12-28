@@ -360,6 +360,7 @@
     },
     "change": {
       "type": "object",
+      "description": "使用同一 requestId 跟踪回执。日程修改可由 needsReview 经后台核对转为 icloudConfirmed 或 conflict。确认后的 version 对应核对时的记录。",
       "properties": {
         "kind": {"const":"change"},
         "requestId": {

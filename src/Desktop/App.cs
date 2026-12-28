@@ -603,6 +603,7 @@ internal sealed partial class App : Application
     private void RefreshAccount()
     {
         if (!AccountActive()) return;
+        RefreshCalendarReview();
         accessWindow?.RefreshSources();
         RefreshActivity();
         panel.RefreshView();
@@ -650,7 +651,11 @@ internal sealed partial class App : Application
         {
             accounts!.DetachCalendars();
             RefreshAccount();
-        }, saved: saved) { VerifyFiles = accounts!.VerifyFilesAsync };
+        }, saved: saved)
+        {
+            VerifyPending = accounts!.VerifyPendingAsync,
+            WaitingForCalendar = () => eventSheet?.WaitingForCalendar == true || accountEditor?.WaitingForCalendar == true
+        };
         window.TrackedRead += (selection, snapshot, from, until) =>
         {
             try

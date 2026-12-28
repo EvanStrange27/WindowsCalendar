@@ -231,7 +231,7 @@ codex mcp get windowscalendar
 
 ## 🗂️ 命令与工具映射
 
-v1.0.0 共定义 65 个工具，按当前模式与有效授权提供相应子集。工具名按下划线拆为命令词，如 `event_update` 对应 `wcal event update`。以下工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
+v1.0.1 共定义 65 个工具，按当前模式与有效授权提供相应子集。工具名按下划线拆为命令词，如 `event_update` 对应 `wcal event update`。以下工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
 
 | MCP 工具 | CLI 子命令 | 输入和成功结果 |
 |---|---|---|
@@ -263,7 +263,7 @@ v1.0.0 共定义 65 个工具，按当前模式与有效授权提供相应子集
 | `note_create` | `note create` | `sourceId`、`folderId` 和标题，正文可选 |
 | `note_update` / `note_delete` | `note update` / `note delete` | `sourceId`、`id`、`ifVersion`。修改需 `patch`，删除只移至最近删除 |
 | `change_apply` | `change apply` | `previewId` 和调用方生成的 UUID `requestId`。唯一能提交内容变更的入口 |
-| `change_status` | `change status` | 按 `requestId` 获取 `change`。超时后首先调用它 |
+| `change_status` | `change status` | 按原 `requestId` 查询 `change`。日程自动核对成功后，原请求可返回 `icloudConfirmed` 和已确认的版本 |
 | `subscription_catalog` / `subscription_list` | `subscription catalog` / `subscription list` | 内置节假日和已授权订阅 |
 | `subscription_events` / `subscription_refresh` | `subscription events` / `subscription refresh` | 按范围读取快照，申请刷新 |
 | `subscription_add` / `subscription_update` / `subscription_remove` | `subscription add` / `subscription update` / `subscription remove` | 申请添加、管理或移除本机订阅 |
@@ -290,6 +290,8 @@ v1.0.0 共定义 65 个工具，按当前模式与有效授权提供相应子集
 4. **检查审批方式。** 预览的 `approval=local` 表示提交后需本人在电脑上确认。收到 `awaitingApproval` 时可从设置中的「自动化」打开审批。`approval=preauthorized` 表示提交后由桌面自动批准。收到 `queued` 或 `checking` 时用原 `requestId` 调用 `change_status` 查询结果。
 5. **核对后写入。** 二次检查权限、来源、当前版本和字段可写性。变化则终止旧预览，重新查询。操作流水与本地修改同事务落盘，沿用同一个 `operationId`。相同请求和内容重试返回已知状态，不生成第二条。一个预览只允许一次提交。相同请求号换内容报 `IDEMPOTENCY_MISMATCH`。
 6. **结果分级。** `outlookSaved` 和 `icloudConfirmed` 分别表示 Outlook 和 iCloud 保存后读回成功。`outlookDeleted` 或 `icloudDeleted` 表示已核对对应来源的删除结果，不返回 `version`。演示删除仍返回 `localSaved`。`checking` 或 `needsReview` 时只查询，不重复提交。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。
+
+日程进入 `needsReview` 后，桌面宿主在原账户和日历可用时自动回查。用 `wcal change status` 或 MCP 的 `change_status` 查询同一请求号即可。普通日程确认后的 `version` 取本次回读实际保存的版本。若返回 `conflict`，由本人在桌面核对双方的修改，助手不能替用户选定覆盖哪一份。
 
 宿主使用当前用户及当前会话受限的命名管道，拒绝远程调用，限制请求体、频率与等待时间。服务端强制校验，工具注解只作提示。自动化端不提供任意代码执行、文件路径读写、导出全部数据、任意 URL、改设置、安装更新或结束进程等工具。日志只记动作、时间、结果与脱敏追踪号。
 

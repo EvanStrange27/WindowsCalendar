@@ -304,6 +304,26 @@ internal static class ScopeFixture
                     reader.ReadForSyncAsync(folder).GetAwaiter().GetResult()).ToArray()), true);
                 return;
             }
+            if (step == "drop-receipt")
+            {
+                int before = fake.PutCount;
+                fake.Override = r => r.Method == HttpMethod.Get && fake.PutCount > before ?
+                    new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable) : null;
+                try { Step("approve"); }
+                finally { fake.Override = null; }
+                if (fake.PutCount != before + 1) throw new InvalidOperationException("Missing or duplicate PUT");
+                return;
+            }
+            if (step == "review-receipt")
+            {
+                var today = DateTime.Today;
+                var day = DateOnly.FromDateTime(today);
+                var snapshot = client.ReadForSyncAsync(selected, today.AddDays(-30), today.AddDays(181))
+                    .GetAwaiter().GetResult();
+                owner.VerifyPendingAsync(client, selected, snapshot, default).GetAwaiter().GetResult();
+                owner.ReadCalendars(selected, snapshot, day.AddDays(-30), day.AddDays(181));
+                return;
+            }
             if (step is "calendar" or "series" or "replacement" or "empty")
             {
                 fake.WorkId = step == "replacement" ? "replacement" : "work";
@@ -322,7 +342,7 @@ internal static class ScopeFixture
             }
             if (step == "off")
             {
-                if (server.Added != 1 || server.Saves != 4 || fake.PutCount != 2 || peer.PutCount != 1 ||
+                if (server.Added != 1 || server.Saves != 4 || fake.PutCount != 3 || peer.PutCount != 1 ||
                     !peer.Stored!.Contains("SUMMARY:Peer edit") || !fake.Stored!.Contains("SUMMARY:Scoped event"))
                     throw new InvalidOperationException("Incorrect synthetic operation count");
                 var dialog = new AccessWindow(owner.Permissions);

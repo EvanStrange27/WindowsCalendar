@@ -99,8 +99,8 @@ internal static partial class ReminderChecks
         var unknown = session.Schedule(uncertain);
         wait(unknown);
         warnings.Flush();
-        check(unknown.Result is { State: DispatchState.NeedsReview, Attempts: 1 } && reads == 2 &&
-            history.Count == 6 && alerts.Count == 1, "Lost create response gets two rereads and one warning, never a duplicate create");
+        check(unknown.Result is { State: DispatchState.NeedsReview, Attempts: 1 } && reads == 0 &&
+            history.Count == 6 && alerts.Count == 0, "A lost calendar reply leaves one receipt for the shared reader, no repeat write or alert");
 
         var old = queue.Submit(new(Guid.NewGuid(), Guid.NewGuid(), 0, original.Data), now);
         var safe = session.Stage(new(Guid.NewGuid(), Guid.NewGuid(), 0, original.Data), now);

@@ -43,7 +43,19 @@ internal partial class AgendaWindow : Window
         RefreshList();
     }
 
-    private readonly EditorSession workspace;
+    private EditorSession workspace;
+    private bool awaitingCalendar;
+    internal bool WaitingForCalendar => awaitingCalendar && !closed && !dirty && !Busy &&
+        current?.Data.When != null && !Fields.IsEnabled && !Save.IsEnabled;
+
+    internal void RefreshVerification(EditorSession next)
+    {
+        if (!WaitingForCalendar || current == null || !ReferenceEquals(workspace.Queue, next.Queue) ||
+            next.AwaitingCalendar(current.ItemId) || next.Queue.Item(current.ItemId) is not { Value.Deleted: false } row ||
+            row.Value.Link?.Missing == true || !next.Visible(row.Value.Data.SourceId)) return;
+        workspace = next;
+        LoadForm(next.Edit(current.ItemId.ToString("N")));
+    }
     private readonly Action backup;
     private readonly Func<EditReview, ReviewAction> decide;
     private readonly CancellationTokenSource lifetime = new();
@@ -177,6 +189,14 @@ internal partial class AgendaWindow : Window
         else if (request.Id is { } id)
         {
             SelectItem(id);
+            if (request.Recover && current is { Data.When: not null } draft && draft.ItemId.ToString("N") == id)
+            {
+                // Open the comparison only after the user asks to review this item.
+                ContentRendered += (_, _) =>
+                {
+                    if (IsVisible && current == draft) ReviewRecoveredCalendar();
+                };
+            }
             if (!request.Direct) return;
             if (current == null || current.ItemId.ToString("N") != id || current.ExpectedRevision != request.Revision ||
                 !Fields.IsEnabled || workspace.Queue.Drafts.Any(d => d.ItemId == current.ItemId))
@@ -314,7 +334,8 @@ internal partial class AgendaWindow : Window
         var content = new StackPanel();
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
-        var suffix = status != null ? status.State is DispatchState.Queued or DispatchState.Sending ? "" : "  ·  " + StateText(status.State)
+        var suffix = status != null ? status.State is DispatchState.Queued or DispatchState.Sending ||
+            data.When != null && status.State == DispatchState.NeedsReview ? "" : "  ·  " + StateText(status.State)
             : recurring ? workspace.CanEdit(change) ? "  ·  重复 · 仅此一次" : "  ·  重复 · 只读" : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
         content.Children.Add(new TextBlock { Text = details + "  ·  " + workspace.Name(data.SourceId) + suffix,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -381,6 +402,29 @@ internal partial class AgendaWindow : Window
         finally { SetBusy(false); }
     }
 
+    internal void ReviewRecoveredCalendar()
+    {
+        if (closed || Busy || dirty || !Fields.IsEnabled || current is not { Data.When: not null } draft ||
+            !workspace.Queue.Drafts.Contains(draft)) return;
+        Protect(() =>
+        {
+            if (workspace.Queue.Review(draft) is not { Comparison.HasConflict: true } review) return;
+            var action = decide(review);
+            if (closed || current != draft || action is not (ReviewAction.Latest or ReviewAction.Local)) return;
+            var resolved = workspace.Queue.Resolve(review,
+                action == ReviewAction.Latest ? ConflictChoice.Latest : ConflictChoice.Local);
+            if (Unchanged(resolved))
+            {
+                LoadForm(workspace.Edit(draft.ItemId.ToString("N")));
+                Message.Text = "已保留最新记录。";
+                return;
+            }
+            workspace.Queue.SaveDraft(resolved);
+            LoadForm(resolved);
+            Message.Text = "已合并到本机草稿。点「完成」保存到日历。";
+        });
+    }
+
     private void SelectItem(string id)
     {
         if (!FlushChanges()) return;
@@ -443,6 +487,7 @@ internal partial class AgendaWindow : Window
         Source.SelectedIndex = Array.IndexOf(sourceIds, item.MoveTo ?? data.SourceId);
         SourceHint.Text = choosing ? calendar ? "请选择日历" : "请选择清单" : "";
         var pending = workspace.Pending(item.ItemId);
+        awaitingCalendar = calendar && !workspace.Local && workspace.AwaitingCalendar(item.ItemId);
         Fields.IsEnabled = workspace.CanEdit(item);
         Source.IsEnabled = choosing || Fields.IsEnabled && (sourceIds.Length > 1 || item.MoveTo != null);
         if (item.MoveTo != null && Source.SelectedIndex < 0) SourceHint.Text = "原目标不可用，请重新选择";
@@ -489,7 +534,7 @@ internal partial class AgendaWindow : Window
             EndTime.Text = w.AllDay ? "10:00" : end.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
         Message.Text = choosing ? "请先选择要保存到的" + (calendar ? "日历。" : "清单。") :
-            pending != null ? StateText(pending.State) : Fields.IsEnabled ? Hint :
+            awaitingCalendar ? "" : pending != null ? StateText(pending.State) : Fields.IsEnabled ? Hint :
             IsRecurring(item) ? "重复日程仅供查看，请在原日历中修改。" : "此项暂不支持编辑。";
         Hints();
         loading = false;
@@ -685,7 +730,7 @@ internal partial class AgendaWindow : Window
             if (closed || current != null) return;
             if (result.Change.Delete) { RefreshList(); return; }
             SelectItem(result.Change.ItemId.ToString("N"));
-            if (result.State is DispatchState.Conflict or DispatchState.NeedsReview)
+            if (result.State == DispatchState.Conflict || result.State == DispatchState.NeedsReview && result.Change.Data.When == null)
                 Message.Text = StateText(result.State);
         }
         catch (Exception)

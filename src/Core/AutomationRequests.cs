@@ -591,13 +591,14 @@ public sealed partial class AutomationRequests
                         _ => "删除未完成，请重新读取原来源。"
                     } };
             return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
-                version = $"v{change.ExpectedRevision + (change.MoveTo == null && operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
+                version = $"v{operation.ConfirmedRevision ?? change.ExpectedRevision + (change.MoveTo == null && operation.State is DispatchState.Confirmed or DispatchState.Cancelled ? 2 : 1)}",
                 detail = result switch
                 {
                     "localSaved" => "已保存到本机演示区。",
                     "outlookSaved" => "已从 Outlook 读回，手机同步结果尚未确认。",
                     "icloudConfirmed" => "已从 iCloud 读回，手机显示仍需核对。",
                     "queued" => "已保存到本机，尚未确认远端提交。",
+                    "needsReview" when change.Data.When != null => "应用会自动核对日程，请勿重复提交。",
                     "checking" or "needsReview" => "结果待核对，请勿重新创建。",
                     "conflict" => "来源已改变，请在桌面核对。",
                     _ => "操作已终止，请在桌面核对。"

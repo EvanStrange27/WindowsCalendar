@@ -104,6 +104,24 @@ internal sealed class EditorSession
     internal Operation? Pending(Guid id) =>
         Queue.Outstanding.FirstOrDefault(o => o.Change.ItemId == id && Visible(o.Change.Data.SourceId));
 
+    internal bool AwaitingCalendar(Guid id)
+    {
+        if (Queue.SeriesPending(id)) return true;
+        if (Pending(id) is not { Change.Data.When: not null } pending) return false;
+        return pending.State != DispatchState.Conflict ||
+            pending.Change.ExpectedRevision > 0 && Queue.Item(id)?.Value.Link?.Observed == null;
+    }
+
+    internal bool CanReviewCalendar(Guid id) => CanReviewCalendar(Queue, Pending(id)) ||
+        !Local && Queue.Drafts.FirstOrDefault(d => d.ItemId == id) is { Data.When: not null, Baseline: not null } draft &&
+        Queue.Item(id) is { Value.Deleted: false, Value.Link.Missing: false } row &&
+        row.Revision > draft.ExpectedRevision && Queue.Review(draft)?.Comparison.HasConflict == true;
+
+    internal static bool CanReviewCalendar(ChangeQueue queue, Operation? pending) =>
+        pending is { State: DispatchState.Conflict, Change: { ExpectedRevision: > 0, Data.When: not null } edit }
+        && queue.Item(edit.ItemId)?.Value.Link is { Missing: false, Observed.CanEditHere: true }
+        && !queue.Drafts.Any(d => d.ItemId == edit.ItemId);
+
     internal bool CanEdit(ItemChange edit)
     {
         if (!targets.TryGetValue(edit.Data.SourceId, out var source)) return false;

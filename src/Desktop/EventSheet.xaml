@@ -304,6 +304,8 @@
           <StackPanel x:Name="Links"/>
         </StackPanel>
         <TextBlock x:Name="SourceNotice" Style="{StaticResource Help}"/>
+        <Button x:Name="ReviewChanges" Style="{StaticResource TextAction}" Foreground="{DynamicResource CalendarAction}"
+                Content="核对修改…" Visibility="Collapsed" HorizontalAlignment="Left"/>
         <Button x:Name="Delete" Style="{StaticResource Pill}" Height="50" Content="删除日程" Background="{DynamicResource RemGroup}"
                 Foreground="{DynamicResource CalendarAction}" Margin="0,26,0,0" FontWeight="Normal"/>
       </StackPanel>

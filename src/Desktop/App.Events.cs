@@ -7,6 +7,16 @@ internal sealed partial class App
 {
     private EventSheet? eventSheet;
 
+    private void RefreshCalendarReview()
+    {
+        if (connections?.Cloud is not { } cloud || accounts == null) return;
+        accounts.TrackCalendarChanges(cloud, syncWarnings);
+        if (eventSheet?.WaitingForCalendar != true && accountEditor?.WaitingForCalendar != true ||
+            CurrentEditor(SourceKind.ICloud) is not { } session) return;
+        eventSheet?.RefreshVerification(session, state.CalendarDisplay.Events(book, DateTime.Today));
+        accountEditor?.RefreshVerification(session);
+    }
+
     private bool IsEventSheet(EditorRequest request) => !request.Recover && !request.Direct &&
         (request.NewEvent || request.Id != null && book.Events.Any(item => item.Id == request.Id));
 
@@ -16,7 +26,9 @@ internal sealed partial class App
         var events = state.CalendarDisplay.Events(book, request.Occurrence ?? request.Day ?? DateTime.Today);
         var appointment = DemoSeries.Resolve(events, request);
         if (!request.NewEvent && appointment == null) return;
-        var sheet = new EventSheet(session, request, appointment, events, Widgets.Palette.ResolveDark(state.Theme))
+        bool pendingRead = session == null && !book.Demo && accounts?.PendingCalendarChanges().Any(o =>
+            o.Change.ItemId.ToString("N") == appointment?.Id && o.State != DispatchState.Conflict) == true;
+        var sheet = new EventSheet(session, request, appointment, events, Widgets.Palette.ResolveDark(state.Theme), pendingRead)
         {
             Interaction = interaction.Token,
             BrowseFile = connections?.Cloud is { } cloud ? cloud.ReadFileAsync : null,
@@ -55,7 +67,9 @@ internal sealed partial class App
         Dispatcher.BeginInvoke(() =>
         {
             if (exiting || state.Privacy || !book.Demo && state.Paused) return;
-            if (sheet.NextAppointment is { } next && book.Events.Any(item => item.Id == next &&
+            if (sheet.ReviewId is { } id)
+                OpenFromPanel(new(Id: id, Recover: true));
+            else if (sheet.NextAppointment is { } next && book.Events.Any(item => item.Id == next &&
                 state.CalendarDisplay.Visible(item.SourceId)))
                 FromDesktop(new(Id: next, Occurrence: sheet.NextOccurrence));
             else if (sheet.RequestedReminder is { } seed)

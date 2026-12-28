@@ -401,6 +401,14 @@ function Test-ScopedOperations {
         throw 'Time point readback mismatch'
     }
     if ($fetched.location -ne 'Studio' -or $fetched.version -ne $updated.version) { throw 'Calendar readback mismatch' }
+    $lost = Test-ScopedChange 'event_update' @{id=$updated.id;ifVersion=$updated.version;patch=@{location='New studio'}} 'needsReview' 'drop-receipt'
+    Set-FixtureScope review-receipt 17
+    $confirmed = Test-ReadCall 'change_status' @{requestId=$lost.requestId}
+    $again = Test-ReadCall 'event_get' @{id=$updated.id}
+    if ($confirmed.state -ne 'icloudConfirmed' -or $confirmed.id -ne $updated.id -or
+        $confirmed.version -ne $again.version -or $again.location -ne 'New studio') {
+        throw 'Recovered event receipt did not track the original request and verified revision'
+    }
     $null = Test-ReadCall 'event_get' @{id=$updated.id;includeNotes=$true} 3 'FORBIDDEN'
     Set-FixtureScope off 1
     $null = Test-ReadCall 'change_status' @{requestId=$created.requestId} 3 'FORBIDDEN'

@@ -38,15 +38,6 @@ internal sealed partial class DavTransport
         return data;
     }
 
-    internal static string TransferName(EventFile upload)
-    {
-        if (upload.Name.All(c => char.IsAscii(c) && c is not (';' or ',' or '%' or '^'))) return upload.Name;
-        // Some gateways ignore filename* and store UTF-8 octets as Latin-1.
-        // A temporary ASCII name is replaced in the versioned iCalendar data.
-        var ext = Path.GetExtension(upload.Name);
-        return "file-" + upload.Key + (ext.Length <= 16 && ext.All(c => char.IsAsciiLetterOrDigit(c) || c == '.') ? ext : "");
-    }
-
     internal async Task<HttpResponseMessage> ChangeAttachmentAsync(Uri collection, string path, string version,
         EventFile? upload, string? managedId, CancellationToken ct, string? occurrence = null)
     {
@@ -75,7 +66,7 @@ internal sealed partial class DavTransport
             // of the stored object is checked separately by byte-for-byte readback.
             request.Content.Headers.ContentMD5 = MD5.HashData(data);
             request.Content.Headers.TryAddWithoutValidation("Content-Disposition", "attachment; filename=\"" +
-                TransferName(upload) + "\"");
+                upload.TransferName() + "\"");
         }
         return await http.SendAsync(request, ct).ConfigureAwait(false);
     }

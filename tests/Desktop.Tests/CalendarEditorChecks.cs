@@ -142,6 +142,7 @@ internal static class CalendarEditorChecks
         browser.Close();
         SelectDestination(path + ".destination", check);
         Recovery(path + ".separate", check);
+        AutoReview(path + ".auto", check);
         Series(path + ".series", check);
         Alarms(path + ".alarms", check);
         RememberConnection(path + ".connections", check);
@@ -496,6 +497,162 @@ internal static class CalendarEditorChecks
         check(session.Queue.Outstanding.Count == 0 && session.CanEdit(session.Edit(id)) &&
             book.Events.Single().Title == "Revised" && server.PutCount == 2,
             "Reading the selected calendars verifies an exact edit and unlocks it without another PUT");
+    }
+
+    private static void AutoReview(string path, Action<bool, string> check)
+    {
+        var server = new FakeServer { OnlyStored = true };
+        var book = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        var alerts = new List<string>();
+        var warnings = new SyncWarnings { Show = alerts.Add };
+        EventSheet? sheet = null;
+        AgendaWindow? agenda = null;
+        var picker = new ICloudWindow((_, _, _) => { }, owner.DetachCalendars,
+            (user, pass, region) => new ICloudClient(user, pass, region, server))
+        {
+            VerifyPending = owner.VerifyPendingAsync, Warnings = warnings,
+            WaitingForCalendar = () => sheet?.WaitingForCalendar == true || agenda?.WaitingForCalendar == true
+        };
+        EditorSession Current()
+        {
+            var applied = picker.Applied!.Value;
+            return owner.CalendarEditor(applied.Client, applied.Books, () => true, Refresh);
+        }
+        void Refresh()
+        {
+            owner.TrackCalendarChanges(picker, warnings);
+            sheet?.RefreshVerification(Current(), book.Events);
+            agenda?.RefreshVerification(Current());
+        }
+        picker.TrackedRead += (selection, snapshot, from, until) =>
+        {
+            owner.ReadCalendars(selection, snapshot, from, until);
+            Refresh();
+        };
+        picker.TrackingEnded += () => owner.StopSharing(SourceKind.ICloud);
+        void Proceed()
+        {
+            picker.Proceed.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var stop = DateTime.UtcNow.AddSeconds(5);
+            while (!picker.Proceed.IsEnabled && DateTime.UtcNow < stop)
+                picker.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+            if (!picker.Proceed.IsEnabled) throw new TimeoutException("Receipt fixture");
+        }
+        picker.Account.Text = "fixture";
+        picker.Secret.Password = "fixture-only";
+        Proceed();
+        ((CheckBox)picker.Books.Children[0]).IsChecked = true;
+        ((CheckBox)picker.Books.Children[1]).IsChecked = true;
+        picker.Confirm.IsChecked = true;
+        picker.Track.IsChecked = true;
+        Proceed();
+        var editor = Current();
+        var start = new DateTimeOffset(DateTime.Today.AddHours(11)).ToUniversalTime();
+        var item = new ItemChange(Guid.NewGuid(), Guid.NewGuid(), 0,
+            new(editor.Calendar!, "Initial", When: new(start, start.AddHours(1), "UTC")));
+        string id = item.ItemId.ToString("N");
+        var creation = editor.Apply(item, DateTimeOffset.UtcNow);
+        check(Pump(editor.DeliverAsync(creation, default)).State == DispatchState.Confirmed, "Created fixture for review");
+        Operation LoseReply(string title)
+        {
+            var session = Current();
+            var prior = session.Edit(id);
+            int puts = server.PutCount;
+            server.Override = r => r.Method == HttpMethod.Get && server.PutCount > puts ?
+                new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : null;
+            var edit = session.Apply(prior with { Data = prior.Data with { Title = title } }, DateTimeOffset.UtcNow);
+            var result = Pump(session.DeliverAsync(edit, default));
+            server.Override = null;
+            check(result.State == DispatchState.NeedsReview && picker.ReviewScheduled &&
+                picker.ReviewInterval.TotalSeconds == 2, "Lost reply schedules a single early read on this selection");
+            return result;
+        }
+        var before = (server.Stored, server.Tag);
+        var operation = LoseReply("Revised");
+        var after = (server.Stored, server.Tag);
+        bool conflicting = false;
+        picker.EditorRequested += (_, _, request) =>
+        {
+            sheet = new EventSheet(Current(), request, book.Events.Single(), book.Events);
+            check(sheet.WaitingForCalendar && sheet.SourceNotice.Visibility == Visibility.Collapsed &&
+                sheet.Edit.Visibility == Visibility.Collapsed, "Passive details give no manual reload instructions");
+            if (!conflicting)
+            {
+                agenda = new AgendaWindow(Current(), owner.Backup);
+                agenda.Open(request);
+                (server.Stored, server.Tag) = before;
+                Pump(picker.ReviewDueAsync());
+                Refresh();
+                check(picker.ReviewScheduled && picker.ReviewInterval.TotalSeconds == 5 &&
+                    sheet.WaitingForCalendar && agenda.WaitingForCalendar && server.PutCount == 2,
+                    "Stale read keeps the same locked preview and backs off without repeating a write");
+                server.Override = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                Pump(picker.ReviewDueAsync());
+                server.Override = null;
+                check(picker.ReviewScheduled && picker.ReviewInterval.TotalSeconds == 15 &&
+                    sheet.WaitingForCalendar && !owner.CanOpenCalendars, "Network failure suspends access and retries silently");
+                (server.Stored, server.Tag) = after;
+                Pump(picker.ReviewDueAsync());
+                warnings.Flush();
+                check(!sheet.WaitingForCalendar && sheet.Edit.Visibility == Visibility.Visible &&
+                    sheet.Subject.Text == "Revised" && agenda.Fields.IsEnabled && agenda.Subject.Text == "Revised" &&
+                    !picker.ReviewScheduled && alerts.Count == 0 && server.PutCount == 2 &&
+                    editor.Queue.Find(operation.Change.RequestId)?.ConfirmedRevision == Current().Edit(id).ExpectedRevision,
+                    "The active detail and calendar editor regain editing at the confirmed revision");
+                agenda.Close();
+                agenda = null;
+                int count = server.Sent;
+                Pump(picker.RefreshSelectionAsync(true));
+                check(server.Sent == count, "Polling does not replace an unlocked editor");
+            }
+            else
+            {
+                Pump(picker.ReviewDueAsync());
+                warnings.Flush();
+                Refresh();
+                warnings.Flush();
+                check(sheet.ReviewChanges.Visibility == Visibility.Visible && !picker.ReviewScheduled &&
+                    sheet.Edit.Visibility == Visibility.Collapsed && alerts.Count == 1 && alerts[0].Contains("核对修改") &&
+                    Current().Pending(item.ItemId)?.State == DispatchState.Conflict && server.PutCount == 3,
+                    "A divergent edit to the same field raises one actionable conflict, never another PUT");
+                sheet.ReviewChanges.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                check(sheet.ReviewId == id, "Conflict action routes the same local identity to review");
+            }
+            if (!conflicting) sheet.Close();
+            sheet = null;
+        };
+        check(picker.TryOpenEditor(new(Id: id)), "Readback runs while a passive detail sheet is open");
+        conflicting = true;
+        LoseReply("Local");
+        server.Stored = server.Stored!.Replace("SUMMARY:Local", "SUMMARY:Other");
+        server.Tag = "\"concurrent\"";
+        check(picker.TryOpenEditor(new(Id: id)), "Conflict can be reviewed without going to settings");
+        var review = new AgendaWindow(Current(), owner.Backup, _ => ReviewAction.Latest);
+        review.Open(new(Id: id, Recover: true));
+        check(review.Subject.Text == "Local" && editor.Queue.Drafts.Single().Data.Title == "Local" &&
+            editor.Queue.Item(item.ItemId)?.Value.Data.Title == "Other" && server.PutCount == 3,
+            "Both versions survive handoff to the existing conflict editor");
+        review.ReviewRecoveredCalendar();
+        check(review.Subject.Text == "Other" && editor.Queue.Drafts.Count == 0 && server.PutCount == 3,
+            "Keeping the latest value clears the draft with no extra remote write");
+        review.Close();
+        picker.Watch.IsChecked = false;
+        var timed = LoseReply("Timer");
+        var stop = DateTime.UtcNow.AddSeconds(8);
+        while (editor.Queue.Find(timed.Change.RequestId)?.State == DispatchState.NeedsReview && DateTime.UtcNow < stop)
+            Pump(Task.Delay(40));
+        check(editor.Queue.Find(timed.Change.RequestId)?.State == DispatchState.Confirmed &&
+            server.PutCount == 4 && !picker.ReviewScheduled && alerts.Count == 1,
+            "The real receipt timer works without a manual refresh or general polling");
+        var last = LoseReply("Stay local");
+        int sent = server.Sent;
+        picker.Track.IsChecked = false;
+        Pump(picker.ReviewDueAsync());
+        check(!picker.ReviewScheduled && !owner.CanOpenCalendars && server.Sent == sent &&
+            editor.Queue.Find(last.Change.RequestId)?.State == DispatchState.NeedsReview,
+            "Revoking tracking stops the receipt reader and preserves the original request");
+        picker.Close();
     }
 
     private static void Pump(Task operation)

@@ -125,6 +125,10 @@ public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
     // Explicit desktop edits only. Older queues, drafts and automation approvals
     // must never be adopted by the background desktop dispatcher.
     public bool Desktop { get; init; }
+    // Re-reading an uncertain edit can advance the local revision more than once.
+    public long? ConfirmedRevision { get; init; }
+    // The encrypted receipt keeps the original name when a server retains the transfer name.
+    public Dictionary<string, string>? OriginalUploadNames { get; init; }
 }
 
 /// <summary>Owned by the desktop dispatcher. No network or user interaction occurs inside a transaction.</summary>

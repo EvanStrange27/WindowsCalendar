@@ -21,13 +21,13 @@ internal partial class EventSheet : Window
         public override string ToString() => Name;
     }
 
-    private readonly EditorSession? session;
-    private readonly Appointment? appointment;
-    private readonly IReadOnlyList<Appointment> events;
-    private readonly ItemChange original;
-    private readonly RemoteItem? remote;
+    private EditorSession? session;
+    private Appointment? appointment;
+    private IReadOnlyList<Appointment> events;
+    private ItemChange original;
+    private RemoteItem? remote;
     private readonly RepeatPicker repeat;
-    private readonly bool canEdit;
+    private bool canEdit, awaiting;
     private readonly bool isSubscription;
     private readonly DispatcherTimer draftTimer = new() { Interval = TimeSpan.FromMilliseconds(650) };
     private readonly ComboBox[] alarms;
@@ -40,6 +40,9 @@ internal partial class EventSheet : Window
 
     internal bool Busy { get; private set; }
     internal bool Dirty => !closing && (editing || canEdit) && !FormState().SequenceEqual(initial);
+    internal bool WaitingForCalendar => awaiting && !editing && !closing && !Dirty && !Busy && !suspended &&
+        !Interaction.IsCancellationRequested;
+    internal string? ReviewId { get; private set; }
     internal bool ReminderAvailable { get => Reminder.IsEnabled; set => Reminder.IsEnabled = value; }
     internal ReminderSeed? RequestedReminder { get; private set; }
     internal string? NextAppointment { get; private set; }
@@ -54,7 +57,7 @@ internal partial class EventSheet : Window
     private static Visibility Visible(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
 
     internal EventSheet(EditorSession? session, EditorRequest request, Appointment? appointment,
-        IReadOnlyList<Appointment> events, bool? dark = null)
+        IReadOnlyList<Appointment> events, bool? dark = null, bool pendingRead = false)
     {
         this.session = session;
         this.appointment = appointment;
@@ -84,9 +87,11 @@ internal partial class EventSheet : Window
             original = session.Edit(appointment.Id);
             remote = session.Queue.Item(original.ItemId)?.Value.Link?.Base;
             canEdit = session.CanEdit(original) && !session.Queue.Drafts.Any(d => d.ItemId == original.ItemId);
+            awaiting = !session.Local && session.AwaitingCalendar(original.ItemId);
         }
         else
         {
+            awaiting = pendingRead && !isSubscription;
             original = new(Guid.NewGuid(), Guid.Empty, appointment.Revision,
                 new(appointment.SourceId, appointment.Title, appointment.Notes,
                     When: new(appointment.Start, appointment.End, appointment.Zone ?? DemoWorkspace.Zone, appointment.AllDay),
@@ -130,6 +135,12 @@ internal partial class EventSheet : Window
         Entire.Click += (_, _) => SwitchScope(true);
         ConfigureFiles();
         Edit.Click += (_, _) => BeginEdit();
+        ReviewChanges.Click += (_, _) =>
+        {
+            if (Busy || suspended || closing || session?.CanReviewCalendar(original.ItemId) != true) return;
+            ReviewId = appointment?.Id;
+            Done();
+        };
         Dismiss.Click += (_, _) => Cancel();
         Delete.Click += async (_, _) => await CommitAsync(true);
         Save.Click += async (_, _) => await CommitAsync(false);
@@ -220,6 +231,28 @@ internal partial class EventSheet : Window
         ShowForm(true);
     }
 
+    internal void RefreshVerification(EditorSession next, IReadOnlyList<Appointment> fresh)
+    {
+        // Only replace the passive preview that was waiting for this very item.
+        // In particular never rebase an open edit, or reuse its old revision.
+        if (!WaitingForCalendar || next.Local || session != null && !ReferenceEquals(session.Queue, next.Queue) ||
+            appointment == null || !Guid.TryParseExact(appointment.Id, "N", out var id) ||
+            next.AwaitingCalendar(id) || fresh.FirstOrDefault(a => a.Id == appointment.Id) is not { } latest ||
+            !next.Visible(latest.SourceId) || next.Queue.Item(id) is not { Value.Deleted: false } row ||
+            row.Value.Data.SourceId != latest.SourceId || row.Value.Link?.Missing == true) return;
+        var edit = next.Edit(latest.Id);
+        var offset = Scroll.VerticalOffset;
+        session = next;
+        appointment = latest;
+        events = fresh;
+        original = edit;
+        remote = row.Value.Link?.Base;
+        canEdit = next.CanEdit(edit) && !next.Queue.Drafts.Any(d => d.ItemId == id);
+        awaiting = false;
+        ShowForm(false);
+        Scroll.ScrollToVerticalOffset(offset);
+    }
+
     private void ShowForm(bool edit)
     {
         loading = true;
@@ -291,25 +324,24 @@ internal partial class EventSheet : Window
         Delete.Visibility = Visible(!New && !editing && (isSubscription || canEdit &&
             (session!.Local || session.Deletable.Contains(baseline.SourceId))));
         Delete.Content = isSubscription ? "取消订阅此日历" : remote?.Recurring == true ? "仅删除此次日程" : LocalSeries ? "删除整个系列" : "删除日程";
-        SourceNotice.Visibility = Visible(!canEdit || New && baseline.SourceId == "" || LocalSeries && !editing);
+        bool reviewable = !canEdit && session?.CanReviewCalendar(original.ItemId) == true;
+        ReviewChanges.Visibility = Visible(reviewable);
+        SourceNotice.Visibility = Visible(!awaiting && (!canEdit || New && baseline.SourceId == "" || LocalSeries && !editing));
         SourceNotice.Text = LocalSeries && !editing ? "离线演示中的修改应用于整个系列。" : canEdit ? "请选择要保存到的日历。" :
+            awaiting ? "" :
             isSubscription ? "这是只读订阅。取消订阅只影响本机。" :
             session == null ? "只读预览。请在设置中启用日历的本机加密保存后重新读取。" :
+            reviewable ? PendingNotice(DispatchState.Conflict) :
             session.Queue.Drafts.Any(d => d.ItemId == original.ItemId) ? "已有本机草稿。请在「连接 iCloud 日历 → 编辑普通日程」中继续。" :
-            session.Pending(original.ItemId) is { } pending ? PendingNotice(pending.State) :
+            session.Pending(original.ItemId) != null ? "这条日程的云端版本已变化。请核对原日历中的内容。" :
             !session.WritableCalendars.Contains(baseline.SourceId) ? "当前账户对这本日历只有读取权限。" :
             remote?.Recurring == true ? "无法核对系列规则或个别例外。请在原日历中修改。" :
             "包含邀请、特殊提醒或无法核对的内容。请在原日历中修改。";
         UpdateHeader();
     }
 
-    internal static string PendingNotice(DispatchState state) => state switch
-    {
-        DispatchState.Queued => "修改已保存在本机，正在等待同步。请关闭详情，稍后重开。也可以右键托盘图标，点「全局同步」。",
-        DispatchState.Sending => "正在同步这条日程。请关闭详情，稍后重新打开，无需再次提交。",
-        DispatchState.Conflict => "日程有版本冲突。请关闭详情，在「设置与布局 → 账户与订阅 → 连接 iCloud 日历」中点「读取所选日程」，再到「编辑普通日程」核对原条目。",
-        _ => "尚未确认上次修改是否成功。请关闭详情，在「设置与布局 → 账户与订阅 → 连接 iCloud 日历」中点「读取所选日程」，核对原条目。请勿重复提交。"
-    };
+    internal static string PendingNotice(DispatchState state) => state == DispatchState.Conflict
+        ? "这条日程有版本冲突。请选择要保留的修改。" : "";
 
     private void ColorAndMove()
     {

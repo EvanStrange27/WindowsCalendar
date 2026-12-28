@@ -57,6 +57,7 @@ internal sealed class DesktopDelivery(DesktopDelivery.UseProvider use, Semaphore
                 ct.ThrowIfCancellationRequested();
                 var current = queue.Find(edit.RequestId);
                 if (current == null || current.State is DispatchState.Confirmed or DispatchState.Cancelled) break;
+                if (kind == SourceKind.ICloud && current.State != DispatchState.Queued) break;
                 if (current.State == DispatchState.Queued)
                 {
                     var delay = current.NotBefore - Now();
@@ -119,13 +120,20 @@ internal sealed class DesktopDelivery(DesktopDelivery.UseProvider use, Semaphore
                     warnings.Success(key);
                     break;
                 }
+                // The calendar picker batches uncertain receipts across requests,
+                // including requests restored after restart. Never resend them.
+                if (kind == SourceKind.ICloud && current.State is DispatchState.NeedsReview or DispatchState.Conflict)
+                {
+                    warnings.Success(key);
+                    break;
+                }
                 count++;
-                warnings.Failed(key, label);
+                if (kind != SourceKind.ICloud) warnings.Failed(key, label);
                 if (!first.Desktop && current.State == DispatchState.Queued) break;
             }
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { if (!ct.IsCancellationRequested) warnings.Failed(key, label); }
+        catch (Exception) { if (!ct.IsCancellationRequested && kind != SourceKind.ICloud) warnings.Failed(key, label); }
         finally
         {
             running.Remove(edit.RequestId);

@@ -88,7 +88,7 @@ internal sealed partial class App
                 action(accounts.OutlookEditor(reader, lists, AccountActive, RefreshAccount), lifetime));
         if (kind == SourceKind.ICloud && connections?.Cloud is { } calendar && calendar.Applied != null)
             return calendar.UseVerified((client, books, lifetime) =>
-                action(accounts.CalendarEditor(client, books, AccountActive, RefreshAccount), lifetime));
+                action(accounts.CalendarEditor(client, books, AccountActive, RefreshAccount), lifetime), desktopDelivery: true);
         throw new ChangeRejected("TARGET_REQUIRED");
     }
 

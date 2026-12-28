@@ -94,6 +94,8 @@ internal static partial class ReminderChecks
     private static void EventSheets(Action<bool, string> check, string root, string? path)
     {
         RecoverEventFiles(check, root);
+        RecoverSeriesUpload(check, root);
+        RecoverRetainedMove(check, root);
         CopyEventAttachments(check, root);
         var external = new Rect(-1800, 100, 1800, 1024);
         var size = new Size(550, 950);
@@ -289,12 +291,11 @@ internal static partial class ReminderChecks
             EventSheet.SafeUrl("https://example.invalid", out _), "Open only explicit web URLs");
         if (path != null) Picture(path, "event-readonly", readOnly.Shell, 440, 778);
         readOnly.Close();
-        check(EventSheet.PendingNotice(DispatchState.Queued).Contains("全局同步") &&
-            EventSheet.PendingNotice(DispatchState.Sending).Contains("正在同步") &&
-            EventSheet.PendingNotice(DispatchState.Conflict).Contains("编辑普通日程") &&
-            EventSheet.PendingNotice(DispatchState.NeedsReview).Contains("读取所选日程") &&
-            EventSheet.PendingNotice(DispatchState.NeedsReview).Contains("请勿重复提交"),
-            "Calendar detail distinguishes queued edits, delivery, conflict and unknown outcome");
+        check(EventSheet.PendingNotice(DispatchState.Queued) == "" &&
+            EventSheet.PendingNotice(DispatchState.Sending) == "" &&
+            EventSheet.PendingNotice(DispatchState.Conflict).Contains("版本冲突") &&
+            EventSheet.PendingNotice(DispatchState.NeedsReview) == "",
+            "Only actionable calendar conflicts need a notice in details");
         SeriesSheet(check, root, path);
     }
 

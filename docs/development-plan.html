@@ -216,8 +216,10 @@ article .refs{word-break:break-word}
 <div class="summary"><p><strong>P0 桌面原型已可本地运行。</strong> 具体测试结果和未完成项见开发交接与验收记录。</p><p>本页由同一仓库的 Markdown 生成。上方可勾选或改期，演示数据不会写入任何账户。</p></div>
 <section id="handoff">
 <h2>开发交接</h2>
-<p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p647-completion-time</code> · <a href="#start">仓库首页</a></em></p>
+<p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p648-auto-calendar-review</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.48 · 日程自动核对与 v1.0.1</strong>　从 <code>89bf4ff</code> 接续。核对 GitHub 分支后按文件吸收 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/dcea78e">另一台电脑的修复</a> 与测试，保留 1.0.0 的完成时间、普通日程回读和新版更新助手。通过 <code>git diff</code> 和 <code>git merge-tree --trivial-merge</code> 检查分歧，保留移动后的本机元数据，统一记录普通编辑和移动实际确认的版本。已合并的回查覆盖同账户移动保留文件名、目标缓存及带附件的系列。加入定时回查、原位解锁、冲突比较和原请求号状态查询。没有补发结果未知的操作。</p>
+<p>执行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>，65 个工具共 203 例通过。用 <code>dotnet build</code> 编译隔离测试，在独立 STA 入口执行 <code>CalendarEditorChecks.Recovery</code> 和 <code>AutoReview</code>，用 <code>Desktop.Tests.dll --render-reminders</code> 核对桌面交互，用 <code>Test-Automation.ps1</code> 的隔离账户测试片段验证 CLI、MCP 同一回执。执行 <code>scripts/Prepare-Packages.ps1</code> 及 <code>-Runtime</code>、<code>pip check</code>、OSV 和 NuGet 依赖核对，未发现匹配问题。用 Node.js 24 和 marked 17.0.5 运行 <code>node scripts/Build-Docs.cjs</code>。待按<a href="#release">发布流程</a>在 Windows 本机构建签名清单、下载草稿统一验收及原位更新。此轮没有用真实账户写入测试。</p>
 <p><strong>P6.47 · v1.0.0 正式发布</strong>　<a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0">正式版</a> 与 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/34703dab13a8f6aa3c29e6f819b2d3b60d4ef2b3">应用提交 34703da</a> 一致。Windows 本机在干净 main 用 <code>git tag -a v1.0.0</code>、<code>pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName</code> 构建 x64 包并签署更新清单。只推送指定分支及该标签，用 <code>git ls-remote</code> 对照提交。经 GitHub API 上传并下载五件草稿资产，执行一次 <code>pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps</code>。发布同一草稿后只核对 Latest 元数据和五件资产的摘要。</p>
 <p>使用同一包的更新助手原位更新本机。先检查 <code>Get-Process</code>、<code>wcal.exe system status --json</code>、面板状态及窗口，再按 ZIP 和 <code>Get-FileHash</code> 核对程序文件、备份 13 件。从设置正常退出，由已验签的助手执行切换、<code>--check-installation</code> 与 <code>--restart --settings</code>。6 个原有客户端进程保持运行。另建一条 stdio MCP 会话，跨升级用同一进程回读状态成功。三个来源就绪，权限和布局保持不变，已恢复备忘录窗口。仅补记结果并用 <code>node scripts/Build-Docs.cjs</code> 生成离线版，无需再次重启。</p>
 <p><strong>P6.47 · v1.0.0</strong>　从 <code>1e7ece7</code> 继续，用户指定本轮正式发布。备忘录标题显示修改时间，右键保留滚动和选择。正文链接可打开、复制、编辑或移除。完成页按完成日期与时刻跨清单倒序排列。CLI、MCP 共享相同字段及顺序，定位链接需指定版本并由本人操作。更新器允许保留正在读取旧程序的 Codex 连接。日程详情区分排队、发送、待核对和冲突，连接页读取日历时也会核对普通修改。</p>
@@ -1207,9 +1209,9 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p><em>实现依据 · <a href="#plan">主方案</a> · <a href="#tests">字段和故障验收</a> · <a href="#automation">自动化接口</a></em></p>
 <hr>
 <p><strong>同步结果要说清楚证据来自哪里。</strong> 保存到桌面数据库、Outlook 缓存读回、iCloud 服务器读回、在手机看到变化是不同的事实。界面、CLI 和 MCP 必须给出一致的状态。</p>
-<p><strong>读取时间与队列。</strong> 只读预览记录取得快照的时间。启用本机加密保存后，按各来源已成功读入的范围记录时间。只读回一条记录、提交本机更改或重新绘制面板均不推进整本日历或整张清单的读取时间。合并视图取所有可见日历中最早的读取时间。助手仍只在已授权来源内汇总。日常排队和发送仅在内部与自动化状态中计数。设置中的「待核对」只统计冲突和结果不明的改动，不含草稿。若有待核对的操作，先重新读取原来源，避免重复新建。</p>
+<p><strong>读取时间与队列。</strong> 只读预览记录取得快照的时间。启用本机加密保存后，按各来源已成功读入的范围记录时间。只读回一条记录、提交本机更改或重新绘制面板均不推进整本日历或整张清单的读取时间。合并视图取所有可见日历中最早的读取时间。助手仍只在已授权来源内汇总。日常排队和发送仅在内部与自动化状态中计数。设置中的「待核对」只统计冲突和结果不明的改动，不含草稿。日程由应用自动回查。其他来源可重新读取核实，请勿重复新建。</p>
 <h3>桌面无感同步 · P6.28</h3>
-<p>日常修改即刻更新本机预览，表单完成后返回，应用在后台提交和核对。常规操作没有二次确认、进度条、等待窗口、行内同步标记或成功通知。连续三次失败才发一次不含私人内容的托盘通知，成功后重新计数。删除先从列表移除，10 秒内可在托盘撤销最近一次删除。授权、登录、目标和重复范围选择、放弃未保存输入仍单独处理。助手的授权与批准流程保持独立。</p>
+<p>日常修改即刻更新本机预览，表单完成后返回，应用在后台提交和核对。常规操作没有二次确认、进度条、等待窗口、行内同步标记或成功通知。日程回查仅提示需要处理的冲突。其他同步连续三次失败才发一次不含私人内容的托盘通知，成功后重新计数。删除先从列表移除，10 秒内可在托盘撤销最近一次删除。授权、登录、目标和重复范围选择、放弃未保存输入仍单独处理。助手的授权与批准流程保持独立。</p>
 <p>日程和 Outlook 待办通过加密数据库保存桌面操作。桌面显示修改、预期目标和删除结果，保留原件身份和条件写入所需的版本。下一次启动或重新读取后，只恢复本人从桌面提交且确定未发出的操作，重新核对当前选择和权限。旧草稿、助手申请和结果未知的操作不会因此发出。读取临时失败保留上次预览，暂停相应的在线权限，身份及选择变化仍清除对应快照。</p>
 <p>托盘「全局同步」刷新已应用的日历及待办选择、已连接的提醒事项和备忘录账户、已启用的订阅。保留定时开关、存储偏好和权限，不递交登录表单，不改变范围。隐私模式或暂停期间不执行。</p>
 <h3>iCloud 备忘录</h3>
@@ -1223,7 +1225,8 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>每次尝试只在私有 Notes 容器的固定地址提交一次，传输层不跟随重定向或自动重试。新建指定文件夹，也可在桌面新建顶层私人文件夹。更新、移动、移入最近删除和恢复均核对版本、私有文件夹链和文档格式。手机生成的私人笔记可能不含短标识，并使用 gzip 正文。以账户、完整记录标识及原版本定位，校验大小、段落、UTF-16 字符范围和编辑历史，保留格式元数据。移入最近删除和恢复不重新编码正文。桌面与自动化按原始文档更新格式、段落、清单、表格及文件。文本修改不能隐式清除对象。自动化按原版本预览，提交时再次核对目标路径、账户与本机未提交编辑。移动和删除单独判断，保留文档。提交后重读并核对归属、版本和内容。结果不明需人工核对。没有永久删除、解锁、共享或批量写入接口。自动化附件需额外授权，分块传输不得暴露原始服务地址。临时标识映射仅在内存持有。目录上限为 1000 个文件夹和 4000 条笔记。</p>
 <h3>完成时间与日程核对</h3>
 <p>提醒事项「完成」跨清单按本地完成日期从近到远，同一天按实际完成时刻倒序。完成时间来自提醒事项的完成字段、CalDAV COMPLETED 或本机观察到的完成操作。<a href="https://learn.microsoft.com/en-us/office/client-developer/outlook/mapi/pidlidtaskdatecompleted-canonical-property">Outlook 完成日期</a>仅精确到天。本机记录的时刻仅在回读日期匹配时保留。仅有日期的条目排在当天具体时刻之后，缺少日期的排在末尾。重新打开任务会清除完成时间。普通清单的排序偏好保留。</p>
-<p>日程详情会提示等待同步、正在同步、版本冲突或写入结果待核对。退出详情后，通过「账户与订阅 → 连接 iCloud 日历 → 读取所选日程」或后台刷新核对普通日程修改。核实同一来源、资源、UID、新版本和所改字段后解除待核对。旧快照、缺失或不匹配时保留本机记录。未知结果只回查。新建、移动、整组修改和附件仍各自核对原件及回执。</p>
+<p>日程写入结果未知时，桌面宿主合并同一批已选日历的回查。首次约 2 秒后读取，未能核实时按 5、15、30、60 秒延长间隔，随后约每两分钟一次，并遵守服务器要求的更长等待时间。关闭常规定时刷新仍会核对已提交的修改。原账户和已选来源重新连接后可继续核对。暂停同步、隐私模式、停止跟踪或更改日历选择会停止原回查。未知结果只读取，不能重发。明确未发出的桌面操作仍由原队列依权限和退避时间处理。</p>
+<p>普通日程核对原来源、资源路径、UID、新版本及所改字段。旧快照和证据不足时保留本机记录。核对成功后，等待中的日程详情及普通日程编辑器使用同一条目的新版本恢复编辑。不会替换正在输入的内容或覆盖已有草稿。等待和成功都不发通知。同一字段出现不同改动时保留双方版本，合并冲突通知。点「核对修改」可选择保留的值。新建、移动、整组修改和附件仍分别核对原件及回执。</p>
 <h3>iCloud 提醒事项 · P6.28 开发预览</h3>
 <ul>
 <li><p><strong>账户范围</strong>　添加账户后接入所有个人清单，新增清单随账户显示。已隐藏的清单维持隐藏，全部取消勾选后停止自动显示新清单。桌面可操作范围取决于服务端授权，助手权限仍单独按来源核验。经典 Outlook 首次列出个人清单时预选不重名的任务文件夹及本机编辑，点击读取后生效。</p>
@@ -1396,6 +1399,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <h4>P3.3 · 手动接入日程编辑</h4>
 <p>日程内容默认只在内存中显示。勾选加密保存后才把所选日历的原件和版本交给本机队列。默认每两分钟读取一次，编辑期间暂停。撤销本次选择、离开连接、隐私或暂停会阻止继续操作，已加密的本机副本仍保留。</p>
 <p>新建时可从已读取的可写日历中选择，已有默认日历时先选中它，没有默认时等待用户选择。普通修改仍在原日历，移动可从桌面菜单或表单选择目标。发送前复核名称、权限和身份。桌面按本地时间显示，保留原日程的时区及未改动的秒值。全天最后一天的界面日期包含在内，提交时使用次日零点作为排他上界。新增丢失回执后，重新读取时只有路径、UID 和字段同时吻合才能自动确认，不会因同名认领或再次发送。</p>
+<p>带附件的新建回执中断时，服务器可能保留上传用的临时文件名。程序只接受原名或由该上传标识生成的确切临时名，临时名还须匹配文件类型。逐份校验大小和下载内容，核对通过后在加密回执中保留原名。若随后已从其他日期成功编辑同一系列，还需核对新建的首次发生键、原件路径、UID、起始时间、重复规则和已确认的系列版本内容。回查不会覆盖后续修改或重发附件。</p>
 <h4>P3.4 与 P6.25 · 重复实例、单次编辑和整个系列</h4>
 <p>对有唯一系列标识和强版本的重复资源，用 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-9.6.5">CalDAV expand</a> 在同一时间窗内请求服务端展开。按原资源路径与 RECURRENCE-ID 区分实例，首例无该属性时取起始值。只显示与时间窗相交的未取消实例。展开结果本身只读。桌面单次编辑另需用原件证明规则、实例键、时间与标题一致。</p>
 <p>可验证的系列按 UID、强版本和原发生键再次读取。单次修改在原资源中写入或替换指定 RECURRENCE-ID 的例外，取消一次用 EXDATE，同时移除该次例外。保留原规则、时区组件和其他实例，不向展开行发 DELETE。写前回读并解析候选，按 If-Match 提交，写后再读。失权、邀请、歧义、无法验证的例外或规则继续保护。CLI 与 MCP 不能修改重复实例。</p>
@@ -1431,6 +1435,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>编辑器的原来源和移动目标分别保存。用户选择已核对的可写日历，可跨 iCloud 账户，原日历还需有移出权限。移动不改默认目标，不转交其他账户的凭据。移动普通原件时，其他字段修改先存为草稿。目标身份核对成功后，原本机条目和草稿一起改绑，再按新版本提交同一次编辑的其他修改，不合并同名条目。发送中断不会重发。CLI 和 MCP 普通更新不接受更换来源。</p>
 <ul>
 <li>iCloud 普通日程仅对非邀请、非重复的可编辑对象，核对 UID、强 ETag、内容与权限。按 <a href="https://www.rfc-editor.org/rfc/rfc4918.html#section-9.9">WebDAV MOVE</a> 指定唯一新路径、If-Match 和禁止覆盖，遵守 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2.1">CalDAV 的 UID 约束</a>。核对目标的原 UID、字段及旧位置消失后确认。</li>
+<li>同账户移动后，iCloud 可能沿用原文件名。两本日历均已选中时，分别读取旧路径和目标日历中的同名资源。旧路径须返回 404，目标的 UID、业务字段和强版本须通过核对。只有日期范围内查不到原日程时仍保留待核对。若目标已被先前的刷新读入，仅在该缓存与核实的原件完全一致且没有草稿或操作历史时，在同一事务内合并本机缓存、保留原条目标识并记录实际版本。核对期间不移动或删除云端原件。</li>
 <li>重复日程仅在明确选择「整个系列」后开放移动。必须能核对完整 iCalendar 资源，无邀请，附件符合上述移动条件，原日历允许移出，目标可写。移动请求与修改字段分开。数据库保存同一原件的内容摘要，保留其全部例外、排除日期和额外日期。移动前重新读取原文，移动后核对目标路径、发生键、整份内容摘要、UID、原位置消失以及两侧权限，再刷新选定范围。</li>
 <li>跨账户移动时，两份登录分别重新发现各自的日历，不跨服发送凭据或移动命令。在目标账户用 If-None-Match 创建完整副本，读回原文和版本，重新核对原件，再次读取目标，再用原版本有条件删除原件。跨服无法保证原子性，结果不明时须检查两处。</li>
 <li>同一账户只有 405 或 501 明确不支持 MOVE 时，才用 If-None-Match 条件创建完整原件。核对新副本的原文、强版本及原日程最新版本，删除时同时提交原件的 If-Match 和副本的 WebDAV If 条件。内容不符、响应不明或失权时停止，可能同时留下两份。不得根据标题删除或自动补发。权限拒绝、412 和超时不进入备用流程。</li>
@@ -1787,7 +1792,7 @@ codex mcp get windowscalendar
 <p>请在我已连接的 Windows 电脑上启动本地 Codex 任务。优先使用 WindowsCalendar 的 MCP，若不可用就用同一电脑上的 wcal CLI。先确认服务状态和当前时区，列出明天的日程与到期待办，只读。需要修改时先告诉我清单或日历、原时间和新时间。重名请让我选，未确认的结果不要重试创建。电脑离线请说明未执行。</p>
 </blockquote>
 <h3>🗂️ 命令与工具映射</h3>
-<p>v1.0.0 共定义 65 个工具，按当前模式与有效授权提供相应子集。工具名按下划线拆为命令词，如 <code>event_update</code> 对应 <code>wcal event update</code>。以下工具共用 <a href="../contracts/v1/tools.json">tools.json</a> 中的 <code>inputSchema</code>。命令行不要再维护第二套字段模型。</p>
+<p>v1.0.1 共定义 65 个工具，按当前模式与有效授权提供相应子集。工具名按下划线拆为命令词，如 <code>event_update</code> 对应 <code>wcal event update</code>。以下工具共用 <a href="../contracts/v1/tools.json">tools.json</a> 中的 <code>inputSchema</code>。命令行不要再维护第二套字段模型。</p>
 <div class="table-box" tabindex="0"><table>
 <thead>
 <tr>
@@ -1939,7 +1944,7 @@ codex mcp get windowscalendar
 <tr>
 <td><code>change_status</code></td>
 <td><code>change status</code></td>
-<td>按 <code>requestId</code> 获取 <code>change</code>。超时后首先调用它</td>
+<td>按原 <code>requestId</code> 查询 <code>change</code>。日程自动核对成功后，原请求可返回 <code>icloudConfirmed</code> 和已确认的版本</td>
 </tr>
 <tr>
 <td><code>subscription_catalog</code> / <code>subscription_list</code></td>
@@ -2004,6 +2009,7 @@ codex mcp get windowscalendar
 <li><strong>核对后写入。</strong> 二次检查权限、来源、当前版本和字段可写性。变化则终止旧预览，重新查询。操作流水与本地修改同事务落盘，沿用同一个 <code>operationId</code>。相同请求和内容重试返回已知状态，不生成第二条。一个预览只允许一次提交。相同请求号换内容报 <code>IDEMPOTENCY_MISMATCH</code>。</li>
 <li><strong>结果分级。</strong> <code>outlookSaved</code> 和 <code>icloudConfirmed</code> 分别表示 Outlook 和 iCloud 保存后读回成功。<code>outlookDeleted</code> 或 <code>icloudDeleted</code> 表示已核对对应来源的删除结果，不返回 <code>version</code>。演示删除仍返回 <code>localSaved</code>。<code>checking</code> 或 <code>needsReview</code> 时只查询，不重复提交。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。</li>
 </ol>
+<p>日程进入 <code>needsReview</code> 后，桌面宿主在原账户和日历可用时自动回查。用 <code>wcal change status</code> 或 MCP 的 <code>change_status</code> 查询同一请求号即可。普通日程确认后的 <code>version</code> 取本次回读实际保存的版本。若返回 <code>conflict</code>，由本人在桌面核对双方的修改，助手不能替用户选定覆盖哪一份。</p>
 <p>宿主使用当前用户及当前会话受限的命名管道，拒绝远程调用，限制请求体、频率与等待时间。服务端强制校验，工具注解只作提示。自动化端不提供任意代码执行、文件路径读写、导出全部数据、任意 URL、改设置、安装更新或结束进程等工具。日志只记动作、时间、结果与脱敏追踪号。</p>
 <h3>🧪 一次完整往返</h3>
 <p>下例为测试夹具，示例标识不能对真实数据生效。实际调用从上一条结果取 <code>id</code> 和版本。PowerShell 中的 JSON 文本只放虚构数据。读取结果时核对 <code>ok</code> 和 <code>data.state</code>。</p>
@@ -2197,6 +2203,8 @@ codex mcp get windowscalendar
 <hr>
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。v0.1.3 及以前手动解压安装。自 v0.1.4 起可在应用内确认下载和安装更高的正式版。可执行文件没有 Authenticode 签名。</p>
 <p><strong>从 P6.19 起，同一候选版本发布前最多验收一轮。</strong> 正式包在下载草稿后统一验收。本机预览用一次打包命令完成验证。无需事先单独跑构建测试，也不在发布后重新下载和重复演练。应用内的手动检查更新和用户自行验签功能保持不变。</p>
+<h3>v1.0.1 日程自动核对</h3>
+<p>从 v1.0.0 升级时保留本机加密操作记录。连接原账户、原日历后，应用会自动核对尚未收到确认的日程。可以保持日程详情打开。遇到版本冲突时点「核对修改」。跨日历移动要同时保留原日历和目标日历。备份时保留原始数据库和草稿，避免删除数据或重复提交。</p>
 <h3>v1.0.0 正式版</h3>
 <p>2026-12-28 从 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/34703dab13a8f6aa3c29e6f819b2d3b60d4ef2b3">34703da</a> 本机构建，草稿验收一次通过。原样发布为 Latest。运行包 SHA-256 为 <code>48A22097A84C3212AA554E1E2BE38B9B04FB4E9A1A8841FBF82E35741D392DDB</code>。本机从上一版预览升级，保留既有客户端，已验证同一条 MCP 连接可以在重启后继续查询。</p>
 <p><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0">发行页</a>提供 Windows x64 自包含包、源码、摘要和签名清单。更新助手由本次下载并验签的包提供。v0.1.4 和 v0.1.5 确认框可能仍提醒断开 MCP，正常的 Codex 连接可以保留。更新时 WindowsCalendar 短暂离线，重连后新的 MCP 进程会加载新版。详见<a href="#tests">验收记录</a>。</p>
@@ -2376,6 +2384,12 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<h4>P6.48 · 日程自动回查与冲突处理（2026-12-28）</h4>
+<ul>
+<li>用隔离目录和虚构 CalDAV 服务复核 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/dcea78e">移动和系列附件修复</a>。原分支 <code>MoveChecks</code>、<code>RecoverRetainedMove</code>、<code>RecoverSeriesUpload</code> 共 59 项通过。合入后保留原日程标识、目标草稿保护、同账户校验、附件字节校验及 1.0.0 的本机元数据。</li>
+<li>桌面定向检查通过。覆盖重启、旧快照、回读 503、原窗口解锁、真实定时器、取消跟踪、已解锁编辑器暂停刷新及双方修改同一字段。确认时没有重复 PUT。冲突只提示一次，选择云端值后草稿清除且未写入云端。</li>
+<li>隔离宿主模拟已成功保存但回读失败，CLI 与 stdio MCP 以原请求号查询，从 <code>needsReview</code> 转到 <code>icloudConfirmed</code>，条目标识保留，版本及修改字段与 <code>event_get</code> 一致。契约 203 例通过。未在真实账户制造冲突或改动日程，未验证手机显示。</li>
+</ul>
 <h4>P6.47 · 时间、列表、链接及更新（2026-12-28）</h4>
 <h4>正式发布与本机更新</h4>
 <ul>
