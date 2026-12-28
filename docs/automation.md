@@ -227,7 +227,7 @@ codex mcp get windowscalendar
 
 ## 🗂️ 命令与工具映射
 
-工具名按下划线拆为命令词，如 `event_update` 对应 `wcal event update`。以下工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
+v0.1.5 共定义 65 个工具，按当前模式与有效授权提供相应子集。工具名按下划线拆为命令词，如 `event_update` 对应 `wcal event update`。以下工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
 
 | MCP 工具 | CLI 子命令 | 输入和成功结果 |
 |---|---|---|
@@ -246,11 +246,11 @@ codex mcp get windowscalendar
 | `event_duplicate` | `event duplicate` | 预览所选日期的独立副本，保留附件 |
 | `event_update` / `task_update` | `event update` / `task update` | `id`、`ifVersion`、非空 `patch`。只预览传入字段 |
 | `reminder_list_get` | `reminder list get` | 查看提醒事项清单版本和分区 |
-| `reminder_list_create` / `reminder_list_update` / `reminder_list_delete` | `reminder list create` / `update` / `delete` | 申请新建、重命名或删除清单 |
+| `reminder_list_create` / `reminder_list_update` / `reminder_list_delete` | `reminder list create` / `reminder list update` / `reminder list delete` | 申请新建、重命名或删除清单 |
 | `reminder_section_create` / `task_section` | `reminder section create` / `task section` | 新建分区或变更归属 |
 | `task_move` | `task move` | 核对目标清单并申请移动 |
 | `task_complete` / `task_reopen` | `task complete` / `task reopen` | 需要 `id` 及 `ifVersion`。分别预览完成与恢复 |
-| `event_delete` / `task_delete` | `event delete` / `task delete` | `id` 和 `ifVersion`。账户模式需来源具有 `delete` 能力，且原记录可编辑。只预览单条删除 |
+| `event_delete` / `task_delete` | `event delete` / `task delete` | `id` 和 `ifVersion`。账户模式需来源具有 `delete` 能力，且原记录可编辑。核对删除目标，重复日程还需明确生效范围 |
 | `note_folders` / `note_list` | `note folders` / `note list` | 必填 `sourceId`。列出文件夹或按标题、文件夹筛选笔记 |
 | `note_get` | `note get` | `sourceId` 和 `id`。续读用 `nextOffset` 作为 `offset`，同时传回 `ifVersion` |
 | `note_document` | `note document` | 指定笔记的格式、清单、表格和对象，超长文档按版本续读 |

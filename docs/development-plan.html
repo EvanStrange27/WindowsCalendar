@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p630-rich-notes</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.43 · v0.1.5 发布准备</strong> 接续 <code>eb0c4c5</code>。更新版本、升级权限提示、助手速查与包内说明，契约检查新增 MCP 名称和完整 CLI 命令逐项核对。执行 <code>Test-Contracts.ps1</code>、包源检查、<code>pip check</code>、依赖公告和许可检查、源码路径与增量历史检查，通过。上个正式版 v0.1.4，远端 main 尚在 <code>fb3b027</code>，无同名标签或草稿。下一步快进 main，在 Windows 本机签署候选，仅对下载的草稿执行一次正式验收。公网发布、安装和虚构笔记回收待核实。</p>
 <p><strong>P6.42 · 离线演示备忘录</strong> 接续 <code>38e8deb</code>。本机文档使用可点选的清单和可另存的文件，兼容旧圆圈标记。演示模式经明确授权后可用 CLI 与 MCP 分页查询、分块导出、回写完整结构并管理文件夹。<code>Test-Contracts.ps1</code>、隔离 WPF、<code>scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code> 通过。首轮发现审批目标缺少演示标识，已修正。下一步更新正式版说明并核对来源和安装包。</p>
 <p><strong>P6.41 · 恢复本机副本</strong> 接续 <code>543c8d5</code>。三端通过同一份草稿、冲突和待核对副本定位本机内容。CLI 和 MCP 另须授权标题读取及打开核对，移除还要来源删除权限和本人确认。未开放自动覆盖冲突或重试不确定写入。执行契约、WPF 和桌面双端检查通过。只读核对经同意的虚构笔记版本未变。下一步核对离线演示和发版文档。</p>
 <p><strong>P6.40 · 来源偏好</strong> 接续 <code>541a724</code>。在桌面控制和具体来源两重授权内查询偏好、切换显示、调整自动刷新和申请修改默认新增位置。复用本机已核验的连接、清单对象与保存路径，不重新登录。契约、隔离 WPF 和两端运行时均通过。下一步核对本机草稿、冲突入口和发布资料。</p>
@@ -1767,7 +1768,7 @@ codex mcp get windowscalendar
 <p>请在我已连接的 Windows 电脑上启动本地 Codex 任务。优先使用 WindowsCalendar 的 MCP，若不可用就用同一电脑上的 wcal CLI。先确认服务状态和当前时区，列出明天的日程与到期待办，只读。需要修改时先告诉我清单或日历、原时间和新时间。重名请让我选，未确认的结果不要重试创建。电脑离线请说明未执行。</p>
 </blockquote>
 <h3>🗂️ 命令与工具映射</h3>
-<p>工具名按下划线拆为命令词，如 <code>event_update</code> 对应 <code>wcal event update</code>。以下工具共用 <a href="../contracts/v1/tools.json">tools.json</a> 中的 <code>inputSchema</code>。命令行不要再维护第二套字段模型。</p>
+<p>v0.1.5 共定义 65 个工具，按当前模式与有效授权提供相应子集。工具名按下划线拆为命令词，如 <code>event_update</code> 对应 <code>wcal event update</code>。以下工具共用 <a href="../contracts/v1/tools.json">tools.json</a> 中的 <code>inputSchema</code>。命令行不要再维护第二套字段模型。</p>
 <div class="table-box" tabindex="0"><table>
 <thead>
 <tr>
@@ -1853,7 +1854,7 @@ codex mcp get windowscalendar
 </tr>
 <tr>
 <td><code>reminder_list_create</code> / <code>reminder_list_update</code> / <code>reminder_list_delete</code></td>
-<td><code>reminder list create</code> / <code>update</code> / <code>delete</code></td>
+<td><code>reminder list create</code> / <code>reminder list update</code> / <code>reminder list delete</code></td>
 <td>申请新建、重命名或删除清单</td>
 </tr>
 <tr>
@@ -1874,7 +1875,7 @@ codex mcp get windowscalendar
 <tr>
 <td><code>event_delete</code> / <code>task_delete</code></td>
 <td><code>event delete</code> / <code>task delete</code></td>
-<td><code>id</code> 和 <code>ifVersion</code>。账户模式需来源具有 <code>delete</code> 能力，且原记录可编辑。只预览单条删除</td>
+<td><code>id</code> 和 <code>ifVersion</code>。账户模式需来源具有 <code>delete</code> 能力，且原记录可编辑。核对删除目标，重复日程还需明确生效范围</td>
 </tr>
 <tr>
 <td><code>note_folders</code> / <code>note_list</code></td>
@@ -2128,6 +2129,31 @@ codex mcp get windowscalendar
 <td>截止日和提醒时刻分开。仅在明确要求提醒时提供带偏移的提醒时间，使用最新版本修改</td>
 </tr>
 <tr>
+<td>勾选清单中的一行，更新表格</td>
+<td><code>note_list</code> → <code>note_document</code> → <code>note_update</code></td>
+<td>读全各页，用原版本和 <code>edits</code> 只改目标清单项和单元格，提交后核对样式和对象</td>
+</tr>
+<tr>
+<td>在日程中替换附件</td>
+<td><code>event_get</code> → <code>file_upload</code> → <code>event_update</code> → <code>file_download</code></td>
+<td>明确选择文件，分块暂存，核对保留的附件以及新文件的摘要，避免重复上传</td>
+</tr>
+<tr>
+<td>调整小组件，打开某条记录</td>
+<td><code>app_settings</code> → <code>app_configure</code> 或 <code>app_open</code></td>
+<td>核对当前配置版本。<code>requested</code> 只表示已请求执行，打开窗口时仍由用户操作登录和审批</td>
+</tr>
+<tr>
+<td>查看节假日或订阅</td>
+<td><code>subscription_list</code> → <code>subscription_events</code></td>
+<td>仅查看获准的订阅，按页续读，检查日期与上次刷新状态</td>
+</tr>
+<tr>
+<td>查看待核对副本</td>
+<td><code>recovery_list</code> → <code>recovery_open</code></td>
+<td>显式获准后按版本打开本机核对窗口，遇到结果不明请保留副本</td>
+</tr>
+<tr>
 <td>把归还样书标记为完成</td>
 <td><code>task_list</code> → <code>task_get</code> → <code>task_complete</code></td>
 <td>只处理用户明确的那一项</td>
@@ -2152,6 +2178,8 @@ codex mcp get windowscalendar
 <hr>
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。v0.1.3 及以前手动解压安装。自 v0.1.4 起可在应用内确认下载和安装更高的正式版。可执行文件没有 Authenticode 签名。</p>
 <p><strong>从 P6.19 起，同一候选版本发布前最多验收一轮。</strong> 正式包在下载草稿后统一验收。本机预览用一次打包命令完成验证。无需事先单独跑构建测试，也不在发布后重新下载和重复演练。应用内的手动检查更新和用户自行验签功能保持不变。</p>
+<h3>v0.1.5 发布前核对</h3>
+<p>在 Windows x64 主机核对固定的 .NET 与 Python 依赖。执行 <code>Prepare-Packages.ps1</code> 和 <code>Prepare-Packages.ps1 -Runtime</code> 校验两个离线源，并在隔离的 Python 环境执行 <code>pip check</code>。按锁定版本查询 <a href="https://google.github.io/osv.dev/post-v1-querybatch/">OSV</a> 和 <a href="https://learn.microsoft.com/en-us/nuget/concepts/auditing-packages">NuGet 漏洞公告</a>，记录本轮检查时间与命中情况。包内保留 WinMacCalendar、PyiCloud 和存储依赖各自的许可与声明，见 <code>third-party</code> 目录。用户指定正式发布的这一轮，使用通过下述验收的同一份正式包原位更新本机，保留备份和独立用户目录。</p>
 <h3>Windows 本机预览</h3>
 <h4>每轮开发结束时更新运行中的预览</h4>
 <ol>
@@ -2323,6 +2351,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<p><strong>P6.43 · v0.1.5 发布前</strong> 完成 65 个工具、197 个样例与 65 组 CLI 命令名检查。<code>Prepare-Packages.ps1</code> 和 <code>-Runtime</code> 各核对三个固定包，隔离环境 <code>pip check</code> 通过。2026-12-28 UTC，按 34 个固定版本查询 OSV 并复核 NuGet 公告，未命中适用记录。核对已有第三方许可和打包清单。检查 <code>git ls-remote</code>、GitHub 最新发行、作者邮箱、增量历史、源码白名单与签名密钥匹配。尚未验收或公开 v0.1.5。</p>
 <p><strong>P6.42 · 离线演示</strong>　<code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 65 个工具、197 个样例。构建并运行 Desktop.Tests 通过 1,458 项，含旧清单、点击勾选、照片与普通文件加密回读。<code>scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code> 通过初始 7 项只读查询及授权后 25 个工具的 CLI 和 MCP 运行测试。导出再写入含勾选、表格样式和文件的演示笔记，回读字节相同，拒绝用纯文本覆盖。历史记录核对包括新增的四次审批，未泄露测试标题或文件名。</p>
 <p><strong>P6.41 · 本机副本</strong>　<code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 62 个工具、189 个样例，Desktop.Tests 1,455 项通过。<code>scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly</code> 实测 CLI 与 MCP，两端均拒绝未授权来源和旧版本。隔离副本实际经过确认、10 秒撤销等待和移除回读。WPF 验证编辑时保护、正文变化使旧版本失效、备忘录草稿格式保留和提醒待核对副本不重发。默认账户唯一虚构笔记再次只读核对通过，版本一致，勾选状态、表格、图片、文件、链接和样式保留。</p>
 <p><strong>P6.40 · 隔离验收</strong>　<code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 59 个工具、181 个样例。构建运行 Desktop.Tests，1,448 项通过。用虚构账户在日历和 Outlook 两个连接窗口取消并恢复默认目标，核对原始读取范围、显示、自动刷新、已保存的连接和权限。提醒事项通过同一选择函数保存单条清单显示。<code>scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly</code> 以 CLI 和 MCP 验证审批、旧版本冲突和未授权拒绝。没有修改实际连接。</p>

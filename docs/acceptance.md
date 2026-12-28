@@ -8,6 +8,8 @@ _用于跨会话移交 · Windows x64 · [下一项任务](HANDOFF.md)_
 
 ## 📋 当前证据
 
+**P6.43 · v0.1.5 发布前** 完成 65 个工具、197 个样例与 65 组 CLI 命令名检查。`Prepare-Packages.ps1` 和 `-Runtime` 各核对三个固定包，隔离环境 `pip check` 通过。2026-12-28 UTC，按 34 个固定版本查询 OSV 并复核 NuGet 公告，未命中适用记录。核对已有第三方许可和打包清单。检查 `git ls-remote`、GitHub 最新发行、作者邮箱、增量历史、源码白名单与签名密钥匹配。尚未验收或公开 v0.1.5。
+
 **P6.42 · 离线演示**　`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 65 个工具、197 个样例。构建并运行 Desktop.Tests 通过 1,458 项，含旧清单、点击勾选、照片与普通文件加密回读。`scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 通过初始 7 项只读查询及授权后 25 个工具的 CLI 和 MCP 运行测试。导出再写入含勾选、表格样式和文件的演示笔记，回读字节相同，拒绝用纯文本覆盖。历史记录核对包括新增的四次审批，未泄露测试标题或文件名。
 
 **P6.41 · 本机副本**　`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 62 个工具、189 个样例，Desktop.Tests 1,455 项通过。`scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly` 实测 CLI 与 MCP，两端均拒绝未授权来源和旧版本。隔离副本实际经过确认、10 秒撤销等待和移除回读。WPF 验证编辑时保护、正文变化使旧版本失效、备忘录草稿格式保留和提醒待核对副本不重发。默认账户唯一虚构笔记再次只读核对通过，版本一致，勾选状态、表格、图片、文件、链接和样式保留。

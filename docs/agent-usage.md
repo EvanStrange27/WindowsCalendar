@@ -49,6 +49,11 @@ _这是一份可以直接转交的操作约定。先从状态中检查当前模�
 | 仅在上午九点标记一个时间点 | `source_list` → `event_create` | `when` 只填带偏移的 `start` 和 `timeZone`，省略 `end`。移动时间点时仍不添加时长 |
 | 把下午的评审推迟半小时 | `event_list` → `event_get` → `event_update` | 保留原时长、未修改字段和原日历。重复实例不可安全修改就停止 |
 | 周五前归还样书 | `source_list` → 核对能力 → `task_create` | 截止日和提醒时刻分开。仅在明确要求提醒时提供带偏移的提醒时间，使用最新版本修改 |
+| 勾选清单中的一行，更新表格 | `note_list` → `note_document` → `note_update` | 读全各页，用原版本和 `edits` 只改目标清单项和单元格，提交后核对样式和对象 |
+| 在日程中替换附件 | `event_get` → `file_upload` → `event_update` → `file_download` | 明确选择文件，分块暂存，核对保留的附件以及新文件的摘要，避免重复上传 |
+| 调整小组件，打开某条记录 | `app_settings` → `app_configure` 或 `app_open` | 核对当前配置版本。`requested` 只表示已请求执行，打开窗口时仍由用户操作登录和审批 |
+| 查看节假日或订阅 | `subscription_list` → `subscription_events` | 仅查看获准的订阅，按页续读，检查日期与上次刷新状态 |
+| 查看待核对副本 | `recovery_list` → `recovery_open` | 显式获准后按版本打开本机核对窗口，遇到结果不明请保留副本 |
 | 把归还样书标记为完成 | `task_list` → `task_get` → `task_complete` | 只处理用户明确的那一项 |
 | 恢复刚才勾选的待办 | `task_list` → `task_get` → `task_reopen` | 用 `state=completed` 查找已完成项，使用最新版本 |
 | 清除一条日程或待办 | `source_list` → 查询 → 对应 `get` → `event_delete` 或 `task_delete` | 账户区需来源有 `delete` 权限且记录可编辑。只处理指定的一条。批准后仅本人可在 10 秒内从本机「最近操作」撤销账户删除 |
