@@ -6,7 +6,11 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p648-auto-calendar-review` · [仓库
 
 **P6.48 · 日程自动核对与 v1.0.1**　从 `89bf4ff` 接续。核对 GitHub 分支后按文件吸收 [另一台电脑的修复](https://github.com/EvanStrange27/WindowsCalendar/commit/dcea78e) 与测试，保留 1.0.0 的完成时间、普通日程回读和新版更新助手。通过 `git diff` 和 `git merge-tree --trivial-merge` 检查分歧，保留移动后的本机元数据，统一记录普通编辑和移动实际确认的版本。已合并的回查覆盖同账户移动保留文件名、目标缓存及带附件的系列。加入定时回查、原位解锁、冲突比较和原请求号状态查询。没有补发结果未知的操作。
 
-执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`，65 个工具共 203 例通过。用 `dotnet build` 编译隔离测试，在独立 STA 入口执行 `CalendarEditorChecks.Recovery` 和 `AutoReview`，用 `Desktop.Tests.dll --render-reminders` 核对桌面交互，用 `Test-Automation.ps1` 的隔离账户测试片段验证 CLI、MCP 同一回执。执行 `scripts/Prepare-Packages.ps1` 及 `-Runtime`、`pip check`、OSV 和 NuGet 依赖核对，未发现匹配问题。用 Node.js 24 和 marked 17.0.5 运行 `node scripts/Build-Docs.cjs`。待按[发布流程](release.md)在 Windows 本机构建签名清单、下载草稿统一验收及原位更新。此轮没有用真实账户写入测试。
+执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`，65 个工具共 203 例通过。用 `dotnet build` 编译隔离测试，在独立 STA 入口执行 `CalendarEditorChecks.Recovery` 和 `AutoReview`，用 `Desktop.Tests.dll --render-reminders` 核对桌面交互，用 `Test-Automation.ps1` 的隔离账户测试片段验证 CLI、MCP 同一回执。执行 `scripts/Prepare-Packages.ps1` 及 `-Runtime`、`pip check`、OSV 和 NuGet 依赖核对，未发现匹配问题。用 Node.js 24 和 marked 17.0.5 运行 `node scripts/Build-Docs.cjs`。
+
+**[v1.0.1 已发布](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.1)**　从 [2232a74](https://github.com/EvanStrange27/WindowsCalendar/commit/2232a7482f2f8caff4707c6e6384aadbd93c9156) 快进 main，执行 `git tag -a v1.0.1` 和 `pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName`。上传五件草稿资产，从 GitHub 下载后仅执行一次 `pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps`，通过后原样发布。已核对 Latest 和五件资产摘要。用 `git ls-remote` 和 `git rev-parse` 核对工作分支、main 及标签。
+
+本机先用 `Get-Process`、`wcal.exe system status --json`、窗口及面板状态排查未完成操作，核对 510 件程序文件并备份待替换的 12 件。设置页正常退出，已验签包的 `--apply-update` 助手完成切换、自检及重启。原有 3 个客户端进程均保留，另开 MCP 会话跨升级回读成功。账户模式、授权、布局与三个来源正常。详见[验收记录](acceptance.md)。仅补记结果，无需再次重启。后续如有新的长期待核对案例，先查原回执与来源是否仍可核实。本轮未用真实账户写入测试。
 
 **P6.47 · v1.0.0 正式发布**　[正式版](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0) 与 [应用提交 34703da](https://github.com/EvanStrange27/WindowsCalendar/commit/34703dab13a8f6aa3c29e6f819b2d3b60d4ef2b3) 一致。Windows 本机在干净 main 用 `git tag -a v1.0.0`、`pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName` 构建 x64 包并签署更新清单。只推送指定分支及该标签，用 `git ls-remote` 对照提交。经 GitHub API 上传并下载五件草稿资产，执行一次 `pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps`。发布同一草稿后只核对 Latest 元数据和五件资产的摘要。
 

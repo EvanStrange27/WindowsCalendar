@@ -10,6 +10,10 @@ _用于跨会话移交 · Windows x64 · [下一项任务](HANDOFF.md)_
 
 ### P6.48 · 日程自动回查与冲突处理（2026-12-28）
 
+**v1.0.1 通过一次草稿验收并正式发布。** [应用提交 2232a74](https://github.com/EvanStrange27/WindowsCalendar/commit/2232a7482f2f8caff4707c6e6384aadbd93c9156) 在 Windows 本机构建。对下载的五件草稿资产执行一次 `pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps`，通过签名、资产、源码及隔离更新验证。契约 203、核心 128、Outlook 102、iCloud 563、WPF 1525、账户 41、存储 172、更新 95 项通过。CLI、MCP、隔离 Codex、授权与撤销、跨账户移动、重复日程、隐私、重启和托盘检查通过。发布后核对 Latest 的资产信息与摘要。
+
+**本机升级。** 从 v1.0.0 正常退出升级。切换前后分别核对全部 510 个文件，12 件旧文件备份通过校验。恢复单实例和原面板，既有 3 个客户端进程均未退出。另起一条 MCP 会话，在升级前及升级后用同一进程查询，随后新建会话复核。CLI 和 MCP 均返回 1.0.1，37 个工具可用。日历、提醒事项和备忘录三个来源就绪，排队与待核对均为零，模式、权限及面板参数一致。
+
 - 用隔离目录和虚构 CalDAV 服务复核 [移动和系列附件修复](https://github.com/EvanStrange27/WindowsCalendar/commit/dcea78e)。原分支 `MoveChecks`、`RecoverRetainedMove`、`RecoverSeriesUpload` 共 59 项通过。合入后保留原日程标识、目标草稿保护、同账户校验、附件字节校验及 1.0.0 的本机元数据。
 - 桌面定向检查通过。覆盖重启、旧快照、回读 503、原窗口解锁、真实定时器、取消跟踪、已解锁编辑器暂停刷新及双方修改同一字段。确认时没有重复 PUT。冲突只提示一次，选择云端值后草稿清除且未写入云端。
 - 隔离宿主模拟已成功保存但回读失败，CLI 与 stdio MCP 以原请求号查询，从 `needsReview` 转到 `icloudConfirmed`，条目标识保留，版本及修改字段与 `event_get` 一致。契约 203 例通过。未在真实账户制造冲突或改动日程，未验证手机显示。
