@@ -17,6 +17,7 @@ public sealed class NotesEditor : RichTextBox
 
     public NotesEditor()
     {
+        IsDocumentEnabled = true;
         AllowDrop = false;
         IsInactiveSelectionHighlightEnabled = true;
         SelectionBrush = Palette.Color("#F1BB29");
@@ -34,14 +35,55 @@ public sealed class NotesEditor : RichTextBox
             if (!IsReadOnly) Prefix(e.Command == EditingCommands.ToggleBullets ? Bullet : "1. ");
         });
         PreviewKeyDown += KeyPressed;
-        PreviewMouseLeftButtonDown += (_, e) =>
+    }
+
+    internal event Action? CheckChanged;
+
+    private InlineUIContainer Check(bool value)
+    {
+        var box = new CheckBox { IsChecked = value, Cursor = Cursors.Hand };
+        box.SetResourceReference(StyleProperty, "CloudCheckStyle");
+        System.Windows.Automation.AutomationProperties.SetName(box, "核对清单项");
+        void Changed(object sender, RoutedEventArgs args)
         {
-            if (IsReadOnly || GetPositionFromPoint(e.GetPosition(this), false) is not { Paragraph: { } p } point ||
-                Marker(p) is not (OpenCheck or DoneCheck) || new TextRange(p.ContentStart, point).Text.Length > 1) return;
-            e.Handled = true;
-            Focus();
-            ToggleCheck(p);
+            if (box.IsChecked == value) return;
+            if (IsReadOnly) { box.IsChecked = value; return; }
+            value = box.IsChecked == true;
+            CheckChanged?.Invoke();
+        }
+        box.Checked += Changed;
+        box.Unchecked += Changed;
+        return new(box) { BaselineAlignment = BaselineAlignment.Center };
+    }
+
+    private static InlineUIContainer? LeadingCheck(Paragraph p) =>
+        p.Inlines.FirstOrDefault(i => i is not Run { Text.Length: 0 }) is
+            InlineUIContainer { Child: CheckBox } first ? first : null;
+
+    private Button FileButton(NotesFile file)
+    {
+        var button = new Button
+        {
+            Tag = file, ToolTip = "另存附件", Padding = new(12, 7, 12, 7), Margin = new(0, 3, 0, 4),
+            Content = new TextBlock { Text = $"{file.Name}    {Math.Ceiling(file.Data.Length / 1024d)} KB",
+                MaxWidth = 260, TextTrimming = TextTrimming.CharacterEllipsis },
+            Cursor = Cursors.Hand
         };
+        System.Windows.Automation.AutomationProperties.SetName(button, "另存附件 " + file.Name);
+        button.Click += (_, _) =>
+        {
+            if (Window.GetWindow(this) is not { } owner) return;
+            var save = new Microsoft.Win32.SaveFileDialog { FileName = file.Name, AddToRecent = false };
+            try
+            {
+                if (save.ShowDialog(owner) == true) File.WriteAllBytes(save.FileName, file.Data);
+            }
+            catch (Exception e) when (App.IsStorageError(e) || e is ArgumentException)
+            {
+                MessageBox.Show(owner, "无法保存附件，请选择其他位置。", "备忘录");
+            }
+        };
+        return button;
     }
 
     private static void StyleParagraph(Paragraph p, NotesStyle role, int indent = 0)
@@ -61,12 +103,17 @@ public sealed class NotesEditor : RichTextBox
         p.Padding = role == NotesStyle.Quote ? new(10, 0, 0, 0) : new(0);
     }
 
-    private static Paragraph ParagraphFor(NotesLine line)
+    private Paragraph ParagraphFor(NotesLine line)
     {
         var p = new Paragraph();
         StyleParagraph(p, line.Style, line.Indent);
         foreach (var r in line.Runs)
         {
+            if (r.File is { } file)
+            {
+                p.Inlines.Add(new InlineUIContainer(FileButton(file)));
+                continue;
+            }
             if (r.Photo is { } bytes)
             {
                 p.Inlines.Add(new InlineUIContainer(NotesPhoto.View(bytes, loading: true)));
@@ -85,12 +132,19 @@ public sealed class NotesEditor : RichTextBox
             if (r.Marks.HasFlag(NotesMarks.Highlight)) run.Background = Highlight;
             p.Inlines.Add(run);
         }
-        if (p.Inlines.FirstInline is Run first && first.Text is OpenCheck or DoneCheck)
-            first.Foreground = first.Text == DoneCheck ? Gold : Palette.Color("#9B9BA2");
+        // Previous local archives used a leading circle. Convert it to an interactive
+        // control on load, keeping the original ranges of the following text.
+        if (line.Checked is { } done)
+        {
+            var box = Check(done);
+            if (p.Inlines.FirstInline is { } first) p.Inlines.InsertBefore(first, box);
+            else p.Inlines.Add(box);
+        }
+        else if (Marker(p) is OpenCheck or DoneCheck) ReplaceMarker(p, Marker(p));
         return p;
     }
 
-    private static TableCell Cell(IEnumerable<NotesLine> lines)
+    private TableCell Cell(IEnumerable<NotesLine> lines)
     {
         var cell = new TableCell
         {
@@ -101,7 +155,7 @@ public sealed class NotesEditor : RichTextBox
         return cell;
     }
 
-    private static Table TableFor(NotesLine[][][] cells)
+    private Table TableFor(NotesLine[][][] cells)
     {
         var table = new Table { CellSpacing = 0, Margin = new(0, 5, 0, 9) };
         var group = new TableRowGroup();
@@ -134,8 +188,20 @@ public sealed class NotesEditor : RichTextBox
     {
         if (block is not Paragraph p) throw new InvalidDataException();
         var runs = new List<NotesRun>();
+        bool? done = null;
         void Add(Inline inline)
         {
+            if (inline is InlineUIContainer { Child: CheckBox check })
+            {
+                if (runs.Count == 0 && done == null) done = check.IsChecked == true;
+                else runs.Add(new(check.IsChecked == true ? DoneCheck : OpenCheck));
+                return;
+            }
+            if (inline is InlineUIContainer { Child: Button { Tag: NotesFile file } })
+            {
+                runs.Add(new(file.Label, File: file));
+                return;
+            }
             if (inline is InlineUIContainer { Child: FrameworkElement { Tag: byte[] image } })
             {
                 runs.Add(new(NotesPhoto.Label, Photo: image));
@@ -165,7 +231,7 @@ public sealed class NotesEditor : RichTextBox
         }
         foreach (var inline in p.Inlines) Add(inline);
         int indent = double.IsFinite(p.Margin.Left) ? Math.Clamp((int)Math.Round(p.Margin.Left / 20), 0, 16) : 0;
-        return new(runs.ToArray(), p.Tag is NotesStyle role ? role : NotesStyle.Body, indent);
+        return new(runs.ToArray(), p.Tag is NotesStyle role ? role : NotesStyle.Body, indent, done);
     }
 
     internal NotesBody ReadBody()
@@ -272,7 +338,18 @@ public sealed class NotesEditor : RichTextBox
     internal void AddPhoto(byte[] bytes)
     {
         if (IsReadOnly) return;
-        var photo = NotesPhoto.View(bytes, loading: false);
+        InsertObject(NotesPhoto.View(bytes, loading: false));
+    }
+
+    internal void AddFile(NotesFile file)
+    {
+        if (IsReadOnly) return;
+        if (!file.Valid) throw new InvalidDataException();
+        InsertObject(FileButton(file));
+    }
+
+    private void InsertObject(FrameworkElement photo)
+    {
         Focus();
         using (DeclareChangeBlock())
         {
@@ -290,6 +367,7 @@ public sealed class NotesEditor : RichTextBox
 
     private static string Marker(Paragraph p)
     {
+        if (LeadingCheck(p)?.Child is CheckBox box) return box.IsChecked == true ? DoneCheck : OpenCheck;
         string text = new TextRange(p.ContentStart, p.ContentEnd).Text;
         foreach (var prefix in new[] { OpenCheck, DoneCheck, Bullet })
             if (text.StartsWith(prefix, StringComparison.Ordinal)) return prefix;
@@ -325,13 +403,14 @@ public sealed class NotesEditor : RichTextBox
         return p.ContentEnd;
     }
 
-    private static void ReplaceMarker(Paragraph p, string prefix)
+    private void ReplaceMarker(Paragraph p, string prefix)
     {
         var length = Marker(p).Length;
-        if (length > 0) new TextRange(p.ContentStart, AfterCharacters(p, length)).Text = "";
+        if (LeadingCheck(p) is { } previous) p.Inlines.Remove(previous);
+        else if (length > 0) new TextRange(p.ContentStart, AfterCharacters(p, length)).Text = "";
         if (prefix.Length == 0) return;
-        var marker = new Run(prefix) { FontWeight = FontWeights.Normal };
-        if (prefix is OpenCheck or DoneCheck) marker.Foreground = prefix == DoneCheck ? Gold : Palette.Color("#9B9BA2");
+        Inline marker = prefix is OpenCheck or DoneCheck ? Check(prefix == DoneCheck) :
+            new Run(prefix) { FontWeight = FontWeights.Normal };
         if (p.Inlines.FirstInline is { } first) p.Inlines.InsertBefore(first, marker);
         else p.Inlines.Add(marker);
     }
@@ -406,7 +485,7 @@ public sealed class NotesEditor : RichTextBox
         if (marker.Length == 0 && p.Tag is not (NotesStyle.Title or NotesStyle.Heading or NotesStyle.Subheading)) return false;
         using (DeclareChangeBlock())
         {
-            if (marker.Length > 0 && new TextRange(p.ContentStart, p.ContentEnd).Text.TrimEnd() == marker.TrimEnd())
+            if (marker.Length > 0 && ReadLine(p).Text.TrimEnd() == marker.TrimEnd())
             {
                 ReplaceMarker(p, "");
                 return true;
@@ -422,7 +501,7 @@ public sealed class NotesEditor : RichTextBox
                     OpenCheck or DoneCheck => OpenCheck, Bullet => Bullet, _ => $"{int.Parse(marker[..^2]) + 1}. "
                 };
                 ReplaceMarker(next, prefix);
-                cursor = AfterCharacters(next, prefix.Length);
+                cursor = LeadingCheck(next)?.ElementEnd ?? AfterCharacters(next, prefix.Length);
             }
             CaretPosition = cursor;
             Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 17d);

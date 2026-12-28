@@ -125,8 +125,13 @@ public sealed partial class AutomationRequests
         var change = approval.Change;
         if (approval.App != null)
         {
-            if (scope == null || AppAccess.Area(approval.Action) != change.Data.SourceId ||
-                !scope.App.Allows(change.Data.SourceId)) throw new ChangeRejected("FORBIDDEN");
+            if (demo != null)
+            {
+                if (!WriteEnabled || approval.Action != "demo_note_change" || change.Data.SourceId != "demo_notes")
+                    throw new ChangeRejected("FORBIDDEN");
+            }
+            else if (scope == null || AppAccess.Area(approval.Action) != change.Data.SourceId ||
+                !scope.App.Supports(approval.Action)) throw new ChangeRejected("FORBIDDEN");
             approval.App.Validate();
             return null;
         }
@@ -200,7 +205,7 @@ public sealed partial class AutomationRequests
     public bool UndoDeletion(Guid requestId)
     {
         if (!receipts.ContainsKey(requestId)) return false;
-        if (demo != null)
+        if (demo != null && !undoWindow.ContainsKey(requestId))
         {
             try { demo.Undo(requestId, clock()); return true; }
             catch (ChangeRejected) { return false; }
@@ -233,7 +238,7 @@ public sealed partial class AutomationRequests
     // desktop dispatcher immediately before using the same queue as the interactive editor.
     public async Task DecideAsync(Guid requestId, bool approved)
     {
-        if (demo != null) { Decide(requestId, approved); return; }
+        if (demo != null && waiting.GetValueOrDefault(requestId)?.App == null) { Decide(requestId, approved); return; }
         Expire();
         if (!WriteEnabled || !waiting.TryGetValue(requestId, out var approval) || !checking.Add(requestId)) return;
         try
@@ -241,7 +246,7 @@ public sealed partial class AutomationRequests
             if (!approved) { End(requestId, "rejected"); return; }
             void Check()
             {
-                scope!.Reconcile();
+                scope?.Reconcile();
                 if (!waiting.ContainsKey(requestId)) throw new ChangeRejected("FORBIDDEN");
                 if (clock() >= approval.ExpiresAt) throw new ChangeRejected("PREVIEW_EXPIRED");
                 CheckApproval(approval);
@@ -259,7 +264,7 @@ public sealed partial class AutomationRequests
                 var remaining = approval.ExpiresAt - clock();
                 if (remaining <= TimeSpan.Zero) throw new ChangeRejected("PREVIEW_EXPIRED");
                 using var stop = new CancellationTokenSource(remaining);
-                scope!.PermissionsChanged += stop.Cancel;
+                if (scope != null) scope.PermissionsChanged += stop.Cancel;
                 try
                 {
                     End(requestId, "needsReview", final: false);
@@ -274,7 +279,7 @@ public sealed partial class AutomationRequests
                         End(requestId, approval.Change.Delete ? "icloudDeleted" : "icloudConfirmed", result);
                     }
                 }
-                finally { scope.PermissionsChanged -= stop.Cancel; }
+                finally { if (scope != null) scope.PermissionsChanged -= stop.Cancel; }
                 return;
             }
             await deliver!(VerifyScope(approval.Change), approval.Change, Check, approval.ExpiresAt);
@@ -307,6 +312,7 @@ public sealed partial class AutomationRequests
         try
         {
             CheckApproval(approval);
+            if (approval.App != null) throw new InvalidOperationException("Local documents use asynchronous approvals");
             demo.Apply(approval.Change, clock());
             waiting.Remove(requestId);
         }
@@ -412,11 +418,12 @@ public sealed partial class AutomationRequests
     {
         static long Size(ItemChange item, CloudMutation? action) => (action?.StagedBytes ?? 0) +
             item.Data.Files.Where(f => f.Kind == EventFileKind.Upload).Sum(f => f.Size ?? 0);
-        if (Size(change, cloud) + previews.Values.Concat(waiting.Values).Sum(item => Size(item.Change, item.Cloud)) >
-            48 * 1024 * 1024) throw new ChangeRejected("BUSY");
+        if (Size(change, cloud) + (app?.StagedBytes ?? 0) +
+            previews.Values.Concat(waiting.Values).Sum(item => Size(item.Change, item.Cloud) + (item.App?.StagedBytes ?? 0)) >
+            (demo == null ? 48 : 64) * 1024 * 1024) throw new ChangeRejected("BUSY");
         var approval = new LocalApproval("pv_" + Guid.NewGuid().ToString("N"), clock().AddMinutes(5), name,
             target, change, fields, Preauthorized: app != null
-                ? scope!.App.Automatic && !app.Manual && !app.Delete
+                ? (demo != null ? app.Delete ? AutoApproveDeletes : AutoApprove : scope!.App.Automatic && !app.Delete) && !app.Manual
                 : change.Delete ? AutoApproveDeletes : AutoApprove && (change.MoveTo == null || scope == null || AutoApproveDeletes),
             Cloud: cloud, CopyFrom: copyFrom, App: app);
         previews.Add(approval.PreviewId, approval);
@@ -563,7 +570,7 @@ public sealed partial class AutomationRequests
         var operation = Queue.Find(requestId);
         var result = State(receipt.Value, operation);
         if (receipt.Value is { Target: { } id } saved && (saved.Provider is SourceKind.Notes or SourceKind.Reminders ||
-            AppAccess.Area(saved.Action ?? "") != null))
+            AppAccess.Area(saved.Action ?? "") != null || demo != null && saved.Action == "demo_note_change"))
         {
             if (saved.Version == null) return new { kind = "change", requestId, state = result, id };
             return new { kind = "change", requestId, state = result, id, version = saved.Version };

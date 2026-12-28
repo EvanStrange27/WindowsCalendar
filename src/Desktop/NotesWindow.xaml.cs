@@ -33,13 +33,15 @@ internal partial class NotesWindow : Window
         InitializeComponent();
         MacFrame.Prepare(this, 58);
         saveTimer.Tick += (_, _) => SaveLocal();
-        Editor.TextChanged += (_, _) =>
+        Editor.TextChanged += (_, _) => MarkChanged();
+        Editor.CheckChanged += MarkChanged;
+        void MarkChanged()
         {
             if (opening || !Writable) return;
             dirty = true;
             saveTimer.Stop();
             saveTimer.Start();
-        };
+        }
         Rows.SelectionChanged += (_, _) =>
         {
             if (grouping || Rows.SelectedItem is not NoteRow item || item.Id == current?.Id) return;
@@ -559,11 +561,13 @@ internal partial class NotesWindow : Window
             n.Tags.Contains(tag, StringComparer.CurrentCultureIgnoreCase)).ToArray();
     }
 
-    private static bool SmartMatch(LocalNote note, string group) => note.Deleted == null && group switch
+    internal bool LocalBusy => dirty || pending || applying || opening;
+
+    internal static bool SmartMatch(LocalNote note, string group) => note.Deleted == null && group switch
     {
         "置顶" => note.Pinned,
         "核对清单" => note.Body.Blocks.Any(b => b.Line is { } line && (line.Text.StartsWith("○ ") || line.Text.StartsWith("◉ "))),
-        "附件" => note.Body.Blocks.Any(b => b.Table != null || b.Line?.Runs.Any(r => r.Photo != null) == true),
+        "附件" => note.Body.Blocks.Any(b => b.Table != null || b.Line?.Runs.Any(r => r.Photo != null || r.File != null) == true),
         _ => false
     };
 

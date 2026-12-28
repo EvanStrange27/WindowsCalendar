@@ -1,5 +1,8 @@
 {
   "validInputs": {
+    "demo_note_change": {"action":"pin","id":"demo_1","pinned":true,"ifVersion":"v1"},
+    "demo_note_export": {"id":"demo_1","ifVersion":"v1"},
+    "demo_note_list": {"section":"notes","smart":"checklist"},
     "recovery_discard": {"sourceId":"list_demo","id":"d_demo","ifVersion":"v1"},
     "recovery_open": {"sourceId":"list_demo","id":"d_demo","ifVersion":"v1"},
     "recovery_list": {"sourceId":"list_demo"},
@@ -69,6 +72,9 @@
     "sync_refresh": {"sourceId":"notes-personal"}
   },
   "invalidInputs": [
+    ["demo_note_change",{"action":"erase","id":"demo_1","ifVersion":"v1","force":true}],
+    ["demo_note_export",{"id":"demo_1"}],
+    ["demo_note_list",{"section":"all"}],
     ["recovery_discard",{"sourceId":"demo","id":"d_demo","ifVersion":"v1","force":true}],
     ["recovery_open",{"sourceId":"demo","id":"d_demo"}],
     ["recovery_list",{"sourceId":"demo","includeBody":true}],
@@ -144,6 +150,8 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"demoDocument","id":"demo_1","version":"v1","offset":0,"size":2,"base64":"W10=","nextOffset":null}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"demoNotes","version":"v1","available":true,"canRecover":false,"items":[{"id":"demo_1","title":"Local","folderId":"inbox","trash":false,"pinned":true,"modified":"2031-06-10T09:00:00Z"}],"nextOffset":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"recoveryOpen","state":"interactionRequired"}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"recoveryList","sourceId":"list_demo","version":"v1","items":[{"id":"d_demo","title":"Local draft","version":"v2","state":"draft","canDiscard":true}],"nextOffset":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"sourcePreferences","sourceId":"list_demo","version":"v1","provider":"reminders","visible":true,"isDefault":false,"autoRefresh":true,"refreshScope":"account","canSetDefault":false,"canSetVisible":true}},

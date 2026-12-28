@@ -5,16 +5,22 @@ using System.Text.RegularExpressions;
 
 namespace WindowsCalendar.Desktop;
 
-// Store only text, bounded embedded photos and inert formatting. Opening a note
+// Store only text, bounded embedded bytes and inert formatting. Opening a note
 // never instantiates saved XAML, follows a URL or loads a path from pasted markup.
 [Flags]
 internal enum NotesMarks { None = 0, Bold = 1, Italic = 2, Underline = 4, Strike = 8, Highlight = 16 }
 internal enum NotesStyle { Body, Title, Heading, Subheading, Code, Quote }
 
-internal sealed record NotesRun(string Text, NotesMarks Marks = NotesMarks.None, byte[]? Photo = null);
-internal sealed record NotesLine(NotesRun[] Runs, NotesStyle Style = NotesStyle.Body, int Indent = 0)
+internal sealed record NotesFile(string Name, byte[] Data)
 {
-    internal string Text => string.Concat(Runs.Select(r => r.Text));
+    internal const int Limit = 8 * 1024 * 1024;
+    internal bool Valid => Name != null && EventFile.ValidName(Name) && Data is { Length: > 0 and <= Limit };
+    internal string Label => $"〔附件 · {Name}〕";
+}
+internal sealed record NotesRun(string Text, NotesMarks Marks = NotesMarks.None, byte[]? Photo = null, NotesFile? File = null);
+internal sealed record NotesLine(NotesRun[] Runs, NotesStyle Style = NotesStyle.Body, int Indent = 0, bool? Checked = null)
+{
+    internal string Text => (Checked == null ? "" : Checked.Value ? "◉ " : "○ ") + string.Concat(Runs.Select(r => r.Text));
 }
 internal sealed record NotesBlock(NotesLine? Line = null, NotesLine[][][]? Table = null)
 {
@@ -37,7 +43,8 @@ internal sealed record NotesBody(NotesBlock[] Blocks)
         {
             if (line is not { Runs: { Length: <= 50000 }, Indent: >= 0 and <= 16 } || !Enum.IsDefined(line.Style) ||
                 line.Runs.Any(r => r?.Text == null || (uint)r.Marks > 31 || r.Text.Contains('\0') ||
-                    r.Photo is { } image && !NotesPhoto.Supported(image)))
+                    r.Photo is { } image && (r.File != null || !NotesPhoto.Supported(image)) ||
+                    r.File is { } file && (!file.Valid || r.Text != file.Label)))
                 throw new InvalidDataException();
         }
         if (Blocks is not { Length: > 0 and <= 50000 }) throw new InvalidDataException();
@@ -112,6 +119,7 @@ internal sealed class NotesStore
         Archive = archive;
         archive.Changed += () => Changed?.Invoke();
     }
+    internal string Version => generation == null ? "empty" : Convert.ToHexStringLower(generation);
     internal bool Available { get; private set; }
     internal bool CanRecover { get; private set; }
     internal IReadOnlyList<NotesFolder> Folders => snapshot.Folders;

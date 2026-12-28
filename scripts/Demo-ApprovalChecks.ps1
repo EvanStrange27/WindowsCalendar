@@ -78,6 +78,7 @@ function Submit-FixtureChange([string]$Name, $Arguments, [string]$Decision = 'Ap
 function Test-DemoApprovals {
     $initial = Test-ReadCall 'system_status' @{}
     if ($initial.mode -ne 'demo' -or $initial.access -ne 'read') { throw 'Expected a read-only demo' }
+    $null = Test-ReadCall demo_note_list @{} 3 FORBIDDEN
     Switch-FixturePermission
     $status = Test-ReadCall 'system_status' @{}
     if ($status.access -ne 'write' -or $status.mode -ne 'demo' -or $status.autoApprove -ne $false) {
@@ -86,6 +87,31 @@ function Test-DemoApprovals {
     $all = (Invoke-WcalRpc 'tools/list' @{}).result.tools
     $demoTools = @($definitions | Where-Object { $_.name -notmatch '^(recovery_|source_preferences$|source_configure$|app_|subscription_|change_cancel$|calendar_display$|note_|reminder_|task_order$|task_reorder$|task_section$|task_move$)' })
     Assert-EquivalentJson 'MCP approved discovery' (ConvertTo-WcalJson $demoTools) (ConvertTo-WcalJson $all)
+    $catalog = Test-ReadCall demo_note_list @{section='folders'}
+    if (!$catalog.available -or $catalog.items[0].id -ne 'inbox') { throw 'Uninitialized demo archive' }
+    $folder = Submit-FixtureChange demo_note_change @{action='createFolder';ifVersion=$catalog.version;name='Fixture'}
+    $null = Test-ReadCall demo_note_list @{ifVersion=$catalog.version} 5 CONFLICT
+    $payload = '{"blocks":[{"line":{"runs":[{"text":"Local #Test","marks":1}],"style":1}},{"line":{"runs":[{"text":"Tea"}],"checked":true}},{"table":[[[{"runs":[{"text":"08:00","marks":3}]}],[{"runs":[{"text":"Walk"}]}]]]},{"line":{"runs":[{"text":"〔附件 · file.txt〕","file":{"name":"file.txt","data":"SGk="}}]}}]}'
+    $base64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload))
+    $uploaded = Test-ReadCall file_upload @{sourceId='demo_notes';name='local.json';base64=$base64;offset=0;final=$true}
+    $createdNote = Submit-FixtureChange demo_note_change @{action='create';ifVersion=$folder.version;folderId=$folder.id;
+        documentUploadIds=@($uploaded.uploadId)}
+    $checked = Test-ReadCall demo_note_list @{smart='checklist';tag='#test';query='tea';folderId=$folder.id}
+    if ($checked.items.Count -ne 1 -or $checked.items[0].id -ne $createdNote.id) { throw 'Demo checklist search' }
+    $null = Test-ReadCall demo_note_change @{action='update';id=$createdNote.id;ifVersion=$createdNote.version;text='Flatten'} 3 READ_ONLY
+    $doc = Test-ReadCall demo_note_export @{id=$createdNote.id;ifVersion=$createdNote.version}
+    $parsed = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($doc.base64)) | ConvertFrom-Json
+    if (!$parsed.blocks[1].line.checked -or $parsed.blocks[2].table[0][0][0].runs[0].marks -ne 3 -or
+        $parsed.blocks[3].line.runs[0].file.data -ne 'SGk=') { throw 'Demo note would lose its formatting' }
+    $again = Test-ReadCall file_upload @{sourceId='demo_notes';name='roundtrip.json';base64=$doc.base64;offset=0;final=$true}
+    $updatedNote = Submit-FixtureChange demo_note_change @{action='update';id=$createdNote.id;ifVersion=$doc.version;
+        documentUploadIds=@($again.uploadId)}
+    $pin = Submit-FixtureChange demo_note_change @{action='pin';id=$createdNote.id;ifVersion=$updatedNote.version;pinned=$true}
+    $activeNotes = Test-ReadCall demo_note_list @{smart='pinned'}
+    if ($activeNotes.items[0].id -ne $pin.id -or !$activeNotes.items[0].pinned -or
+        (Test-ReadCall demo_note_export @{id=$pin.id;ifVersion=$pin.version}).base64 -ne $doc.base64) {
+        throw 'Pinned demo note did not round trip'
+    }
     $null = Test-ReadCall 'sync_refresh' @{}
     $null = Test-ReadCall 'event_create' @{title='Invalid';when=@{startDate='2031-01-01';endDateExclusive='2030-01-01'}} 2 'INVALID_INPUT'
     $title = '演示核对 ' + [guid]::NewGuid().ToString('N')
@@ -136,11 +162,11 @@ function Test-DemoApprovals {
     $null = Test-ReadCall 'event_get' @{id=$appointment.id} 4 'NOT_FOUND'
     Invoke-FixtureButton $settings Activity
     $activity = Find-FixtureWindow 'WindowsCalendar · 最近操作'
-    if ((Get-FixtureControl $activity Caption).Current.Name -notlike '最近 12 条*') { throw 'History count mismatch' }
+    if ((Get-FixtureControl $activity Caption).Current.Name -notlike '最近 16 条*') { throw 'History count mismatch' }
     $text = (Get-FixtureControl $activity Rows).FindAll([Windows.Automation.TreeScope]::Descendants,
         [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
     if ($text -notcontains '本机已保存' -or $text -notcontains '已拒绝' -or $text -notcontains '已取消' -or
-        ($text -join ' ') -match '演示核对|Studio|Untrusted fixture') { throw 'Activity labels or redaction mismatch' }
+        ($text -join ' ') -match '演示核对|Studio|Untrusted fixture|Local #Test|file.txt') { throw 'Activity labels or redaction mismatch' }
     # Exercise the real dispatcher. The first reply is a receipt, then the same request becomes localSaved.
     $automatic = (Get-FixtureControl $settings AutoApprove).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
     $automatic.Toggle()

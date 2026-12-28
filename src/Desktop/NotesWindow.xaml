@@ -379,7 +379,7 @@
         <Button x:Name="Highlight" Style="{StaticResource Tool}" ToolTip="高亮文本" AutomationProperties.Name="高亮文本">
           <Path Style="{StaticResource Pen}" Data="M3,13 L13,3 Q14,2 15,3 L18,6 Q19,7 18,8 L8,18 L3,13 Z M4,14 L1,17 L3,19 L6,16 M12,18 H19"/>
         </Button>
-        <Button x:Name="Attach" Style="{StaticResource Tool}" ToolTip="插入本机照片" AutomationProperties.Name="插入本机照片">
+        <Button x:Name="Attach" Style="{StaticResource Tool}" ToolTip="插入图片或附件" AutomationProperties.Name="插入图片或附件">
           <Path Style="{StaticResource Pen}" Data="M18,10 L9,19 C3,25 -3,17 2,12 L12,2 C16,-2 22,3 18,7 L8,17 C6,19 3,16 5,14 L14,5"/>
         </Button>
         <Button x:Name="Format" Style="{StaticResource Tool}" Content="格式" Padding="9,0,11,0"

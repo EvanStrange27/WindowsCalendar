@@ -8,6 +8,8 @@ _用于跨会话移交 · Windows x64 · [下一项任务](HANDOFF.md)_
 
 ## 📋 当前证据
 
+**P6.42 · 离线演示**　`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 65 个工具、197 个样例。构建并运行 Desktop.Tests 通过 1,458 项，含旧清单、点击勾选、照片与普通文件加密回读。`scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 通过初始 7 项只读查询及授权后 25 个工具的 CLI 和 MCP 运行测试。导出再写入含勾选、表格样式和文件的演示笔记，回读字节相同，拒绝用纯文本覆盖。历史记录核对包括新增的四次审批，未泄露测试标题或文件名。
+
 **P6.41 · 本机副本**　`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 62 个工具、189 个样例，Desktop.Tests 1,455 项通过。`scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly` 实测 CLI 与 MCP，两端均拒绝未授权来源和旧版本。隔离副本实际经过确认、10 秒撤销等待和移除回读。WPF 验证编辑时保护、正文变化使旧版本失效、备忘录草稿格式保留和提醒待核对副本不重发。默认账户唯一虚构笔记再次只读核对通过，版本一致，勾选状态、表格、图片、文件、链接和样式保留。
 
 **P6.40 · 隔离验收**　`pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 59 个工具、181 个样例。构建运行 Desktop.Tests，1,448 项通过。用虚构账户在日历和 Outlook 两个连接窗口取消并恢复默认目标，核对原始读取范围、显示、自动刷新、已保存的连接和权限。提醒事项通过同一选择函数保存单条清单显示。`scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly` 以 CLI 和 MCP 验证审批、旧版本冲突和未授权拒绝。没有修改实际连接。

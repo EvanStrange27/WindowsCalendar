@@ -138,6 +138,7 @@ internal sealed partial class App : Application
         tray = new Tray(book.Demo);
         notes = book.Demo ? new NotesStore(PanelState.DirectoryFor(true)) :
             new NotesStore(new NotesArchive(PanelState.DirectoryFor(false)));
+        if (book.Demo) service.DemoNotes = new DemoNotesAutomation(notes, () => notesWindow?.LocalBusy == true).Prepare;
         syncWarnings.Show = tray.SyncWarning;
         if (accounts?.Reminders is { } manager && notes.Archive != null)
         {

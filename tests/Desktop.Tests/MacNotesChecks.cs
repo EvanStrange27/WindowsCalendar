@@ -122,6 +122,13 @@ internal static class MacNotesChecks
         editor.CaretPosition = last.ContentEnd;
         editor.Checklist();
         check(editor.ReadBody().Text.EndsWith("○ 雨伞"), "Create a checklist item at the caret");
+        int toggles = 0;
+        editor.CheckChanged += () => toggles++;
+        var checkBox = (CheckBox)((InlineUIContainer)last.Inlines.FirstInline!).Child;
+        checkBox.IsChecked = true;
+        check(toggles == 1 && editor.ReadBody().Blocks.Last().Line?.Checked == true,
+            "Local checklists use interactive controls and trigger autosave");
+        editor.ToggleCheck(last);
         editor.ToggleCheck(last);
         check(editor.ReadBody().Text.EndsWith("◉ 雨伞"), "Checking an item preserves the text");
         editor.CaretPosition = last.ContentEnd;
@@ -155,9 +162,16 @@ internal static class MacNotesChecks
         var bytes = data.ToArray();
         check(NotesPhoto.Supported(bytes) && !NotesPhoto.Supported(Encoding.UTF8.GetBytes("<Page>foo</Page>")),
             "Only bounded local JPEG and PNG data can be embedded");
+        editor.LoadBody(NotesBody.Plain("旧清单\n◉ 检查"));
+        check(editor.ReadBody().Blocks.Last().Line?.Checked == true, "Upgrade a legacy checklist without inserting text");
+        editor.CaretPosition = editor.Document.ContentEnd.GetInsertionPosition(LogicalDirection.Backward);
+        editor.AddFile(new NotesFile("plan.txt", "Coffee"u8.ToArray()));
         editor.AddPhoto(bytes);
         var saved = new NotesStore(dir).Create(editor.ReadBody());
         editor.LoadBody(new NotesStore(dir).Find(saved.Id)!.Body);
+        var attachment = editor.ReadBody().Blocks.SelectMany(b => b.Line?.Runs ?? []).Single(r => r.File != null);
+        check(attachment.File!.Name == "plan.txt" && attachment.File.Data.SequenceEqual("Coffee"u8.ToArray()),
+            "Local document embeds files without storing a filesystem path");
         check(editor.ReadBody().Blocks.SelectMany(b => b.Line?.Runs ?? []).Single(r => r.Photo != null)
             .Photo!.SequenceEqual(bytes) && saved.Text.Contains(NotesPhoto.Label), "Embedded image round-trips without a path");
     }

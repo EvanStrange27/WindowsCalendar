@@ -81,7 +81,13 @@ internal partial class NotesWindow
     {
         EnableFolderMoves();
         Checks.Click += (_, _) => Editor.Checklist();
-        Attach.Click += (_, _) => AddPhoto();
+        Attach.Click += (_, _) =>
+        {
+            var choices = new AppMenu();
+            choices.Add("插入图片…", "\uEB9F", AddPhoto);
+            choices.Add("附加文件…", "\uE723", AddFile);
+            Present(Attach, choices);
+        };
         Highlight.Click += (_, _) => Editor.Mark(NotesMarks.Highlight);
         Format.Click += (_, _) =>
         {
@@ -137,11 +143,31 @@ internal partial class NotesWindow
         }
         edit.Divide();
         edit.Add("插入本机照片", "\uE91B", AddPhoto);
+        edit.Add("附加文件…", "\uE723", AddFile);
         edit.Add("核对清单", "\uE73A", Editor.Checklist);
         edit.Add("切换勾选状态", "\uE73E", () => Editor.ToggleCheck());
         Editor.ContextMenu = edit;
         FolderPane.ContextMenu = new AppMenu();
         ((AppMenu)FolderPane.ContextMenu).Add("新建文件夹", "\uE8F4", () => FolderPrompt());
+    }
+
+    private void AddFile()
+    {
+        if (!Writable || !SaveLocal()) return;
+        var picker = new Microsoft.Win32.OpenFileDialog { Title = "附加文件", AddToRecent = false, CheckFileExists = true };
+        if (picker.ShowDialog(this) != true || !Writable) return;
+        try
+        {
+            using var stream = System.IO.File.OpenRead(picker.FileName);
+            if (stream.Length is <= 0 or > NotesFile.Limit) throw new System.IO.InvalidDataException();
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            Editor.AddFile(new(System.IO.Path.GetFileName(picker.FileName), bytes));
+        }
+        catch (Exception ex) when (App.IsStorageError(ex) || ex is ArgumentException)
+        {
+            Error("无法附加这个文件。请选择非空、不超过 8 MB 的文件。");
+        }
     }
 
     private void AddPhoto()

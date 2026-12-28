@@ -23,11 +23,24 @@ public sealed class AutomationFiles
     private sealed record Download(string Key, AttachmentContent File, long Expires);
     private readonly Dictionary<string, Upload> uploads = [];
     private readonly List<Download> downloads = [];
+    private (string Key, byte[] Bytes, long Expires)? document;
+
+    // An export can span thousands of calls. Cache just one serialized document,
+    // bound to the archive version and discarded with every permission change.
+    public byte[] DemoDocument(string id, string version, Func<byte[]> encode)
+    {
+        var key = id + "." + version;
+        long now = Environment.TickCount64;
+        var bytes = document is { } current && current.Key == key && current.Expires > now ? current.Bytes : encode();
+        document = (key, bytes, now + 300_000);
+        return bytes;
+    }
 
     internal void Reset()
     {
         uploads.Clear();
         downloads.Clear();
+        document = null;
     }
 
     internal void Expire()
@@ -35,6 +48,7 @@ public sealed class AutomationFiles
         var now = Environment.TickCount64;
         foreach (var row in uploads.Where(p => p.Value.Expires <= now).ToArray()) uploads.Remove(row.Key);
         downloads.RemoveAll(d => d.Expires <= now);
+        if (document?.Expires <= now) document = null;
     }
 
     internal object Append(string source, JsonElement args)
@@ -45,7 +59,8 @@ public sealed class AutomationFiles
         var bytes = Convert.FromBase64String(Text(args, "base64")!);
         if (bytes.Length is 0 or > ChunkBytes || offset + bytes.Length > EventFiles.MaxBytes)
             throw new ChangeRejected("INVALID_INPUT");
-        if (uploads.Values.Sum(f => f.Buffer.Length) + bytes.Length > 32 * 1024 * 1024)
+        int max = source == "demo_notes" ? 64 : 32;
+        if (uploads.Values.Sum(f => f.Buffer.Length) + bytes.Length > max * 1024 * 1024)
             throw new ChangeRejected("BUSY");
         if (id == null)
         {

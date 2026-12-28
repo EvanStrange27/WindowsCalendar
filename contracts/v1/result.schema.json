@@ -35,6 +35,8 @@
         {"$ref":"#/$defs/sourcePreferences"},
         {"$ref":"#/$defs/recoveryList"},
         {"$ref":"#/$defs/recoveryOpen"},
+        {"$ref":"#/$defs/demoNotes"},
+        {"$ref":"#/$defs/demoDocument"},
         {"$ref":"#/$defs/page"},
         {"$ref":"#/$defs/event"},
         {"$ref":"#/$defs/task"},
@@ -70,6 +72,8 @@
     "sourcePreferences": {"type":"object","properties":{"kind":{"const":"sourcePreferences"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"version":{"type":"string","minLength":1,"maxLength":180},"provider":{"enum":["icloud","outlook","reminders"]},"visible":{"type":"boolean"},"isDefault":{"type":"boolean"},"autoRefresh":{"type":"boolean"},"refreshScope":{"enum":["session","account"]},"canSetDefault":{"type":"boolean"},"canSetVisible":{"type":"boolean"}},"additionalProperties":false,"required":["kind","sourceId","version","provider","isDefault","visible","autoRefresh","refreshScope","canSetDefault","canSetVisible"]},
     "recoveryList": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"kind":{"const":"recoveryList"},"version":{"type":"string","minLength":1,"maxLength":180},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"title":{"type":"string","minLength":0,"maxLength":240},"version":{"type":"string","minLength":1,"maxLength":180},"state":{"enum":["draft","conflict","needsReview","failed"]},"canDiscard":{"type":"boolean"}},"additionalProperties":false,"required":["id","title","version","state","canDiscard"]},"minItems":0,"maxItems":100},"nextOffset":{"anyOf":[{"type":"integer","minimum":0,"maximum":100000},{"type":"null"}]}},"additionalProperties":false,"required":["kind","version","sourceId","items","nextOffset"]},
     "recoveryOpen": {"type":"object","properties":{"kind":{"const":"recoveryOpen"},"state":{"const":"interactionRequired"}},"additionalProperties":false,"required":["kind","state"]},
+    "demoNotes": {"type":"object","properties":{"kind":{"const":"demoNotes"},"version":{"type":"string","minLength":1,"maxLength":180},"available":{"type":"boolean"},"canRecover":{"type":"boolean"},"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"title":{"type":"string","minLength":0,"maxLength":240},"pinned":{"type":"boolean"},"trash":{"type":"boolean"},"folderId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"modified":{"type":"string","format":"date-time"}},"additionalProperties":false,"required":["id","title"]},"minItems":0,"maxItems":100},"nextOffset":{"anyOf":[{"type":"integer","minimum":0,"maximum":1000000},{"type":"null"}]}},"additionalProperties":false,"required":["kind","version","available","canRecover","items","nextOffset"]},
+    "demoDocument": {"type":"object","properties":{"kind":{"const":"demoDocument"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"version":{"type":"string","minLength":1,"maxLength":180},"offset":{"type":"integer","minimum":0,"maximum":67108864},"size":{"type":"integer","minimum":0,"maximum":67108864},"base64":{"type":"string","minLength":1,"maxLength":32768},"nextOffset":{"anyOf":[{"type":"integer","minimum":0,"maximum":67108864},{"type":"null"}]}},"additionalProperties":false,"required":["kind","id","version","offset","size","base64","nextOffset"]},
     "source": {
       "type": "object",
       "properties": {
@@ -241,9 +245,9 @@
         "mode": {"enum":["demo","account"]},
         "availableTools": {
           "type": "array",
-          "maxItems": 62,
+          "maxItems": 65,
           "uniqueItems": true,
-          "items": {"enum":["system_status","recovery_discard","recovery_open","recovery_list","source_configure","source_preferences","task_reorder","task_order","subscription_refresh","subscription_remove","subscription_enable_all","subscription_update","subscription_add","subscription_events","subscription_list","subscription_catalog","change_cancel","app_activity","calendar_display","app_command","app_open","app_configure","app_fonts","app_settings","event_duplicate","event_move","reminder_list_get","reminder_list_delete","reminder_list_update","reminder_list_create","reminder_section_create","task_section","task_move","note_document","note_folder_create","note_restore","note_move","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
+          "items": {"enum":["system_status","demo_note_change","demo_note_export","demo_note_list","recovery_discard","recovery_open","recovery_list","source_configure","source_preferences","task_reorder","task_order","subscription_refresh","subscription_remove","subscription_enable_all","subscription_update","subscription_add","subscription_events","subscription_list","subscription_catalog","change_cancel","app_activity","calendar_display","app_command","app_open","app_configure","app_fonts","app_settings","event_duplicate","event_move","reminder_list_get","reminder_list_delete","reminder_list_update","reminder_list_create","reminder_section_create","task_section","task_move","note_document","note_folder_create","note_restore","note_move","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
             "event_update","event_delete","task_list","task_get","task_create","task_update","task_complete",
             "task_reopen","task_delete","change_apply","change_status","sync_refresh",
             "note_folders","note_list","note_get","note_create","note_update","note_delete"]}
@@ -316,6 +320,7 @@
             "task_reorder",
             "source_configure",
             "recovery_discard",
+            "demo_note_change",
             "event_create",
             "event_update",
             "event_delete",

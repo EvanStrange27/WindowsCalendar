@@ -44,7 +44,7 @@ public interface IAppAutomation
 // No delegates, addresses or settings values ever enter the durable receipt.
 public sealed record AppMutation(string Summary, string Details, string[] Fields, Action Validate,
     Func<CancellationToken, Task<CloudConfirmation?>> Apply, bool Manual = false, bool Delete = false,
-    bool Requested = false);
+    bool Requested = false, long StagedBytes = 0);
 
 public sealed partial class AutomationRequests
 {
@@ -87,6 +87,16 @@ public sealed partial class AutomationRequests
         else End(id, "cancelled");
         RequestWithdrawn?.Invoke();
         return Status(id);
+    }
+
+    internal object PreviewDemoNote(AppMutation command)
+    {
+        Expire();
+        if (demo == null || !WriteEnabled) throw new ChangeRejected("FORBIDDEN");
+        if (previews.Count >= 64) throw new ChangeRejected("BUSY");
+        command.Validate();
+        var change = new ItemChange(Guid.Empty, Guid.NewGuid(), 0, new ItemData("demo_notes", command.Summary), Delete: command.Delete);
+        return Preview("demo_note_change", "离线演示 › 本机备忘录", change, command.Fields, app: command);
     }
 
     internal object PreviewApp(string name, AppMutation command)

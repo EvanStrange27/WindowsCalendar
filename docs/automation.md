@@ -41,6 +41,12 @@ codex mcp get windowscalendar-demo
 
 ### 本地演示
 
+勾选「允许 CLI 和 MCP 申请修改演示区」后，同一用户的本机程序也能读取演示区里加密保存的本机备忘录。演示文件与账户数据隔离，不要把真实凭据或私人资料存进演示区。重启后恢复只读。真实设备上的备忘录使用下文的 `note_*` 工具。
+
+1. `demo_note_list` 获取版本号和笔记列表，支持文件夹、全文、标签、置顶、清单、附件或最近删除筛选。传 `section=folders` 列文件夹。续页时保留筛选条件，传 `offset=nextOffset` 和 `ifVersion`。
+2. `demo_note_export` 传 `id` 和存档版本，按字节偏移取回完整的本机文档。将各段 `base64` 分别解码后拼接，按 UTF-8 解析 JSON。顶层是 `blocks` 数组。每块包含段落 `line` 或 `table`（行 → 单元格 → 段落数组）。段落含 `runs`、`style`、`indent` 和可选布尔值 `checked`。`style` 的 0 至 5 顺次对应正文、标题、小标题、副标题、等宽、引用。每个文字片段的 `marks` 按位组合 1 粗体、2 斜体、4 下划线、8 删除线和 16 高亮。`photo` 和 `file.data` 是内嵌的 Base64 字节，`file.name` 只含文件名。单个文件最多 8 MiB。
+3. `demo_note_change` 传 `ifVersion` 和操作。新建或更新纯文本用 `text`。带格式时用 `file_upload` 和专用来源 `demo_notes` 上传完整的 JSON 文档，按顺序把上传号放入 `documentUploadIds`。单次上传可分段，单个上传号最多 20 MiB。不会用纯文本覆盖带格式的笔记。支持置顶、移动、恢复、文件夹管理和恢复受损的旧存档。`erase` 永久删除只接受已回收的演示笔记，须本人确认。提交后按新版本回读，其他编辑或旧版本会阻止覆盖。
+
 按 [首页](../README.md) 构建并启动 `WindowsCalendar.exe --demo`。运行下面的命令即可测试。MCP 命令是供客户端启动的标准输入输出进程，脚本会自行启动它。
 
 ```powershell
@@ -230,6 +236,7 @@ codex mcp get windowscalendar
 | `agenda_list` | `agenda list` | `from`、`toExclusive` 为日期，另传 `timeZone`。返回相交日程与范围内的未完成到期待办 |
 | `event_list` / `event_get` | `event list` / `event get` | 查询起止为含偏移量的时间。详情按本地 `id` 获取当前 `version` |
 | `file_upload` / `file_download` | `file upload` / `file download` | 分块暂存或下载获准的附件。仅暂存不会写入账户 |
+| `demo_note_list` / `demo_note_export` / `demo_note_change` | `demo note list` / `demo note export` / `demo note change` | 只在已允许修改的离线演示中读取、导出和管理本机备忘录 |
 | `recovery_list` / `recovery_open` / `recovery_discard` | `recovery list` / `recovery open` / `recovery discard` | 查询来源的本机草稿及待核对副本，打开或申请丢弃 |
 | `source_preferences` / `source_configure` | `source preferences` / `source configure` | 查询来源偏好或申请修改本机选项 |
 | `task_order` / `task_reorder` | `task order` / `task reorder` | 读取手动顺序，预览对所选待办的本机重排 |
