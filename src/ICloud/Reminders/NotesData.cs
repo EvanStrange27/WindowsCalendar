@@ -20,7 +20,8 @@ public sealed record CloudNote(string Id, string? Folder, string Title, string S
 
 public sealed record NotesQuery(string Action, string? Handle = null, string? Id = null,
     string? Version = null, string? Folder = null, string? Title = null, string? Body = null,
-    bool Structured = false, CloudPaper? Paper = null, string? Piece = null, string? PieceVersion = null, string? Replica = null)
+    bool Structured = false, CloudPaper? Paper = null, string? Piece = null, string? PieceVersion = null, string? Replica = null,
+    bool SkipPreviews = false)
 {
     [JsonIgnore] public bool Mutation => Action is "create" or "update" or "move" or "trash" or "restore" or "createFolder";
     public override string ToString() => nameof(NotesQuery);

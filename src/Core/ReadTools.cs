@@ -9,6 +9,10 @@ public static class ReadTools
         t.GetProperty("name").GetString() is "system_status" or "source_list" or "agenda_list"
             or "event_list" or "event_get" or "task_list" or "task_get").ToArray();
 
+    public static bool ValidField(string tool, string field, JsonElement value) =>
+        ToolInput.Valid(value, All.Single(t => t.GetProperty("name").ValueEquals(tool))
+            .GetProperty("inputSchema").GetProperty("properties").GetProperty(field));
+
     private static JsonElement[] Load()
     {
         using var stream = typeof(ReadTools).Assembly.GetManifestResourceStream("tools.json")!;

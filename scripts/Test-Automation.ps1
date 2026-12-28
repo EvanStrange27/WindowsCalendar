@@ -7,6 +7,7 @@ param(
     [switch]$ExpectUnavailable,
     [switch]$ExpectAccountLocked,
     [switch]$ExerciseScope,
+    [switch]$CloudOnly,
     [switch]$ExerciseLifecycle,
     [switch]$ExerciseDemoApprovals,
     [switch]$ExerciseCodex
@@ -123,7 +124,10 @@ try {
     if ($init.result.protocolVersion -ne '2025-11-25' -or !$init.result.capabilities.tools) { throw 'MCP initialization failed' }
     $mcp.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
     $tools = (Invoke-WcalRpc 'tools/list' @{}).result.tools
-    if ($ExerciseScope) { Test-ScopedOperations; return }
+    if ($ExerciseScope) {
+        if ($CloudOnly) { Test-CloudScope } else { Test-ScopedOperations }
+        return
+    }
     if ($ExerciseLifecycle -and !$ExerciseDemoApprovals) {
         . "$PSScriptRoot/LifecycleChecks.ps1"
         Test-DemoLifecycle

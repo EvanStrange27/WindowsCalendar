@@ -5,10 +5,62 @@ using WindowsCalendar.ICloud.Reminders;
 
 internal static partial class ReminderChecks
 {
+    private static void NoteOperations(Action<bool, string> check)
+    {
+        string key = Guid.NewGuid().ToString("N"), version = Guid.NewGuid().ToString("N");
+        var page = new CloudPaper([
+            new([new("A"), new("检查🎒", 3, "https://example.org", "#AB4502", "Example", 18), new("Z")],
+                Kind: 103, Done: true, Indent: 2, Align: 1),
+            new([new("前"), new(CloudPaper.Marker, Piece: key), new("后")])
+        ], [new(key, "table", Version: version, Cells: [["一", "二"]])]);
+        var copy = new NotesPaperEdits(page, "test", null);
+        copy.SetBody("开头检查🎒结尾\n开头\uFFFC结尾");
+        var after = copy.Build(JsonSerializer.SerializeToElement(new
+        {
+            edits = new object[]
+            {
+                new { op = "resize", @object = 0, rows = 2, columns = 2 },
+                new { op = "cell", @object = 0, row = 1, column = 0, text = "林" },
+                new { op = "format", line = 0, offset = 4, length = 2, marks = 5 },
+                new { op = "check", line = 0, done = false }
+            }
+        }));
+        check(after.Valid(after.Text, true) && after.Lines[0] is { Done: false, Indent: 2, Align: 1 } &&
+            after.Lines[0].Runs[1] == (page.Lines[0].Runs[1] with { Text = "检查" }) &&
+            after.Lines[0].Runs[2] == (page.Lines[0].Runs[1] with { Text = "🎒", Marks = 5 }) &&
+            after.Objects[0].Version == version && after.Objects[0].Cells![1][0] == "林" &&
+            page.Objects[0].Cells!.Length == 1 && page.Lines[0].Done,
+            "Disjoint edits keep inline styles, image markers, cells and immutable before values");
+        void Reject(CloudPaper original, object op, string code = "INVALID_INPUT")
+        {
+            try
+            {
+                new NotesPaperEdits(original, "test", null).Build(JsonSerializer.SerializeToElement(new { edits = new[] { op } }));
+                throw new Exception("Expected rejection");
+            }
+            catch (ChangeRejected e) { check(e.Code == code, "Reject unsafe edit " + code); }
+        }
+        Reject(page, new { op = "text", line = 0, offset = 4, length = 1, text = "x" });
+        Reject(page, new { op = "text", line = 1, offset = 1, length = 1, text = "x" });
+        Reject(page, new { op = "deleteLine", line = 1 });
+        Reject(page, new { op = "format", line = 0, offset = 0, length = 1, link = "file:///bad" });
+        Reject(page with { Objects = [page.Objects[0] with { ReadOnly = true }] },
+            new { op = "cell", @object = 0, row = 0, column = 0, text = "fail" }, "READ_ONLY");
+        Reject(page, new { op = "file", line = 0, uploadId = key }, "FORBIDDEN");
+        var simple = new NotesPaperEdits(CloudPaper.FromText("甲\n乙"), "test", null);
+        simple.SetBody("🙂\n甲\n乙\n尾\n");
+        check(simple.Build(JsonSerializer.SerializeToElement(new { })).Text == "🙂\n甲\n乙\n尾\n",
+            "Multiline insert and trailing blank line");
+        var replacement = new NotesPaperEdits(CloudPaper.FromText("甲🎒"), "test", null);
+        replacement.SetBody("甲🧳");
+        check(replacement.Build(JsonSerializer.SerializeToElement(new { })).Text == "甲🧳", "Whole scalar replacement");
+    }
+
     private static void AutomatedNotes(Action<bool, string> check, ReminderManager manager, ReminderAccount account,
         Fake fake, Action<Task> wait)
     {
         static string Key() => Guid.NewGuid().ToString("N");
+        NoteOperations(check);
         var api = new NotesAutomation(manager);
         string sourceId = NotesAutomation.SourceId(account);
         var source = new AccessSource(sourceId, "备忘录 · 账户 2", SourceKind.Notes, false, DateTimeOffset.Now,

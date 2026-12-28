@@ -22,6 +22,7 @@
       "oneOf": [
         {"$ref":"#/$defs/upload"},
         {"$ref":"#/$defs/download"},
+        {"$ref":"#/$defs/noteDocument"},
         {"$ref":"#/$defs/page"},
         {"$ref":"#/$defs/event"},
         {"$ref":"#/$defs/task"},
@@ -44,6 +45,7 @@
     "upload": {"type":"object","properties":{"kind":{"const":"upload"},"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"size":{"type":"integer","minimum":0,"maximum":20971520},"complete":{"type":"boolean"}},"additionalProperties":false,"required":["kind","uploadId","size","complete"]},
     "download": {"type":"object","properties":{"kind":{"const":"download"},"name":{"type":"string","minLength":1,"maxLength":255},"mediaType":{"type":"string","minLength":1,"maxLength":127,"pattern":"^[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$"},"size":{"type":"integer","minimum":0,"maximum":20971520},"offset":{"type":"integer","minimum":0,"maximum":20971520},"base64":{"type":"string","minLength":0,"maxLength":32768},"nextOffset":{"anyOf":[{"type":"integer","minimum":0,"maximum":20971520},{"type":"null"}]}},"additionalProperties":false,"required":["kind","name","mediaType","size","offset","base64","nextOffset"]},
     "file": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":"string","minLength":1,"maxLength":255},"mediaType":{"type":"string","minLength":1,"maxLength":127,"pattern":"^[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$"},"size":{"anyOf":[{"type":"integer","minimum":0,"maximum":2147483647},{"type":"null"}]},"downloadable":{"type":"boolean"}},"additionalProperties":false,"required":["id","name","mediaType","size","downloadable"]},
+    "noteDocument": {"type":"object","properties":{"kind":{"const":"noteDocument"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"version":{"type":"string","minLength":1,"maxLength":180},"nextOffset":{"anyOf":[{"type":"integer","minimum":1,"maximum":33554432},{"type":"null"}]},"paper":{"type":"object","properties":{"lines":{"type":"array","items":{"type":"object","properties":{"runs":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string","minLength":0,"maxLength":2000000},"marks":{"type":"integer","minimum":0,"maximum":15},"piece":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"link":{"type":"string","minLength":0,"maxLength":8192},"font":{"type":"string","minLength":0,"maxLength":8192},"color":{"type":"string","minLength":0,"maxLength":16},"points":{"type":"number"},"shift":{"type":"integer"},"highlight":{"type":"integer"}},"additionalProperties":false,"required":["text","marks"]},"minItems":0,"maxItems":65536},"kind":{"type":"integer","minimum":0,"maximum":103},"done":{"type":"boolean"},"indent":{"type":"integer","minimum":0,"maximum":1000000},"align":{"type":"integer","minimum":0,"maximum":4},"quote":{"type":"boolean"},"start":{"type":"integer","minimum":0,"maximum":1000000}},"additionalProperties":false,"required":["runs","kind","done","indent","align","quote","start"]},"minItems":1,"maxItems":65536},"objects":{"type":"array","items":{"type":"object","properties":{"key":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"kind":{"enum":["table","file","image","preview"]},"name":{"type":"string","minLength":0,"maxLength":256},"width":{"type":"integer"},"height":{"type":"integer"},"size":{"type":"integer"},"cells":{"type":"array","items":{"type":"array","items":{"type":"string","minLength":0,"maxLength":65536},"minItems":0,"maxItems":32},"minItems":0,"maxItems":32},"cellStyles":{"type":"array","items":{"type":"array","items":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string","minLength":0,"maxLength":2000000},"marks":{"type":"integer","minimum":0,"maximum":15},"piece":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"link":{"type":"string","minLength":0,"maxLength":8192},"font":{"type":"string","minLength":0,"maxLength":8192},"color":{"type":"string","minLength":0,"maxLength":16},"points":{"type":"number"},"shift":{"type":"integer"},"highlight":{"type":"integer"}},"additionalProperties":false,"required":["text","marks"]},"minItems":0,"maxItems":65536},"minItems":0,"maxItems":32},"minItems":0,"maxItems":32},"readOnly":{"type":"boolean"},"downloadable":{"type":"boolean"}},"additionalProperties":false,"required":["key","kind","readOnly"]},"minItems":0,"maxItems":128}},"additionalProperties":false,"required":["lines","objects"]},"json":{"type":"string","minLength":0,"maxLength":8192}},"additionalProperties":false,"required":["kind","id","sourceId","version","nextOffset"],"oneOf":[{"required":["paper"]},{"required":["json"]}]},
     "source": {
       "type": "object",
       "properties": {
@@ -167,8 +169,8 @@
       "additionalProperties": false,
       "required": ["kind","id","version","sourceId","title","writable","completed"]
     },
-    "note": {"type":"object","properties":{"kind":{"const":"note"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"folderId":{"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},"title":{"type":"string","minLength":1,"maxLength":256,"pattern":"\\S"},"modified":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"version":{"type":"string","minLength":1,"maxLength":180},"writable":{"type":"boolean"},"body":{"type":"string","maxLength":8192},"nextOffset":{"anyOf":[{"type":"integer","minimum":1,"maximum":2000000},{"type":"null"}]}},"additionalProperties":false,"required":["kind","id","sourceId","title","folderId","modified","version"]},
-    "noteFolder": {"type":"object","properties":{"kind":{"const":"noteFolder"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":"string","minLength":1,"maxLength":256},"parentId":{"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},"isDefault":{"type":"boolean"}},"additionalProperties":false,"required":["kind","sourceId","id","name","parentId","isDefault"]},
+    "note": {"type":"object","properties":{"kind":{"const":"note"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"folderId":{"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},"title":{"type":"string","minLength":1,"maxLength":512,"pattern":"\\S"},"modified":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"version":{"type":"string","minLength":1,"maxLength":180},"writable":{"type":"boolean"},"body":{"type":"string","maxLength":8192},"nextOffset":{"anyOf":[{"type":"integer","minimum":1,"maximum":2000000},{"type":"null"}]},"pinned":{"type":"boolean"},"trash":{"type":"boolean"},"syncedAt":{"anyOf":[{"type":"string","format":"date-time"},{"type":"null"}]},"movable":{"type":"boolean"},"issue":{"anyOf":[{"type":"string","minLength":1,"maxLength":64},{"type":"null"}]},"structured":{"type":"boolean"},"attachments":{"type":"array","items":{"$ref":"#/$defs/file"},"minItems":0,"maxItems":128},"nextAttachmentOffset":{"anyOf":[{"type":"integer","minimum":1,"maximum":127},{"type":"null"}]}},"additionalProperties":false,"required":["kind","id","sourceId","title","folderId","modified","version"]},
+    "noteFolder": {"type":"object","properties":{"kind":{"const":"noteFolder"},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":"string","minLength":1,"maxLength":256},"parentId":{"anyOf":[{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},{"type":"null"}]},"isDefault":{"type":"boolean"},"trash":{"type":"boolean"}},"additionalProperties":false,"required":["kind","sourceId","id","name","parentId","isDefault"]},
     "page": {
       "type": "object",
       "properties": {
@@ -195,9 +197,9 @@
         "mode": {"enum":["demo","account"]},
         "availableTools": {
           "type": "array",
-          "maxItems": 26,
+          "maxItems": 30,
           "uniqueItems": true,
-          "items": {"enum":["system_status","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
+          "items": {"enum":["system_status","note_document","note_folder_create","note_restore","note_move","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
             "event_update","event_delete","task_list","task_get","task_create","task_update","task_complete",
             "task_reopen","task_delete","change_apply","change_status","sync_refresh",
             "note_folders","note_list","note_get","note_create","note_update","note_delete"]}
@@ -248,6 +250,9 @@
         },
         "action": {
           "enum": [
+            "note_move",
+            "note_restore",
+            "note_folder_create",
             "event_create",
             "event_update",
             "event_delete",

@@ -142,12 +142,13 @@ def _same(row, page, lines, links, items, versions):
 
 def execute(service, session, handles, query, summary, once):
     action = query["action"]
+    previews = not query.get("skipPreviews", False)
     creating = action == "create"
     text = creating or action == "update"
     name = str(uuid4()) if creating else handles.find("note", query.get("id"))
     tag = None
     if not creating:
-        record, row, page = _read(service, handles, name, summary, previews=action == "open",
+        record, row, page = _read(service, handles, name, summary, previews=previews and action == "open",
                                   structure=action in ("open", "update", "asset"))
         if action == "open":
             return dict(selected=row)
@@ -202,7 +203,7 @@ def execute(service, session, handles, query, summary, once):
 
     versions = _send(service, session, once, [operation("Note", name, folder, fields, tag), *children], uploads)
     try:
-        check, result, saved = _read(service, handles, name, summary, previews=text)
+        check, result, saved = _read(service, handles, name, summary, previews=previews and text)
         need(check.recordChangeTag == versions[name] and result["folder"] == handles.add("folder", folder) and
              result["trash"] == (action == "trash"), "uncertain")
         if text:

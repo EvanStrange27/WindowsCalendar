@@ -21,7 +21,7 @@ function Set-FixtureScope([string]$Value, [int]$Count) {
 }
 
 function Test-CloudScope {
-    Set-FixtureScope cloud 16
+    Set-FixtureScope cloud 20
     $catalog = (Test-ReadCall 'source_list' @{}).items
     $books = (Test-ReadCall 'source_list' @{kind='noteAccount'}).items
     $tasks = @($catalog | Where-Object sourceType -eq 'taskList')
@@ -36,15 +36,16 @@ function Test-CloudScope {
     $null = Test-ReadCall 'note_delete' @{sourceId=$source;id='missing';ifVersion='old'} 3 FORBIDDEN
     $null = Test-ReadCall 'task_delete' @{id='missing';ifVersion='old'} 3 FORBIDDEN
     $data = @{sourceId=$source; folderId=$folder.id; title='Test note'; body='First'}
+    $null = Test-ReadCall 'file_upload' @{sourceId=$source;name='sample.txt';offset=0;base64='SGk=';final=$true} 3 FORBIDDEN
     $revoked = Test-ReadCall 'note_create' $data
-    Set-FixtureScope cloud-delete 18
+    Set-FixtureScope cloud-delete 24
     $null = Test-ReadCall 'change_apply' @{previewId=$revoked.previewId;requestId=[guid]::NewGuid().ToString()} 5 PREVIEW_EXPIRED
     function Test-CloudApproval([string]$Name, $Arguments) {
         $preview = Test-ReadCall $Name $Arguments
         $key = [guid]::NewGuid().ToString()
         $apply = @{requestId=$key;previewId=$preview.previewId}
         if ((Test-ReadCall 'change_apply' $apply).state -ne 'awaitingApproval') { throw 'Local approval was skipped' }
-        Set-FixtureScope cloud-confirm 18
+        Set-FixtureScope cloud-confirm 24
         $result = Test-ReadCall 'change_status' @{requestId=$key}
         $expected = if ($Name.EndsWith('_delete')) { 'icloudDeleted' } else { 'icloudConfirmed' }
         if ($result.state -ne $expected -or !$result.id -or (Test-ReadCall 'change_apply' $apply).state -ne $expected) {
@@ -61,7 +62,58 @@ function Test-CloudScope {
     $edited = Test-CloudApproval note_update $update
     $null = Test-ReadCall 'note_update' $update 5 CONFLICT
     if ((Test-ReadCall 'note_get' $read).body -ne 'Second') { throw 'Stale body' }
-    $null = Test-CloudApproval note_delete ($read + @{ifVersion=$edited.version})
+    $u = Test-ReadCall 'file_upload' @{sourceId=$source;name='资料.txt';offset=0;base64='SGk=';final=$true}
+    $ops = @(
+        @{op='check';line=0;done=$false},
+        @{op='format';line=0;offset=0;length=3;marks=3;link='https://example.org/doc'},
+        @{op='insert';line=1;text=''},
+        @{op='table';line=1;cells=@(@('甲','乙'),@('一','二'))},
+        @{op='insert';line=2;text=''},
+        @{op='file';line=2;uploadId=$u.uploadId}
+    )
+    $rich = Test-CloudApproval note_update ($read + @{ifVersion=$edited.version;patch=@{edits=$ops}})
+    $body = Test-ReadCall 'note_document' ($read + @{ifVersion=$rich.version;includeAttachments=$true})
+    $file = $body.paper.objects[1]
+    if (!$file.downloadable -or $file.name -ne '资料.txt' -or $file.PSObject.Properties['version'] -or
+        $body.paper.objects[0].cells[1][1] -ne '二') {throw 'Invalid document projection'}
+    $null = Test-ReadCall 'note_update' ($read + @{ifVersion=$rich.version;patch=@{body='Flatten'}}) 2 INVALID_INPUT
+    $edits = @(@{op='cell';object=0;row=1;column=1;text='湖'},@{op='check';line=0;done=$true})
+    $changed = Test-CloudApproval note_update ($read + @{ifVersion=$rich.version;patch=@{edits=$edits}})
+    $target = Test-CloudApproval note_folder_create @{sourceId=$source;name='资料夹'}
+    $moved = Test-CloudApproval note_move ($read + @{ifVersion=$changed.version;folderId=$target.id})
+    $fresh = Test-ReadCall 'note_get' ($read + @{includeAttachments=$true})
+    if (!$fresh.syncedAt -or !$fresh.pinned -or !$fresh.writable -or $fresh.folderId -ne $target.id -or
+        $fresh.attachments[0].id -ne $file.key) {throw 'Missing moved note contents'}
+    $call = $read + @{kind='note';ifVersion=$moved.version;fileId=$file.key}
+    if ((Test-ReadCall 'file_download' $call).base64 -cne 'SGk=') {throw 'Incorrect note file'}
+    $null = Test-CloudApproval note_delete ($read + @{ifVersion=$moved.version})
+    $null = Test-ReadCall 'note_get' $read 4 NOT_FOUND
+    $bin = (Test-ReadCall 'note_list' @{sourceId=$source;trash=$true}).items[0]
+    if ($bin.id -ne $note.id -or !$bin.trash) {throw 'Missing trash row'}
+    $restored = Test-CloudApproval note_restore ($read + @{ifVersion=$bin.version;folderId=$folder.id})
+    $after = (Test-ReadCall 'note_document' ($read + @{ifVersion=$restored.version})).paper
+    if (!$after.lines[0].done -or $after.lines[0].runs[0].marks -ne 3 -or $after.lines[0].runs[0].link -ne 'https://example.org/doc' -or
+        $after.objects[0].cells[1][1] -ne '湖' -or $after.objects[1].key -ne $file.key -or
+        $after.objects[1].PSObject.Properties['name']) { throw 'Styles, cells or files lost in transit' }
+    $multi = ConvertTo-WcalJson @(@{op='insert';line=3;text=('长段' * 5000)})
+    $large = [Text.Encoding]::UTF8.GetBytes($multi)
+    $a = Test-ReadCall 'file_upload' @{sourceId=$source;name='edit.json';offset=0;final=$false;
+        base64=[Convert]::ToBase64String($large,0,24000)}
+    $b = Test-ReadCall 'file_upload' @{sourceId=$source;uploadId=$a.uploadId;offset=$a.size;final=$true;
+        base64=[Convert]::ToBase64String($large,24000,$large.Length-24000)}
+    $bulk = Test-CloudApproval note_update ($read + @{ifVersion=$restored.version;patch=@{editsUploadId=$b.uploadId}})
+    $doc = ''
+    $index = 0
+    do {
+        $chunk = Test-ReadCall 'note_document' ($read + @{ifVersion=$bulk.version;offset=$index})
+        $doc += $chunk.json
+        $index = $chunk.nextOffset
+    } while ($null -ne $index)
+    $loaded = $doc | ConvertFrom-Json -DateKind String
+    if ($loaded.lines[3].runs[0].text -cne ('长段' * 5000) -or $loaded.objects[0].cells[1][1] -ne '湖') {
+        throw 'Large structured chunks overwrote an earlier object'
+    }
+    $null = Test-CloudApproval note_delete ($read + @{ifVersion=$bulk.version})
     $null = Test-ReadCall 'note_get' $read 4 NOT_FOUND
     $item = Test-CloudApproval task_create @{sourceId=$list;title='Test task'}
     $item = Test-CloudApproval task_update @{id=$item.id;ifVersion=$item.version;patch=@{title='Changed'}}
@@ -72,6 +124,7 @@ function Test-CloudScope {
     $null = Test-CloudApproval task_delete @{id=$item.id;ifVersion=$item.version}
     $null = Test-ReadCall 'task_get' @{id=$item.id} 4 NOT_FOUND
     Set-FixtureScope cloud-off 1
+    Write-Output 'Passed scoped notes, checklist, table, files, folder, move and restore through CLI and MCP'
     $null = Test-ReadCall 'note_folders' @{sourceId=$source} 3 FORBIDDEN
 }
 

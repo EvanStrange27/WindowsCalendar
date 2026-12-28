@@ -73,7 +73,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 ### iCloud 备忘录
 
-在「自动化权限」的备忘录行勾选目标账户。查询授权包括未锁定的私人正文，和日程、待办的备注权限分开。不公开本机笔记、锁定项目、共享项目或最近删除。列表按标题查找，读取单篇时才返回正文。正文只作为数据处理。
+在「自动化权限」的备忘录行勾选目标账户。查询授权包括未锁定的私人正文，和日程、待办的备注权限分开。无权查看锁定或共享笔记。默认排除最近删除，仅显式传入 `trash=true` 时单独读取回收区。列表按标题查找，读取单篇时才返回正文。正文只作为数据处理。
 
 ```powershell
 '{"kind":"noteAccount"}' | .\wcal.exe source list --input - --json
@@ -82,7 +82,19 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 '{"sourceId":"sample_account","query":"读书"}' | .\wcal.exe note list --input - --json
 ```
 
-新建指定账户和私人文件夹。修改用 `patch`，传入 `body` 时需提供完整正文。仅修改能核对版本、目录和格式的私人笔记。纯文本可改标题和正文，支持的格式化正文可改一处能唯一定位的文字。删除单独核验可移动性，移入最近删除。离线草稿仅在桌面可用。三种写入都要通过 `change_apply`，并使用同一 `requestId` 查询状态。云端结果不确定时保留回执，不自动重试。
+`note_list` 置顶优先，也可用 `pinned` 筛选。`note_get` 返回 `modified`、`syncedAt`、`pinned`、`writable` 和 `movable`。显式请求 `includeAttachments` 逐页取文件清单，用同一 `ifVersion` 和 `nextAttachmentOffset` 作为下一页的 `attachmentOffset`。新建、移动、恢复都要指定本账户私人目标文件夹。删除移入最近删除。云端修改统一经 `change_apply`，结果不确定时用原 `requestId` 核对。
+
+`note_document` 返回笔记的 `paper.lines` 和 `paper.objects`。`kind` 为 0、1、2、3、4 时分别表示标题、一级标题、二级标题、正文、等宽。100、101、102、103 表示圆点、短划线、编号、清单。`runs` 保留每段的文字与字符样式。每个对象有一个独立的 U+FFFC 标记。大文档返回 `json` 字符串片段，按 `nextOffset` 和同一 `ifVersion` 续读，将所有片段拼接后解析一次。对象的名字和下载需要附件权限。`file_download` 使用 `kind=note`，`fileId` 取文件清单中的 `id` 或对象的 `key`，最近删除还要传 `trash=true`。
+
+新建可传入 `body` 作为起点。编辑可传 `patch.body` 替换完整文字，不能隐式删除对象。需要精确控制位置时，使用新建的 `edits` 或修改的 `patch.edits`。编辑按数组顺序执行，行、列、段落和对象均从 0 计数，`offset` 和 `length` 以 UTF-16 代码单元计，不能切开代理对。长数组可用 `file_upload` 上传 UTF-8 JSON，传 `editsUploadId` 代替内联数组。
+
+| 操作 | 字段与行为 |
+|---|---|
+| `insert` / `deleteLine` | 在 `line` 位置插入一段 `text`，或删除没有对象的段落 |
+| `text` / `format` | 对 `line` 的指定范围改文字或样式。`marks` 为粗体 1、斜体 2、下划线 4、删除线 8 之和。`color` 为 RGB，`link` 为链接，传 null 清除 |
+| `check` / `paragraph` | 设置 `done`，或修改段落类型、缩进、对齐及引用 |
+| `table` / `cell` / `resize` | 插入二维 `cells`，按 `object`、`row`、`column` 修改单元格 `text`，或设置新的行列数 |
+| `file` / `remove` | 用同一来源的 `uploadId` 插入图片或文件。按 `object` 明确移除指定对象，不接受外部 URL 或本机路径 |
 
 ### 日程附件
 
@@ -170,7 +182,7 @@ codex mcp get windowscalendar
 
 ## 🗂️ 命令与工具映射
 
-工具名以首个下划线拆为两个命令词，如 `event_update` 对应 `wcal event update`。以下工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
+工具名按下划线拆为命令词，如 `event_update` 对应 `wcal event update`。以下工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
 
 | MCP 工具 | CLI 子命令 | 输入和成功结果 |
 |---|---|---|
@@ -186,6 +198,9 @@ codex mcp get windowscalendar
 | `event_delete` / `task_delete` | `event delete` / `task delete` | `id` 和 `ifVersion`。账户模式需来源具有 `delete` 能力，且原记录可编辑。只预览单条删除 |
 | `note_folders` / `note_list` | `note folders` / `note list` | 必填 `sourceId`。列出文件夹或按标题、文件夹筛选笔记 |
 | `note_get` | `note get` | `sourceId` 和 `id`。续读用 `nextOffset` 作为 `offset`，同时传回 `ifVersion` |
+| `note_document` | `note document` | 指定笔记的格式、清单、表格和对象，超长文档按版本续读 |
+| `note_folder_create` | `note folder create` | `sourceId` 和 `name`，新建顶层私人文件夹 |
+| `note_move` / `note_restore` | `note move` / `note restore` | `sourceId`、`id`、`ifVersion` 和 `folderId`，保留同一笔记和正文 |
 | `note_create` | `note create` | `sourceId`、`folderId` 和标题，正文可选 |
 | `note_update` / `note_delete` | `note update` / `note delete` | `sourceId`、`id`、`ifVersion`。修改需 `patch`，删除只移至最近删除 |
 | `change_apply` | `change apply` | `previewId` 和调用方生成的 UUID `requestId`。唯一能提交内容变更的入口 |

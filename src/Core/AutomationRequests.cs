@@ -398,6 +398,10 @@ public sealed class AutomationRequests
 
     private object Preview(string name, string target, ItemChange change, string[] fields, CloudMutation? cloud = null)
     {
+        static long Size(ItemChange item, CloudMutation? action) => (action?.StagedBytes ?? 0) +
+            item.Data.Files.Where(f => f.Kind == EventFileKind.Upload).Sum(f => f.Size ?? 0);
+        if (Size(change, cloud) + previews.Values.Concat(waiting.Values).Sum(item => Size(item.Change, item.Cloud)) >
+            48 * 1024 * 1024) throw new ChangeRejected("BUSY");
         var approval = new LocalApproval("pv_" + Guid.NewGuid().ToString("N"), clock().AddMinutes(5), name,
             target, change, fields, Preauthorized: change.Delete ? AutoApproveDeletes : AutoApprove, Cloud: cloud);
         previews.Add(approval.PreviewId, approval);
@@ -446,7 +450,8 @@ public sealed class AutomationRequests
         string action = approval.Action switch
         {
             "note_create" or "event_create" or "task_create" => "新增", "task_complete" => "完成", "task_reopen" => "恢复",
-            "note_delete" => "移入最近删除",
+            "note_delete" => "移入最近删除", "note_move" => "移动", "note_restore" => "恢复",
+            "note_folder_create" => "新建文件夹",
             "task_delete" or "event_delete" => "删除", _ => "更新"
         };
         string schedule = change.Data.When is { } span
@@ -457,7 +462,9 @@ public sealed class AutomationRequests
         if (change.Data.RemindAt is { } alarm) schedule += $"  {alarm:yyyy/M/d HH:mm:ss zzz} 提醒";
         else if (change.Baseline?.RemindAt != null) schedule += "  取消提醒";
         if (change.Data.DueDate == null && change.Baseline?.DueDate != null) schedule += "  清除截止日";
-        if (approval.Fields.Contains("attachments"))
+        if (approval.Cloud?.Details is { Length: > 0 } detail)
+            schedule += "  " + (detail.Length <= 240 ? detail : detail[..(char.IsHighSurrogate(detail[239]) ? 239 : 240)] + "…");
+        if (approval.Cloud == null && approval.Fields.Contains("attachments"))
             schedule += $"  附件 {change.Baseline?.Files.Count ?? 0} → {change.Data.Files.Count}";
         return $"{action}「{change.Data.Title}」{schedule}";
     }

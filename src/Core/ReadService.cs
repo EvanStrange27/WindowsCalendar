@@ -162,14 +162,17 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     if (paused) throw new ChangeRejected("BUSY");
                     var binding = grants.SingleOrDefault(row => row.Id == source);
                     if (book.Demo ? source is not (DemoWorkspace.Work or DemoWorkspace.Life) :
-                        scope?.Attachments != true || binding?.Kind != SourceKind.ICloud)
+                        scope?.Attachments != true || binding?.Kind is not (SourceKind.ICloud or SourceKind.Notes))
                         throw new ChangeRejected("FORBIDDEN");
                     if (name == "file_upload")
                     {
                         if (!Writable || !book.Demo && !scope!.CanWrite(source!)) throw new ChangeRejected("FORBIDDEN");
                         return Success(files.Append(source!, args));
                     }
-                    if (Text(args, "kind") != "event") throw new ChangeRejected("FORBIDDEN");
+                    if (binding?.Kind == SourceKind.Notes && Cloud != null && Text(args, "kind") == "note")
+                        return Success(await DownloadCloud(binding, args, token));
+                    if (Text(args, "kind") != "event" || args.TryGetProperty("trash", out _))
+                        throw new ChangeRejected("FORBIDDEN");
                     var entry = Events.SingleOrDefault(e => e.SourceId == source && e.Id == Text(args, "id"))
                         ?? throw new ChangeRejected("NOT_FOUND");
                     if (Text(args, "ifVersion") != $"v{entry.Revision}") throw new ChangeRejected("CONFLICT");
@@ -196,12 +199,13 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                         }
                         finally { if (scope != null) scope.PermissionsChanged -= authorized.Cancel; }
                     }
-                case "note_folders" or "note_list" or "note_get" or "note_create" or "note_update" or "note_delete":
+                case "note_folders" or "note_list" or "note_get" or "note_document" or "note_create" or
+                    "note_update" or "note_delete" or "note_folder_create" or "note_move" or "note_restore":
                     if (paused) throw new ChangeRejected("BUSY");
                     var account = grants.SingleOrDefault(s => s.Kind == SourceKind.Notes && s.Id == source)
                         ?? throw new ChangeRejected("FORBIDDEN");
                     bool write = Writable && scope!.CanWrite(account.Id);
-                    if (name is "note_create" or "note_update" or "note_delete" &&
+                    if (name is "note_create" or "note_update" or "note_delete" or "note_move" or "note_restore" or "note_folder_create" &&
                         (!write || name == "note_delete" && !scope!.CanDelete(account.Id)))
                         throw new ChangeRejected("FORBIDDEN");
                     using (var authorized = CancellationTokenSource.CreateLinkedTokenSource(token))
@@ -209,7 +213,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                         scope!.PermissionsChanged += authorized.Cancel;
                         try
                         {
-                            var result = await Cloud!.NotesAsync(account, name, args, write, authorized.Token);
+                            var result = await Cloud!.NotesAsync(account, name, args, write, authorized.Token,
+                                scope.Attachments ? files : null);
                             scope.Reconcile();
                             if (authorized.IsCancellationRequested || !scope.Allows(SourceKind.Notes, account.Id))
                                 throw new ChangeRejected("FORBIDDEN");
@@ -300,6 +305,25 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         {
             return Invalid();
         }
+    }
+
+    private async Task<object> DownloadCloud(AccessSource source, JsonElement args, CancellationToken token)
+    {
+        using var authorized = CancellationTokenSource.CreateLinkedTokenSource(token);
+        scope!.PermissionsChanged += authorized.Cancel;
+        try
+        {
+            var result = await files.GetAsync(args, async () =>
+            {
+                var loaded = await Cloud!.NotesAsync(source, "file_download", args, false, authorized.Token, files);
+                return loaded as AttachmentContent ?? throw new ChangeRejected("NOT_FOUND");
+            }, authorized.Token);
+            scope.Reconcile();
+            if (authorized.IsCancellationRequested || !scope.Attachments || !scope.Allows(source.Kind, source.Id))
+                throw new ChangeRejected("FORBIDDEN");
+            return result;
+        }
+        finally { scope.PermissionsChanged -= authorized.Cancel; }
     }
 
     private IEnumerable<object> Sources(string? kind)

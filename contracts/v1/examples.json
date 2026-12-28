@@ -1,12 +1,16 @@
 {
   "validInputs": {
+    "note_document": {"sourceId":"sample","id":"note_a","ifVersion":"revision","includeAttachments":true},
+    "note_folder_create": {"sourceId":"sample","name":"读书笔记"},
+    "note_restore": {"sourceId":"sample","id":"note_a","ifVersion":"revision","folderId":"folder_b"},
+    "note_move": {"sourceId":"sample","id":"note_a","ifVersion":"revision","folderId":"folder_b"},
     "file_download": {"sourceId":"cal_other","kind":"event","id":"evt_sample","ifVersion":"v2","fileId":"fA"},
     "file_upload": {"sourceId":"cal_other","name":"sample.txt","mediaType":"text/plain","offset":0,"base64":"SGk=","final":true},
     "note_folders": {"sourceId":"notes_a"},
     "note_list": {"sourceId":"notes_a","query":"样书"},
     "note_get": {"sourceId":"notes_a","id":"note_b"},
-    "note_create": {"sourceId":"notes_a","folderId":"folder_f","title":"借阅计划","body":"归还样书"},
-    "note_update": {"sourceId":"notes_a","id":"note_b","ifVersion":"v1","patch":{"body":"已归还"}},
+    "note_create": {"sourceId":"sample","folderId":"folder_b","title":"旅行","body":"订票","edits":[{"op":"check","line":0,"done":false},{"op":"insert","line":1,"text":""},{"op":"table","line":1,"cells":[["目的地","车次"],["湖畔","A1"]]}]},
+    "note_update": {"sourceId":"sample","id":"note_a","ifVersion":"revision","patch":{"edits":[{"op":"check","line":0,"done":true},{"op":"cell","object":0,"row":1,"column":1,"text":"A2"},{"op":"format","line":0,"offset":0,"length":2,"marks":1}]}},
     "note_delete": {"sourceId":"notes_a","id":"note_b","ifVersion":"v2"},
     "system_status": {},
     "source_list": {"kind":"calendar"},
@@ -42,6 +46,9 @@
     "sync_refresh": {}
   },
   "invalidInputs": [
+    ["note_restore",{"sourceId":"sample","id":"note_a","ifVersion":"revision"}],
+    ["note_update",{"sourceId":"sample","id":"note_a","ifVersion":"revision","patch":{"edits":[{"op":"file","line":2,"path":"example.png"}]}}],
+    ["note_update",{"sourceId":"sample","id":"note_a","ifVersion":"revision","patch":{"edits":[{"op":"check","line":-1,"done":true}]}}],
     ["event_update",{"id":"evt","ifVersion":"v1","patch":{"attachments":[{"path":"file"}]}}],
     ["file_download",{"kind":"event","sourceId":"cal","id":"event","fileId":"file"}],
     ["file_upload",{"sourceId":"cal","name":"../file","offset":0,"base64":"SGk=","final":true}],
@@ -86,6 +93,7 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"noteDocument","id":"note_a","sourceId":"sample","version":"rev","nextOffset":null,"paper":{"lines":[{"kind":103,"indent":0,"align":0,"quote":false,"start":0,"done":true,"runs":[{"text":"订票","marks":1}]}],"objects":[]}}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"download","name":"sample.txt","mediaType":"text/plain","size":2,"offset":0,"base64":"SGk=","nextOffset":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"upload","uploadId":"f1","size":2,"complete":true}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T01:00:00Z","stale":false,"warnings":[],"data":{"kind":"page","items":[{"kind":"note","sourceId":"notes_a","id":"note_b","title":"样书","folderId":"folder_f","modified":null,"version":"v1"},{"kind":"noteFolder","id":"folder_f","sourceId":"notes_a","name":"备忘录","parentId":null,"isDefault":true}],"nextCursor":null}},

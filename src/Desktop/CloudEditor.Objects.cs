@@ -159,6 +159,12 @@ public sealed partial class CloudEditor
     internal void AddBytes(string name, byte[] bytes)
     {
         if (IsReadOnly) return;
+        AddObject(FilePiece(name, bytes));
+    }
+
+    internal static CloudPiece FilePiece(string name, byte[] bytes)
+    {
+        if (bytes.Length is 0 or > CloudPaper.MaxBytes || !EventFile.ValidName(name)) throw new InvalidDataException();
         int width = 0, height = 0;
         bool image = NotesPhoto.CloudSupported(bytes);
         if (image)
@@ -171,8 +177,8 @@ public sealed partial class CloudEditor
             if (width is <= 0 or > 16000 || height is <= 0 or > 16000 || (long)width * height > 64_000_000)
                 throw new InvalidDataException();
         }
-        AddObject(new(Guid.NewGuid().ToString("N"), image ? "image" : "file", name,
-            Data: bytes, Width: width, Height: height, Size: bytes.Length));
+        return new(Guid.NewGuid().ToString("N"), image ? "image" : "file", name,
+            Data: bytes, Width: width, Height: height, Size: bytes.Length);
     }
 
     private void Pasting(object sender, DataObjectPastingEventArgs e)

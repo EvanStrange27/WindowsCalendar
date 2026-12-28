@@ -18,7 +18,7 @@ internal partial class ConfirmWindow : Window
         Destination.Text = $"{provider}  ›  {target}";
         Summary.Text = data.Title;
         NotesLabel.Text = data.Notes == null ? "无备注" : "备注";
-        Notes.Text = data.Notes ?? "";
+        Notes.Text = approval?.Cloud?.PreviewText ?? data.Notes ?? "";
         if (data.When is { } span)
         {
             Schedule.Text = span.AllDay
@@ -55,7 +55,13 @@ internal partial class ConfirmWindow : Window
                 NotesLabel.Text = "正文";
                 Schedule.Visibility = Visibility.Collapsed;
                 Hint.Text = "将保存到 iCloud 并核对正文。";
-                if (change.Delete) Heading.Text = "将备忘录移入最近删除";
+                Heading.Text = approval?.Action switch
+                {
+                    "note_delete" => "将备忘录移入最近删除", "note_move" => "移动备忘录",
+                    "note_restore" => "恢复备忘录", "note_folder_create" => "新建备忘录文件夹", _ => Heading.Text
+                };
+                if (approval?.Action == "note_folder_create") Hint.Text = "将在此账户创建顶层私人文件夹。";
+                else if (approval?.Cloud?.Details != null) Hint.Text = approval.Cloud.Details;
             }
         }
         if (!change.Delete && change.Baseline is { } before)
@@ -78,6 +84,8 @@ internal partial class ConfirmWindow : Window
             if (before.Options?.Repeat != data.Options?.Repeat) fields.Add("重复规则");
             if (before.Options?.Url != data.Options?.Url) fields.Add("网址");
             if (before.Options?.TravelMinutes != data.Options?.TravelMinutes) fields.Add("行程时间");
+            if (isNote && approval?.Cloud?.Details != null)
+                fields.Add(approval.Action is "note_move" or "note_restore" ? "文件夹" : "格式或对象");
             Changes.Text = "本次修改" + string.Join("、", fields);
             if (before.Title != data.Title) Changes.Text += $"\n原标题「{before.Title}」";
         }

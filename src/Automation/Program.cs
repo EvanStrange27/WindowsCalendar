@@ -49,15 +49,17 @@ internal static class Program
             return 0;
         }
 
-        if (options is not ([_, _] or [_, _, "--input", "-"]))
+        bool input = options is [.., "--input", "-"];
+        if (input) options.RemoveRange(options.Count - 2, 2);
+        if (options.Count is < 2 or > 4 || options.Any(o => o.Length == 0 || o.StartsWith('-')))
             return Print(DesktopClient.InvalidInput());
-        string name = options[0] + "_" + options[1];
+        string name = string.Join('_', options);
         if (!DesktopClient.IsSupported(name))
             return Print(DesktopClient.InvalidInput());
 
         try
         {
-            var arguments = options.Count == 4 ? StandardInput.ReadJson(singleLine: false) : DesktopClient.Empty;
+            var arguments = input ? StandardInput.ReadJson(singleLine: false) : DesktopClient.Empty;
             if (arguments.ValueKind != JsonValueKind.Object)
                 return Print(DesktopClient.InvalidInput());
             return Print(await client.CallAsync(name, arguments));

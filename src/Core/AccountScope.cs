@@ -138,12 +138,12 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         return tool switch
         {
             "source_list" => true,
-            "file_upload" => Attachments && grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
-            "file_download" => Attachments && grants.Values.Any(s => s.Kind == SourceKind.ICloud),
+            "file_upload" => Attachments && grants.Values.Any(s => s.Kind is SourceKind.ICloud or SourceKind.Notes && CanWrite(s.Id)),
+            "file_download" => Attachments && grants.Values.Any(s => s.Kind is SourceKind.ICloud or SourceKind.Notes),
             "agenda_list" => grants.Values.Any(s => s.Kind != SourceKind.Notes),
             "sync_refresh" => pull != null && grants.Values.Any(s => s.Kind != SourceKind.Notes),
-            "note_list" or "note_get" or "note_folders" => grants.Values.Any(s => s.Kind == SourceKind.Notes),
-            "note_create" or "note_update" => grants.Values.Any(s => s.Kind == SourceKind.Notes && CanWrite(s.Id)),
+            "note_list" or "note_get" or "note_folders" or "note_document" => grants.Values.Any(s => s.Kind == SourceKind.Notes),
+            "note_create" or "note_update" or "note_move" or "note_restore" or "note_folder_create" => grants.Values.Any(s => s.Kind == SourceKind.Notes && CanWrite(s.Id)),
             "note_delete" => grants.Values.Any(s => s.Kind == SourceKind.Notes && CanDelete(s.Id)),
             "task_list" or "task_get" => grants.Values.Any(s => s.Kind is SourceKind.Outlook or SourceKind.Reminders),
             "event_list" or "event_get" => grants.Values.Any(s => s.Kind == SourceKind.ICloud),
@@ -162,7 +162,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         yield return "read";
         if (Notes && source.Kind != SourceKind.Notes) yield return "readNotes";
         if (Locations && source.Kind == SourceKind.ICloud) yield return "readLocation";
-        if (Attachments && source.Kind == SourceKind.ICloud) yield return "attachments";
+        if (Attachments && source.Kind is SourceKind.ICloud or SourceKind.Notes) yield return "attachments";
         if (!CanWrite(source.Id)) yield break;
         yield return "create";
         yield return "update";

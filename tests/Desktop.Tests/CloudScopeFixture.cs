@@ -16,6 +16,9 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
     private readonly AccountWorkspace workspace;
     private readonly AutomationRequests requests;
     private CloudNote? note;
+    private readonly CloudFolder trash = new(Key(), "Trash", null, true, IsPrivate: true);
+    private readonly List<CloudFolder> added = [];
+    private readonly Dictionary<string, byte[]> files = [];
     private ReminderItem? reminder;
     internal ReadService Service { get; }
     public bool Installed => true;
@@ -43,7 +46,8 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
         var groups = workspace.Permissions.Groups();
         if (groups.Length != 2 || workspace.Access.Grantable.Count != 3) throw new Exception("Account grouping");
         string[] ids = groups.Select(g => g.Id).ToArray();
-        workspace.Permissions.ApplyGroups(groups, true, false, ids, false, step == "cloud-delete" ? ids : [], false, []);
+        workspace.Permissions.ApplyGroups(groups, true, false, ids, false, step == "cloud-delete" ? ids : [],
+            false, [], attachments: step == "cloud-delete");
     }
 
     public Task<ReminderBatch> RunAsync(ReminderRequest request, Func<bool, string?>? challenge, CancellationToken token)
@@ -74,19 +78,46 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
     {
         query.Validate();
         if (region != "CN" || account != owner || session != "fixture") throw new Exception("Wrong account");
-        bool browse = query.Action == "browse";
-        if (!browse && (query.Id != note?.Id || query.Folder != null && query.Folder != folder.Id ||
-            query.Mutation && query.Version != note?.Version)) throw new ReminderException("conflict");
-        if (query.Mutation)
+        bool browse = query.Action is "browse" or "createFolder";
+        string? created = null;
+        if (query.Action == "createFolder")
+        {
+            created = Key();
+            added.Add(new(created, query.Title!, null, false, IsPrivate: true));
+        }
+        if (!browse && (query.Id != note?.Id || query.Folder != null && query.Folder != folder.Id &&
+            !added.Any(f => f.Id == query.Folder) || (query.Mutation || query.Action == "asset") &&
+            query.Version != note?.Version)) throw new ReminderException("conflict");
+        if (query.Action == "asset")
+        {
+            var piece = note!.Paper!.Objects.Single(o => o.Key == query.Piece && o.Version == query.PieceVersion);
+            return Task.FromResult(new CloudNotesResult { Account = account, Handle = "fixture", Asset = files[piece.Key] });
+        }
+        if (!browse && query.Mutation)
         {
             var version = Key();
-            note = new(query.Id ?? Key(), folder.Id, query.Title ?? note!.Title, "", DateTimeOffset.UtcNow, false,
-                query.Action == "trash", query.Body is { } body ? (body.EndsWith('\n') ? body[..^1] : body) : note!.Body, version, true, version, true);
+            var paper = query.Paper;
+            if (paper != null)
+            {
+                var saved = paper.Objects.Select(p =>
+                {
+                    var key = p.Version == null ? Key() : p.Key;
+                    if (p.Data != null) files.Add(key, p.Data);
+                    return p with { Data = null, Key = key, Version = p.Kind == "table" || p.Version == null ? Key() : p.Version };
+                }).ToArray();
+                paper = paper.Rebase(paper, paper with { Objects = saved });
+            }
+            var body = query.Body is { } text ? (paper == null && text.EndsWith('\n') ? text[..^1] : text) : note!.Body!;
+            var target = query.Action == "trash" ? trash.Id : query.Folder ?? note!.Folder;
+            var now = DateTimeOffset.UtcNow;
+            note = new(query.Id ?? Key(), target, query.Title ?? note!.Title, "", now, false,
+                query.Action == "trash", body, version, true, version, true, Pinned: query.Action != "trash",
+                SyncedAt: now, Paper: paper ?? (query.Body == null ? note?.Paper : CloudPaper.FromText(body)));
         }
         var result = new CloudNotesResult
         {
-            Account = account, Handle = "fixture", Folders = browse ? [folder] : [],
-            Rows = browse && note != null ? [note with { Editable = false, Version = null, Body = null }] : [],
+            Account = account, Handle = "fixture", Folders = browse ? [folder, trash, .. added] : [], CreatedFolder = created,
+            Rows = browse && note != null ? [NotesArchive.Row(note)] : [],
             Selected = browse ? null : note
         };
         result.Validate(account, query);

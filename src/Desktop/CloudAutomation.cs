@@ -11,6 +11,6 @@ internal sealed partial class ReminderManager : ICloudAutomation
     CloudMutation ICloudAutomation.PrepareReminder(AccessSource source, string name, JsonElement args) =>
         PrepareReminder(source, name, args);
     Task<object> ICloudAutomation.NotesAsync(AccessSource source, string name, JsonElement args,
-        bool canWrite, CancellationToken token) =>
-        new NotesAutomation(this).ExecuteAsync(source, name, args, canWrite, token);
+        bool canWrite, CancellationToken token, AutomationFiles? files) =>
+        new NotesAutomation(this).ExecuteAsync(source, name, args, canWrite, token, files);
 }

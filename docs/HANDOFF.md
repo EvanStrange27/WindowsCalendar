@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](..
 
 ## ▶️ 当前进度
 
+**P6.33 · 备忘录双端编辑。** 接续 `953c4cf`。`note_document` 按版本分段读结构，`note_create`、`note_update` 直接提交编辑操作或用上传号提交长文。文件权限单列，移动、恢复和建文件夹均由桌面审批和提交。完成 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、`dotnet build`、桌面及 Python 分项测试、`pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -CloudOnly` 和 `node scripts/Build-Docs.cjs`。接下来按同一约定补齐提醒事项、日历和桌面命令，最后验收正式包。
+
 **P6.32 · 日程附件。** 接续 `705ce21`。桌面支持选择、拖入、预览、另存、替换和移除。原件、离线草稿、队列、单次及系列编辑、复制和冲突比较均保留附件。回执丢失后只重新下载核对。CLI 和 MCP 共用按来源与版本检查的文件传输，旧授权不自动获得附件权限。已运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、分项构建及测试、`scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 和 `-ExerciseScope`、`node scripts/Build-Docs.cjs`。详情见验收。接下来补齐其他桌面功能的两端入口，按要求在本机签署下个正式版并对草稿验收一次。
 
 **P6.31 · 小组件右键与接口约束。** 接续 `036e991`，移除面板级右键直接打开设置的处理，改由 WPF 路由行菜单、卡片菜单及组件间隙的设置菜单。中文行内文字、普通标题、待办栏和卡片背景加入浅色与深色回归。`AGENTS.md` 明确现有与新增桌面能力均须覆盖 MCP 和 CLI。日程附件、双端补齐和本机合包验收在后续步骤进行。
