@@ -128,6 +128,7 @@ internal partial class EventSheet : Window
         foreach (var field in alarms.Append(Travel)) field.SelectionChanged += TimeSelected;
         ThisOne.Click += (_, _) => SwitchScope(false);
         Entire.Click += (_, _) => SwitchScope(true);
+        ConfigureFiles();
         Edit.Click += (_, _) => BeginEdit();
         Dismiss.Click += (_, _) => Cancel();
         Delete.Click += async (_, _) => await CommitAsync(true);
@@ -232,6 +233,8 @@ internal partial class EventSheet : Window
         Notes.Text = baseline.Notes ?? "";
         Location.Text = baseline.Location ?? "";
         Url.Text = baseline.Options?.Url ?? "";
+        attachments = baseline.Options?.Attachments;
+        RenderFiles();
         AllDay.IsChecked = when.AllDay;
         StartDay.SelectedDate = from.Date;
         EndDay.SelectedDate = end.Date;
@@ -282,7 +285,7 @@ internal partial class EventSheet : Window
         Title = New ? "新建日程" : editing ? "编辑日程" : "日程详情";
         Detail.Visibility = Visible(!editing);
         Form.Visibility = MoreForm.Visibility = Visible(editing);
-        MoreDetail.Visibility = Visible(!editing && (!string.IsNullOrEmpty(original.Data.Notes) || original.Data.Options?.Url != null));
+        MoreDetail.Visibility = Visible(!editing && (!string.IsNullOrEmpty(original.Data.Notes) || original.Data.Options?.Url != null || original.Data.Files.Count > 0));
         Segments.Visibility = Visible(New);
         CompactTitle.Visibility = Visible(!New);
         Delete.Visibility = Visible(!New && !editing && (isSubscription || canEdit &&
@@ -319,7 +322,7 @@ internal partial class EventSheet : Window
         var pending = Dirty;
         Save.Visibility = Visible(editing || pending);
         Edit.Visibility = Visible(!editing && canEdit && !pending);
-        Save.IsEnabled = canEdit && !string.IsNullOrWhiteSpace(Subject.Text) &&
+        Save.IsEnabled = canEdit && !choosingFiles && !string.IsNullOrWhiteSpace(Subject.Text) &&
             Sources.SelectedItem is SourceChoice { Id.Length: > 0 } && (New || pending);
         Save.Background = Palette.Color(Save.IsEnabled ? "#FF3B30" : "#B9B9BF");
         Save.Foreground = Save.IsEnabled ? Brushes.White : Palette.Color("#49494E");
@@ -330,5 +333,5 @@ internal partial class EventSheet : Window
 
     private object?[] FormState() => [Subject.Text, Notes.Text, Location.Text, Url.Text, StartDay.SelectedDate,
         EndDay.SelectedDate, StartClock.Text, EndClock.Text, AllDay.IsChecked, repeat.Value,
-        (Sources.SelectedItem as SourceChoice)?.Id, Offset(First), Offset(Second), Offset(Third), Offset(Travel)];
+        (Sources.SelectedItem as SourceChoice)?.Id, Offset(First), Offset(Second), Offset(Third), Offset(Travel), attachments];
 }

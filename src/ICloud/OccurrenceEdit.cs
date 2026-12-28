@@ -49,7 +49,7 @@ internal static partial class EventDocument
             var parts = Components(text) ?? throw Invalid();
             if (parts.Count > 128 || lines.Any(l => l.Name == "METHOD" || l.Name.Contains("ATTENDEE") ||
                 l.Name.Contains("ORGANIZER") || l.Name.Contains("SCHEDULE-") || l.Name.Contains("INVIT") ||
-                l.Name is "REQUEST-STATUS" or "PARTICIPANT" or "ATTACH" or "CONFERENCE")) throw Invalid();
+                l.Name is "REQUEST-STATUS" or "PARTICIPANT" or "CONFERENCE")) throw Invalid();
             int n = 0;
             Part? root = null;
             foreach (var fields in parts)
@@ -133,6 +133,30 @@ internal static partial class EventDocument
                     SeriesMaster: Master, HasExceptions: HasExceptions) { SeriesContentTag = contentTag };
             }
             catch (Exception ex) when (ex is ChangeRejected or ArgumentException or OverflowException) { return null; }
+        }
+
+        internal string? FileRid(string? key)
+        {
+            if (key == null) return HasExceptions ? "M" : null;
+            var date = Slot(key) ?? throw Invalid();
+            return date.AllDay || first.Zone == TimeZoneInfo.Utc ? date.Key :
+                date.Value.ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
+        }
+
+        internal RemoteItem WithFileSource(string? key)
+        {
+            var original = string.Join("\r\n", lines.Select(l => l.Raw));
+            return key == null ? new(path, version, Master, false, original, uid, true) :
+                (Get(key) ?? throw Invalid()) with { Original = original };
+        }
+
+        internal bool SameOtherFiles(OccurrenceSet previous, string? key)
+        {
+            if (key == null) return PreservesExceptions(previous);
+            if (Master != previous.Master || !skipped.SetEquals(previous.skipped) ||
+                !extras.SetEquals(previous.extras) || overrides.Count != previous.overrides.Count) return false;
+            return overrides.All(p => previous.overrides.TryGetValue(p.Key, out var old) &&
+                (p.Key == key || p.Value.Simple.Data == old.Simple.Data));
         }
 
         internal bool PreservesExceptions(OccurrenceSet original)

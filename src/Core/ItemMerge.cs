@@ -1,6 +1,6 @@
 namespace WindowsCalendar.Core;
 
-public enum ChangeField { Title, Notes, Location, Schedule, Completion, Deletion, Priority }
+public enum ChangeField { Title, Notes, Location, Schedule, Completion, Deletion, Priority, Attachments }
 public enum ConflictChoice { Local, Latest }
 
 /// <summary>Compare copies of one verified identity. Null is evidence of deletion, never a failed read.</summary>
@@ -51,8 +51,11 @@ public sealed class ItemMerge
         // Start, end, all-day boundaries and associated alarm must move as a unit.
         static (EventSpan? When, DateOnly? DueDate, DateTimeOffset? RemindAt, int? ReminderMinutes, bool UnresolvedReminder,
             CalendarOptions? Options) Schedule(ItemData d) =>
-            (d.When, d.DueDate, d.RemindAt, d.ReminderMinutes, d.UnresolvedReminder, d.Options);
+            (d.When, d.DueDate, d.RemindAt, d.ReminderMinutes, d.UnresolvedReminder,
+                d.Options == null ? null : (d.Options with { Attachments = null }).Compact());
         var timing = Pick(ChangeField.Schedule, Schedule(Baseline), Schedule(Local), Schedule(Latest));
+        var files = Pick(ChangeField.Attachments, Baseline.Options?.Attachments,
+            Local.Options?.Attachments, Latest.Options?.Attachments);
         return Latest with
         {
             Title = Pick(ChangeField.Title, Baseline.Title, Local.Title, Latest.Title),
@@ -61,7 +64,7 @@ public sealed class ItemMerge
             Priority = Pick(ChangeField.Priority, Baseline.Priority, Local.Priority, Latest.Priority),
             Completed = Pick(ChangeField.Completion, Baseline.Completed, Local.Completed, Latest.Completed),
             When = timing.When, DueDate = timing.DueDate, RemindAt = timing.RemindAt,
-            ReminderMinutes = timing.ReminderMinutes, UnresolvedReminder = timing.UnresolvedReminder, Options = timing.Options
+            ReminderMinutes = timing.ReminderMinutes, UnresolvedReminder = timing.UnresolvedReminder, Options = ((timing.Options ?? new()) with { Attachments = files }).Compact()
         };
     }
 }

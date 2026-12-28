@@ -30,6 +30,7 @@ internal partial class ConfirmWindow : Window
             foreach (int minutes in data.Alarms()) Schedule.Text += minutes == 0 ? "\n开始时提醒" : $"\n提前 {minutes} 分钟提醒";
             if (data.Options?.TravelMinutes is { } travel) Schedule.Text += $"\n行程时间 {travel} 分钟";
             if (data.Options?.Url is { } url) Place.Text += "\n" + url;
+            if (data.Files.Count > 0) Place.Text += "\n附件  " + string.Join("、", data.Files.Select(f => f.Name));
             if (data.Options?.Repeat != null)
             {
                 if (change.WholeSeries) Heading.Text = change.Baseline?.Options?.Repeat == null ? "设为重复日程" : "更改整个系列";
@@ -68,6 +69,12 @@ internal partial class ConfirmWindow : Window
             if (before.Notes != data.Notes) fields.Add(isNote ? "正文" : "备注");
             if (before.DueDate != data.DueDate) fields.Add("截止日期");
             if (before.RemindAt != data.RemindAt || !before.Alarms().SequenceEqual(data.Alarms())) fields.Add("提醒");
+            if (!Equals(before.Options?.Attachments, data.Options?.Attachments))
+            {
+                fields.Add("附件");
+                var removed = before.Files.Except(data.Files).Select(f => f.Name).ToArray();
+                if (removed.Length > 0) Place.Text += "\n移除  " + string.Join("、", removed);
+            }
             if (before.Options?.Repeat != data.Options?.Repeat) fields.Add("重复规则");
             if (before.Options?.Url != data.Options?.Url) fields.Add("网址");
             if (before.Options?.TravelMinutes != data.Options?.TravelMinutes) fields.Add("行程时间");

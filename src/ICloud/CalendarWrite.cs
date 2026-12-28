@@ -8,13 +8,16 @@ public sealed partial class ICloudClient
 {
     private static string CreationUid(Operation op) => $"wcal-{op.Id:N}";
 
-    public static bool MatchesCreation(Operation operation, RemoteItem item, CloudCalendar target)
+    public static bool MatchesCreation(Operation operation, RemoteItem item, CloudCalendar target) =>
+        IsCreationTarget(operation, item, target) && item.CanEditHere && item.Data == operation.Change.Data;
+
+    public static bool IsCreationTarget(Operation operation, RemoteItem item, CloudCalendar target)
     {
         string uid = CreationUid(operation);
         return operation.Change.ExpectedRevision == 0 && !operation.Change.Delete &&
             item.Id == DavTransport.Child(target.Address, uid + ".ics").AbsolutePath +
                 (operation.Change.Data.Options?.Repeat == null ? "" : "#" + EventDocument.StartKey(operation.Change.Data.When!)) &&
-            item.UniqueId == uid && item.CanEditHere && item.Data == operation.Change.Data;
+            item.UniqueId == uid;
     }
 
     private async Task<RemoteItem> ReadOriginalAsync(CloudCalendar calendar, string source, string path,
@@ -90,6 +93,7 @@ public sealed partial class ICloudClient
             return new(Delivery.Conflict);
         CloudCalendar target;
         string path, uid, text;
+        ItemData first;
         string? version = null;
         try
         {
@@ -109,7 +113,8 @@ public sealed partial class ICloudClient
             {
                 uid = CreationUid(operation);
                 path = DavTransport.Child(target.Address, uid + ".ics").AbsolutePath;
-                text = EventDocument.Create(uid, desired, DateTimeOffset.UtcNow);
+                first = BeforeUploads(null, desired);
+                text = EventDocument.Create(uid, first, DateTimeOffset.UtcNow);
             }
             else
             {
@@ -132,13 +137,21 @@ public sealed partial class ICloudClient
                 if (comparison.HasConflict) return new(Delivery.Conflict, latest);
                 desired = comparison.Resolve()!;
                 if (desired == latest.Data) return new(Delivery.Verified, latest);
-                text = EventDocument.Patch(latest, desired, DateTimeOffset.UtcNow);
+                first = BeforeUploads(latest.Data, desired);
+                if (first == latest.Data)
+                {
+                    CheckUploadSize(first, desired, latest.Original!);
+                    return await SaveFilesAsync(target, latest, desired,
+                        () => ReadOriginalAsync(target, source.Id, path, uid, ct), false, ct);
+                }
+                text = EventDocument.Patch(latest, first, DateTimeOffset.UtcNow);
                 version = latest.Version;
             }
 
             // Prove that the exact serialized change still projects to the approved fields before PUT.
             var probe = EventDocument.Read(target, source.Id, path, "\"local\"", text);
-            if (!probe.Editable || probe.UniqueId != uid || probe.Data != desired)
+            CheckUploadSize(first, desired, text);
+            if (!probe.Editable || probe.UniqueId != uid || probe.Data != first)
                 return new(Delivery.Conflict);
             ct.ThrowIfCancellationRequested();
         }
@@ -173,7 +186,10 @@ public sealed partial class ICloudClient
         {
             var saved = await ReadOriginalAsync(target, source.Id, path, uid, ct);
             if (stale) return new(Delivery.Conflict, saved);
-            if (saved.Data == desired) return new(Delivery.Verified, saved);
+            if (saved.Data == first)
+                return first == desired ? new(Delivery.Verified, saved) :
+                    await SaveFilesAsync(target, saved, desired, () => ReadOriginalAsync(target, source.Id, path, uid, ct),
+                        true, ct);
         }
         catch (Exception) { }
         return new(stale ? Delivery.Conflict : Delivery.Uncertain);

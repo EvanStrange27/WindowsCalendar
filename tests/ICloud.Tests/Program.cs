@@ -259,6 +259,7 @@ await ResourceChecks.Run(Check);
 await DeliveryChecks.Run(Check);
 await DeletionChecks.Run(Check);
 await MoveChecks.Run(Check);
+await EventAttachmentChecks.Run(Check);
 await OccurrenceEditChecks.Run(Check);
 await PointAndProxyChecks.Run(Check);
 await SeriesChecks.Run(Check);

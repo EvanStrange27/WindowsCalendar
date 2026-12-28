@@ -7,6 +7,8 @@ public interface ICloudSession
     Task<IReadOnlyList<CloudCalendar>> DiscoverAsync(CancellationToken ct = default);
     Task<CalendarSnapshot> ReadForSyncAsync(CalendarSelection selection, DateTimeOffset from,
         DateTimeOffset toExclusive, CancellationToken ct = default);
+    Task<byte[]> FileAsync(CalendarSelection selection, SourceBinding source, RemoteItem item, EventFile file,
+        CancellationToken ct = default) => throw new ChangeRejected("READ_ONLY");
     Task<DeliveryReceipt> SaveAsync(CalendarSelection selection, DeliveryAttempt attempt,
         CancellationToken ct = default);
 }
@@ -117,6 +119,14 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
             SkipDetails = pages.SelectMany(p => p.SkipDetails).Take(64).ToArray(),
             Resources = track ? pages.SelectMany(p => p.Resources!).ToDictionary(kv => kv.Key, kv => kv.Value) : null
         };
+    }
+
+    public Task<byte[]> FileAsync(CalendarSelection selection, SourceBinding source, RemoteItem item, EventFile file,
+        CancellationToken ct = default)
+    {
+        var client = ForCalendar(source.Identity);
+        var member = members.Values.Single(m => m.Client == client);
+        return client.FileAsync(Scope(member, selection), source, item, file, ct);
     }
 
     public Task<DeliveryReceipt> SaveAsync(CalendarSelection selection, DeliveryAttempt attempt,

@@ -290,7 +290,7 @@ public sealed class AutomationRequests
         catch (ChangeRejected) { End(requestId, "conflict"); }
     }
 
-    internal object Call(string name, JsonElement args, bool paused)
+    internal object Call(string name, JsonElement args, bool paused, AutomationFiles? files = null)
     {
         if (!WriteEnabled) throw new ChangeRejected("READ_ONLY");
         Expire();
@@ -312,7 +312,7 @@ public sealed class AutomationRequests
         if (name is "event_create" or "task_create")
         {
             var source = ResolveSource(Text(args, "sourceId"), calendar);
-            change = new(Guid.Empty, Guid.NewGuid(), 0, Patch(new(source, ""), args));
+            change = new(Guid.Empty, Guid.NewGuid(), 0, Patch(new(source, ""), args, files));
             fields = args.EnumerateObject().Where(p => p.Name != "sourceId").Select(p => p.Name).Order().ToArray();
         }
         else
@@ -324,7 +324,7 @@ public sealed class AutomationRequests
             {
                 case "event_update" or "task_update":
                     var patch = args.GetProperty("patch");
-                    change = item with { Data = Patch(item.Data, patch) };
+                    change = item with { Data = Patch(item.Data, patch, files) };
                     fields = patch.EnumerateObject().Select(p => p.Name).Order().ToArray();
                     break;
                 case "task_complete" or "task_reopen":
@@ -348,6 +348,7 @@ public sealed class AutomationRequests
             change = change with { StrictVersion = true };
             if (calendar)
             {
+                if (fields.Contains("attachments") && !scope.Attachments) throw new ChangeRejected("FORBIDDEN");
                 if (fields.Contains("reminderMinutes") || fields.Contains("notes") && !scope.Notes ||
                     fields.Contains("location") && !scope.Locations) throw new ChangeRejected("FORBIDDEN");
                 if (fields.Contains("notes") && change.Data.Notes is { } notes)
@@ -456,6 +457,8 @@ public sealed class AutomationRequests
         if (change.Data.RemindAt is { } alarm) schedule += $"  {alarm:yyyy/M/d HH:mm:ss zzz} 提醒";
         else if (change.Baseline?.RemindAt != null) schedule += "  取消提醒";
         if (change.Data.DueDate == null && change.Baseline?.DueDate != null) schedule += "  清除截止日";
+        if (approval.Fields.Contains("attachments"))
+            schedule += $"  附件 {change.Baseline?.Files.Count ?? 0} → {change.Data.Files.Count}";
         return $"{action}「{change.Data.Title}」{schedule}";
     }
 

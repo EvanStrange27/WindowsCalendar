@@ -21,6 +21,25 @@ internal sealed class EditorSession
     internal string? TaskList { get; }
     internal string[] TaskLists => targets.Values.Where(t => t.Kind == SourceKind.Outlook).Select(t => t.Id).ToArray();
     internal IReadOnlyDictionary<string, string>? DisplayNames { get; init; }
+    internal Func<SourceBinding, RemoteItem, EventFile, CancellationToken, Task<byte[]>>? LoadEventFile { get; init; }
+
+    internal async Task<byte[]> GetEventFileAsync(Guid id, long revision, EventFile file, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!active()) throw new ChangeRejected("FORBIDDEN");
+        if (file.Kind is EventFileKind.Upload or EventFileKind.Inline) return file.Bytes();
+        if (Queue.Item(id) is not { Value: { Deleted: false, Link: { Missing: false, Base: { } remote } } } row ||
+            row.Revision != revision || !targets.TryGetValue(remote.Data.SourceId, out var source) ||
+            !Queue.IsCurrent(source) || LoadEventFile == null ||
+            !remote.Data.Files.Contains(file) && remote.SeriesMaster?.Files.Contains(file) != true)
+            throw new ChangeRejected("CONFLICT");
+        var bytes = await LoadEventFile(source, remote.Data.Files.Contains(file) ? remote :
+            remote with { Data = remote.SeriesMaster! }, file, ct);
+        ct.ThrowIfCancellationRequested();
+        if (!active() || !Queue.IsCurrent(source) || Queue.Item(id) != row) throw new ChangeRejected("CONFLICT");
+        return bytes;
+    }
+
     internal Func<Guid, CancellationToken, Task<string>>? LoadTaskNotes { get; init; }
     internal IReadOnlyDictionary<string, string[]> MoveTargets { get; init; } = new Dictionary<string, string[]>();
     internal IReadOnlyDictionary<string, string?> CalendarOwners { get; init; } = new Dictionary<string, string?>();
@@ -34,7 +53,10 @@ internal sealed class EditorSession
             Queue.Item(item.ItemId)?.Value.Link?.Base is { Recurring: true } repeat &&
                 (!item.WholeSeries || !repeat.CanMoveSeries || !Deletable.Contains(origin))) return [origin];
         if (Local && item.Data.When != null) return WritableCalendars;
-        return [origin, .. MoveTargets.GetValueOrDefault(origin) ?? []];
+        var remote = Queue.Item(item.ItemId)?.Value.Link?.Base;
+        bool managed = item.Data.Files.Any(f => f.Kind == EventFileKind.Managed) ||
+            remote?.SeriesMaster?.Files.Any(f => f.Kind == EventFileKind.Managed) == true;
+        return [origin, .. (MoveTargets.GetValueOrDefault(origin) ?? []).Where(to => !managed || !CrossAccount(origin, to))];
     }
     internal string[] WritableCalendars { get; init; } = [];
     internal string Provider => Local ? "离线演示" : TaskLists.Length > 0 ? "Outlook" : "iCloud";
@@ -104,7 +126,7 @@ internal sealed class EditorSession
         return edit with { StrictVersion = true };
     }
 
-    internal ItemChange? QuickChange(EditorRequest request)
+    private ItemChange? QuickChange(EditorRequest request)
     {
         var edit = QuickTarget(request);
         var data = edit.Data;
@@ -141,10 +163,38 @@ internal sealed class EditorSession
         return edit;
     }
 
+    internal async Task<ItemChange?> PrepareQuickAsync(EditorRequest request, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var edit = QuickChange(request);
+        if (Local || edit == null || request.Command != ItemCommand.Duplicate || edit.Data.Files.Count == 0) return edit;
+        var source = QuickTarget(request);
+        var copies = new List<EventFile>();
+        try
+        {
+            foreach (var file in edit.Data.Files)
+            {
+                // A managed URL belongs only to the original. A link is a user
+                // field, not an instruction to download an arbitrary remote URL.
+                if (file.Kind == EventFileKind.Link) copies.Add(ICloud.ICloudClient.CopyEventLink(file));
+                else
+                {
+                    var bytes = await GetEventFileAsync(source.ItemId, source.ExpectedRevision, file, ct);
+                    copies.Add(EventFile.Upload(file.Name, bytes, file.MediaType));
+                }
+            }
+        }
+        catch (Exception error) when (error is not (OperationCanceledException or ChangeRejected))
+        { throw new ChangeRejected("SOURCE_UNAVAILABLE"); }
+        ct.ThrowIfCancellationRequested();
+        if (QuickTarget(request).Data != source.Data) throw new ChangeRejected("CONFLICT");
+        return edit with { Data = edit.Data.WithFiles(copies) };
+    }
+
     internal async Task<Operation?> QuickAsync(EditorRequest request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (QuickChange(request) is not { } edit) return null;
+        if (await PrepareQuickAsync(request, ct) is not { } edit) return null;
         if (!Local && edit.Delete) return await DeleteVerifiedAsync(edit, ct);
         var op = Apply(edit, DateTimeOffset.UtcNow);
         return Local ? op : await DeliverAsync(op, ct);

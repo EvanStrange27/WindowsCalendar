@@ -28,6 +28,11 @@ internal static class ToolInput
                 var children = rule.GetProperty("properties");
                 return value.EnumerateObject().All(field => children.TryGetProperty(field.Name, out var child)
                     && Valid(field.Value, child));
+            case "array":
+                return value.ValueKind == JsonValueKind.Array &&
+                    (!rule.TryGetProperty("minItems", out var fewest) || value.GetArrayLength() >= fewest.GetInt32()) &&
+                    value.GetArrayLength() <= rule.GetProperty("maxItems").GetInt32() &&
+                    value.EnumerateArray().All(v => Valid(v, rule.GetProperty("items")));
             case "null": return value.ValueKind == JsonValueKind.Null;
             case "boolean": return value.ValueKind is JsonValueKind.True or JsonValueKind.False;
             case "integer":
@@ -53,7 +58,7 @@ internal static class ToolInput
         }
     }
 
-    internal static ItemData Patch(ItemData original, JsonElement fields)
+    internal static ItemData Patch(ItemData original, JsonElement fields, AutomationFiles? files = null)
     {
         var data = original;
         foreach (var field in fields.EnumerateObject())
@@ -62,6 +67,7 @@ internal static class ToolInput
             data = field.Name switch
             {
                 "sourceId" => data,
+                "attachments" when files != null => files.Patch(data, value),
                 "title" => data with { Title = value.GetString()! },
                 "notes" => data with { Notes = value.GetString() },
                 "location" => data with { Location = value.GetString() },

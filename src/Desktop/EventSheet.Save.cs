@@ -122,6 +122,11 @@ internal partial class EventSheet
     {
         if (!New || Busy || suspended || !ReminderAvailable || StartDay.SelectedDate == null) return;
         if (AllDay.IsChecked != true && !Clock(StartClock.Text, out _)) { Notice("请先检查开始时间。"); return; }
+        if (attachments != null)
+        {
+            Notice("附件会保留在日程中。要切换到提醒事项，请先移除附件。");
+            return;
+        }
         if (!ReminderNotesAvailable && Notes.Text.Length != 0)
         {
             Notice("Outlook 待办不支持接收备注。请先另存或清空备注，再切换到提醒事项。");
@@ -140,7 +145,7 @@ internal partial class EventSheet
 
     internal async Task CommitAsync(bool delete)
     {
-        if (Busy || suspended || closing || !delete && !Save.IsEnabled || delete && Dirty) return;
+        if (Busy || choosingFiles || suspended || closing || !delete && !Save.IsEnabled || delete && Dirty) return;
         if (delete && isSubscription)
         {
             if (Unsubscribe == null || appointment == null) return;

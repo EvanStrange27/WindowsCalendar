@@ -9,7 +9,7 @@ namespace WindowsCalendar.Automation;
 internal static class Program
 {
     internal static readonly string Version = typeof(Program).Assembly.GetName().Version!.ToString(3);
-    private static readonly JsonSerializerOptions Output = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
+    private static readonly JsonSerializerOptions Output = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     internal static string ToJson(object value) => JsonSerializer.Serialize(value, Output);
 
     private static async Task<int> Main(string[] args)

@@ -131,6 +131,8 @@ internal partial class CalendarWindow
             .OfType<int>().Select(m => m == 0 ? "开始时" : $"提前 {m} 分钟").ToArray();
         Row("\uEA8F", "提醒", item.UnresolvedReminder ? "请在原日历核对" : alarms.Length > 0 ? string.Join("、", alarms) : "无");
         Row("\uE804", "行程时间", item.Options?.TravelMinutes is { } minutes ? $"{minutes} 分钟" : "无");
+        if (item.Options?.Attachments is { } files)
+            Row("\uE723", "附件", string.Join("、", files.Items.Select(f => f.Name)));
         if (!string.IsNullOrWhiteSpace(item.Notes))
         {
             var note = Text(item.Notes, 14);

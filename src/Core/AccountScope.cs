@@ -23,6 +23,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     public bool CanWrite(string id) => writable.Contains(id) && grants.TryGetValue(id, out var grant) && grant.CanWrite;
     public bool Notes { get; private set; }
     public bool Locations { get; private set; }
+    public bool Attachments { get; private set; }
     public long Generation { get; private set; }
 
     private static bool ValidName(string value) => value.Length is > 0 and <= 256 && !value.Any(char.IsControl);
@@ -47,7 +48,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
 
     public void Grant(IReadOnlyList<AccessSource> chosen, bool notes, bool locations,
         IReadOnlyList<string>? write = null, bool autoApprove = false,
-        IReadOnlyList<string>? delete = null, bool autoApproveDeletes = false)
+        IReadOnlyList<string>? delete = null, bool autoApproveDeletes = false, bool attachments = false)
     {
         var live = Grantable;
         if (chosen.Count == 0 || chosen.Select(s => s.Id).Distinct().Count() != chosen.Count ||
@@ -62,6 +63,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         foreach (var item in chosen) grants.Add(item.Id, live[item.Id]);
         Notes = notes;
         Locations = locations;
+        Attachments = attachments;
         if (write != null) writable.UnionWith(write);
         AutoApprove = autoApprove && HasWrite;
         if (delete != null) deletable.UnionWith(delete);
@@ -86,7 +88,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             RemoveWrite(source.Id);
             if (grants.Remove(source.Id)) Generation++;
         }
-        if (grants.Count == 0) Notes = Locations = false;
+        if (grants.Count == 0) Notes = Locations = Attachments = false;
         if (before != Generation) PermissionsChanged?.Invoke();
     }
 
@@ -122,7 +124,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
                 Generation++;
             }
         }
-        if (grants.Count == 0) Notes = Locations = false;
+        if (grants.Count == 0) Notes = Locations = Attachments = false;
         if (changed) PermissionsChanged?.Invoke();
     }
 
@@ -136,6 +138,8 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         return tool switch
         {
             "source_list" => true,
+            "file_upload" => Attachments && grants.Values.Any(s => s.Kind == SourceKind.ICloud && CanWrite(s.Id)),
+            "file_download" => Attachments && grants.Values.Any(s => s.Kind == SourceKind.ICloud),
             "agenda_list" => grants.Values.Any(s => s.Kind != SourceKind.Notes),
             "sync_refresh" => pull != null && grants.Values.Any(s => s.Kind != SourceKind.Notes),
             "note_list" or "note_get" or "note_folders" => grants.Values.Any(s => s.Kind == SourceKind.Notes),
@@ -158,6 +162,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
         yield return "read";
         if (Notes && source.Kind != SourceKind.Notes) yield return "readNotes";
         if (Locations && source.Kind == SourceKind.ICloud) yield return "readLocation";
+        if (Attachments && source.Kind == SourceKind.ICloud) yield return "attachments";
         if (!CanWrite(source.Id)) yield break;
         yield return "create";
         yield return "update";

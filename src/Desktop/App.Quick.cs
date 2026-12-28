@@ -117,7 +117,7 @@ internal sealed partial class App
                 request = picked;
             }
             token.ThrowIfCancellationRequested();
-            if (session.QuickChange(request) is not { } change) return;
+            if (await session.PrepareQuickAsync(request, token) is not { } change) return;
             var op = session.Stage(change, DateTimeOffset.UtcNow);
             if (!session.Local) { _ = session.Schedule(op); return; }
             store!.CreateRecoveryPoint();

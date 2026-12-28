@@ -1,5 +1,7 @@
 {
   "validInputs": {
+    "file_download": {"sourceId":"cal_other","kind":"event","id":"evt_sample","ifVersion":"v2","fileId":"fA"},
+    "file_upload": {"sourceId":"cal_other","name":"sample.txt","mediaType":"text/plain","offset":0,"base64":"SGk=","final":true},
     "note_folders": {"sourceId":"notes_a"},
     "note_list": {"sourceId":"notes_a","query":"样书"},
     "note_get": {"sourceId":"notes_a","id":"note_b"},
@@ -40,6 +42,9 @@
     "sync_refresh": {}
   },
   "invalidInputs": [
+    ["event_update",{"id":"evt","ifVersion":"v1","patch":{"attachments":[{"path":"file"}]}}],
+    ["file_download",{"kind":"event","sourceId":"cal","id":"event","fileId":"file"}],
+    ["file_upload",{"sourceId":"cal","name":"../file","offset":0,"base64":"SGk=","final":true}],
     ["note_list",{}],
     ["note_create",{"sourceId":"notes_a","title":"样书"}],
     ["note_update",{"sourceId":"notes_a","id":"note_b","ifVersion":"v1","patch":{}}],
@@ -81,6 +86,8 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"download","name":"sample.txt","mediaType":"text/plain","size":2,"offset":0,"base64":"SGk=","nextOffset":null}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"upload","uploadId":"f1","size":2,"complete":true}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T01:00:00Z","stale":false,"warnings":[],"data":{"kind":"page","items":[{"kind":"note","sourceId":"notes_a","id":"note_b","title":"样书","folderId":"folder_f","modified":null,"version":"v1"},{"kind":"noteFolder","id":"folder_f","sourceId":"notes_a","name":"备忘录","parentId":null,"isDefault":true}],"nextCursor":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T01:00:00Z","stale":false,"warnings":[],"data":{"kind":"note","sourceId":"notes_a","id":"note_b","title":"样书","folderId":"folder_f","modified":null,"version":"v1","writable":true,"body":"归还样书","nextOffset":null}},
     {

@@ -62,7 +62,7 @@ internal static partial class EventDocument
                     Notes = Text("DESCRIPTION", 16384), Location = Text("LOCATION", 1024),
                     Options = new Core.CalendarOptions(url, Repeat: rule?.Length <= 256 ? rule : null,
                         First: offsets.ElementAtOrDefault(0), Second: offsets.ElementAtOrDefault(1),
-                        Third: offsets.ElementAtOrDefault(2)).Compact()
+                        Third: offsets.ElementAtOrDefault(2), Attachments: ReadFiles(fields, out _)).Compact()
                 };
             }
             try

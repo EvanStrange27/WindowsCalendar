@@ -186,9 +186,7 @@ internal partial class AgendaWindow : Window
             }
             if (request.Command == ItemCommand.Duplicate && current.Data.When != null)
             {
-                LoadForm(new(Guid.NewGuid(), Guid.NewGuid(), 0, current.Data));
-                dirty = true;
-                Message.Text = "这是新日程的草稿，原日程不变。";
+                DuplicateDraft(request, current);
                 return;
             }
             if (request.Command == ItemCommand.Delete)
@@ -341,6 +339,20 @@ internal partial class AgendaWindow : Window
         Items.Children.Add(button);
     }
 
+    private async void DuplicateDraft(EditorRequest request, ItemChange original)
+    {
+        try
+        {
+            if (await workspace.PrepareQuickAsync(request, lifetime.Token) is not { } copy ||
+                closed || current != original || dirty || Busy) return;
+            LoadForm(copy);
+            dirty = true;
+            Message.Text = "这是新日程的草稿，原日程不变。";
+        }
+        catch (OperationCanceledException) { }
+        catch (ChangeRejected) { if (!closed && current == original) Message.Text = "无法核对原日程或附件，未建立副本。"; }
+    }
+
     private async void MenuAction(EditorRequest request)
     {
         if (closed || Busy) return;
@@ -358,7 +370,7 @@ internal partial class AgendaWindow : Window
                 request = selected;
             }
             if (closed || !IsVisible) return;
-            if (workspace.QuickChange(request) is not { } change) return;
+            if (await workspace.PrepareQuickAsync(request, lifetime.Token) is not { } change || closed) return;
             var operation = workspace.Stage(change, DateTimeOffset.UtcNow);
             if (workspace.Local) { ClearForm(); RefreshList(); Protect(backup); }
             else HandOff(operation);

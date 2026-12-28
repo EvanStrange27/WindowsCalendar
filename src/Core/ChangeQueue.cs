@@ -18,7 +18,7 @@ public sealed record EventSpan(DateTimeOffset Start, DateTimeOffset End, string 
 // Desktop-only fields keep the original single-alarm projection used by v1 intact.
 // Additional display alarms are stored by value so that immutable draft comparisons work.
 public sealed record CalendarOptions(string? Url = null, int? TravelMinutes = null, string? Repeat = null,
-    int? First = null, int? Second = null, int? Third = null)
+    int? First = null, int? Second = null, int? Third = null, EventFiles? Attachments = null)
 {
     public CalendarOptions? Compact() => this == new CalendarOptions() ? null : this;
 }
@@ -28,6 +28,12 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
     EventSpan? When = null, string? Location = null, int? ReminderMinutes = null, bool UnresolvedReminder = false,
     TaskPriority? Priority = null, CalendarOptions? Options = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<EventFile> Files => Options?.Attachments?.Items ?? [];
+
+    public ItemData WithFiles(IEnumerable<EventFile> files) =>
+        this with { Options = ((Options ?? new()) with { Attachments = EventFiles.From(files) }).Compact() };
+
     public int[] Alarms() => new[] { ReminderMinutes ?? Options?.First, Options?.Second, Options?.Third }
         .OfType<int>().ToArray();
 
@@ -72,6 +78,7 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
             if (Location != null || ReminderMinutes != null || Options != null) throw new ChangeRejected("INVALID_INPUT");
             return;
         }
+        Options?.Attachments?.Validate();
         if (Options is { } options &&
             (options.TravelMinutes is < 1 or > 10080 || options.Repeat is { } rule &&
                 (rule.Length > 2048 || rule.Any(char.IsControl)) ||

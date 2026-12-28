@@ -47,7 +47,9 @@ internal sealed class PipeHost(bool demo, Func<string, CancellationToken, Task<s
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 timeout.CancelAfter(2500);
                 var request = await DesktopPipe.ReceiveAsync(pipe, timeout.Token);
-                if (request.Contains("note_", StringComparison.Ordinal)) timeout.CancelAfter(TimeSpan.FromMinutes(4));
+                if (request.Contains("note_", StringComparison.Ordinal) ||
+                    request.Contains("file_download", StringComparison.Ordinal)) timeout.CancelAfter(TimeSpan.FromMinutes(4));
+                else timeout.CancelAfter(TimeSpan.FromSeconds(8));
                 var reply = await dispatch(request, timeout.Token);
                 await DesktopPipe.SendAsync(pipe, reply, timeout.Token);
             }

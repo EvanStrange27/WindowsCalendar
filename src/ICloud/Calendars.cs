@@ -148,5 +148,21 @@ public sealed record CloudEvent(CloudCalendar Calendar, string Title, DateTimeOf
     public HolidayKind Holiday { get; internal init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string? SeriesId { get; internal init; }
+    // Untracked browsing keeps only a short-lived locator in memory.
+    private RemoteItem? FileTarget { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? FileHandle { get; private init; }
+    internal CloudEvent Browse(RemoteItem remote) => remote.Data.Files.Any(f => f.Kind == EventFileKind.Managed)
+        ? this with { Options = remote.Data.Options, FileHandle = Guid.NewGuid().ToString("N"),
+            FileTarget = remote with { Original = null, Editable = false } }
+        : this with { Options = remote.Data.Options };
+
+    public Task<byte[]> ReadFileAsync(ICloudSession session, CalendarSelection selection, EventFile file, CancellationToken ct)
+    {
+        if (FileTarget == null || !FileTarget.Data.Files.Contains(file) || !selection.Visible.Contains(Calendar))
+            throw new ChangeRejected("CONFLICT");
+        return session.FileAsync(selection, new(Calendar.Id, SourceKind.ICloud, Calendar.Id, Calendar.Name),
+            FileTarget, file, ct);
+    }
     public override string ToString() => Title;
 }

@@ -10,7 +10,7 @@ namespace WindowsCalendar.ICloud;
 internal static partial class EventDocument
 {
     internal sealed record Line(string Raw, string Head, string Name, string Value);
-    private static readonly string[] Blocked = ["METHOD", "ATTENDEE", "ORGANIZER", "ATTACH",
+    private static readonly string[] Blocked = ["METHOD", "ATTENDEE", "ORGANIZER",
         "RECURRENCE-ID", "EXDATE", "EXRULE", "RDATE", "RRULE", "CONFERENCE", "RELATED-TO", "X-ALT-DESC"];
     private static readonly string[] Single = ["DTSTART", "DTEND", "UID", "DTSTAMP", "LAST-MODIFIED",
         "SUMMARY", "DESCRIPTION", "LOCATION", "SEQUENCE", "STATUS", "URL", "X-APPLE-TRAVEL-DURATION", "X-APPLE-STRUCTURED-LOCATION"];
@@ -77,14 +77,15 @@ internal static partial class EventDocument
     internal static RemoteItem Read(CloudCalendar calendar, string source, string path, string tag, string text)
     {
         var item = SimpleEvent.Parse(calendar, text) ?? throw new ChangeRejected("UNSUPPORTED");
-        var editable = calendar.CanWrite && Strong(tag) && Encoding.UTF8.GetByteCount(text) <= 128 * 1024 &&
-            !text.Any(c => char.IsControl(c) && c is not ('\t' or '\n' or '\r'));
+        var editable = calendar.CanWrite && Strong(tag) && Encoding.UTF8.GetByteCount(text) <= 128 * 1024;
         var stack = new Stack<string>();
         var values = new Dictionary<string, Line>();
         int calendars = 0, events = 0;
         var alarms = new List<DisplayAlarm>();
+        var attachments = new List<Line>();
         foreach (var line in Lines(text))
         {
+            if (BadControls(line)) editable = false;
             string parent = stack.Count == 0 ? "" : stack.Peek();
             if (line.Name == "BEGIN")
             {
@@ -112,6 +113,7 @@ internal static partial class EventDocument
                 alarms[^1].Add(line.Head.Split(';'), line.Value);
             else if (parent == "VEVENT")
             {
+                if (line.Name == "ATTACH") attachments.Add(line);
                 if (Blocked.Contains(line.Name)) editable = false;
                 if (Single.Contains(line.Name))
                 {
@@ -160,10 +162,12 @@ internal static partial class EventDocument
             }
             catch (Exception ex) when (ex is FormatException or OverflowException) { editable = false; }
         }
+        var files = ReadFiles(attachments, out bool validFiles);
+        editable &= validFiles;
         var data = new ItemData(source, item.Title, Decode(values.GetValueOrDefault("DESCRIPTION")?.Value),
             When: new(item.Start, item.End, zone, item.AllDay), Location: Decode(values.GetValueOrDefault("LOCATION")?.Value),
             ReminderMinutes: item.ReminderMinutes, UnresolvedReminder: item.UnresolvedReminder,
-            Options: new CalendarOptions(url, travel).Compact());
+            Options: new CalendarOptions(url, travel, Attachments: files).Compact());
         if (alarms.Count is > 0 and <= 3 && alarms.All(a => a.Minutes != null))
             data = data.WithAlarms(alarms.Select(a => a.Minutes!.Value).ToArray());
         else if (alarms.Count != 0) editable = false;
@@ -209,6 +213,7 @@ internal static partial class EventDocument
     internal static string Create(string uid, ItemData data, DateTimeOffset now, bool allowZoned = false)
     {
         Validate(data);
+        if (data.Files.Any(f => f.Kind != EventFileKind.Link)) throw new ChangeRejected("UNSUPPORTED");
         if (!Regex.IsMatch(uid, @"\A[A-Za-z0-9-]{1,64}\z") || !allowZoned && data.When is { AllDay: false, Zone: not "UTC" })
             throw new ChangeRejected("INVALID_INPUT");
         var lines = new List<string> { "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WindowsCalendar//Calendar//EN",
@@ -220,6 +225,7 @@ internal static partial class EventDocument
         if (data.Location != null) lines.Add("LOCATION:" + Encode(data.Location));
         if (data.Options?.Url is { } url) lines.Add("URL:" + url);
         if (data.Options?.TravelMinutes is { } travel) lines.Add(Travel(travel));
+        foreach (var file in data.Files) lines.Add(LinkLine(file));
         foreach (int minutes in data.Alarms()) lines.AddRange(RenderAlarm(minutes));
         lines.Add("END:VEVENT");
         lines.Add("END:VCALENDAR");
@@ -230,6 +236,9 @@ internal static partial class EventDocument
     {
         Validate(desired);
         var old = latest.Data;
+        if (desired.Files.Except(old.Files).Any() ||
+            old.Files.Except(desired.Files).Any(f => f.Kind == EventFileKind.Managed))
+            throw new ChangeRejected("UNSUPPORTED");
         if (!latest.Editable || old.SourceId != desired.SourceId || latest.Original == null ||
             latest.UniqueId == null || !Strong(latest.Version)) throw new ChangeRejected("UNSUPPORTED");
         var replacements = new Dictionary<string, string?> { ["DTSTAMP"] = "DTSTAMP:" + SimpleEvent.Utc(now) };
@@ -285,6 +294,8 @@ internal static partial class EventDocument
                 }
                 inside = false;
             }
+            if (inside && line.Name == "ATTACH" && ParseAttachment(line) is { } attachment &&
+                !desired.Files.Contains(attachment.File)) continue;
             if (inside && replacements.Remove(line.Name, out var replacement))
             {
                 if (replacement != null) result.Add(Fold(replacement));

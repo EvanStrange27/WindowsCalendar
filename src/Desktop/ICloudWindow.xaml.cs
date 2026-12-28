@@ -23,6 +23,19 @@ internal partial class ICloudWindow : Window
     private IReadOnlyList<CloudCalendar> catalog = [];
     private CloudCalendar? boundDefault;
     private CalendarSelection? tracked;
+    private CalendarSelection? browsing;
+    private readonly Dictionary<string, CloudEvent> files = [];
+
+    internal async Task<byte[]> ReadFileAsync(string id, EventFile file, CancellationToken ct)
+    {
+        if (browsing is not { } selection || !files.TryGetValue(id, out var item))
+            throw new ChangeRejected("CONFLICT");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, lifetime.Token);
+        var bytes = await item.ReadFileAsync(client, selection, file, stop.Token);
+        stop.Token.ThrowIfCancellationRequested();
+        if (browsing != selection || !files.ContainsKey(id)) throw new ChangeRejected("CONFLICT");
+        return bytes;
+    }
     internal (ICloudSession Client, CalendarSelection Books)? Applied =>
         !lifetime.IsCancellationRequested && Credentials.Visibility != Visibility.Visible &&
         Track.IsChecked == true && tracked != null ? (client, tracked) : null;
@@ -30,6 +43,7 @@ internal partial class ICloudWindow : Window
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(2) };
     private DateTimeOffset retryAfter;
     internal TimeSpan PollInterval { get => poll.Interval; set => poll.Interval = value; }
+    internal Func<ICloudSession, CalendarSelection, CalendarSnapshot, CancellationToken, Task>? VerifyFiles { get; init; }
     internal event Action<CalendarSelection, CalendarSnapshot, DateOnly, DateOnly>? TrackedRead;
     internal event Action<ICloudSession, CalendarSelection, EditorRequest>? EditorRequested;
     internal event Action? TrackingEnded;
@@ -75,7 +89,8 @@ internal partial class ICloudWindow : Window
     private void ResetEditor()
     {
         bool wasTracking = tracked != null;
-        tracked = null;
+        tracked = browsing = null;
+        files.Clear();
         Editor.Visibility = Visibility.Collapsed;
         if (wasTracking) TrackingEnded?.Invoke();
     }
@@ -667,13 +682,19 @@ internal partial class ICloudWindow : Window
         ct.ThrowIfCancellationRequested();
         if (track)
         {
+            if (VerifyFiles != null) await VerifyFiles(session, selection, snapshot, ct);
+            ct.ThrowIfCancellationRequested();
             TrackedRead!(selection, snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
+            browsing = null;
+            files.Clear();
             tracked = selection;
             Editor.Visibility = Visibility.Visible;
         }
         else
         {
             ResetEditor();
+            browsing = selection;
+            foreach (var row in snapshot.Events.Where(e => e.FileHandle != null)) files.Add(row.FileHandle!, row);
             onRead(snapshot, DateOnly.FromDateTime(from), DateOnly.FromDateTime(until));
         }
         EnablePolling();

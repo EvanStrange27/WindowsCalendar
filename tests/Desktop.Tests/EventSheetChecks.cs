@@ -1,16 +1,100 @@
 using System.IO;
+using System.Collections.Generic;
+using System.Threading;
+using WindowsCalendar.ICloud;
 using System.Windows;
 using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 using WindowsCalendar.Core;
 using WindowsCalendar.Desktop;
 using WindowsCalendar.Storage;
 
 internal static partial class ReminderChecks
 {
+    private sealed class LostFileSession : ICloudSession
+    {
+        internal int Writes, Reads;
+        internal byte[] Data = "No"u8.ToArray();
+        public Task<IReadOnlyList<CloudCalendar>> DiscoverAsync(CancellationToken ct) => throw new InvalidOperationException();
+        public Task<CalendarSnapshot> ReadForSyncAsync(CalendarSelection s, DateTimeOffset a, DateTimeOffset b,
+            CancellationToken ct) => throw new InvalidOperationException();
+        public Task<byte[]> FileAsync(CalendarSelection s, SourceBinding source, RemoteItem item, EventFile file,
+            CancellationToken ct) { Reads++; return Task.FromResult(Data); }
+        public Task<DeliveryReceipt> SaveAsync(CalendarSelection s, DeliveryAttempt attempt, CancellationToken ct)
+        { Writes++; return Task.FromResult(new DeliveryReceipt(Delivery.Uncertain)); }
+    }
+
+    private static void RecoverEventFiles(Action<bool, string> check, string root)
+    {
+        var day = new DateTimeOffset(2031, 2, 2, 0, 0, 0, TimeSpan.Zero);
+        var today = DateOnly.FromDateTime(day.Date);
+        var book = new CalendarBook(false, today);
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(Path.Combine(root, "file-receipt.db")));
+        var calendar = new CloudCalendar("book", new Uri("https://caldav.icloud.com/cal/"), "个人", null, true);
+        var scope = new CalendarSelection([calendar], calendar);
+        var provider = new LostFileSession();
+        CalendarSnapshot Snapshot(params RemoteItem[] items) => new([], 0) { Resources = new() { [calendar.Id] = [.. items] } };
+        owner.ReadCalendars(scope, Snapshot(), today, today.AddDays(2));
+        var session = owner.CalendarEditor(provider, scope, () => true, () => { });
+        var file = EventFile.Upload("便签.txt", "Hi"u8.ToArray());
+        var data = new ItemData(session.Calendar!, "回读", When: new(day, day.AddHours(1), "UTC")).WithFiles([file]);
+        var queued = session.Stage(new(Guid.NewGuid(), Guid.NewGuid(), 0, data), day);
+        var lost = session.DispatchAsync(queued, default, day.AddSeconds(5)).GetAwaiter().GetResult();
+        var uid = $"wcal-{lost.Id:N}";
+        var saved = new EventFile(Guid.NewGuid().ToString("N"), file.Name, file.MediaType, 2, EventFileKind.Managed);
+        var snapshot = Snapshot(new RemoteItem("/cal/" + uid + ".ics", "v2", data.WithFiles([saved]), true, UniqueId: uid));
+        void Check()
+        {
+            owner.VerifyFilesAsync(provider, scope, snapshot, default).GetAwaiter().GetResult();
+            owner.ReadCalendars(scope, snapshot, today, today.AddDays(2));
+        }
+        Check();
+        check(provider.Writes == 1 && provider.Reads == 1 && session.Queue.Items.Count == 1 &&
+            session.Queue.Find(queued.Change.RequestId)?.State == DispatchState.NeedsReview,
+            "A dropped file receipt with wrong bytes neither confirms nor creates a duplicate");
+        provider.Data = "Hi"u8.ToArray();
+        Check();
+        check(provider.Writes == 1 && provider.Reads == 2 && session.Queue.Items.Single().Value.Data.Files.Single() == saved &&
+            session.Queue.Find(queued.Change.RequestId)?.State == DispatchState.Confirmed,
+            "A subsequent pull verifies all bytes without another write and clears staged bytes");
+    }
+
+    private static void CopyEventAttachments(Action<bool, string> check, string root)
+    {
+        using var db = new WorkspaceStore(Path.Combine(root, "files-copy.db"));
+        var queue = new ChangeQueue(db);
+        var source = queue.Bind(SourceKind.ICloud, "home", "个人");
+        var target = queue.Bind(SourceKind.ICloud, "work", "项目");
+        var day = new DateTimeOffset(2031, 2, 2, 0, 0, 0, TimeSpan.Zero);
+        var file = new EventFile(Guid.NewGuid().ToString("N"), "便签.txt", "text/plain", 2, EventFileKind.Managed);
+        var data = new ItemData(source.Id, "试验", When: new(day, day.AddHours(1), "UTC")).WithFiles([file]);
+        queue.Refresh(source, source.Identity, [new RemoteItem("event", "original", data, true)], day);
+        var row = queue.Items.Single();
+        int loads = 0;
+        var session = new EditorSession(queue, [source, target], source.Id, () => true, () => { },
+            (_, _) => throw new InvalidOperationException(), _ => Task.CompletedTask)
+        {
+            LoadEventFile = (_, _, _, _) => { loads++; return Task.FromResult("Hi"u8.ToArray()); },
+            MoveTargets = new System.Collections.Generic.Dictionary<string, string[]> { [source.Id] = [target.Id] },
+            WritableCalendars = [source.Id, target.Id], Deletable = [source.Id],
+            CalendarOwners = new System.Collections.Generic.Dictionary<string, string?> { [source.Id] = "一", [target.Id] = "二" }
+        };
+        var id = row.Id.ToString("N");
+        check(session.Destinations(session.Edit(id)).SequenceEqual([source.Id]),
+            "A managed reference cannot be moved to another account");
+        var copy = session.PrepareQuickAsync(new(Id: id, Revision: row.Revision,
+            Command: ItemCommand.Duplicate), default).GetAwaiter().GetResult();
+        check(copy?.Data.Files.Single() is { Kind: EventFileKind.Upload, Replaces: null } upload &&
+            upload.Key != file.Key && "Hi"u8.SequenceEqual(upload.Bytes()) && loads == 1 && queue.Item(row.Id) == row,
+            "A duplicate owns an independent file snapshot without a managed id");
+    }
+
     private static void EventSheets(Action<bool, string> check, string root, string? path)
     {
+        RecoverEventFiles(check, root);
+        CopyEventAttachments(check, root);
         var external = new Rect(-1800, 100, 1800, 1024);
         var size = new Size(550, 950);
         var right = App.DetailPosition(size, external, new(-1300, 110, 160, 24), 1.25);
@@ -68,10 +152,38 @@ internal static partial class ReminderChecks
         sheet.Travel.SelectedIndex = 3;
         sheet.Repeat.SelectedIndex = 2;
         sheet.Url.Text = "https://example.invalid/meeting";
+        var attachmentPath = Path.Combine(root, "清单 文档.txt");
+        File.WriteAllText(attachmentPath, "文件预览");
+        var attachmentBytes = File.ReadAllBytes(attachmentPath);
+        void PickAttachment()
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            var task = dispatcher.Invoke<Task>(() => sheet.AttachFilesAsync([attachmentPath]));
+            var timeout = DateTime.UtcNow.AddSeconds(5);
+            while (!task.IsCompleted && DateTime.UtcNow < timeout)
+                dispatcher.Invoke(DispatcherPriority.Background, () => { });
+            if (!task.IsCompleted) throw new TimeoutException("Picking an event file");
+            task.GetAwaiter().GetResult();
+        }
+        PickAttachment();
+        File.WriteAllText(attachmentPath, "已修改的磁盘文件");
+        var storedFile = sheet.Build().Data.Files.Single();
+        check(storedFile.Name == "清单 文档.txt" && storedFile.Bytes().SequenceEqual(attachmentBytes) &&
+            sheet.FileItems.Children.OfType<StackPanel>().Single().ContextMenu is AppMenu &&
+            sheet.FileTotal.Text.StartsWith("1 个"), "Picking an event attachment snapshots its data and offers per-file actions");
+        if (path != null)
+        {
+            sheet.Scroll.ScrollToBottom();
+            Picture(path, "event-files-edit", sheet.Shell, 440, 774);
+        }
         var saved = sheet.Build();
         check(sheet.Save.IsEnabled && saved.Data.Options is { Repeat: "FREQ=WEEKLY", TravelMinutes: 15 } &&
             saved.Data.Alarms().SequenceEqual([30, 60, 120]) && saved.Data.When!.Start.Date == day &&
             saved.Data.When.End.Date == day.AddDays(1), "Build all fields and three alarms");
+        sheet.RemoveAttachment(storedFile);
+        check(sheet.Build().Data.Files.Count == 0 && sheet.FileItems.Children.Count == 0,
+            "Removing an attachment updates both the draft and the sheet");
+        PickAttachment();
         sheet.StartDay.SelectedDate = day.AddDays(7);
         check(sheet.EndDay.SelectedDate == day.AddDays(8), "Moving the start date preserves the overnight duration");
         sheet.AllDay.IsChecked = true;
@@ -81,7 +193,26 @@ internal static partial class ReminderChecks
         sheet.First.SelectedIndex = 0;
         check(sheet.Build().Data.Alarms().SequenceEqual([60, 120]), "Removing an alarm compacts the remaining alarms");
         check(sheet.FlushDraft() && session.Queue.Drafts.Count == 1, "Edits can be restored from an encrypted draft");
+        check(session.Queue.Drafts.Single().Data.Files.Single().Name == "清单 文档.txt",
+            "Event attachments persist in the encrypted draft");
         sheet.CommitAsync(false).GetAwaiter().GetResult();
+        var withFile = book.Events.Single(e => e.Title == "团队复盘");
+        var detailFiles = new EventSheet(session, new(Id: withFile.Id), withFile, book.Events);
+        check(detailFiles.MoreDetail.Visibility == Visibility.Visible && detailFiles.FilesCard.Visibility == Visibility.Visible &&
+            detailFiles.FileDetails.Children.OfType<StackPanel>().Single().Tag is EventFile { Name: "清单 文档.txt" },
+            "Details show the saved attachment");
+        var openFile = WidgetChecks.Children(detailFiles.FileDetails).OfType<Button>()
+            .Single(b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith("预览 · "));
+        openFile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(WidgetChecks.Children(detailFiles.FileDetails).OfType<ContentControl>().Any(c =>
+            c.Content is TextBox { Text: "已修改的磁盘文件", IsReadOnly: true }), "Explicit inline text preview");
+        if (path != null)
+        {
+            Picture(path, "event-files-view", detailFiles.Shell, 440, 774);
+            detailFiles.Scroll.ScrollToBottom();
+            Picture(path, "event-files-bottom", detailFiles.Shell, 440, 774);
+        }
+        detailFiles.Close();
         check(session.Queue.Drafts.Count == 0 && book.Events.Any(e => e.Title == "团队复盘" && e.Options?.TravelMinutes == 15),
             "Demo save uses the same queue and releases the draft");
         var allDay = new EventSheet(session, new(Day: day, NewEvent: true, AllDay: true), null, book.Events);

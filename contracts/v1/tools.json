@@ -1,6 +1,18 @@
 {
   "tools": [
     {
+      "name": "file_download",
+      "description": "按来源、条目、版本和附件标识读取文件分块。offset 按字节，从 0 开始，按 nextOffset 继续到 null。只读已授权的原件，不接受 URL 或路径。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"kind":{"enum":["event","note","task"]},"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"ifVersion":{"type":"string","minLength":1,"maxLength":180},"fileId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"offset":{"type":"integer","minimum":0,"maximum":20971520}},"additionalProperties":false,"required":["sourceId","kind","id","ifVersion","fileId"]},
+      "annotations": {"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}
+    },
+    {
+      "name": "file_upload",
+      "description": "将文件分块暂存到已授权来源。首块传 name、mediaType 和 offset=0，后续传 uploadId 和累计字节偏移，末块传 final=true。每块最多 24576 字节。完成后用 uploadId 预览写入，暂存本身不改账户，不接受本机路径。",
+      "inputSchema": {"type":"object","properties":{"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":"string","minLength":1,"maxLength":255,"pattern":"^[^\\\\/:*?\"<>|\\x00-\\x1f]+$"},"mediaType":{"type":"string","minLength":1,"maxLength":127,"pattern":"^[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$"},"offset":{"type":"integer","minimum":0,"maximum":20971520},"base64":{"type":"string","minLength":1,"maxLength":32768,"pattern":"^[a-zA-Z0-9+/]+={0,2}$"},"final":{"type":"boolean"}},"additionalProperties":false,"required":["sourceId","offset","base64","final"]},
+      "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":false}
+    },
+    {
       "name": "system_status",
       "description": "检查桌面宿主、运行模式、授权工具、时区、连接和快照。autoApprove 用于非删除请求，autoApproveDeletes 单独控制删除请求。每条操作以预览的 approval 为准。",
       "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
@@ -114,12 +126,13 @@
     },
     {
       "name": "event_get",
-      "description": "按不透明 ID 获取一条日程及版本。默认省略备注。reminderMinutes 为 null 表示原件未列出提醒，省略表示提醒无法确认。",
+      "description": "按不透明 ID 获取一条日程及版本。默认省略备注和附件，includeAttachments 申请文件列表。reminderMinutes 为 null 表示原件未列出提醒，省略表示提醒无法确认。",
       "inputSchema": {
         "type": "object",
         "properties": {
           "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
-          "includeNotes": {"type":"boolean"}
+          "includeNotes": {"type":"boolean"},
+          "includeAttachments": {"type":"boolean"}
         },
         "additionalProperties": false,
         "required": ["id"]
@@ -183,6 +196,7 @@
           },
           "location": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
           "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+          "attachments": {"type":"array","items":{"type":"object","properties":{"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["uploadId"]},"minItems":0,"maxItems":20,"description":"先用 file_upload 上传分块。传已完成的 uploadId。"},
           "reminderMinutes": {"anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]}
         },
         "additionalProperties": false,
@@ -251,6 +265,7 @@
               },
               "location": {"anyOf":[{"type":"string","minLength":1,"maxLength":256},{"type":"null"}]},
               "notes": {"anyOf":[{"type":"string","minLength":1,"maxLength":4096},{"type":"null"}]},
+              "attachments": {"type":"array","items":{"oneOf":[{"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["id"]},{"type":"object","properties":{"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"replaceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["uploadId"]}]},"minItems":0,"maxItems":20,"description":"先用 file_upload 上传分块。传完整目标列表，原附件用 id 保留，替换传 uploadId 和 replaceId，空数组移除全部。省略保持原样。"},
               "reminderMinutes": {"anyOf":[{"type":"integer","minimum":0,"maximum":40320},{"type":"null"}]}
             },
             "additionalProperties": false,

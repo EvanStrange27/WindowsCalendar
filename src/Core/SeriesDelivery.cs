@@ -57,11 +57,14 @@ public sealed partial class ChangeQueue
                 prior.MatchesSeriesCopy(copy, destination.Id) => DispatchState.Confirmed,
             Delivery.Verified when destination == null && receipt.Series is { } proof && proof.Uid == prior.UniqueId &&
                 proof.Path == prior.Id.Split('#')[0] && !string.IsNullOrWhiteSpace(proof.Version) &&
-                proof.Version != prior.Version && proof.Master == change.Data => DispatchState.Confirmed,
+                proof.Version != prior.Version &&
+                proof.Master == VerifiedUpload.Resolve(change.Data, proof.Master, receipt.Uploads) => DispatchState.Confirmed,
             Delivery.NotSent => DispatchState.Failed,
             Delivery.Conflict => DispatchState.Conflict,
             _ => DispatchState.NeedsReview
         };
+        if (state == DispatchState.Confirmed && receipt.Series != null && receipt.Uploads?.Count > 0)
+            operation = operation with { Change = change with { Data = receipt.Series.Master } };
         return Update(operation with { State = state });
     }
 }

@@ -7,7 +7,7 @@ using System.Xml.Linq;
 
 namespace WindowsCalendar.ICloud;
 
-internal sealed class DavTransport : IDisposable
+internal sealed partial class DavTransport : IDisposable
 {
     private readonly HttpClient http;
     internal Uri Root { get; }
@@ -19,6 +19,12 @@ internal sealed class DavTransport : IDisposable
             string.IsNullOrWhiteSpace(password))
             throw new CalDavException("请填写 Apple 账户和 App 专用密码。");
 
+        files = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false },
+            disposeHandler: handler == null)
+        {
+            Timeout = TimeSpan.FromSeconds(60),
+            MaxResponseContentBufferSize = Core.EventFiles.MaxBytes
+        };
         http = new HttpClient(handler ?? new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
@@ -193,5 +199,6 @@ internal sealed class DavTransport : IDisposable
     {
         http.DefaultRequestHeaders.Authorization = null;
         http.Dispose();
+        files.Dispose();
     }
 }

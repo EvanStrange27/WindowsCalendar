@@ -100,11 +100,30 @@ function Test-DemoApprovals {
     $null = Submit-FixtureChange 'task_delete' $remove 'Revoke'
     $null = Submit-FixtureChange 'task_delete' $remove
     $null = Test-ReadCall 'task_get' @{id=$task.id} 4 'NOT_FOUND'
-    $appointment = Submit-FixtureChange 'event_create' @{title=$title;when=@{startDate='2031-01-02';endDateExclusive='2031-01-04'}}
+    $block = '+' * 32768
+    $part = Test-ReadCall 'file_upload' @{sourceId='cal_work'; name='演示附件.bin'; offset=0; base64=$block; final=$false}
+    if ($part.complete -or $part.size -ne 24576) { throw 'Incorrect attachment boundary' }
+    $tail = @{sourceId='cal_work'; uploadId=$part.uploadId; offset=24576; base64='SGk='; final=$true}
+    $upload = Test-ReadCall 'file_upload' $tail
+    if (!$upload.complete -or $upload.size -ne 24578) { throw 'Chunk replay changed bytes' }
+    $null = Test-ReadCall 'file_upload' ($tail + @{name='another.txt'}) 2 'INVALID_INPUT'
+    $null = Test-ReadCall 'event_create' @{sourceId='cal_life'; title=$title; attachments=@(@{uploadId=$part.uploadId});
+        when=@{startDate='2031-01-02';endDateExclusive='2031-01-04'}} 4 'NOT_FOUND'
+    $appointment = Submit-FixtureChange 'event_create' @{title=$title; sourceId='cal_work';
+        attachments=@(@{uploadId=$part.uploadId}); when=@{startDate='2031-01-02';endDateExclusive='2031-01-04'}}
     $time = @{start='2031-01-02T10:00:00+08:00';end='2031-01-02T11:00:00+08:00';timeZone='Asia/Shanghai'}
     $moved = Submit-FixtureChange 'event_update' @{id=$appointment.id; ifVersion=$appointment.version; patch=@{when=$time; location='Studio'}}
     $item = Test-ReadCall 'event_get' @{id=$appointment.id}
     if ($item.location -ne 'Studio' -or $item.when.timeZone -ne 'Asia/Shanghai') { throw 'Unverified event edit' }
+    if ($item.attachments) { throw 'Unexpected attachment in a plain event reply' }
+    $detailed = Test-ReadCall 'event_get' @{id=$appointment.id; includeAttachments=$true}
+    if ($detailed.attachments.Count -ne 1 -or $detailed.attachments[0].name -ne '演示附件.bin') { throw 'Missing event attachment' }
+    $file = @{sourceId='cal_work';kind='event';id=$appointment.id;fileId=$detailed.attachments[0].id;ifVersion=$moved.version}
+    $first = Test-ReadCall 'file_download' $file
+    $end = Test-ReadCall 'file_download' ($file + @{offset=$first.nextOffset})
+    if ($first.base64 -cne $block -or $end.base64 -cne 'SGk=' -or $null -ne $end.nextOffset) { throw 'Incomplete file retrieval' }
+    $file.ifVersion = $appointment.version
+    $null = Test-ReadCall 'file_download' $file 5 'CONFLICT'
     $null = Submit-FixtureChange 'event_delete' @{id=$appointment.id; ifVersion=$moved.version}
     $null = Test-ReadCall 'event_get' @{id=$appointment.id} 4 'NOT_FOUND'
     Invoke-FixtureButton $settings Activity
@@ -173,7 +192,8 @@ function Test-DemoApprovals {
         $autoDelete.Current.ToggleState -ne 'Off') {
         throw 'Privacy restored automatic approval'
     }
-    'Passed 18 CLI and MCP tools, manual and automatic approvals, deletion safeguards, history, privacy, conflicts and replay in an isolated demo'
+    $null = Test-ReadCall 'file_upload' $tail 4 'NOT_FOUND'
+    "Passed $($demoTools.Count) CLI and MCP tools, file transfer, approvals, deletion safeguards, history, privacy, conflicts and replay in an isolated demo"
 }
 
 function Test-CodexDemoApproval {

@@ -49,7 +49,7 @@ internal partial class ReviewWindow : Window
 
     private static string Label(ChangeField field) => field switch
     {
-        ChangeField.Title => "标题", ChangeField.Notes => "备注", ChangeField.Location => "地点",
+        ChangeField.Attachments => "附件", ChangeField.Title => "标题", ChangeField.Notes => "备注", ChangeField.Location => "地点",
         ChangeField.Priority => "优先级", ChangeField.Schedule => "时间和提醒", ChangeField.Completion => "完成状态", _ => "记录"
     };
 
@@ -69,6 +69,7 @@ internal partial class ReviewWindow : Window
         return field switch
         {
             ChangeField.Priority => ReminderText.Priority(data.Priority),
+            ChangeField.Attachments => data.Files.Count == 0 ? "无附件" : string.Join("、", data.Files.Select(f => f.Name)),
             ChangeField.Title => data.Title, ChangeField.Location => data.Location ?? "无地点",
             ChangeField.Notes => data.Notes ?? "无备注", ChangeField.Schedule => schedule,
             ChangeField.Completion => data.Completed ? "已完成" : "未完成",

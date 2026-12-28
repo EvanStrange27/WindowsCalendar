@@ -164,14 +164,19 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
                     return;
                 }
                 if (!EventSpan.Intersects(item.Start, item.End, from, toExclusive)) return;
-                events.Add(item);
-                if (verified == null) return;
+                if (verified == null)
+                {
+                    var details = EventDocument.Read(calendar, calendar.Id, address.AbsolutePath, tag, text);
+                    events.Add(item.Browse(details));
+                    return;
+                }
                 if (Encoding.UTF8.GetByteCount(text) > remaining)
                     throw new CalDavException("日程原件超过本机核对上限，请减少所选日历。");
                 remaining -= Encoding.UTF8.GetByteCount(text);
                 var original = EventDocument.Read(calendar, calendar.Id, address.AbsolutePath, tag, text);
                 if (original.UniqueId != null && !uids.Add(original.UniqueId))
                     throw new CalDavException("同一日历的日程标识不唯一，已停止核对。");
+                events.Add(item with { Options = original.Data.Options });
                 verified[calendar.Id].Add(original);
                 if (EventDocument.Strong(tag)) next.Add(address, (tag, text));
             }
@@ -229,19 +234,23 @@ public sealed partial class ICloudClient : ICloudSession, IDisposable
                 occurrencesLeft -= occurrences.Count;
                 var writable = verified == null ? null : EventDocument.OccurrenceSet.TryRead(calendar, calendar.Id,
                     address.AbsolutePath, tag, uid, original);
+                var files = EventDocument.SeriesFiles(original);
                 foreach (var (key, item) in occurrences)
                 {
-                    events.Add(item);
-                    if (verified == null) continue;
+                    var options = new CalendarOptions(Attachments: files(key)).Compact();
                     if (writable?.Get(key, item) is { } occurrence)
                     {
-                        verified[calendar.Id].Add(occurrence);
+                        events.Add(item with { Options = options });
+                        verified![calendar.Id].Add(occurrence);
                         continue;
                     }
                     var span = new EventSpan(item.Start, item.End, item.SeriesZone ?? "UTC", item.AllDay);
-                    var data = new ItemData(calendar.Id, item.Title, When: span, UnresolvedReminder: item.UnresolvedReminder);
-                    verified[calendar.Id].Add(new RemoteItem(address.AbsolutePath + "#" + key, tag, data, false,
-                        UniqueId: uid, Recurring: true));
+                    var data = new ItemData(calendar.Id, item.Title, When: span, UnresolvedReminder: item.UnresolvedReminder,
+                        Options: options);
+                    var readOnly = new RemoteItem(address.AbsolutePath + "#" + key, tag, data, false,
+                        UniqueId: uid, Recurring: true);
+                    events.Add(verified == null ? item.Browse(readOnly) : item with { Options = options });
+                    verified?[calendar.Id].Add(readOnly);
                 }
             }
         }

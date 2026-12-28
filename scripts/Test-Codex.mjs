@@ -68,7 +68,7 @@ try {
   send({ method: 'initialized' })
   const status = await request('mcpServerStatus/list', { serverName: server })
   const tools = Object.keys(status.data.find(s => s.name === server)?.tools ?? {})
-  assert.equal(tools.length, requestDemo ? 18 : 7, 'Check the desktop demo and its permissions.')
+  assert.equal(tools.length, requestDemo ? 20 : 7, 'Check the desktop demo and its permissions.')
   const { thread } = await request('thread/start', { cwd: home, ephemeral: true })
   async function call(tool, args) {
     const result = await request('mcpServer/tool/call', { threadId: thread.id, server, tool, arguments: args })
@@ -103,7 +103,7 @@ try {
     assert.equal((await call('change_apply', command)).id, state.id)
     assert.equal((await call('task_get', { id: state.id })).title, title)
     assert.equal((await call('task_list', { query: title })).items.length, 1)
-    console.log('Codex discovered 18 tools, requested a demo task and verified local approval, status and replay.')
+    console.log('Codex discovered 20 tools, requested a demo task and verified local approval, status and replay.')
   } else console.log('Codex discovered 7 tools and read demo status, task and agenda.')
 } finally {
   child.stdin.end()

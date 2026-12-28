@@ -12,6 +12,15 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         ? id : TimeZoneInfo.Local.Id;
     private sealed record Cursor(string Token, string Query, int Offset, long Expires);
     private readonly List<Cursor> cursors = [];
+    private readonly AutomationFiles files = new();
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        // Frames contain JSON only. Preserve Base64 and Unicode byte counts.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+    public Func<AccessSource, Appointment, EventFile, CancellationToken, Task<byte[]>>? ReadFile { get; init; }
+    public void ExpireTransfers() => files.Expire();
+    public void ResetTransfers() => files.Reset();
     private DateTimeOffset snapshot = book.AsOf;
     private IReadOnlyList<Todo> tasks = book.Tasks;
     private IReadOnlyList<Appointment> events = book.Demo ? book.Events : book.CloudEvents;
@@ -39,6 +48,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         scope?.Reconcile();
         var grants = scope?.Granted ?? [];
         bool enabled = (book.Demo || grants.Count > 0) && !privacy;
+        if (!enabled || paused || generation != (Actions?.Generation ?? 0)) files.Reset();
         if (!enabled && book.Demo) Actions?.SetWriteEnabled(false);
         if (!enabled || snapshot != book.AsOf || !ReferenceEquals(tasks, book.Tasks) ||
             !ReferenceEquals(events, book.Demo ? book.Events : book.CloudEvents) || permission != (scope?.Generation ?? 0) ||
@@ -69,7 +79,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
 
             bool Allowed(string? toolName) => toolName == "system_status" ||
                 enabled && toolName != null && (!toolName.StartsWith("note_", StringComparison.Ordinal) ||
-                    !book.Demo && Cloud != null) && (book.Demo || scope!.Supports(toolName));
+                    !book.Demo && Cloud != null) &&
+                (book.Demo ? Writable || toolName is not ("file_upload" or "file_download") : scope!.Supports(toolName));
             if (!Allowed(name) || !book.Demo && NotesRequested(args) && scope?.Notes != true)
                 throw new ChangeRejected("FORBIDDEN");
             DateTimeOffset asOf = !enabled ? DateTimeOffset.UtcNow : book.Demo ? book.AsOf : grants.Min(s => s.LastRead);
@@ -97,7 +108,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             string Success(object data) => JsonSerializer.Serialize(new
             {
                 apiVersion = "1", ok = true, asOf, stale = warnings.Count != 0, warnings, data
-            });
+            }, Json);
             if (name == "system_status")
             {
                 IEnumerable<object> Providers()
@@ -129,9 +140,15 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     sources = Providers()
                 });
             }
+            bool attachments = args.TryGetProperty("includeAttachments", out var flag) && flag.GetBoolean();
+            if (attachments || args.TryGetProperty("attachments", out _) ||
+                args.TryGetProperty("patch", out var changes) && changes.TryGetProperty("attachments", out _))
+            {
+                if (book.Demo ? !Writable : scope?.Attachments != true) throw new ChangeRejected("FORBIDDEN");
+            }
             if (name == "event_get")
                 return Events.FirstOrDefault(e => e.Id == Text(args, "id")) is { } item ?
-                    Success(EventData(item, NotesRequested(args))) : Missing();
+                    Success(EventData(item, NotesRequested(args), attachments)) : Missing();
             if (name == "task_get")
                 return Todos.FirstOrDefault(t => t.Id == Text(args, "id")) is { } task ?
                     Success(TaskData(task, NotesRequested(args))) : Missing();
@@ -141,6 +158,44 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             IEnumerable<object> rows;
             switch (name)
             {
+                case "file_upload" or "file_download":
+                    if (paused) throw new ChangeRejected("BUSY");
+                    var binding = grants.SingleOrDefault(row => row.Id == source);
+                    if (book.Demo ? source is not (DemoWorkspace.Work or DemoWorkspace.Life) :
+                        scope?.Attachments != true || binding?.Kind != SourceKind.ICloud)
+                        throw new ChangeRejected("FORBIDDEN");
+                    if (name == "file_upload")
+                    {
+                        if (!Writable || !book.Demo && !scope!.CanWrite(source!)) throw new ChangeRejected("FORBIDDEN");
+                        return Success(files.Append(source!, args));
+                    }
+                    if (Text(args, "kind") != "event") throw new ChangeRejected("FORBIDDEN");
+                    var entry = Events.SingleOrDefault(e => e.SourceId == source && e.Id == Text(args, "id"))
+                        ?? throw new ChangeRejected("NOT_FOUND");
+                    if (Text(args, "ifVersion") != $"v{entry.Revision}") throw new ChangeRejected("CONFLICT");
+                    var file = entry.Options?.Attachments?.Items.SingleOrDefault(f => f.Key == Text(args, "fileId"))
+                        ?? throw new ChangeRejected("NOT_FOUND");
+                    using (var authorized = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        if (scope != null) scope.PermissionsChanged += authorized.Cancel;
+                        try
+                        {
+                            var part = await files.GetAsync(args, async () =>
+                            {
+                                var bytes = file.Kind is EventFileKind.Inline or EventFileKind.Upload ? file.Bytes() :
+                                    !book.Demo && ReadFile != null && file.Kind == EventFileKind.Managed
+                                        ? await ReadFile(binding!, entry, file, authorized.Token)
+                                        : throw new ChangeRejected("READ_ONLY");
+                                return new(file.Name, file.MediaType, bytes);
+                            }, authorized.Token);
+                            scope?.Reconcile();
+                            if (authorized.IsCancellationRequested || !book.Demo && scope?.Attachments != true)
+                                throw new ChangeRejected("FORBIDDEN");
+                            if (!Events.Contains(entry)) throw new ChangeRejected("CONFLICT");
+                            return Success(part);
+                        }
+                        finally { if (scope != null) scope.PermissionsChanged -= authorized.Cancel; }
+                    }
                 case "note_folders" or "note_list" or "note_get" or "note_create" or "note_update" or "note_delete":
                     if (paused) throw new ChangeRejected("BUSY");
                     var account = grants.SingleOrDefault(s => s.Kind == SourceKind.Notes && s.Id == source)
@@ -219,7 +274,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                             return Success(Actions!.PreviewCloud(name, list, Cloud.PrepareReminder(list, name, args)));
                         }
                     }
-                    return Success(Actions!.Call(name, args, paused));
+                    return Success(Actions!.Call(name, args, paused, files));
             }
             var page = Page(name, args, rows);
             return page == null ? ReadTools.Error("INVALID_INPUT", "游标已失效或查询已改变，请从第一页重新查询。") : Success(page);
@@ -325,7 +380,7 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
     }
 
     private object EventData(Appointment entry) => EventData(entry, false);
-    private object EventData(Appointment entry, bool includeNotes)
+    private object EventData(Appointment entry, bool includeNotes, bool includeAttachments = false)
     {
         object when = entry.AllDay
             ? new { startDate = DateOnly.FromDateTime(entry.Start.Date), endDateExclusive = DateOnly.FromDateTime(entry.End.Date) }
@@ -339,6 +394,8 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
         if (!entry.UnresolvedReminder) data["reminderMinutes"] = entry.ReminderMinutes;
         if (book.Demo || scope?.Locations == true) data["location"] = Detail(entry.Location, 256);
         if (includeNotes) data["notes"] = Detail(entry.Notes, 4096);
+        if (includeAttachments)
+            data["attachments"] = (entry.Options?.Attachments?.Items ?? []).Select(AutomationFiles.Describe);
         return data;
     }
 

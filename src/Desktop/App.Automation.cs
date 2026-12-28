@@ -25,6 +25,26 @@ internal sealed partial class App
         throw new ChangeRejected("TARGET_REQUIRED");
     }
 
+    private async Task<byte[]> ReadEventFileAsync(AccessSource source, Appointment entry, EventFile file,
+        CancellationToken ct)
+    {
+        byte[]? data = null;
+        try
+        {
+            await UseAccount(source, async (session, token) =>
+            {
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, ct);
+                var change = session.Edit(entry.Id);
+                if (change.ExpectedRevision != entry.Revision || change.Data.SourceId != source.Id)
+                    throw new ChangeRejected("CONFLICT");
+                data = await session.GetEventFileAsync(change.ItemId, entry.Revision, file, stop.Token);
+            });
+        }
+        catch (Exception ex) when (ex is not (ChangeRejected or OperationCanceledException))
+        { throw new ChangeRejected("SOURCE_UNAVAILABLE"); }
+        return data ?? throw new ChangeRejected("SOURCE_UNAVAILABLE");
+    }
+
     private void EnsureRequests()
     {
         if (automation != null || accounts == null) return;
@@ -156,6 +176,7 @@ internal sealed partial class App
 
     private void CheckExpiration()
     {
+        service.ExpireTransfers();
         if (nextExpiry == null || nextExpiry > DateTimeOffset.UtcNow) return;
         try
         {

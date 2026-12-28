@@ -19,6 +19,7 @@ internal sealed partial class App
         var sheet = new EventSheet(session, request, appointment, events, Widgets.Palette.ResolveDark(state.Theme))
         {
             Interaction = interaction.Token,
+            BrowseFile = connections?.Cloud is { } cloud ? cloud.ReadFileAsync : null,
             Backup = () => { if (book.Demo) store!.CreateRecoveryPoint(); else accounts?.Backup(); },
             WaitForUndo = WaitForUndo,
             Unsubscribe = id =>

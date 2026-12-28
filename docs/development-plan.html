@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p630-rich-notes</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.32 · 日程附件。</strong> 接续 <code>705ce21</code>。桌面支持选择、拖入、预览、另存、替换和移除。原件、离线草稿、队列、单次及系列编辑、复制和冲突比较均保留附件。回执丢失后只重新下载核对。CLI 和 MCP 共用按来源与版本检查的文件传输，旧授权不自动获得附件权限。已运行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、分项构建及测试、<code>scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code> 和 <code>-ExerciseScope</code>、<code>node scripts/Build-Docs.cjs</code>。详情见验收。接下来补齐其他桌面功能的两端入口，按要求在本机签署下个正式版并对草稿验收一次。</p>
 <p><strong>P6.31 · 小组件右键与接口约束。</strong> 接续 <code>036e991</code>，移除面板级右键直接打开设置的处理，改由 WPF 路由行菜单、卡片菜单及组件间隙的设置菜单。中文行内文字、普通标题、待办栏和卡片背景加入浅色与深色回归。<code>AGENTS.md</code> 明确现有与新增桌面能力均须覆盖 MCP 和 CLI。日程附件、双端补齐和本机合包验收在后续步骤进行。</p>
 <p><strong>P6.30 · 编辑边界与回执校验。</strong> 接续 <code>c9bcd65</code>。已处理列表续行、在清单前插入、标题分段、拖放和粘贴、加密存档内重复媒体、版本匹配的预览保留和上传结果不明时的逐字节核对。未知历史只显示可核实的样式，不用它写回。<code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; --no-restore</code> 和 <code>dotnet &lt;隔离目录中的 Desktop.Tests.dll&gt;</code> 通过 1400 项，<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 50 项，<code>node scripts/Build-Docs.cjs</code> 更新离线版。已核实运行中旧预览、三类来源和无待处理操作。新增任务为日程附件，接下来用隔离测试与单条授权的虚构日程核验，完成后合并更新预览并检查真实快捷方式。临时备忘录待安装核验后移至最近删除。</p>
 <p><strong>P6.30 · 持续输入与带格式单元格。</strong> 接续 <code>572760b</code>。每个加密账户存档独立生成本地命名空间，每篇文档只用一个本机编辑标识，表格单元格沿用已有字符样式。读取旧缓存时重新核实缺少结构的正文。<code>python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code> 通过 49 项，<code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt; --no-restore</code> 和 <code>dotnet &lt;隔离目录中的 Desktop.Tests.dll&gt;</code> 通过 1387 项，另执行 <code>--render-reminders</code> 核对表头、勾选和置顶时间。虚构样本宿主验证局部加粗、链接、文字拆分和新附件。<code>node scripts/Build-Docs.cjs</code> 更新离线版。下一步核对编辑边界、队列容量和安装版本。</p>
@@ -1361,6 +1362,10 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>可选跟踪只覆盖可见的日期范围。完整完成一轮后才能替换会话缓存，强 ETag 相同时复用原件。弱 ETag 重新抓取，不可写入。保留原件总量上限 8 MiB，单条超过 128 KiB 限制编辑。普通浏览不提供持久化原件。写入以最新原件为基础，只更新变动行、时间戳及已有的版本元数据。文本转义并按 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.1">RFC 5545 约定</a> 在字符边界折行。</p>
 <h4>P3.2 有条件的提交</h4>
 <p>新增仅写入预览时选定的可见、可写目标。未提供来源时才解析已确认的默认日历，目标不可用时不会改投其他日历。编辑固定回原日历，提交前重查权限、UID、结构和强版本。遵循 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2">CalDAV 条件创建与修改</a>。新建采用 If-None-Match，原件按最新强 ETag 和 If-Match。成功或返回不明后仅按固定地址 GET 核验，412 不重发。仅当读回与已确认的字段一致时才报告服务器确认。</p>
+<h4>P6.32 · 日程附件</h4>
+<p>桌面选取或拖入文件后将文件快照随草稿加密保存。图片和纯文本支持按需预览，其他类型可另存。外部链接只在用户点击后交给浏览器。解析 <a href="https://www.rfc-editor.org/rfc/rfc5545.html#section-3.8.1.1">iCalendar 附件</a> 时区分事件与提醒声，编辑其他字段保留原行。重复日程按发生键区分主记录与单次例外。仅在原日历与目标均允许时移动。带托管文件的日程只允许同账户原生移动，不复制私有地址到另一账户。复制日程时读取文件并为副本重新上传。邀请和无法可靠解析的记录保持只读。</p>
+<p>按 <a href="https://www.rfc-editor.org/rfc/rfc8607.html">CalDAV 托管附件</a> 的资源地址与条件版本增删，逐步重新读取原件，核对文件名、大小和下载字节。只向同地区认可的文件服务匿名取件，不携带日历认证、不跟随跳转。非 ASCII 文件名通过受条件保护的日历行更新，防止服务端错误转码。先核实新件再移除旧件。应用按 <a href="https://support.apple.com/zh-cn/103188">iCloud 容量限制</a> 校验 20 件与合计大小，过渡期需同时容纳新旧文件。文件和原件合计须小于 20 MiB。本机原件读取限制仍适用。</p>
+<p>确认未发送的请求可按队列退避。结果不明仅回读，重新核对同一来源、路径、UID、版本、目标字段及所有新件的字节。不能核实时留下待核对记录，避免重复上传或误删旧件。分块暂存只在桌面进程内保存，撤权、隐私和退出清除。响应不含本机路径、服务端地址或托管标识。</p>
 <h4>P3.3 · 手动接入日程编辑</h4>
 <p>日程内容默认只在内存中显示。勾选加密保存后才把所选日历的原件和版本交给本机队列。默认每两分钟读取一次，编辑期间暂停。撤销本次选择、离开连接、隐私或暂停会阻止继续操作，已加密的本机副本仍保留。</p>
 <p>新建时可从已读取的可写日历中选择，已有默认日历时先选中它，没有默认时等待用户选择。普通修改仍在原日历，移动可从桌面菜单或表单选择目标。发送前复核名称、权限和身份。桌面按本地时间显示，保留原日程的时区及未改动的秒值。全天最后一天的界面日期包含在内，提交时使用次日零点作为排他上界。新增丢失回执后，重新读取时只有路径、UID 和字段同时吻合才能自动确认，不会因同名认领或再次发送。</p>
@@ -1399,7 +1404,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <p>编辑器的原来源和移动目标分别保存。用户选择已核对的可写日历，可跨 iCloud 账户，原日历还需有移出权限。移动不改默认目标，不转交其他账户的凭据。移动普通原件时，其他字段修改先存为草稿。目标身份核对成功后，原本机条目和草稿一起改绑，再按新版本提交同一次编辑的其他修改，不合并同名条目。发送中断不会重发。CLI 和 MCP 普通更新不接受更换来源。</p>
 <ul>
 <li>iCloud 普通日程仅对非邀请、非重复的可编辑对象，核对 UID、强 ETag、内容与权限。按 <a href="https://www.rfc-editor.org/rfc/rfc4918.html#section-9.9">WebDAV MOVE</a> 指定唯一新路径、If-Match 和禁止覆盖，遵守 <a href="https://www.rfc-editor.org/rfc/rfc4791.html#section-5.3.2.1">CalDAV 的 UID 约束</a>。核对目标的原 UID、字段及旧位置消失后确认。</li>
-<li>重复日程仅在明确选择「整个系列」后开放移动。必须能核对完整 iCalendar 资源，无邀请或附件，原日历允许移出，目标可写。移动请求与修改字段分开。数据库保存同一原件的内容摘要，保留其全部例外、排除日期和额外日期。移动前重新读取原文，移动后核对目标路径、发生键、整份内容摘要、UID、原位置消失以及两侧权限，再刷新选定范围。</li>
+<li>重复日程仅在明确选择「整个系列」后开放移动。必须能核对完整 iCalendar 资源，无邀请，附件符合上述移动条件，原日历允许移出，目标可写。移动请求与修改字段分开。数据库保存同一原件的内容摘要，保留其全部例外、排除日期和额外日期。移动前重新读取原文，移动后核对目标路径、发生键、整份内容摘要、UID、原位置消失以及两侧权限，再刷新选定范围。</li>
 <li>跨账户移动时，两份登录分别重新发现各自的日历，不跨服发送凭据或移动命令。在目标账户用 If-None-Match 创建完整副本，读回原文和版本，重新核对原件，再次读取目标，再用原版本有条件删除原件。跨服无法保证原子性，结果不明时须检查两处。</li>
 <li>同一账户只有 405 或 501 明确不支持 MOVE 时，才用 If-None-Match 条件创建完整原件。核对新副本的原文、强版本及原日程最新版本，删除时同时提交原件的 If-Match 和副本的 WebDAV If 条件。内容不符、响应不明或失权时停止，可能同时留下两份。不得根据标题删除或自动补发。权限拒绝、412 和超时不进入备用流程。</li>
 <li>Outlook 只在原账户同一存储的两个个人任务目录之间调用 Move。核对原目录、目标目录、普通任务、变更键与已保存版本，按返回的条目标识在新位置读取并检查原位置移出。无法确认时保留待核对状态。</li>
@@ -1553,7 +1558,7 @@ pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 <li id="sync-ref-8">Microsoft Learn。<a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.items.itemadd">ItemAdd 在批量变更下的限制</a> · <a href="https://learn.microsoft.com/en-us/office/vba/api/outlook.taskitem">TaskItem 成员</a>。</li></ol></section>
 <section id="automation">
 <h2>Codex 和 Dot 的 MCP 与 CLI 接口</h2>
-<p><em>接口版本 v1 · 账户区最多 24 项 · 演示区最多 18 项 · <a href="#guide">给助手的使用说明</a> · <a href="../contracts/v1/tools.json">工具定义</a> · <a href="../contracts/v1/result.schema.json">返回结构</a> · <a href="../contracts/v1/examples.json">示例集</a></em></p>
+<p><em>接口版本 v1 · 按权限动态发现工具 · <a href="#guide">给助手的使用说明</a> · <a href="../contracts/v1/tools.json">工具定义</a> · <a href="../contracts/v1/result.schema.json">返回结构</a> · <a href="../contracts/v1/examples.json">示例集</a></em></p>
 <hr>
 <p><strong>目标体验</strong>　用户说「明天有哪些安排」「把下午的评审延后半小时」「提醒我周五归还样书」。客户端查清日期、来源和目标后，显示改动，得到授权再提交。在桌面上能查到代理改了哪一项、当前保存到哪一步。</p>
 <h4>解压后连接助手</h4>
@@ -1583,7 +1588,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 &amp; $wcal mcp serve --stdio --demo
 </code></pre>
 <p>演示初始开放七项只读查询。数据为虚构样例，<code>mode=demo</code> 时 ready 表示演示数据可读。隐私模式及未授权账户只提供状态诊断。关闭演示后运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable</code> 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。当前用内置 JSON 和 stdio 实现工具协议，支持 2025-06-18 与 2025-11-25。</p>
-<p><strong>演示审批</strong>　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」，重新发现工具后可见全部 18 项，含删除。默认逐条批准，点「稍后处理」可从「设置与布局 → 自动化」重新打开。可分别勾选「自动批准 MCP 和 CLI 修改请求」与「自动批准删除请求」。演示删除保存后十秒内可在编辑器中撤销。撤权、隐私、暂停和退出取消未批准申请。演示区的写权限和两项自动批准都不会在重启后恢复。</p>
+<p><strong>演示审批</strong>　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」，重新发现工具后可见演示写入、删除和文件工具。默认逐条批准，点「稍后处理」可从「设置与布局 → 自动化」重新打开。可分别勾选「自动批准 MCP 和 CLI 修改请求」与「自动批准删除请求」。演示删除保存后十秒内可在编辑器中撤销。撤权、隐私、暂停和退出取消未批准申请。演示区的写权限和两项自动批准都不会在重启后恢复。</p>
 <p>静态 <code>wcal describe --json</code> 总是列出本机契约，实际权限见 <code>system_status</code> 返回的 <code>data.availableTools</code>。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。<code>localSaved</code> 只表示已保存到演示区。演示刷新只重新读取本机数据。</p>
 <p>要在独立的新演示实例中执行双端回归，运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseDemoApprovals</code>。脚本仅控制它自己启动的演示窗口，逐条核对两端预览、审批、拒绝、撤权、冲突、重试、删除和重读。加 <code>-ExerciseCodex</code> 可另测隔离的本机 Codex 客户端。需要 Node.js 和 Codex CLI，不调用模型。</p>
 <p>测试未授权账户时，请使用未保存连接和自动化权限的独立测试环境。先启动无参数的桌面实例，再显式运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectAccountLocked</code>。脚本通过 CLI 和 MCP 检查本地权限、来源和查询拒绝结果，不会发起登录或远程同步。默认演示测试不连接账户实例。</p>
@@ -1601,6 +1606,13 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 &#39;{&quot;sourceId&quot;:&quot;sample_account&quot;,&quot;query&quot;:&quot;读书&quot;}&#39; | .\wcal.exe note list --input - --json
 </code></pre>
 <p>新建指定账户和私人文件夹。修改用 <code>patch</code>，传入 <code>body</code> 时需提供完整正文。仅修改能核对版本、目录和格式的私人笔记。纯文本可改标题和正文，支持的格式化正文可改一处能唯一定位的文字。删除单独核验可移动性，移入最近删除。离线草稿仅在桌面可用。三种写入都要通过 <code>change_apply</code>，并使用同一 <code>requestId</code> 查询状态。云端结果不确定时保留回执，不自动重试。</p>
+<h4>日程附件</h4>
+<p>账户模式须在「自动化权限 → 可见字段」另行允许附件。原授权默认不包含这个字段。演示模式须允许申请修改。<code>event_get</code> 显式传 <code>includeAttachments=true</code> 才返回附件清单。<code>downloadable=false</code> 的外部链接需在桌面查看，接口不会代发任意 URL 请求。</p>
+<ol>
+<li>先按目标 <code>sourceId</code> 用 <code>file_upload</code> 暂存原件。首块传 <code>name</code>、可选的 <code>mediaType</code>、<code>offset=0</code>、<code>base64</code> 和 <code>final</code>。下一块传相同来源和返回的 <code>uploadId</code>，不再传文件名和类型。每块最多 24 KiB 原始字节，偏移量用上一块返回的 <code>size</code>。末块传 <code>final=true</code>。未使用的暂存五分钟后过期。</li>
+<li>新建日程传 <code>attachments</code> 数组，每项为 <code>{&quot;uploadId&quot;:&quot;…&quot;}</code>。更新时 <code>patch.attachments</code> 是<strong>完整目标清单</strong>，<code>{&quot;id&quot;:&quot;…&quot;}</code> 表示保留，<code>{&quot;uploadId&quot;:&quot;…&quot;,&quot;replaceId&quot;:&quot;…&quot;}</code> 表示替换。省略清单保持原样，空数组移除全部。提交仍需预览及 <code>change_apply</code>。新附件得到独立的已核实标识，写入后重新读取。</li>
+<li>下载用 <code>file_download</code>，传 <code>kind=event</code>、来源 <code>sourceId</code>、日程 <code>id</code>、<code>ifVersion</code> 和 <code>fileId</code>。按 <code>nextOffset</code> 续读到 <code>null</code>，逐块解码后拼接。不要将令牌、文件或真实数据写入命令历史。桌面程序不按命令行传入的本机路径读取文件。</li>
+</ol>
 <h4>账户权限</h4>
 <p>无参数桌面和不带 <code>--demo</code> 的工具连接账户会话。首次使用时 CLI 和 MCP 只允许状态诊断。记住 iCloud 或 Outlook 连接不会自动授予助手权限。助手无法通过这两个接口读取或修改保存的登录信息。</p>
 <p><strong>首次授权</strong>　勾选加密保存并完成读取后，在设置或托盘打开「自动化权限」。按应用和账户分别勾选查询、修改、删除。账户授权覆盖该账户当前隐藏及日后接入的可用日历和清单。旧版局部授权显示为查询列横线，直接应用保留原范围。取消后重新勾选可改为整个账户，修改和删除需要重新选择。点「应用选择」后立即生效，应用会为当前 Windows 用户在本机加密保存这些选择。CLI 和 MCP 共用授权，同一 Windows 用户的其他程序也能使用，内容可能进入助手的对话。</p>
@@ -1622,7 +1634,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 <p>按授权范围提供日程、待办的汇总和单项查询，以及独立的备忘录工具。备注还要求单条详情显式传入 <code>includeNotes=true</code>。未授权的地点字段不返回。</p>
 <p>服务依据最早一份授权快照报告 <code>asOf</code>。若 <code>stale=true</code>，检查 <code>warnings</code>。其中 <code>outsideWindow</code> 表示超出日期范围，<code>partial</code> 表示有内容无法显示，<code>oldSnapshot</code> 表示快照已超过五分钟，<code>unconfirmed</code> 表示有未核对的操作，<code>paused</code> 表示已暂停，<code>syncing</code> 表示正在刷新。不能凭有这些提示的空列表推断用户空闲。内容较长时会提前分页，按 <code>nextCursor</code> 继续。</p>
 <p>日程和待办查询权限还包含 <code>sync_refresh</code>。备忘录查询按需直读，不通过此工具刷新。指定 <code>sourceId</code> 只请求该来源，省略则按授权范围逐个刷新。返回 <code>requested</code> 表示已受理，<code>inProgress</code> 表示已有同一范围的刷新。检查 <code>system_status</code> 的来源状态、<code>lastRead</code> 与 <code>warnings</code> 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 <code>refreshFailed</code>。来源失效时会停止共享。十秒内反复刷新同一来源可返回 <code>BUSY</code>。刷新永远不提交积压的修改。</p>
-<p>写权限以查询权限为前提。至少一本日历和一张清单已授权修改时共可用 16 项。日历和清单分别授权删除后，对应开放 <code>event_delete</code> 和 <code>task_delete</code>，与日程和待办相关的工具最多 18 项。备忘录另有 6 项。以 <code>availableTools</code> 及来源的 <code>capabilities</code> 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。自动化删除仍限无截止日、无提醒的合规普通任务。iCloud 支持在任一获准的可写日历新增普通日程，已有日程只能在原日历内修改。修改备注、地点还需对应字段的授权。</p>
+<p>写权限以查询权限为前提。日历和清单分别授权删除后，对应开放 <code>event_delete</code> 和 <code>task_delete</code>。以 <code>availableTools</code> 及来源的 <code>capabilities</code> 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。自动化删除仍限无截止日、无提醒的合规普通任务。iCloud 支持在任一获准的可写日历新增普通日程，已有日程只能在原日历内修改。修改备注、地点还需对应字段的授权。</p>
 <p>修改现有记录的预览包含 <code>requiresCurrentVersion=true</code>。无论手动还是自动批准，桌面都会在写入前重读该来源，再次校验授权、有效期和版本。字段或版本变化会停止写入。查看原 <code>requestId</code> 的状态，冲突后重新获取详情并生成预览。撤权取消尚未提交的申请，重启不会补发。任何时候都不要用新请求编号重试结果不明的操作。</p>
 <p>使用 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope</code> 在隔离管道执行虚构账户授权及审批测试，无需运行真实账户窗口。测试程序通过自身的测试接口做出本地决策，正式程序不提供对应接口。当前尚未通过 Dot 实际发起任务。</p>
 <h3>🔌 两条接入路径</h3>
@@ -1671,7 +1683,7 @@ codex mcp get windowscalendar
 <p>请在我已连接的 Windows 电脑上启动本地 Codex 任务。优先使用 WindowsCalendar 的 MCP，若不可用就用同一电脑上的 wcal CLI。先确认服务状态和当前时区，列出明天的日程与到期待办，只读。需要修改时先告诉我清单或日历、原时间和新时间。重名请让我选，未确认的结果不要重试创建。电脑离线请说明未执行。</p>
 </blockquote>
 <h3>🗂️ 命令与工具映射</h3>
-<p>工具名以首个下划线拆为两个命令词，如 <code>event_update</code> 对应 <code>wcal event update</code>。以下 18 个工具共用 <a href="../contracts/v1/tools.json">tools.json</a> 中的 <code>inputSchema</code>。命令行不要再维护第二套字段模型。</p>
+<p>工具名以首个下划线拆为两个命令词，如 <code>event_update</code> 对应 <code>wcal event update</code>。以下工具共用 <a href="../contracts/v1/tools.json">tools.json</a> 中的 <code>inputSchema</code>。命令行不要再维护第二套字段模型。</p>
 <div class="table-box" tabindex="0"><table>
 <thead>
 <tr>
@@ -1699,6 +1711,11 @@ codex mcp get windowscalendar
 <td><code>event_list</code> / <code>event_get</code></td>
 <td><code>event list</code> / <code>event get</code></td>
 <td>查询起止为含偏移量的时间。详情按本地 <code>id</code> 获取当前 <code>version</code></td>
+</tr>
+<tr>
+<td><code>file_upload</code> / <code>file_download</code></td>
+<td><code>file upload</code> / <code>file download</code></td>
+<td>分块暂存或下载获准的附件。仅暂存不会写入账户</td>
 </tr>
 <tr>
 <td><code>task_list</code> / <code>task_get</code></td>
@@ -1853,11 +1870,11 @@ codex mcp get windowscalendar
 <td><code>INTERNAL_ERROR</code>，只返回脱敏说明</td>
 </tr>
 </tbody></table></div>
-<p>MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输出只写协议消息。<code>tools/list</code> 按授权过滤，账户模式上限为 24 个工具。<code>tools/call</code> 用 <code>structuredContent</code> 返回上述对象，同时提供兼容的文本 JSON。工具业务错误使用 <code>isError: true</code>，未知工具或非法协议消息按协议错误处理。断开或取消不等于已发出的操作已撤销。<sup><a href="#automation-ref-3">[3]</a></sup><sup><a href="#automation-ref-4">[4]</a></sup></p>
+<p>MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输出只写协议消息。<code>tools/list</code> 按授权过滤，数量以当前会话为准。<code>tools/call</code> 用 <code>structuredContent</code> 返回上述对象，同时提供兼容的文本 JSON。工具业务错误使用 <code>isError: true</code>，未知工具或非法协议消息按协议错误处理。断开或取消不等于已发出的操作已撤销。<sup><a href="#automation-ref-3">[3]</a></sup><sup><a href="#automation-ref-4">[4]</a></sup></p>
 <h4>现在就能运行的检查</h4>
 <pre><code class="language-powershell">pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 </code></pre>
-<p>检查脚本要求 PowerShell 7.5 以上。它校验 24 个工具的 94 份正常和错误样例。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 <a href="#tests">验收清单</a>。</p>
+<p>检查脚本要求 PowerShell 7.5 以上。它逐个校验工具的正常和错误样例。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 <a href="#tests">验收清单</a>。</p>
 <h3>📚 接入依据</h3>
 <ol class="refs"><li id="automation-ref-1">OpenAI。<a href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli">本地 MCP 与配置</a>。</li>
 <li id="automation-ref-2">OpenAI。<a href="https://learn.chatgpt.com/docs/dots/computers-and-apps">将 Dot 连接到电脑和应用</a>。</li>
@@ -1867,6 +1884,8 @@ codex mcp get windowscalendar
 <h2>给 Codex 和 Dot 的使用说明</h2>
 <p><em>这是一份可以直接转交的操作约定。先从状态中检查当前模式、可用工具与审批方式。</em></p>
 <hr>
+<h3>日程附件</h3>
+<p>先看来源能力 <code>attachments</code>，按需用 <code>event_get</code> 请求 <code>includeAttachments</code>。仅在用户已指定文件时分块上传。更新的 <code>patch.attachments</code> 包含所有需要保留的原附件 ID 和新增文件的上传标识。只改标题或时间时省略这个字段。按版本下载，不自动打开文件或跟随附件里的链接。详细步骤见<a href="#automation">接入手册</a>中的「日程附件」。</p>
 <h3>iCloud 提醒事项</h3>
 <p>先从 <code>source_list</code> 获取已授权账户中的 <code>reminders</code> 清单。新建须指定 <code>sourceId</code>，禁止跨来源代写或复制。可按能力预览普通提醒的新增、修改、完成、重新打开和删除。带时间提醒用本地整分钟，截止日须相同。查看「今天」「计划」「旗标」「紧急」时可以给 <code>task_list</code> 传 <code>smartList</code>，值分别是 <code>today</code>、<code>scheduled</code>、<code>flagged</code>、<code>urgent</code>。优先级、旗标与紧急是独立信息。没有返回对应字段时不要猜测。</p>
 <h3>iCloud 备忘录</h3>
@@ -2112,6 +2131,8 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<p><strong>P6.32 · 日程和文件。</strong> 仅对默认账户私人日历中一条已过去、无邀请无提醒的虚构日程实测。核对托管上传、原件下载、中文文件名、内容替换和移除。服务拒绝直接替换，改为先添加，核实内容后再删除原件。使用实际客户端重新添加，独立进程逐字节核实，移除后确认清单为空。最后按版本删除测试日程，读回 404。未操作其他日程。未用实体移动设备验证。</p>
+<p><code>dotnet build</code> 各测试项目并运行隔离输出。iCloud 562 项、存储 172 项、WPF 1419 项通过。另运行 <code>--render-reminders</code> 核对日程编辑和详情的附件操作。覆盖超时、版本冲突、错误字节、仅回读恢复、匿名下载、跨账户保护、单次例外、链接、内嵌文件及复制。<code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 26 个工具 101 份样例。<code>scripts/Test-Automation.ps1</code> 分别使用 <code>-ExerciseDemoApprovals</code>、<code>-ExerciseScope</code>，双端通过演示分块传输、审批、权限恢复与撤销。账户适配器测试均用隔离模拟来源。</p>
 <p><strong>P6.31 · 小组件右键。</strong> <code>dotnet build tests/Desktop.Tests</code> 后在隔离输出运行 <code>dotnet Desktop.Tests.dll</code>，1,410 项通过。四个命中位置各用两种配色模拟右键，设置回调均为零，并核对条目与卡片菜单独立。尚未接管用户桌面点击真实待办。</p>
 <p><strong>P6.30 · 编辑与附件恢复边界。</strong> 隔离检查通过清单首部和尾部回车、空项退出、前插表格和标题分段不丢勾选或链接、文件导入、离线重开共享附件、相同子版本保留图片预览。模拟上传回执丢失，下载同名同大小不同内容的文件三次后保留草稿，字节相同一次确认，全程没有重传。不可验证的文档历史仍显示经核对的文字格式，拒绝写入。已测试文件处理路径，尚未手动操作系统拖放手势。</p>
 <p><strong>P6.30 · 连续修改。</strong> 隔离样本连续改正文 310 次、改带字重和链接的表格 265 次。每篇的正文和表格始终各只有原始及本机两个标识。末尾表情、清空后再填、区间样式与另一格的属性都保持。无法核实字符历史的表格可读但不改写。对同一条临时记录连续两次修改勾选和单元格，分别收到了笔记和表格的两个回执。第三个独立进程确认两次共用同一编辑标识，原值恢复、关联附件都存在。</p>

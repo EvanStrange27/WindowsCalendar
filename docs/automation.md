@@ -1,6 +1,6 @@
 # Codex 和 Dot 的 MCP 与 CLI 接口
 
-_接口版本 v1 · 账户区最多 24 项 · 演示区最多 18 项 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
+_接口版本 v1 · 按权限动态发现工具 · [给助手的使用说明](agent-usage.md) · [工具定义](../contracts/v1/tools.json) · [返回结构](../contracts/v1/result.schema.json) · [示例集](../contracts/v1/examples.json)_
 
 ---
 
@@ -51,7 +51,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 演示初始开放七项只读查询。数据为虚构样例，`mode=demo` 时 ready 表示演示数据可读。隐私模式及未授权账户只提供状态诊断。关闭演示后运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExpectUnavailable` 验证离线错误。每帧上限 64 KiB，宿主按当前用户及会话限制访问。当前用内置 JSON 和 stdio 实现工具协议，支持 2025-06-18 与 2025-11-25。
 
-**演示审批**　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」，重新发现工具后可见全部 18 项，含删除。默认逐条批准，点「稍后处理」可从「设置与布局 → 自动化」重新打开。可分别勾选「自动批准 MCP 和 CLI 修改请求」与「自动批准删除请求」。演示删除保存后十秒内可在编辑器中撤销。撤权、隐私、暂停和退出取消未批准申请。演示区的写权限和两项自动批准都不会在重启后恢复。
+**演示审批**　在设置中勾选「允许 CLI 和 MCP 申请修改演示区」，重新发现工具后可见演示写入、删除和文件工具。默认逐条批准，点「稍后处理」可从「设置与布局 → 自动化」重新打开。可分别勾选「自动批准 MCP 和 CLI 修改请求」与「自动批准删除请求」。演示删除保存后十秒内可在编辑器中撤销。撤权、隐私、暂停和退出取消未批准申请。演示区的写权限和两项自动批准都不会在重启后恢复。
 
 静态 `wcal describe --json` 总是列出本机契约，实际权限见 `system_status` 返回的 `data.availableTools`。预览有效期五分钟，只能申请一次。用同一个请求号和预览号重试可得到原状态。`localSaved` 只表示已保存到演示区。演示刷新只重新读取本机数据。
 
@@ -83,6 +83,14 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 ```
 
 新建指定账户和私人文件夹。修改用 `patch`，传入 `body` 时需提供完整正文。仅修改能核对版本、目录和格式的私人笔记。纯文本可改标题和正文，支持的格式化正文可改一处能唯一定位的文字。删除单独核验可移动性，移入最近删除。离线草稿仅在桌面可用。三种写入都要通过 `change_apply`，并使用同一 `requestId` 查询状态。云端结果不确定时保留回执，不自动重试。
+
+### 日程附件
+
+账户模式须在「自动化权限 → 可见字段」另行允许附件。原授权默认不包含这个字段。演示模式须允许申请修改。`event_get` 显式传 `includeAttachments=true` 才返回附件清单。`downloadable=false` 的外部链接需在桌面查看，接口不会代发任意 URL 请求。
+
+1. 先按目标 `sourceId` 用 `file_upload` 暂存原件。首块传 `name`、可选的 `mediaType`、`offset=0`、`base64` 和 `final`。下一块传相同来源和返回的 `uploadId`，不再传文件名和类型。每块最多 24 KiB 原始字节，偏移量用上一块返回的 `size`。末块传 `final=true`。未使用的暂存五分钟后过期。
+2. 新建日程传 `attachments` 数组，每项为 `{"uploadId":"…"}`。更新时 `patch.attachments` 是**完整目标清单**，`{"id":"…"}` 表示保留，`{"uploadId":"…","replaceId":"…"}` 表示替换。省略清单保持原样，空数组移除全部。提交仍需预览及 `change_apply`。新附件得到独立的已核实标识，写入后重新读取。
+3. 下载用 `file_download`，传 `kind=event`、来源 `sourceId`、日程 `id`、`ifVersion` 和 `fileId`。按 `nextOffset` 续读到 `null`，逐块解码后拼接。不要将令牌、文件或真实数据写入命令历史。桌面程序不按命令行传入的本机路径读取文件。
 
 ### 账户权限
 
@@ -119,7 +127,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 日程和待办查询权限还包含 `sync_refresh`。备忘录查询按需直读，不通过此工具刷新。指定 `sourceId` 只请求该来源，省略则按授权范围逐个刷新。返回 `requested` 表示已受理，`inProgress` 表示已有同一范围的刷新。检查 `system_status` 的来源状态、`lastRead` 与 `warnings` 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 `refreshFailed`。来源失效时会停止共享。十秒内反复刷新同一来源可返回 `BUSY`。刷新永远不提交积压的修改。
 
-写权限以查询权限为前提。至少一本日历和一张清单已授权修改时共可用 16 项。日历和清单分别授权删除后，对应开放 `event_delete` 和 `task_delete`，与日程和待办相关的工具最多 18 项。备忘录另有 6 项。以 `availableTools` 及来源的 `capabilities` 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。自动化删除仍限无截止日、无提醒的合规普通任务。iCloud 支持在任一获准的可写日历新增普通日程，已有日程只能在原日历内修改。修改备注、地点还需对应字段的授权。
+写权限以查询权限为前提。日历和清单分别授权删除后，对应开放 `event_delete` 和 `task_delete`。以 `availableTools` 及来源的 `capabilities` 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。自动化删除仍限无截止日、无提醒的合规普通任务。iCloud 支持在任一获准的可写日历新增普通日程，已有日程只能在原日历内修改。修改备注、地点还需对应字段的授权。
 
 修改现有记录的预览包含 `requiresCurrentVersion=true`。无论手动还是自动批准，桌面都会在写入前重读该来源，再次校验授权、有效期和版本。字段或版本变化会停止写入。查看原 `requestId` 的状态，冲突后重新获取详情并生成预览。撤权取消尚未提交的申请，重启不会补发。任何时候都不要用新请求编号重试结果不明的操作。
 
@@ -162,7 +170,7 @@ codex mcp get windowscalendar
 
 ## 🗂️ 命令与工具映射
 
-工具名以首个下划线拆为两个命令词，如 `event_update` 对应 `wcal event update`。以下 18 个工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
+工具名以首个下划线拆为两个命令词，如 `event_update` 对应 `wcal event update`。以下工具共用 [tools.json](../contracts/v1/tools.json) 中的 `inputSchema`。命令行不要再维护第二套字段模型。
 
 | MCP 工具 | CLI 子命令 | 输入和成功结果 |
 |---|---|---|
@@ -170,6 +178,7 @@ codex mcp get windowscalendar
 | `source_list` | `source list` | 可按 `calendar`、`taskList` 或 `noteAccount` 筛选。返回授权来源、默认标志和操作能力 |
 | `agenda_list` | `agenda list` | `from`、`toExclusive` 为日期，另传 `timeZone`。返回相交日程与范围内的未完成到期待办 |
 | `event_list` / `event_get` | `event list` / `event get` | 查询起止为含偏移量的时间。详情按本地 `id` 获取当前 `version` |
+| `file_upload` / `file_download` | `file upload` / `file download` | 分块暂存或下载获准的附件。仅暂存不会写入账户 |
 | `task_list` / `task_get` | `task list` / `task get` | 可按来源、文本、状态、截止日期筛选。详情可显式请求可访问的备注 |
 | `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可显式指定 `sourceId`。返回实际目标的 `preview` |
 | `event_update` / `task_update` | `event update` / `task update` | `id`、`ifVersion`、非空 `patch`。只预览传入字段 |
@@ -247,7 +256,7 @@ codex mcp get windowscalendar
 | 7 | 提交结果不明 | `NEEDS_REVIEW`，保留请求号并转入人工核对 |
 | 10 | 未分类故障 | `INTERNAL_ERROR`，只返回脱敏说明 |
 
-MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输出只写协议消息。`tools/list` 按授权过滤，账户模式上限为 24 个工具。`tools/call` 用 `structuredContent` 返回上述对象，同时提供兼容的文本 JSON。工具业务错误使用 `isError: true`，未知工具或非法协议消息按协议错误处理。断开或取消不等于已发出的操作已撤销。[^3][^4]
+MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输出只写协议消息。`tools/list` 按授权过滤，数量以当前会话为准。`tools/call` 用 `structuredContent` 返回上述对象，同时提供兼容的文本 JSON。工具业务错误使用 `isError: true`，未知工具或非法协议消息按协议错误处理。断开或取消不等于已发出的操作已撤销。[^3][^4]
 
 ### 现在就能运行的检查
 
@@ -255,7 +264,7 @@ MCP 优先使用官方 C# SDK，按客户端协商协议版本。stdio 标准输
 pwsh -NoProfile -File .\contracts\v1\Test-Contracts.ps1
 ```
 
-检查脚本要求 PowerShell 7.5 以上。它校验 24 个工具的 94 份正常和错误样例。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 [验收清单](acceptance.md)。
+检查脚本要求 PowerShell 7.5 以上。它逐个校验工具的正常和错误样例。它不会启动宿主、连接账户或代替协议测试。演示运行时检查另见页首。完整要求见 [验收清单](acceptance.md)。
 
 ## 📚 接入依据
 

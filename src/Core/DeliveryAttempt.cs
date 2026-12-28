@@ -3,7 +3,7 @@ namespace WindowsCalendar.Core;
 public sealed record DeliveryAttempt(SourceBinding Target, Operation Operation, RemoteItem? Remote, SourceBinding? Destination = null);
 public sealed record VerifiedSeries(string Path, string Uid, string Version, ItemData Master);
 public sealed record DeliveryReceipt(Delivery Result, RemoteItem? Item = null, TimeSpan? RetryAfter = null,
-    VerifiedSeries? Series = null);
+    VerifiedSeries? Series = null, IReadOnlyList<VerifiedUpload>? Uploads = null);
 
 public sealed partial class ChangeQueue
 {
@@ -86,9 +86,19 @@ public sealed partial class ChangeQueue
         var status = DispatchState.Conflict;
         if (receipt.Result == Delivery.Verified)
         {
-            if (remote == null ? item.Data != change.Data : !MatchesChange(change, remote, item))
+            var projected = VerifiedUpload.Resolve(change.Data, item.Data, receipt.Uploads);
+            if (projected == null || (remote == null ? item.Data != projected :
+                !MatchesChange(change with { Data = projected }, remote, item)))
                 return Complete(operation, Delivery.Uncertain, now);
             var data = row.Value.Data == change.Data ? item.Data : row.Value.Data;
+            if (projected != change.Data)
+            {
+                // A fresh edit can arrive during the round trip. Substitute only
+                // the exact pending files that were confirmed, never later input.
+                if (data != item.Data && Equals(data.Options?.Attachments, change.Data.Options?.Attachments))
+                    data = data.WithFiles(projected.Files);
+                operation = operation with { Change = change with { Data = projected } };
+            }
             next = next with { Data = data, Link = new RemoteLink(item) };
             status = DispatchState.Confirmed;
         }

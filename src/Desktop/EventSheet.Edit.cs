@@ -123,7 +123,7 @@ internal partial class EventSheet
         var minutes = alarms.Select(Offset).OfType<int>().ToArray();
         if (minutes.Distinct().Count() != minutes.Length && !minutes.SequenceEqual(baseline.Alarms()))
             throw new FormatException("请为每个提醒选不同的时间。");
-        var opts = (baseline.Options ?? new()) with { Repeat = repeat.Value, Url = address, TravelMinutes = Offset(Travel) };
+        var opts = (baseline.Options ?? new()) with { Repeat = repeat.Value, Url = address, TravelMinutes = Offset(Travel), Attachments = attachments };
         var data = (baseline with
         {
             Title = Subject.Text == baseline.Title ? baseline.Title : Subject.Text.Trim(),
@@ -132,6 +132,9 @@ internal partial class EventSheet
             SourceId = New ? selected.Id : baseline.SourceId, When = span, Options = opts.Compact()
         }).WithAlarms(minutes);
         data.Validate();
+        if (!session.Local && !New && selected.Id != baseline.SourceId &&
+            session.CrossAccount(baseline.SourceId, selected.Id) && baseline.Files.Any(f => f.Kind == EventFileKind.Managed))
+            throw new FormatException("托管附件属于原账户。请先另存附件，再复制到目标账户。");
         if (series && selected.Id != baseline.SourceId && data != baseline)
             throw new FormatException("请单独移动整个系列。修改其他内容后，请先保存并重新打开。");
         return original with { Data = data, Baseline = New ? null : baseline,

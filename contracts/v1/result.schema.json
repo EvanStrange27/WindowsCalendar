@@ -20,6 +20,8 @@
     },
     "data": {
       "oneOf": [
+        {"$ref":"#/$defs/upload"},
+        {"$ref":"#/$defs/download"},
         {"$ref":"#/$defs/page"},
         {"$ref":"#/$defs/event"},
         {"$ref":"#/$defs/task"},
@@ -39,6 +41,9 @@
     {"properties":{"ok":{"const":false}},"required":["error"],"not":{"required":["data"]}}
   ],
   "$defs": {
+    "upload": {"type":"object","properties":{"kind":{"const":"upload"},"uploadId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"size":{"type":"integer","minimum":0,"maximum":20971520},"complete":{"type":"boolean"}},"additionalProperties":false,"required":["kind","uploadId","size","complete"]},
+    "download": {"type":"object","properties":{"kind":{"const":"download"},"name":{"type":"string","minLength":1,"maxLength":255},"mediaType":{"type":"string","minLength":1,"maxLength":127,"pattern":"^[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$"},"size":{"type":"integer","minimum":0,"maximum":20971520},"offset":{"type":"integer","minimum":0,"maximum":20971520},"base64":{"type":"string","minLength":0,"maxLength":32768},"nextOffset":{"anyOf":[{"type":"integer","minimum":0,"maximum":20971520},{"type":"null"}]}},"additionalProperties":false,"required":["kind","name","mediaType","size","offset","base64","nextOffset"]},
+    "file": {"type":"object","properties":{"id":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},"name":{"type":"string","minLength":1,"maxLength":255},"mediaType":{"type":"string","minLength":1,"maxLength":127,"pattern":"^[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+$"},"size":{"anyOf":[{"type":"integer","minimum":0,"maximum":2147483647},{"type":"null"}]},"downloadable":{"type":"boolean"}},"additionalProperties":false,"required":["id","name","mediaType","size","downloadable"]},
     "source": {
       "type": "object",
       "properties": {
@@ -56,6 +61,7 @@
       "type": "object",
       "properties": {
         "kind": {"const":"event"},
+        "attachments": {"type":"array","maxItems":20,"items":{"$ref":"#/$defs/file"}},
         "id": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
         "version": {"type":"string","minLength":1,"maxLength":180},
         "sourceId": {"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"},
@@ -189,9 +195,9 @@
         "mode": {"enum":["demo","account"]},
         "availableTools": {
           "type": "array",
-          "maxItems": 24,
+          "maxItems": 26,
           "uniqueItems": true,
-          "items": {"enum":["system_status","source_list","agenda_list","event_list","event_get","event_create",
+          "items": {"enum":["system_status","file_download","file_upload","source_list","agenda_list","event_list","event_get","event_create",
             "event_update","event_delete","task_list","task_get","task_create","task_update","task_complete",
             "task_reopen","task_delete","change_apply","change_status","sync_refresh",
             "note_folders","note_list","note_get","note_create","note_update","note_delete"]}

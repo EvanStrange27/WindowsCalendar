@@ -130,7 +130,8 @@ internal sealed partial class App : Application
                 WaitForUndo, RefreshAccount, () => Widgets.Palette.ResolveDark(state.Theme));
         }
         accounts?.EnableRefresh(UseAccount);
-        service = new ReadService(book, scope: accounts?.Access) { Cloud = accounts?.Reminders };
+        service = new ReadService(book, scope: accounts?.Access) { Cloud = accounts?.Reminders, ReadFile = ReadEventFileAsync };
+        if (accounts != null) accounts.Access.PermissionsChanged += service.ResetTransfers;
         this.state = state;
         Widgets.WidgetFonts.Apply(state.Fonts);
         AppMenu.IncludeSystemMenus();
@@ -613,17 +614,17 @@ internal sealed partial class App : Application
         var window = new ICloudWindow((snapshot, from, until) =>
         {
             accounts!.DetachCalendars();
-            var events = snapshot.Events.Select(e => new Appointment(Guid.NewGuid().ToString("N"),
+            var events = snapshot.Events.Select(e => new Appointment(e.FileHandle ?? Guid.NewGuid().ToString("N"),
                 e.Title, e.Start, e.End, e.Calendar.Id, e.Calendar.DisplayName, e.AllDay, e.Calendar.DisplayColor,
                 ReminderMinutes: e.ReminderMinutes, UnresolvedReminder: e.UnresolvedReminder, Recurring: e.Recurring,
-                SeriesId: e.SeriesId));
+                SeriesId: e.SeriesId) { Options = e.Options });
             book.DisplayCalendarSnapshot(events, snapshot.UnsupportedCount, from, until);
             RefreshAccount();
         }, () =>
         {
             accounts!.DetachCalendars();
             RefreshAccount();
-        }, saved: saved);
+        }, saved: saved) { VerifyFiles = accounts!.VerifyFilesAsync };
         window.TrackedRead += (selection, snapshot, from, until) =>
         {
             try

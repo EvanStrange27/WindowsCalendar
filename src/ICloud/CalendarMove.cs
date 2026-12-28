@@ -84,6 +84,8 @@ public sealed partial class ICloudClient
             {
                 // Revalidate the original before copying, and preserve the complete iCalendar
                 // document. No field projection, generated UID, overwrite or compensating delete.
+                if (EventDocument.Lines(original.Original).Any(l => l.Name == "ATTACH" &&
+                    EventDocument.ParseAttachment(l)?.ManagedId != null)) return new(Delivery.Conflict);
                 if (!Check(await Refresh(), out _, out _) ||
                     await ReadOriginalAsync(from, source.Id, path, uid, ct, key) != original)
                     return new(Delivery.Conflict);

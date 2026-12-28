@@ -71,7 +71,11 @@ function Test-ReadCall([string]$Name, $Arguments, [int]$ExitCode = 0, [string]$E
             throw "Expected $ErrorCode for $Name on both transports"
         }
     } else {
-        if ($cli.data.kind -eq 'preview') {
+        if ($cli.data.kind -eq 'upload' -and !$Arguments.uploadId) {
+            $other = $result.structuredContent.data
+            if ($cli.data.uploadId -eq $other.uploadId -or $cli.data.size -ne $other.size -or
+                $cli.data.complete -ne $other.complete) { throw 'Independent scoped upload slots expected' }
+        } elseif ($cli.data.kind -eq 'preview') {
             $other = $result.structuredContent.data
             if ($cli.data.previewId -eq $other.previewId) { throw 'Expected independent single-use previews' }
             Assert-EquivalentJson "$Name normalized preview" `

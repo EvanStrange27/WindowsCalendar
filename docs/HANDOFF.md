@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](..
 
 ## ▶️ 当前进度
 
+**P6.32 · 日程附件。** 接续 `705ce21`。桌面支持选择、拖入、预览、另存、替换和移除。原件、离线草稿、队列、单次及系列编辑、复制和冲突比较均保留附件。回执丢失后只重新下载核对。CLI 和 MCP 共用按来源与版本检查的文件传输，旧授权不自动获得附件权限。已运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、分项构建及测试、`scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 和 `-ExerciseScope`、`node scripts/Build-Docs.cjs`。详情见验收。接下来补齐其他桌面功能的两端入口，按要求在本机签署下个正式版并对草稿验收一次。
+
 **P6.31 · 小组件右键与接口约束。** 接续 `036e991`，移除面板级右键直接打开设置的处理，改由 WPF 路由行菜单、卡片菜单及组件间隙的设置菜单。中文行内文字、普通标题、待办栏和卡片背景加入浅色与深色回归。`AGENTS.md` 明确现有与新增桌面能力均须覆盖 MCP 和 CLI。日程附件、双端补齐和本机合包验收在后续步骤进行。
 
 **P6.30 · 编辑边界与回执校验。** 接续 `c9bcd65`。已处理列表续行、在清单前插入、标题分段、拖放和粘贴、加密存档内重复媒体、版本匹配的预览保留和上传结果不明时的逐字节核对。未知历史只显示可核实的样式，不用它写回。`dotnet build tests/Desktop.Tests --artifacts-path <隔离目录> --no-restore` 和 `dotnet <隔离目录中的 Desktop.Tests.dll>` 通过 1400 项，`python -I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py` 通过 50 项，`node scripts/Build-Docs.cjs` 更新离线版。已核实运行中旧预览、三类来源和无待处理操作。新增任务为日程附件，接下来用隔离测试与单条授权的虚构日程核验，完成后合并更新预览并检查真实快捷方式。临时备忘录待安装核验后移至最近删除。

@@ -87,7 +87,13 @@ internal sealed partial class AccountWorkspace
                 if (match != null) Queue.FinishSeries(new(source, pending, prior),
                     new(Delivery.Verified, Series: new(path, uid, match.Version, pending.Change.Data)));
             }
-            Queue.Refresh(source, calendar.Id, items, now);
+            // Until a new resource with uploads has a verified receipt, its
+            // optimistic row is its only local identity. Do not import it twice.
+            var waiting = Queue.Outstanding.Where(o => o.Change.Data.SourceId == source.Id &&
+                o.State == DispatchState.NeedsReview && o.Change.ExpectedRevision == 0 &&
+                o.Change.Data.Files.Any(f => f.Kind == EventFileKind.Upload)).ToArray();
+            Queue.Refresh(source, calendar.Id, waiting.Length == 0 ? items :
+                items.Where(i => !waiting.Any(o => ICloudClient.IsCreationTarget(o, i, calendar))).ToArray(), now);
         }
         from = start;
         until = end;
@@ -145,6 +151,9 @@ internal sealed partial class AccountWorkspace
             var snapshot = await client.ReadForSyncAsync(fresh, start, end, ct);
             ct.ThrowIfCancellationRequested();
             if (!Active()) throw new ChangeRejected("FORBIDDEN");
+            await VerifyFilesAsync(client, fresh, snapshot, ct);
+            ct.ThrowIfCancellationRequested();
+            if (!Active()) throw new ChangeRejected("FORBIDDEN");
             int oldSkipped = unsupported;
             var previousFrom = from;
             var previousUntil = until;
@@ -157,6 +166,7 @@ internal sealed partial class AccountWorkspace
             }
         })
         {
+            LoadEventFile = (source, item, file, ct) => client.FileAsync(scoped, source, item, file, ct),
             MoveTargets = scoped.Visible.ToDictionary(c => visible[c.Id].Id,
                 c => scoped.Visible.Where(c.CanMoveTo).Select(t => visible[t.Id].Id).ToArray()),
             Deletable = scoped.Visible.Where(c => c.CanDelete).Select(c => visible[c.Id].Id).ToArray(),

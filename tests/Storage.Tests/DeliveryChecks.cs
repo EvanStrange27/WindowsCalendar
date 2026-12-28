@@ -258,6 +258,40 @@ internal static class DeliveryChecks
                 queue.Item(row.Id)!.Value.Link?.Missing == true && queue.Item(sibling.Id)!.Value.Link?.Missing == true,
                 "After refreshing, only the target shows the moved series");
         }
+        var upload = EventFile.Upload("测试.txt", [3, 4, 5]);
+        var confirmed = new EventFile(Guid.NewGuid().ToString("N"), upload.Name, upload.MediaType, upload.Size, EventFileKind.Managed);
+        var fileRequest = Guid.NewGuid();
+        using (var db = new WorkspaceStore(path))
+        {
+            var queue = new ChangeQueue(db);
+            var target = queue.Bind(SourceKind.ICloud, "attachments", "文件");
+            queue.Refresh(target, target.Identity, [], now);
+            var data = new ItemData(target.Id, marker, When: new(now, now.AddHours(1), "UTC")).WithFiles([upload]);
+            queue.Submit(new(fileRequest, Guid.NewGuid(), 0, data), now);
+        }
+        using (var db = new WorkspaceStore(path))
+        {
+            var queue = new ChangeQueue(db);
+            var request = queue.Find(fileRequest)!;
+            var data = request.Change.Data;
+            var target = queue.Source(data.SourceId)!;
+            queue.Refresh(target, target.Identity, [], now);
+            Check(data.Files.Single() == upload && data.Files.Single().Bytes().SequenceEqual(new byte[] { 3, 4, 5 }),
+                "An offline upload survives encrypted restart without the original file");
+            var attempt = queue.BeginDelivery(target, fileRequest, now)!;
+            var saved = new RemoteItem("sample", "2", data.WithFiles([confirmed]), true, UniqueId: "fixture");
+            Check(queue.FinishDelivery(attempt, new(Delivery.Verified, saved), now).State == DispatchState.NeedsReview,
+                "A managed id and filename alone cannot confirm a staged upload");
+            attempt = attempt with { Operation = queue.Find(fileRequest)! };
+            var proof = VerifiedUpload.From(upload, confirmed, [3, 4, 5]);
+            var result = queue.FinishDelivery(attempt, new(Delivery.Verified, saved, Uploads: [proof]), now);
+            Check(result.State == DispatchState.Confirmed && result.Change.Data.Files.Single() == confirmed &&
+                queue.Item(request.Change.ItemId)!.Value.Data.Files.Single() == confirmed,
+                "Verified server identity replaces local attachment bytes in both rows");
+        }
+        using (var db = new WorkspaceStore(path))
+            Check(new ChangeQueue(db).Find(fileRequest)!.Change.Data.Files.Single().Content == null,
+                "No uploaded body remains in the confirmed operation after restart");
         return passed;
     }
 }
