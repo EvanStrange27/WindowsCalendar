@@ -218,8 +218,10 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p647-completion-time</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.47 · v1.0.0 正式发布</strong>　<a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0">正式版</a> 与 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/34703dab13a8f6aa3c29e6f819b2d3b60d4ef2b3">应用提交 34703da</a> 一致。Windows 本机在干净 main 用 <code>git tag -a v1.0.0</code>、<code>pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName</code> 构建 x64 包并签署更新清单。只推送指定分支及该标签，用 <code>git ls-remote</code> 对照提交。经 GitHub API 上传并下载五件草稿资产，执行一次 <code>pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps</code>。发布同一草稿后只核对 Latest 元数据和五件资产的摘要。</p>
+<p>使用同一包的更新助手原位更新本机。先检查 <code>Get-Process</code>、<code>wcal.exe system status --json</code>、面板状态及窗口，再按 ZIP 和 <code>Get-FileHash</code> 核对程序文件、备份 13 件。从设置正常退出，由已验签的助手执行切换、<code>--check-installation</code> 与 <code>--restart --settings</code>。6 个原有客户端进程保持运行。另建一条 stdio MCP 会话，跨升级用同一进程回读状态成功。三个来源就绪，权限和布局保持不变，已恢复备忘录窗口。仅补记结果并用 <code>node scripts/Build-Docs.cjs</code> 生成离线版，无需再次重启。</p>
 <p><strong>P6.47 · v1.0.0</strong>　从 <code>1e7ece7</code> 继续，用户指定本轮正式发布。备忘录标题显示修改时间，右键保留滚动和选择。正文链接可打开、复制、编辑或移除。完成页按完成日期与时刻跨清单倒序排列。CLI、MCP 共享相同字段及顺序，定位链接需指定版本并由本人操作。更新器允许保留正在读取旧程序的 Codex 连接。日程详情区分排队、发送、待核对和冲突，连接页读取日历时也会核对普通修改。</p>
-<p>定点运行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、隔离 Python 的 <code>-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>、<code>dotnet build</code> 后执行 <code>Updater.Tests.dll</code>、<code>Desktop.Tests.dll --render-reminders</code> 和 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly</code>。结果见<a href="#tests">验收</a>。打包前按<a href="#release">本地发布流程</a>核对依赖。下一步在已标记的 main 本机构建签署，上传草稿后验收一次。其他电脑与真实账户的写入未测。</p>
+<p>定点运行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、隔离 Python 的 <code>-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py</code>、<code>dotnet build</code> 后执行 <code>Updater.Tests.dll</code>、<code>Desktop.Tests.dll --render-reminders</code> 和 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly</code>。结果见<a href="#tests">验收</a>。打包前按<a href="#release">本地发布流程</a>核对依赖。另一台电脑的实际待核对状态未知。如有后续反馈，先让原电脑读取所选日程，区分结果不明和冲突。真实账户写回另需指定测试范围。</p>
 <p><strong>P6.46 · 本机预览已更新</strong>　程序提交 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/9e7767bf46e9984a2e9923cdad2a76d0475fc330">9e7767b</a>。从干净提交运行一次 <code>pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex</code>，全部通过。另运行隔离 Python 脚本，验证 375 次连续修改。用 <code>Get-FileHash</code> 和 ZIP 条目核对旧版和预览各 510 件，备份 12 件程序文件。检查当前窗口、草稿加密备份和待提交数，从设置正常退出，原位替换并执行 <code>--check-installation</code> 与 <code>--restart --settings</code>。</p>
 <p>用 <code>Get-Process</code>、<code>wcal.exe system status --json</code>、<code>wcal.exe note document --input - --json</code>、独立 stdio 的 <code>tools/list</code>、<code>system_status</code>、<code>note_document</code> 和窗口自动化核对。单实例、原账户模式、三个来源就绪。指定原件与草稿均显示两张表，已回到原有草稿，未写入真实账户。详情见验收。仅以 <code>node scripts/Build-Docs.cjs</code> 补记验收，无需再重启。后续跨设备写回需另获明确的测试范围。未打标签、未发布。</p>
 <p><strong>P6.46 · 手机表格显示、旧表增删行列和草稿兼容</strong> 从 <code>84cf503</code> 开始。修复了两条独立路径。手机表格数据容器上已识别的空字段按原样保留。旧版在空表或文字很少时可能少算行列标记所需的字符编号，后续扩表被拒绝。现在核对原单元格及标记历史，增删行列和文字共用文档编辑标识。联网打开旧缓存或手动草稿时，按原件和子版本补全表格，保留继续输入的内容。桌面、CLI、MCP 共用处理逻辑，公开参数未变。</p>
@@ -2196,6 +2198,7 @@ codex mcp get windowscalendar
 <p><strong>用户从托盘或设置页检查更新，维护者在自己的 Windows 电脑上构建发布包。</strong> GitHub 保存开发提交、版本标签和 Release 资产。仓库不配置 Actions 构建、自动打包、定时发布或推送触发发布。v0.1.3 及以前手动解压安装。自 v0.1.4 起可在应用内确认下载和安装更高的正式版。可执行文件没有 Authenticode 签名。</p>
 <p><strong>从 P6.19 起，同一候选版本发布前最多验收一轮。</strong> 正式包在下载草稿后统一验收。本机预览用一次打包命令完成验证。无需事先单独跑构建测试，也不在发布后重新下载和重复演练。应用内的手动检查更新和用户自行验签功能保持不变。</p>
 <h3>v1.0.0 正式版</h3>
+<p>2026-12-28 从 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/34703dab13a8f6aa3c29e6f819b2d3b60d4ef2b3">34703da</a> 本机构建，草稿验收一次通过。原样发布为 Latest。运行包 SHA-256 为 <code>48A22097A84C3212AA554E1E2BE38B9B04FB4E9A1A8841FBF82E35741D392DDB</code>。本机从上一版预览升级，保留既有客户端，已验证同一条 MCP 连接可以在重启后继续查询。</p>
 <p><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0">发行页</a>提供 Windows x64 自包含包、源码、摘要和签名清单。更新助手由本次下载并验签的包提供。v0.1.4 和 v0.1.5 确认框可能仍提醒断开 MCP，正常的 Codex 连接可以保留。更新时 WindowsCalendar 短暂离线，重连后新的 MCP 进程会加载新版。详见<a href="#tests">验收记录</a>。</p>
 <h3>v0.1.5 正式版</h3>
 <p><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5">正式发行页</a> 对应提交 <code>189dd53</code>。发布包及源码与标签一致。源码快照中的 Codex 检查脚本仍预期 20 个演示工具。复核 Codex 接入请使用 <code>ce8f4f1</code> 或之后的外部测试脚本，按实际权限逐项核对。本轮单次验收、定点补验与更新结果见<a href="#tests">验收记录</a>。</p>
@@ -2374,6 +2377,16 @@ git push origin &quot;refs/tags/$tag&quot;
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
 <h4>P6.47 · 时间、列表、链接及更新（2026-12-28）</h4>
+<h4>正式发布与本机更新</h4>
+<ul>
+<li>版本 <code>1.0.0+34703dab13a8f6aa3c29e6f819b2d3b60d4ef2b3</code>。自包含运行包共 510 件文件，77,378,181 字节，SHA-256 为 <code>48A22097A84C3212AA554E1E2BE38B9B04FB4E9A1A8841FBF82E35741D392DDB</code>。签名覆盖更新清单，未签署 Authenticode。草稿与正式版的五件资产一致。</li>
+<li>正式验收通过 201 个契约样例，以及核心 128 项、Outlook 102 项、iCloud 562 项、WPF 1,495 项、账户 41 项、存储 172 项和更新器 95 项隔离检查。桌面与 MCP 使用包内运行时。演示环境核对 25 个 CLI 和 MCP 工具，以及 Codex 隔离注册、读取文件夹、修改审批、回读和重放。暂停、隐私、保存、重启、草稿恢复、重连通过。</li>
+<li><code>Test-Release.ps1 -Directory $download -VerifyApps</code> 对下载的草稿执行一次并通过。授权范围内的提醒事项、笔记、Outlook、跨账户日程移动、重复日程例外、订阅、撤权、启动器与托盘检查通过。15:26（UTC+8）原样发布为 <a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0">Latest 正式版</a>，核对 GitHub 元数据与摘要，无再次下载或复测。</li>
+<li>真机从 <code>0.1.5+9e7767b</code> 预览升级。检查两扇原有窗口、待处理操作和连接。第一次备份时本地脚本因路径分隔符不一致提前停止，未更改安装目录。规范化备份路径后，核对旧包 510 件文件并备份 13 件。复用已验签下载，使用安装包的 <code>--apply-update</code>，在设置页正常退出。助手完成备份、替换、自检与重启。核对新版 510 件文件及助手的 13 件备份。保留原配置、加密存档和快捷方式。</li>
+<li>原有 6 个 <code>wcal</code> 进程均在运行。另用独立 stdio 的同一进程在升级前后分别调用 <code>tools/list</code> 和 <code>system_status</code>，观察到桌面版本从 0.1.5 变为 1.0.0。新启动 CLI、MCP 及桌面单实例一致，原有权限和面板状态保留，三个来源就绪，待提交与待核对均为零。恢复原窗口。未退出 Codex 或 Outlook，未操作真实记录。</li>
+<li>范围限制包括未在另一台电脑重现具体日程和独占文件锁，未从旧版设置重复联网下载或用真实笔记启动浏览器，未验证真实账户跨设备写回。旧版升级确认框可能仍提醒关闭 MCP。若实际有独占锁，保留当前版本并检查占用。</li>
+</ul>
+<h4>开发检查</h4>
 <ul>
 <li>定点开发检查使用虚构数据。v1 契约 65 个工具、201 个样例通过。隔离 Python 工作进程 56 项通过。更新器 95 项通过，含允许共享删除的读取者、独占锁下停止及切换失败回退。</li>
 <li><code>Desktop.Tests.dll --render-reminders</code> 通过。模拟笔记修改早于下载、缺少修改时间、滚动长列表后右键和刷新摘要。修改前刷新会改变滚动位置，修改后保留选中项且不读取右键目标正文。以 WPF 布局命中链接并注入测试打开函数，覆盖拖选、只读、失效版本、分段样式、移除与撤销。原生撤销管理器无法序列化内嵌控件，菜单删除表格或附件时清除该编辑器的撤销历史，删除后恢复文字撤销。完成页覆盖不同清单、时区、分页、搜索、缺失时刻及手动排序偏好。</li>

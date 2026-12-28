@@ -10,6 +10,8 @@ _Windows x64 自包含 ZIP · [主方案](development-plan.md) · [更新故障�
 
 ## v1.0.0 正式版
 
+2026-12-28 从 [34703da](https://github.com/EvanStrange27/WindowsCalendar/commit/34703dab13a8f6aa3c29e6f819b2d3b60d4ef2b3) 本机构建，草稿验收一次通过。原样发布为 Latest。运行包 SHA-256 为 `48A22097A84C3212AA554E1E2BE38B9B04FB4E9A1A8841FBF82E35741D392DDB`。本机从上一版预览升级，保留既有客户端，已验证同一条 MCP 连接可以在重启后继续查询。
+
 [发行页](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0)提供 Windows x64 自包含包、源码、摘要和签名清单。更新助手由本次下载并验签的包提供。v0.1.4 和 v0.1.5 确认框可能仍提醒断开 MCP，正常的 Codex 连接可以保留。更新时 WindowsCalendar 短暂离线，重连后新的 MCP 进程会加载新版。详见[验收记录](acceptance.md)。
 
 ## v0.1.5 正式版

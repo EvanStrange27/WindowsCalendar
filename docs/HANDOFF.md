@@ -4,9 +4,13 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p647-completion-time` · [仓库首�
 
 ## ▶️ 当前进度
 
+**P6.47 · v1.0.0 正式发布**　[正式版](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.0) 与 [应用提交 34703da](https://github.com/EvanStrange27/WindowsCalendar/commit/34703dab13a8f6aa3c29e6f819b2d3b60d4ef2b3) 一致。Windows 本机在干净 main 用 `git tag -a v1.0.0`、`pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName` 构建 x64 包并签署更新清单。只推送指定分支及该标签，用 `git ls-remote` 对照提交。经 GitHub API 上传并下载五件草稿资产，执行一次 `pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps`。发布同一草稿后只核对 Latest 元数据和五件资产的摘要。
+
+使用同一包的更新助手原位更新本机。先检查 `Get-Process`、`wcal.exe system status --json`、面板状态及窗口，再按 ZIP 和 `Get-FileHash` 核对程序文件、备份 13 件。从设置正常退出，由已验签的助手执行切换、`--check-installation` 与 `--restart --settings`。6 个原有客户端进程保持运行。另建一条 stdio MCP 会话，跨升级用同一进程回读状态成功。三个来源就绪，权限和布局保持不变，已恢复备忘录窗口。仅补记结果并用 `node scripts/Build-Docs.cjs` 生成离线版，无需再次重启。
+
 **P6.47 · v1.0.0**　从 `1e7ece7` 继续，用户指定本轮正式发布。备忘录标题显示修改时间，右键保留滚动和选择。正文链接可打开、复制、编辑或移除。完成页按完成日期与时刻跨清单倒序排列。CLI、MCP 共享相同字段及顺序，定位链接需指定版本并由本人操作。更新器允许保留正在读取旧程序的 Codex 连接。日程详情区分排队、发送、待核对和冲突，连接页读取日历时也会核对普通修改。
 
-定点运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、隔离 Python 的 `-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`、`dotnet build` 后执行 `Updater.Tests.dll`、`Desktop.Tests.dll --render-reminders` 和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly`。结果见[验收](acceptance.md)。打包前按[本地发布流程](release.md)核对依赖。下一步在已标记的 main 本机构建签署，上传草稿后验收一次。其他电脑与真实账户的写入未测。
+定点运行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、隔离 Python 的 `-I -B -X utf8 tests/ICloud.Tests/Reminders/test_worker.py`、`dotnet build` 后执行 `Updater.Tests.dll`、`Desktop.Tests.dll --render-reminders` 和 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly`。结果见[验收](acceptance.md)。打包前按[本地发布流程](release.md)核对依赖。另一台电脑的实际待核对状态未知。如有后续反馈，先让原电脑读取所选日程，区分结果不明和冲突。真实账户写回另需指定测试范围。
 
 **P6.46 · 本机预览已更新**　程序提交 [9e7767b](https://github.com/EvanStrange27/WindowsCalendar/commit/9e7767bf46e9984a2e9923cdad2a76d0475fc330)。从干净提交运行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`，全部通过。另运行隔离 Python 脚本，验证 375 次连续修改。用 `Get-FileHash` 和 ZIP 条目核对旧版和预览各 510 件，备份 12 件程序文件。检查当前窗口、草稿加密备份和待提交数，从设置正常退出，原位替换并执行 `--check-installation` 与 `--restart --settings`。
 
