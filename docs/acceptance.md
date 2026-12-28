@@ -8,6 +8,10 @@ _用于跨会话移交 · Windows x64 · [下一项任务](HANDOFF.md)_
 
 ## 📋 当前证据
 
+**P6.46 · iCloud 同账户移动及带附件系列的回执恢复，2026-12-28。** 从 `dcea78e` 执行 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex`。通过契约 197、核心 128、Outlook 101、iCloud 563、WPF 1469、账户 41、存储 172、更新 93 项检查，以及 CLI 和 MCP 演示、隔离 Codex、账户授权、移动和系列、重启与托盘验证。模拟了移动丢回执后仅先读取目标、原路径尚存、目标强版本变化、目标存在草稿、重启重读，以及临时文件名、同大小异内容、未核实的远端改动与已确认的后续整组修改。
+
+**本机验证。** 在独立加密副本演练，重复读取保持原请求号、状态与条目集合。核对旧程序和配置后从设置退出，备份用户目录与程序文件，替换 10 件，复核全部 510 件并通过 `--check-installation`。按原账户模式重启，确认单实例、三个来源就绪、授权和布局未变。桌面从原来源与目标读取，原请求通过 CLI 及 MCP 查询均为 `icloudConfirmed`，版本、可编辑性、发生键、系列内容、原件标识与附件字节核对通过，操作尝试次数未增加。再次刷新后无排队、冲突或待核对。真实账户没有补发写入，也未手工改库。未在 Apple 设备上目测。
+
 **P6.45 · [v0.1.5](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5) 发布回执，2026-12-28 UTC。** 同一份已验签的草稿解压目录执行 `Test-Automation.ps1 -Configuration Release -PreviewDirectory $target -ExerciseScope`，通过本机配置与恢复、节假日和 ICS、提醒事项、结构化备忘录与文件、日程及跨账户移动、系列与例外、Outlook 任务、冲突与撤权。`Test-PreviewLauncher` 通过启动脚本、通知区域、隐藏与恢复、任务栏回调、二次启动及退出。没有重新运行整轮验收。通过 GitHub Release API 将原草稿发布为 Latest，核对标签指向 `189dd5316761a705e06af56469fc8432ec1a798a`，五件资产摘要一致。Windows x64 安装包 SHA-256 为 `30BBCEA121BB31D2EFAA6B19626713BD1B4B1E8002F7C217F7CD562E24CA6BC8`。外部验收脚本及说明的修订提交为 `ce8f4f1`，公开资产未变更。
 
 **本机更新。** 旧版 `0.1.3+4474734` 的 507 件全部匹配。核对单实例、无待办审批或编辑窗口，备份并逐件复核旧文件，从设置中正常退出。核对新版 510 件并运行 `--check-installation`，`--restart --settings` 重启为 `0.1.5+189dd53`。授权、笔记与备份、显示、排序和订阅六份资料摘要相同。旧配置的隐藏字段在正常退出保存时从隐藏改为可见，重启后可见，位置锁定、布局、主题、穿透、暂停及隐私状态不变。`wcal system status --json` 和新启动的 stdio MCP 均列出 37 个获准工具，原自动批准状态保留。附件、桌面控制、草稿及订阅权限未自动开启。三个来源就绪，排队和待核对为零。原会话的工具清单仍为 24 项，保留现有客户端进程。未关闭 Outlook。

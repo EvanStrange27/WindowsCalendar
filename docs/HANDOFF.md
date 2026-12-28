@@ -4,7 +4,7 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/icloud-reconcile` · [仓库首页](.
 
 ## ▶️ 当前进度
 
-**P6.46 · iCloud 日程回执核对** 接续 `84cf503`。兼容同账户移动保留文件名、目标已被缓存、系列附件保留临时名和后续整组编辑。复用原请求与日程标识，保留本机草稿和已确认的新版本。执行 `dotnet build` 与隔离的 ICloud.Tests、Desktop.Tests，分别通过 563、1467 项。对加密副本模拟两次只读刷新，待核对清零，日程集合一致。随后增加目标版本变化和附件标识不符的负例，待随自包含预览验收。未改动接口或发布正式版。
+**P6.46 · iCloud 日程回执核对** 接续 `84cf503`，本机预览 `dcea78e` 已验收和原位更新。兼容同账户移动保留文件名、目标已被缓存、系列附件保留临时名及后续整组编辑。执行 `dotnet build` 与隔离的 ICloud.Tests、Desktop.Tests，随后增加目标版本变化和附件标识不符的负例。加密副本连续两次模拟刷新通过。执行 `scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 一轮通过，详见[验收记录](acceptance.md)。实际账户由桌面宿主只读核对，原请求全部确认，待核对清零。未做移动端目测、接口变更或正式发布。今后若有无法核实的原件，保留原请求并核对两侧来源，勿重发。
 
 **P6.45 · [v0.1.5 正式版](https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v0.1.5) 已发布并原位安装** 标签 `189dd53`。接续 `ce8f4f1`，在原草稿解压目录完成此前未执行的 `Test-Automation.ps1 -ExerciseScope` 和 `Test-PreviewLauncher`。两端的授权范围、删除、订阅、日程、待办、提醒事项、备忘录与托盘全部通过。GitHub 已将同一草稿公开为 Latest，五件资产与候选摘要一致。仅补充测试和文档，标签、程序和包均未修改。
 
