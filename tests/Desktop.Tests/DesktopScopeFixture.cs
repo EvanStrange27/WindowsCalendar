@@ -18,6 +18,9 @@ internal sealed class DesktopScopeFixture : IDisposable
     private readonly PanelState state;
     private readonly SavedConnections saved;
     private readonly AccessSource work = new(Guid.NewGuid().ToString("N"), "Fixture", SourceKind.ICloud, true, DateTimeOffset.Now);
+    private readonly AccessSource tasks = new(Guid.NewGuid().ToString("N"), "Inbox", SourceKind.Outlook, true, DateTimeOffset.Now);
+    private readonly AccessSource hidden = new(Guid.NewGuid().ToString("N"), "Other", SourceKind.Outlook, true, DateTimeOffset.Now);
+    private readonly string[] manual = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid().ToString("N")).ToArray();
     private DesktopView view = new(true, true, true, false, new Point(8, 8), [], [], null);
     private readonly string path;
     internal ReadService Service { get; }
@@ -26,16 +29,23 @@ internal sealed class DesktopScopeFixture : IDisposable
     {
         path = Path.Combine(folder, "panel.json");
         saved = new SavedConnections(folder);
-        var scope = new AccountScope(() => [work]);
+        var scope = new AccountScope(() => [work, tasks, hidden]);
         permissions = new AccountPermissions(scope, saved);
         store = new WorkspaceStore(Path.Combine(folder, "desktop.db"));
         requests = new AutomationRequests(new ChangeQueue(store), scope, (_, _, _, _) => throw new InvalidOperationException());
         state = new PanelState { CalendarDisplay = new CalendarVisibility(saved) };
         var book = new CalendarBook(false, DateOnly.FromDateTime(DateTime.Today));
+        var date = DateOnly.FromDateTime(DateTime.Today);
+        book.DisplayOutlookSnapshot("Test", [
+            new(manual[0], "Zulu", date, SourceId: tasks.Id),
+            new(manual[1], "Other", date, SourceId: hidden.Id),
+            new(manual[2], "Echo", date.AddDays(1), SourceId: tasks.Id)
+        ], lists: new() { [tasks.Id] = tasks.Name, [hidden.Id] = hidden.Name });
+        saved.SaveOrder(manual);
         subscriptions = new SubscriptionManager(saved, book, (name, url) => new IcsSubscription(name, url, feedServer));
         subscriptions.SetActiveAsync(true).GetAwaiter().GetResult();
         var host = new DesktopAutomation(state, () => view,
-            (target, date) => view = view with { Windows = [target] },
+            requested => view = view with { Windows = [requested.Target] },
             (visible, position, startup) =>
             {
                 view = view with { Visible = visible ?? view.Visible, Position = position ?? view.Position,
@@ -46,7 +56,7 @@ internal sealed class DesktopScopeFixture : IDisposable
                 if (action == "shortcuts") view = view with { Shortcuts = ["calendar", "reminders", "notes"] };
                 else if (action != "syncAll") throw new InvalidOperationException("Ineligible fixture action");
                 return Task.CompletedTask;
-            }) { Feeds = subscriptions };
+            }) { Feeds = subscriptions, OrderStore = saved, TaskSnapshot = () => book.Tasks };
         Service = new ReadService(book, requests, scope) { App = host };
 
         var options = new AccessWindow(permissions);
@@ -91,6 +101,13 @@ internal sealed class DesktopScopeFixture : IDisposable
                 if (snapshot.Layout != state.Layout || snapshot.Theme != state.Theme || snapshot.TaskSort != state.TaskSort ||
                     new CalendarVisibility(saved).Visible(work.Id) || !new CalendarVisibility(saved).MondayFirst)
                     throw new Exception("Preferences not persisted");
+                break;
+            case "desktop-order":
+                permissions.Apply([tasks], false, false, [], app: new(true, true));
+                break;
+            case "desktop-verify":
+                if (!saved.LoadOrder().SequenceEqual(manual.Reverse()))
+                    throw new Exception("Manual sort changed unrelated tasks");
                 break;
             case "desktop-off": permissions.Revoke(); break;
             default: throw new InvalidOperationException();

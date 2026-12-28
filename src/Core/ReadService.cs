@@ -448,15 +448,27 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
             "flagged" => TaskFilter.Flagged, "urgent" => TaskFilter.Urgent, _ => TaskFilter.All
         };
         var today = DateOnly.FromDateTime(DateTime.Today);
-        bool tag = args.TryGetProperty("tag", out _);
+        bool multiple = args.TryGetProperty("tags", out _);
+        if (args.TryGetProperty("anyTag", out _) && !multiple || multiple && args.TryGetProperty("tag", out _))
+            throw new ChangeRejected("INVALID_INPUT");
+        bool tag = multiple || args.TryGetProperty("tag", out _);
         bool filterReminder = tag || args.TryGetProperty("sectionId", out _) || args.TryGetProperty("parentId", out _);
         if (tag && scope?.ReminderDetails != true) throw new ChangeRejected("FORBIDDEN");
-        return Todos.Where(t => !filterReminder || t.IsReminder && Cloud?.MatchesReminder(t, args) == true)
+        var matching = Todos.Where(t => !filterReminder || t.IsReminder && Cloud?.MatchesReminder(t, args) == true)
             .Where(t => t.Matches(filter, today)).Where(t => !args.TryGetProperty("sourceId", out var source) || source.ValueEquals(t.SourceId ?? TaskSource))
             .Where(t => state == "all" || t.Completed == (state == "completed"))
             .Where(t => t.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .Where(t => t.DueDate is { } d ? (first == null || d >= first) && (after == null || d < after) : undated)
-            .OrderBy(t => t.DueDate ?? DateOnly.MaxValue).Select(TaskData);
+            .Where(t => t.DueDate is { } d ? (first == null || d >= first) && (after == null || d < after) : undated);
+        if (Text(args, "sort") is not { } sort)
+        {
+            if (args.TryGetProperty("reverse", out _)) throw new ChangeRejected("INVALID_INPUT");
+            return matching.OrderBy(t => t.DueDate ?? DateOnly.MaxValue).Select(TaskData);
+        }
+        var order = Enum.Parse<TaskOrder>(sort, true);
+        bool reverse = args.TryGetProperty("reverse", out var invert) && invert.GetBoolean();
+        if (order == TaskOrder.Manual && (App == null || scope?.App.Desktop != true)) throw new ChangeRejected("FORBIDDEN");
+        if (order == TaskOrder.Manual && reverse) throw new ChangeRejected("INVALID_INPUT");
+        return TaskOrdering.Sort(matching, order, reverse, order == TaskOrder.Manual ? App!.ManualOrder() : null).Select(TaskData);
     }
 
     private static bool NotesRequested(JsonElement args) =>

@@ -4,6 +4,8 @@ _2026-12-28 · 方案 2.0 · 分支 `codex/p630-rich-notes` · [仓库首页](..
 
 ## ▶️ 当前进度
 
+**P6.39 · 三端排序与窗口定位** 接续 `32b2150`。CLI 和 MCP 可在授权范围内调整本机待办顺序、多标签筛选、查笔记摘要，以及定位日程、待办、桌面小组件和单篇备忘录。窗口请求不代替用户做出登录或授权决定。契约、独立双端桌面与云端夹具、WPF 通过。下一步覆盖来源偏好并按正式包一次验收。
+
 **P6.38 · 节假日与 ICS 自动化** 接续 `c7616ec`。独立提供订阅查询及管理授权。两端可读取节假日目录、订阅状态和快照，下载内嵌原件，修改颜色、节气、刷新、代理、可见性，批量启停、移除。订阅地址不进入查询、回执或审批预览，代理修改和添加、移除仍须本人核对。执行 `Test-Contracts.ps1`、`scripts/Test-Automation.ps1 -ExerciseScope -SubscriptionOnly` 和 Desktop 隔离测试通过。没有读取私人订阅，下一步核对窗口导航、来源和本机排序等能力。
 
 **P6.37 · 本机桌面控制** 接续 `94a4143`。本机权限独立且升级默认不开启。`app_settings`、`app_fonts`、`app_open`、`app_configure`、`calendar_display`、`app_command`、`app_activity` 和 `change_cancel` 接入同一实例，保留本机审批、字段隔离、请求回执和版本核对。启动先恢复本机设置授权，账户必须等对应提供者实际核验。已执行 `Test-Contracts.ps1`、`scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly` 和 WPF 测试，通过。没有改动实际登录启动项或发出退出、同步请求。继续接入订阅管理与来源选择。

@@ -132,13 +132,25 @@ internal sealed partial class NotesAutomation(ReminderManager manager)
             if (folder != null && !allowed.ContainsKey(folder)) throw new ChangeRejected("NOT_FOUND");
             var query = Text(args, "query") ?? "";
             bool? pinned = args.TryGetProperty("pinned", out var pin) ? pin.GetBoolean() : null;
+            bool excerpts = Text(args, "searchIn") == "preview";
+            bool alphabetic = Text(args, "sort") == "title";
+            bool preview = Flag(args, "includePreview");
             return catalog.Rows.Where(n => InScope(n) && (folder == null || n.Folder == folder) &&
-                    (pinned == null || n.Pinned == pinned) && n.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(n => n.Pinned).ThenByDescending(n => n.Modified).ThenBy(n => n.Id, StringComparer.Ordinal)
-                .Select(n => (object)new
+                    (pinned == null || n.Pinned == pinned) && (n.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                        excerpts && n.Snippet.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(n => n.Pinned && !n.Trash)
+                .ThenBy(n => alphabetic ? n.Title : "", StringComparer.CurrentCultureIgnoreCase)
+                .ThenByDescending(n => n.Modified).ThenBy(n => n.Id, StringComparer.Ordinal)
+                .Select(n =>
                 {
-                    kind = "note", sourceId = source.Id, id = n.Id, folderId = n.Folder, pinned = n.Pinned, trash = n.Trash,
-                    title = Label(n.Title, 512), modified = n.Modified, version = Version(n)
+                    var item = new Dictionary<string, object?>
+                    {
+                        ["kind"] = "note", ["sourceId"] = source.Id, ["id"] = n.Id, ["folderId"] = n.Folder,
+                        ["pinned"] = n.Pinned, ["trash"] = n.Trash, ["title"] = Label(n.Title, 512),
+                        ["modified"] = n.Modified, ["version"] = Version(n)
+                    };
+                    if (preview) item["preview"] = string.IsNullOrWhiteSpace(n.Snippet) ? "" : Label(n.Snippet, 512);
+                    return (object)item;
                 }).ToArray();
         }
         if (name == "note_folder_create")

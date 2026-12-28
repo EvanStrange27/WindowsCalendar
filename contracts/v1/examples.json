@@ -1,5 +1,7 @@
 {
   "validInputs": {
+    "task_reorder": {"sourceId":"tasks_demo","ifVersion":"order1","ids":["second","first"]},
+    "task_order": {"sourceId":"tasks_demo"},
     "subscription_refresh": {"id":"feed_sample"},
     "subscription_remove": {"id":"feed_sample","ifVersion":"feed_1"},
     "subscription_enable_all": {"ifVersion":"catalog_1","enabled":false},
@@ -12,7 +14,7 @@
     "app_activity": {},
     "calendar_display": {"ifVersion":"cfg_1","sourceIds":["calendar_demo"],"visible":true},
     "app_command": {"action":"syncAll"},
-    "app_open": {"target":"calendar","date":"2031-06-10"},
+    "app_open": {"target":"notes","sourceId":"notes_demo","id":"note_demo","focus":true,"find":"Demo"},
     "app_configure": {"ifVersion":"cfg_1","patch":{"theme":"light","taskSort":"priority","fonts":{"display":null}}},
     "app_fonts": {"limit":20},
     "app_settings": {},
@@ -32,7 +34,7 @@
     "file_download": {"sourceId":"cal_other","kind":"event","id":"evt_sample","ifVersion":"v2","fileId":"fA"},
     "file_upload": {"sourceId":"cal_other","name":"sample.txt","mediaType":"text/plain","offset":0,"base64":"SGk=","final":true},
     "note_folders": {"sourceId":"notes_a"},
-    "note_list": {"sourceId":"notes_a","query":"样书"},
+    "note_list": {"sourceId":"notes_demo","searchIn":"preview","query":"工作","sort":"title","includePreview":true},
     "note_get": {"sourceId":"notes_a","id":"note_b"},
     "note_create": {"sourceId":"sample","folderId":"folder_b","title":"旅行","body":"订票","edits":[{"op":"check","line":0,"done":false},{"op":"insert","line":1,"text":""},{"op":"table","line":1,"cells":[["目的地","车次"],["湖畔","A1"]]}]},
     "note_update": {"sourceId":"sample","id":"note_a","ifVersion":"revision","patch":{"edits":[{"op":"check","line":0,"done":true},{"op":"cell","object":0,"row":1,"column":1,"text":"A2"},{"op":"format","line":0,"offset":0,"length":2,"marks":1}]}},
@@ -41,7 +43,7 @@
     "source_list": {"kind":"calendar"},
     "agenda_list": {"from":"2031-06-10","toExclusive":"2031-06-11","timeZone":"Asia/Shanghai"},
     "event_list": {"from":"2031-06-10T00:00:00+08:00","toExclusive":"2031-06-11T00:00:00+08:00"},
-    "task_list": {"smartList":"scheduled","query":"样书","state":"open"},
+    "task_list": {"sourceId":"tasks_demo","smartList":"flagged","sort":"priority","tags":["school","work"],"anyTag":true},
     "event_get": {"id":"evt_sample"},
     "event_create": {"sourceId":"cal_other","title":"示例开放日","when":{"startDate":"2031-06-10","endDateExclusive":"2031-06-11"}},
     "event_update": {"id":"event_demo","ifVersion":"v3","scope":"series","patch":{"alarms":[0,15,30],"travelMinutes":10,"url":"https://example.org/path","repeat":"FREQ=DAILY;COUNT=6"}},
@@ -62,6 +64,10 @@
     "sync_refresh": {"sourceId":"notes-personal"}
   },
   "invalidInputs": [
+    ["task_reorder",{"ifVersion":"order1","ids":["one"]}],
+    ["app_open",{"target":"general","query":"ignored"}],
+    ["note_list",{"sourceId":"notes_demo","sort":"content"}],
+    ["task_list",{"tags":[]}],
     ["subscription_events",{"includeAttachments":1}],
     ["subscription_update",{"id":"feed_sample","ifVersion":"v1","patch":{"color":"white"}}],
     ["subscription_update",{"id":"feed_sample","ifVersion":"v1","patch":{"refreshHours":7}}],
@@ -127,6 +133,8 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"taskOrder","version":"order1","ids":["first","second"],"sort":"due","reverse":false,"nextOffset":null}},
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"page","items":[{"kind":"note","sourceId":"notes_demo","id":"note_demo","folderId":"folder_demo","title":"Sample","modified":null,"pinned":true,"version":"v1","preview":"Sample text"}],"nextCursor":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"refresh","sourceId":"feed_sample","state":"requested"}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"feedEvents","items":[{"id":"event_demo","sourceId":"feed_sample","version":"e1","title":"Gallery","allDay":false,"start":"2031-06-10T09:00:00Z","end":"2031-06-10T10:00:00Z","recurring":false,"holiday":"none","color":"#00898A","partial":false}],"version":"snapshot_1","nextOffset":null,"partial":false}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"subscriptions","items":[{"id":"feed_sample","name":"Gallery","version":"feed_1","enabled":true,"visible":true,"code":null,"refreshHours":24,"color":"#00898A","dayOffColor":"#E43848","workdayColor":"#70717A","showSolarTerms":true,"useSystemProxy":false,"resolveAtProxy":false,"state":"ready","lastRead":"2031-06-10T09:00:00Z","skipped":0,"start":"2031-06-01","until":"2031-07-01"}],"version":"catalog_1","nextOffset":null,"canManage":true}},

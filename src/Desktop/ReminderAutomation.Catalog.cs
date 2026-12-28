@@ -12,6 +12,14 @@ internal sealed partial class ReminderManager
     {
         if (task.SourceId == null || !automationItems.TryGetValue((task.SourceId, task.Id), out var row) ||
             row.Version != task.ReminderVersion) return false;
+        if (args.TryGetProperty("tags", out var group))
+        {
+            bool Has(JsonElement token) => row.Tags.Any(t =>
+                t.TrimStart('#').Equals(token.GetString()!.TrimStart('#'), StringComparison.OrdinalIgnoreCase));
+            bool any = args.TryGetProperty("anyTag", out var flag) && flag.GetBoolean();
+            if (!permissions.Scope.ReminderDetails ||
+                !(any ? group.EnumerateArray().Any(Has) : group.EnumerateArray().All(Has))) return false;
+        }
         return (!args.TryGetProperty("parentId", out var parent) || row.ParentId == parent.GetString()) &&
             (!args.TryGetProperty("sectionId", out var section) || row.SectionId == section.GetString()) &&
             (!args.TryGetProperty("tag", out var tag) || permissions.Scope.ReminderDetails &&

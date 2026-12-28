@@ -198,7 +198,7 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
             var body = query.Body is { } text ? (paper == null && text.EndsWith('\n') ? text[..^1] : text) : note!.Body!;
             var target = query.Action == "trash" ? trash.Id : query.Folder ?? note!.Folder;
             var now = DateTimeOffset.UtcNow;
-            note = new(query.Id ?? Key(), target, query.Title ?? note!.Title, "", now, false,
+            note = new(query.Id ?? Key(), target, query.Title ?? note!.Title, body.Split('\n')[0], now, false,
                 query.Action == "trash", body, version, true, version, true, Pinned: query.Action != "trash",
                 SyncedAt: now, Paper: paper ?? (query.Body == null ? note?.Paper : CloudPaper.FromText(body)));
         }

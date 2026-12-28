@@ -285,6 +285,13 @@ internal static class MacReminderChecks
                 check(created is { NewTask: true } && created.Day == day.ToDateTime(TimeOnly.MinValue) &&
                     created.Clock == time, "The insertion point carries its day and optional clock to the editor");
             }
+            int navigated = 0;
+            demo.NavigationChanged += () => navigated++;
+            check(demo.ApplyView(new("reminders", SmartList: "today", ShowCompleted: true, AnyTag: true,
+                Tags: ["#Music", "travel", "music"], GroupToday: true, Query: " ABC ")) && navigated == 1 &&
+                demo.FilterTags.SequenceEqual(["#Music", "#travel"]) && demo.Search == "ABC" &&
+                demo.MatchTags.Content as string == "任一标签" && demo.ShowCompleted.Content as string == "隐藏",
+                "Window request applies tags, query, completed tasks and today's sections in one navigation");
             demo.ShowView(null, TaskFilter.Scheduled);
             Insert(today.AddDays(6), null);
             demo.ShowView(null, TaskFilter.Today);

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
@@ -13,7 +12,7 @@ internal sealed record DesktopView(bool Visible, bool TrayReady, bool OnDesktop,
 // Commands use the live panel and account dispatcher. Only the WPF-specific window and
 // shell operations are injected, so the isolated pipe tests exercise the same validation.
 internal sealed partial class DesktopAutomation(PanelState state, Func<DesktopView> snapshot,
-    Action<string, DateTime?> open, Action<bool?, Point?, bool?> apply,
+    Action<WindowRequest> open, Action<bool?, Point?, bool?> apply,
     Func<string, CancellationToken, Task> run) : IAppAutomation
 {
     private static string? Text(JsonElement input, string key) =>
@@ -77,7 +76,7 @@ internal sealed partial class DesktopAutomation(PanelState state, Func<DesktopVi
 
     public bool Supports(string name) => AppAccess.Area(name) switch
     {
-        "desktop" => true,
+        "desktop" => name is not ("task_order" or "task_reorder") || OrderStore != null && TaskSnapshot != null,
         "subscriptions" => Feeds != null,
         _ => false
     };
@@ -89,17 +88,13 @@ internal sealed partial class DesktopAutomation(PanelState state, Func<DesktopVi
             return Feeds.PrepareAutomation(name, args, scope, state.CalendarDisplay);
         switch (name)
         {
+            case "task_order" or "task_reorder": return Order(name, args, scope);
             case "app_settings": return Settings(scope);
             case "app_fonts": return Fonts(args);
             case "app_open":
-                var target = Text(args, "target")!;
-                DateTime? date = null;
-                if (Text(args, "date") is { } raw)
-                {
-                    if (target != "calendar") throw new ChangeRejected("INVALID_INPUT");
-                    date = DateTime.ParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-                }
-                open(target, date);
+                var view = WindowRequest.Parse(args, scope);
+                var target = view.Target;
+                open(view);
                 return new { kind = "appOpen", target, state = target is "installUpdate" or "permissions" or "assistants" or
                     "approvals" or "icloud" or "outlook" or "reminderAccounts" ? "interactionRequired" : "requested" };
             case "app_command": return Command(Text(args, "action")!);

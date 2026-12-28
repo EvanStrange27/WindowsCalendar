@@ -109,8 +109,7 @@ public partial class TaskCard
         NavigationChanged?.Invoke();
     }
 
-    private static DateOnly? ScheduledDay(Todo t) => t.DueDate ??
-        (!t.UnresolvedReminder && t.RemindAt is { } alarm ? DateOnly.FromDateTime(alarm.LocalDateTime) : null);
+    private static DateOnly? ScheduledDay(Todo t) => TaskOrdering.ScheduledDay(t);
 
     // Full-window smart lists use day and source groups. Manual sorting only reorders
     // the visible rows within one group, leaving the widget's other lists untouched.

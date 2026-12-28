@@ -218,6 +218,7 @@ article .refs{word-break:break-word}
 <h2>开发交接</h2>
 <p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p630-rich-notes</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.39 · 三端排序与窗口定位</strong> 接续 <code>32b2150</code>。CLI 和 MCP 可在授权范围内调整本机待办顺序、多标签筛选、查笔记摘要，以及定位日程、待办、桌面小组件和单篇备忘录。窗口请求不代替用户做出登录或授权决定。契约、独立双端桌面与云端夹具、WPF 通过。下一步覆盖来源偏好并按正式包一次验收。</p>
 <p><strong>P6.38 · 节假日与 ICS 自动化</strong> 接续 <code>c7616ec</code>。独立提供订阅查询及管理授权。两端可读取节假日目录、订阅状态和快照，下载内嵌原件，修改颜色、节气、刷新、代理、可见性，批量启停、移除。订阅地址不进入查询、回执或审批预览，代理修改和添加、移除仍须本人核对。执行 <code>Test-Contracts.ps1</code>、<code>scripts/Test-Automation.ps1 -ExerciseScope -SubscriptionOnly</code> 和 Desktop 隔离测试通过。没有读取私人订阅，下一步核对窗口导航、来源和本机排序等能力。</p>
 <p><strong>P6.37 · 本机桌面控制</strong> 接续 <code>94a4143</code>。本机权限独立且升级默认不开启。<code>app_settings</code>、<code>app_fonts</code>、<code>app_open</code>、<code>app_configure</code>、<code>calendar_display</code>、<code>app_command</code>、<code>app_activity</code> 和 <code>change_cancel</code> 接入同一实例，保留本机审批、字段隔离、请求回执和版本核对。启动先恢复本机设置授权，账户必须等对应提供者实际核验。已执行 <code>Test-Contracts.ps1</code>、<code>scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly</code> 和 WPF 测试，通过。没有改动实际登录启动项或发出退出、同步请求。继续接入订阅管理与来源选择。</p>
 <p><strong>P6.36 · 授权范围内刷新备忘录</strong> 接续 <code>c1bced8</code>。<code>sync_refresh</code> 支持只授权备忘录、指定一个来源或按授权范围拉取，和窗口共用账户锁、目录及置顶缓存，不启动写队列。<code>system_status</code> 只在核对目录后给出备忘录的 <code>lastRead</code>。已执行 <code>Test-Contracts.ps1</code>、<code>scripts/Test-Automation.ps1 -ExerciseScope -CloudOnly</code> 与 Desktop 隔离测试，均通过。下一步接入本机设置及订阅控制。</p>
@@ -1625,7 +1626,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 &#39;{&quot;sourceId&quot;:&quot;sample_account&quot;}&#39; | .\wcal.exe note folders --input - --json
 &#39;{&quot;sourceId&quot;:&quot;sample_account&quot;,&quot;query&quot;:&quot;读书&quot;}&#39; | .\wcal.exe note list --input - --json
 </code></pre>
-<p><code>note_list</code> 置顶优先，也可用 <code>pinned</code> 筛选。<code>note_get</code> 返回 <code>modified</code>、<code>syncedAt</code>、<code>pinned</code>、<code>writable</code> 和 <code>movable</code>。显式请求 <code>includeAttachments</code> 逐页取文件清单，用同一 <code>ifVersion</code> 和 <code>nextAttachmentOffset</code> 作为下一页的 <code>attachmentOffset</code>。新建、移动、恢复都要指定本账户私人目标文件夹。删除移入最近删除。云端修改统一经 <code>change_apply</code>，结果不确定时用原 <code>requestId</code> 核对。</p>
+<p><code>note_list</code> 置顶优先，也可用 <code>pinned</code> 筛选。默认搜索标题，传 <code>searchIn=preview</code> 同时搜索摘要，<code>includePreview=true</code> 返回摘要，<code>sort=title</code> 在各组内按标题排序。<code>note_get</code> 返回 <code>modified</code>、<code>syncedAt</code>、<code>pinned</code>、<code>writable</code> 和 <code>movable</code>。显式请求 <code>includeAttachments</code> 逐页取文件清单，用同一 <code>ifVersion</code> 和 <code>nextAttachmentOffset</code> 作为下一页的 <code>attachmentOffset</code>。新建、移动、恢复都要指定本账户私人目标文件夹。删除移入最近删除。云端修改统一经 <code>change_apply</code>，结果不确定时用原 <code>requestId</code> 核对。</p>
 <p><code>note_document</code> 返回笔记的 <code>paper.lines</code> 和 <code>paper.objects</code>。<code>kind</code> 为 0、1、2、3、4 时分别表示标题、一级标题、二级标题、正文、等宽。100、101、102、103 表示圆点、短划线、编号、清单。<code>runs</code> 保留每段的文字与字符样式。每个对象有一个独立的 U+FFFC 标记。大文档返回 <code>json</code> 字符串片段，按 <code>nextOffset</code> 和同一 <code>ifVersion</code> 续读，将所有片段拼接后解析一次。对象的名字和下载需要附件权限。<code>file_download</code> 使用 <code>kind=note</code>，<code>fileId</code> 取文件清单中的 <code>id</code> 或对象的 <code>key</code>，最近删除还要传 <code>trash=true</code>。</p>
 <p>新建可传入 <code>body</code> 作为起点。编辑可传 <code>patch.body</code> 替换完整文字，不能隐式删除对象。需要精确控制位置时，使用新建的 <code>edits</code> 或修改的 <code>patch.edits</code>。编辑按数组顺序执行，行、列、段落和对象均从 0 计数，<code>offset</code> 和 <code>length</code> 以 UTF-16 代码单元计，不能切开代理对。长数组可用 <code>file_upload</code> 上传 UTF-8 JSON，传 <code>editsUploadId</code> 代替内联数组。</p>
 <div class="table-box" tabindex="0"><table>
@@ -1677,6 +1678,9 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 <li>先读 <code>app_settings</code>，再用 <code>app_configure</code> 提交 <code>ifVersion</code> 和 <code>patch</code>。版本不同请重新读取。<code>layout</code> 从 0 到 5 依次为月历与大字日期、紧凑摘要、日程列表、双栏时间线、四栏时间线、月历与备忘录。<code>position</code> 的 <code>left</code>、<code>top</code> 使用虚拟桌面像素，应用会限制在显示器工作区域内。</li>
 <li><code>app_fonts</code> 按 <code>query</code> 搜索可选字体，传上次的 <code>nextOffset</code> 续读。<code>fonts</code> 的 <code>chinese</code>、<code>latin</code>、<code>display</code> 和 <code>numerals</code> 只接受返回的选择键，<code>null</code> 恢复默认。兼容窗口需要重启，其他外观变更即时反映在现有窗口中。</li>
 <li><code>calendar_display</code> 只调整已授权来源在本机的可见性。<code>app_settings.visibleSources</code> 仅返回获授权且当前可见的日历。<code>app_configure</code> 同时支持日、周、月、年视图，侧栏和小月历，周起始日，带日期提醒与已完成提醒的显示。</li>
+<li><code>task_list</code> 支持 <code>tags</code> 多标签交集，传 <code>anyTag=true</code> 改取并集，需要提醒详情权限。可按 <code>due</code>、<code>created</code>、<code>priority</code>、<code>title</code> 排序或用 <code>reverse</code> 反向排列。传 <code>sort=manual</code> 按本机手动顺序排列，需要桌面控制权限。</li>
+<li><code>task_order</code> 可传 <code>sourceId</code>，返回有权限的待办 ID 顺序、版本和当前排序方式。分段续读时传 <code>offset</code> 和 <code>ifVersion</code>。<code>task_reorder</code> 传同样的来源范围、<code>ifVersion</code> 和排好的 <code>ids</code> 发起预览。仅调整这些 ID 占用的位置，保留其他清单和未选项目的位置。切换为手动排序后生效。</li>
+<li><code>app_open</code> 对日历支持 <code>period</code> 和搜索，对提醒事项和小组件支持清单、搜索、智能列表和显示已完成，对完整提醒窗口还支持多标签、仅已完成和今天分段。按 ID 定位需同时提供授权的 <code>sourceId</code>。备忘录可指定账户、文件夹、最近删除、标题排序、搜索、单篇、专注模式和页内查找。若视图已关闭、权限失效或编辑器有冲突，不会强行切换。</li>
 <li><code>app_open</code> 可传 <code>target=calendar</code> 和 <code>date</code> 定位日期，或打开提醒事项、备忘录、各设置页、账户、订阅、助手、审批、字体目录和软件更新窗口。<code>requested</code> 表示已安排打开。<code>interactionRequired</code> 要由本人在窗口继续操作，包括登录、选择权限、批准和安装。</li>
 <li><code>app_command</code> 支持 <code>syncAll</code>、<code>shortcuts</code>、<code>revealShortcuts</code>、<code>resetLayout</code>、<code>undoDelete</code>、<code>privacy</code>、<code>pause</code>、<code>restart</code> 和 <code>quit</code>。<code>syncAll</code> 等同托盘全局同步，会唤醒桌面既有写队列，须本人批准。只拉取授权来源请用 <code>sync_refresh</code>。</li>
 <li><code>app_activity</code> 只列最近 20 条当前授权允许核对的申请。用 <code>change_cancel</code> 和完整的 <code>requestId</code> 撤回仍待批准的申请，或撤销还在宽限期中的自动化删除。已交付的请求不可撤回，工具不能批准或代替用户同意。</li>
@@ -1785,6 +1789,11 @@ codex mcp get windowscalendar
 <td><code>file_upload</code> / <code>file_download</code></td>
 <td><code>file upload</code> / <code>file download</code></td>
 <td>分块暂存或下载获准的附件。仅暂存不会写入账户</td>
+</tr>
+<tr>
+<td><code>task_order</code> / <code>task_reorder</code></td>
+<td><code>task order</code> / <code>task reorder</code></td>
+<td>读取手动顺序，预览对所选待办的本机重排</td>
 </tr>
 <tr>
 <td><code>task_list</code> / <code>task_get</code></td>
@@ -2288,6 +2297,7 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<p><strong>P6.39 · 隔离验收</strong>　<code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code> 通过 57 个工具、175 个样例。<code>dotnet build tests/Desktop.Tests --artifacts-path &lt;隔离目录&gt;</code> 后运行 Desktop.Tests，1,443 项通过。分别构建 Automation、Desktop、Desktop.Tests 后运行 <code>scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly</code> 和 <code>-ExerciseScope -CloudOnly</code>，实际 CLI、MCP 通过多标签交集和并集、摘要限定查询、手动重排、未授权位置保持、过期版本拒绝和窗口请求。WPF 另验从页内查找进入和退出专注模式，保留原清单、表格和样式。未用这些请求操作真实账户。</p>
 <p><strong>P6.38 · 双端订阅访问</strong> 55 工具 167 个契约示例及 1437 项隔离 WPF 检查通过。使用 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -SubscriptionOnly</code>，CLI 与 MCP 运行时经过相同的订阅解析、权限和本机加密存储，模拟 HTTP 响应。验证只读及管理授权、链接遮蔽、长备注续读、内嵌文件回读、拒绝抓取外链、节假日和标记颜色、节气、批量启停、代理审批、版本与限流，移除后旧标识失效。另单独回读已获准的临时备忘录，格式、表格和清单仍在，媒体和文件字节与测试原件一致。</p>
 <p><strong>P6.37 · 桌面自动化</strong> 47 个工具的 150 个 v1 用例和 1437 项隔离 WPF 检查通过。使用 <code>dotnet build</code> 编译 Automation、Desktop 与 Desktop.Tests，<code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -DesktopOnly</code> 跑两端。验证仅桌面授权、权限持久化、字体键、布局、任务排序、周视图与侧栏、过滤已授权日历、版本冲突、拒绝、撤回、重放及撤权。测试主机共用 WPF 选项、加密授权文件、预览与回执，系统窗口、快捷方式、启动项、退出和同步用隔离回调替代。</p>
 <p><strong>P6.36 · 备忘录刷新</strong> v1 契约通过 39 工具 130 例。运行 <code>pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -CloudOnly</code>，只授权备忘录时发现 7 个工具，首次读取时间为空，指定来源刷新后有实测目录时间，CLI 和 MCP 重复调用均收到限流。隔离 WPF 1437 项通过，离线草稿在目录拉取时保持零写入，恢复普通同步才提交。未操作真实笔记。</p>

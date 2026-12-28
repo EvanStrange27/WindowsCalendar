@@ -95,7 +95,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 '{"sourceId":"sample_account","query":"读书"}' | .\wcal.exe note list --input - --json
 ```
 
-`note_list` 置顶优先，也可用 `pinned` 筛选。`note_get` 返回 `modified`、`syncedAt`、`pinned`、`writable` 和 `movable`。显式请求 `includeAttachments` 逐页取文件清单，用同一 `ifVersion` 和 `nextAttachmentOffset` 作为下一页的 `attachmentOffset`。新建、移动、恢复都要指定本账户私人目标文件夹。删除移入最近删除。云端修改统一经 `change_apply`，结果不确定时用原 `requestId` 核对。
+`note_list` 置顶优先，也可用 `pinned` 筛选。默认搜索标题，传 `searchIn=preview` 同时搜索摘要，`includePreview=true` 返回摘要，`sort=title` 在各组内按标题排序。`note_get` 返回 `modified`、`syncedAt`、`pinned`、`writable` 和 `movable`。显式请求 `includeAttachments` 逐页取文件清单，用同一 `ifVersion` 和 `nextAttachmentOffset` 作为下一页的 `attachmentOffset`。新建、移动、恢复都要指定本账户私人目标文件夹。删除移入最近删除。云端修改统一经 `change_apply`，结果不确定时用原 `requestId` 核对。
 
 `note_document` 返回笔记的 `paper.lines` 和 `paper.objects`。`kind` 为 0、1、2、3、4 时分别表示标题、一级标题、二级标题、正文、等宽。100、101、102、103 表示圆点、短划线、编号、清单。`runs` 保留每段的文字与字符样式。每个对象有一个独立的 U+FFFC 标记。大文档返回 `json` 字符串片段，按 `nextOffset` 和同一 `ifVersion` 续读，将所有片段拼接后解析一次。对象的名字和下载需要附件权限。`file_download` 使用 `kind=note`，`fileId` 取文件清单中的 `id` 或对象的 `key`，最近删除还要传 `trash=true`。
 
@@ -133,6 +133,9 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 - 先读 `app_settings`，再用 `app_configure` 提交 `ifVersion` 和 `patch`。版本不同请重新读取。`layout` 从 0 到 5 依次为月历与大字日期、紧凑摘要、日程列表、双栏时间线、四栏时间线、月历与备忘录。`position` 的 `left`、`top` 使用虚拟桌面像素，应用会限制在显示器工作区域内。
 - `app_fonts` 按 `query` 搜索可选字体，传上次的 `nextOffset` 续读。`fonts` 的 `chinese`、`latin`、`display` 和 `numerals` 只接受返回的选择键，`null` 恢复默认。兼容窗口需要重启，其他外观变更即时反映在现有窗口中。
 - `calendar_display` 只调整已授权来源在本机的可见性。`app_settings.visibleSources` 仅返回获授权且当前可见的日历。`app_configure` 同时支持日、周、月、年视图，侧栏和小月历，周起始日，带日期提醒与已完成提醒的显示。
+- `task_list` 支持 `tags` 多标签交集，传 `anyTag=true` 改取并集，需要提醒详情权限。可按 `due`、`created`、`priority`、`title` 排序或用 `reverse` 反向排列。传 `sort=manual` 按本机手动顺序排列，需要桌面控制权限。
+- `task_order` 可传 `sourceId`，返回有权限的待办 ID 顺序、版本和当前排序方式。分段续读时传 `offset` 和 `ifVersion`。`task_reorder` 传同样的来源范围、`ifVersion` 和排好的 `ids` 发起预览。仅调整这些 ID 占用的位置，保留其他清单和未选项目的位置。切换为手动排序后生效。
+- `app_open` 对日历支持 `period` 和搜索，对提醒事项和小组件支持清单、搜索、智能列表和显示已完成，对完整提醒窗口还支持多标签、仅已完成和今天分段。按 ID 定位需同时提供授权的 `sourceId`。备忘录可指定账户、文件夹、最近删除、标题排序、搜索、单篇、专注模式和页内查找。若视图已关闭、权限失效或编辑器有冲突，不会强行切换。
 - `app_open` 可传 `target=calendar` 和 `date` 定位日期，或打开提醒事项、备忘录、各设置页、账户、订阅、助手、审批、字体目录和软件更新窗口。`requested` 表示已安排打开。`interactionRequired` 要由本人在窗口继续操作，包括登录、选择权限、批准和安装。
 - `app_command` 支持 `syncAll`、`shortcuts`、`revealShortcuts`、`resetLayout`、`undoDelete`、`privacy`、`pause`、`restart` 和 `quit`。`syncAll` 等同托盘全局同步，会唤醒桌面既有写队列，须本人批准。只拉取授权来源请用 `sync_refresh`。
 - `app_activity` 只列最近 20 条当前授权允许核对的申请。用 `change_cancel` 和完整的 `requestId` 撤回仍待批准的申请，或撤销还在宽限期中的自动化删除。已交付的请求不可撤回，工具不能批准或代替用户同意。
@@ -225,6 +228,7 @@ codex mcp get windowscalendar
 | `agenda_list` | `agenda list` | `from`、`toExclusive` 为日期，另传 `timeZone`。返回相交日程与范围内的未完成到期待办 |
 | `event_list` / `event_get` | `event list` / `event get` | 查询起止为含偏移量的时间。详情按本地 `id` 获取当前 `version` |
 | `file_upload` / `file_download` | `file upload` / `file download` | 分块暂存或下载获准的附件。仅暂存不会写入账户 |
+| `task_order` / `task_reorder` | `task order` / `task reorder` | 读取手动顺序，预览对所选待办的本机重排 |
 | `task_list` / `task_get` | `task list` / `task get` | 可按来源、文本、状态、截止日期筛选。详情可显式请求可访问的备注 |
 | `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可显式指定 `sourceId`。返回实际目标的 `preview` |
 | `event_move` | `event move` | 移动单次日程或整个系列到已授权的目标日历 |

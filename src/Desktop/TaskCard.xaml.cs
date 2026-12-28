@@ -126,7 +126,8 @@ public partial class TaskCard : UserControl
 
     internal void Navigate(string? id, TaskFilter filter) => ShowView(id, filter);
 
-    internal bool ShowView(string? id, TaskFilter filter, bool completed = false, string query = "", string[]? tags = null)
+    internal bool ShowView(string? id, TaskFilter filter, bool completed = false, string query = "", string[]? tags = null,
+        WindowRequest? options = null)
     {
         if (state.Privacy || !CloseInline()) return false;
         navigating = true;
@@ -143,6 +144,9 @@ public partial class TaskCard : UserControl
         Search = query;
         FilterTags = tags ?? [];
         if (FilterTags.Length < 2) anyTag = false;
+        else if (options != null) anyTag = options.AnyTag == true;
+        expanded = options?.ShowCompleted ?? expanded;
+        splitToday = options?.GroupToday ?? splitToday;
         ResetGroups();
         Viewport.ScrollToTop();
         Render();

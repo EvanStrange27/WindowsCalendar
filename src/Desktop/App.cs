@@ -161,7 +161,18 @@ internal sealed partial class App : Application
         panel.Tasks.SortChanged += () => remindersWindow?.RefreshData();
         notes.Changed += panel.RefreshNotes;
         if (accounts != null)
-            service.App = new DesktopAutomation(state, DesktopSnapshot, ScheduleWindow, ApplyPreferences, RunDesktopAsync) { Feeds = subscriptions };
+            service.App = new DesktopAutomation(state, DesktopSnapshot, ScheduleWindow, ApplyPreferences, RunDesktopAsync)
+            {
+                Feeds = subscriptions, OrderStore = new SavedConnections(PanelState.DirectoryFor(false)),
+                TaskSnapshot = () => book.Tasks.Concat(accounts.Reminders?.AutomationTasks() ?? [])
+                    .DistinctBy(t => t.Id).ToArray(),
+                OrderChanged = () =>
+                {
+                    panel.Tasks.ReloadOrder();
+                    panel.Tasks.Render();
+                    remindersWindow?.RefreshData();
+                }
+            };
         MainWindow = panel;
         BindTaskEditing(panel.Tasks);
         if (workspace != null)

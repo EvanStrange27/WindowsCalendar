@@ -146,7 +146,8 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
     {
         if (tool == "system_status") return true;
         if (AppAccess.Area(tool) != null) return App.Supports(tool) &&
-            (tool != "calendar_display" || grants.Values.Any(g => g.Kind == SourceKind.ICloud));
+            (tool != "calendar_display" || grants.Values.Any(g => g.Kind == SourceKind.ICloud)) &&
+            (tool is not ("task_order" or "task_reorder") || grants.Values.Any(g => g.Kind is SourceKind.Reminders or SourceKind.Outlook));
         if (tool is "change_apply" or "change_status") return HasWrite;
         if (tool == "file_download" && App.Subscriptions && Attachments) return true;
         if (grants.Count == 0) return false;

@@ -173,6 +173,8 @@ internal sealed partial class SubscriptionManager
         return new { kind = "feedEvents", version, partial = incomplete, items, nextOffset };
     }
 
+    internal string CalendarSource(string id) => Find(id).Id;
+
     internal EventFile SubscriptionFile(JsonElement args)
     {
         if (!CanModify || args.TryGetProperty("scope", out _) || args.TryGetProperty("trash", out _))

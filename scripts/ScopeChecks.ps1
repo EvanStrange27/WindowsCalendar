@@ -93,6 +93,10 @@ function Test-CloudScope {
     $null = Test-ReadCall task_delete @{id=$parent.id;ifVersion=$parent.version} 3 READ_ONLY
     $selection = Test-ReadCall task_list @{tag='gift';parentId=$null}
     if ($selection.items.Count -ne 1 -or $selection.items[0].id -ne $parent.id) { throw 'Tag projection' }
+    if ((Test-ReadCall task_list @{tags=@('#gift','missing')}).items.Count -or
+        (Test-ReadCall task_list @{tags=@('gift','清单')}).items.Count -ne 1 -or
+        (Test-ReadCall task_list @{tags=@('gift','missing');anyTag=$true}).items.Count -ne 1) { throw 'Tag match mode' }
+    $null = Test-ReadCall task_list @{anyTag=$true} 2 INVALID_INPUT
     $plain = Test-CloudApproval task_update @{id=$parent.id;ifVersion=$parent.version;patch=@{
         flagged=$false;urgent=$false;tags=@();priority='none';location=$null;url=$null;repeat=$null;dueDate=$null}}
     $child = Test-CloudApproval task_create @{sourceId=$list;title='Child';parentId=$parent.id;parentVersion=$plain.version}
@@ -116,6 +120,10 @@ function Test-CloudScope {
     $null = Test-ReadCall reminder_list_get @{sourceId=$newList.id} 3 FORBIDDEN
     Write-Output 'Passed scoped reminder catalogs, tasks, subtasks, sections, recurrence, details and image upload'
     $note = Test-CloudApproval note_create $data
+    if ((Test-ReadCall note_list @{sourceId=$source;query='first'}).items.Count -or
+        (Test-ReadCall note_list @{sourceId=$source;sort='title';query='first';searchIn='preview';includePreview=$true}).items[0].preview -ne 'First') {
+        throw 'Opt-in excerpt search'
+    }
     $row = (Test-ReadCall 'note_list' @{sourceId=$source;folderId=$folder.id;query='Test'}).items[0]
     if ($row.id -ne $note.id -or $row.PSObject.Properties['body']) { throw 'Unexpected note projection' }
     $read = @{sourceId=$source;id=$note.id}
@@ -710,6 +718,30 @@ function Test-DesktopScope {
     $revoked = Test-ReadCall app_command @{action='resetLayout'}
     Set-FixtureScope desktop-restore 15
     $null = Test-ReadCall change_apply @{previewId=$revoked.previewId;requestId=[guid]::NewGuid().ToString()} 5 PREVIEW_EXPIRED
+    $null = Test-ReadCall app_open @{target='notes';sourceId='private';id='no'} 3 FORBIDDEN
+    $null = Test-ReadCall app_open @{target='calendar';sourceId=$now.visibleSources[0];period='day'} 2 INVALID_INPUT
+    $null = Test-ReadCall app_open @{target='reminders';smartList='today'} 3 FORBIDDEN
+    $null = Test-ReadCall task_order @{} 3 FORBIDDEN
+    Set-FixtureScope desktop-order 16
+    $order = Test-ReadCall task_order @{}
+    if ($order.ids.Count -ne 2 -or $order.sort -ne 'priority' -or !$order.reverse) { throw 'Task order scope' }
+    $ordered = (Test-ReadCall task_list @{sort='manual'}).items
+    $source = $ordered[0].sourceId
+    if ($ordered.Count -ne 2 -or $ordered[0].title -ne 'Zulu' -or (Test-ReadCall task_list @{sort='title'}).items[0].title -ne 'Echo' -or
+        $order.ids[0] -ne $ordered[0].id -or $order.ids[1] -ne $ordered[1].id) { throw 'Task order and list differ' }
+    $null = Test-ReadCall app_open @{target='reminders';sourceId=$source;id=$ordered[0].id;showCompleted=$true}
+    $null = Test-ReadCall app_open @{target='widget';smartList='today';query='Zu'}
+    $null = Test-ReadCall app_open @{target='reminders';smartList='flagged';groupToday=$true} 2 INVALID_INPUT
+    $null = Test-ReadCall app_open @{target='reminders';tags=@('private')} 3 FORBIDDEN
+    $null = Test-ReadCall task_order @{sourceId='private'} 3 FORBIDDEN
+    $null = Test-ReadCall task_order @{offset=1} 2 INVALID_INPUT
+    if ((Test-ReadCall task_order @{offset=1;ifVersion=$order.version}).ids[0] -ne $ordered[1].id) { throw 'Order page' }
+    $null = Test-ReadCall task_reorder @{ids=@('private',$order.ids[0]);ifVersion=$order.version} 4 NOT_FOUND
+    $swap = @{ids=@($order.ids[1],$order.ids[0]);ifVersion=$order.version}
+    $null = Submit-LocalPreview (Test-ReadCall task_reorder $swap) localSaved desktop-drain 16
+    Set-FixtureScope desktop-verify 16
+    $null = Test-ReadCall task_reorder $swap 5 CONFLICT
+    if ((Test-ReadCall task_list @{sort='manual'}).items[0].title -ne 'Echo') { throw 'Order not applied' }
     Set-FixtureScope desktop-off 1
     $null = Test-ReadCall app_settings @{} 3 FORBIDDEN
     'Passed isolated local settings, fonts, window requests, display filters, consent, receipts and revocation'

@@ -8,8 +8,6 @@ using System.Windows.Media;
 
 namespace WindowsCalendar.Desktop;
 
-internal enum TaskOrder { Manual, Due, Created, Priority, Title }
-
 public partial class TaskCard
 {
     private readonly SavedConnections? preferences;
@@ -106,32 +104,12 @@ public partial class TaskCard
 
     internal IEnumerable<Todo> Sorted(IEnumerable<Todo> items)
     {
-        bool reverse = state.ReverseTaskSort;
-        var sorted = items.OrderBy(t => t.Completed);
-        switch (state.TaskSort)
+        if (state.TaskSort == TaskOrder.Manual && order == null)
         {
-            case TaskOrder.Title:
-                return reverse ? sorted.ThenByDescending(t => t.Title, StringComparer.CurrentCultureIgnoreCase)
-                    : sorted.ThenBy(t => t.Title, StringComparer.CurrentCultureIgnoreCase);
-            case TaskOrder.Priority:
-                return sorted.ThenBy(t => t.Priority == null)
-                    .ThenBy(t => (reverse ? 1 : -1) * (int)(t.Priority ?? TaskPriority.Normal));
-            case TaskOrder.Created:
-                return sorted.ThenBy(t => !t.CreatedAt.HasValue).ThenBy(t => (reverse ? 1 : -1) * t.CreatedAt?.Ticks);
-            case TaskOrder.Manual:
-                if (order == null)
-                {
-                    try { order = preferences?.LoadOrder().ToList() ?? []; }
-                    catch (Exception e) when (App.IsStorageError(e)) { order = []; orderError = true; }
-                }
-                var ranks = order.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
-                return sorted.ThenBy(t => ranks.GetValueOrDefault(t.Id, int.MaxValue));
-            default:
-                return sorted.ThenBy(t => ScheduledDay(t) == null)
-                    .ThenBy(t => (reverse ? -1 : 1) * ScheduledDay(t)?.DayNumber)
-                    .ThenBy(t => (reverse ? -1 : 1) *
-                        (t.UnresolvedReminder ? 0L : t.RemindAt?.LocalDateTime.TimeOfDay.Ticks ?? 0L));
+            try { order = preferences?.LoadOrder().ToList() ?? []; }
+            catch (Exception e) when (App.IsStorageError(e)) { order = []; orderError = true; }
         }
+        return TaskOrdering.Sort(items, state.TaskSort, state.ReverseTaskSort, order);
     }
 
     private Action? cancelDrag;
@@ -244,12 +222,10 @@ public partial class TaskCard
         // Change only the slots visible in this filter, keeping the other lists in place.
         var slots = order.Concat(book.Tasks.Select(t => t.Id)).Distinct().ToList();
         var visible = group.Select(t => t.Id).ToList();
-        var members = visible.ToHashSet();
-        var positions = slots.Select((id, i) => (id, i)).Where(x => members.Contains(x.id)).Select(x => x.i).ToList();
         int index = visible.IndexOf(target.Id);
-        if (index < 0 || !visible.Remove(item.Id) || positions.Count != group.Length) return;
+        if (index < 0 || !visible.Remove(item.Id) || visible.Except(slots).Any() || !slots.Contains(item.Id)) return;
         visible.Insert(index, item.Id);
-        for (int i = 0; i < visible.Count; i++) slots[positions[i]] = visible[i];
+        slots = TaskOrdering.Replace(slots, visible).ToList();
         if (book.Demo || accounts?.CanOpenTasks == true || accounts?.Reminders?.Active == true)
         {
             try

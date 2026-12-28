@@ -16,6 +16,7 @@ internal sealed partial class App
         {
             if (window?.IsVisible == true) windows.Add(target);
         }
+        Track(panel, "widget");
         Track(calendarWindow, "calendar");
         Track(remindersWindow, "reminders");
         Track(notesWindow, "notes");
@@ -31,20 +32,72 @@ internal sealed partial class App
         return new(panel.IsVisible, tray.Ready, panel.OnDesktop, StartupShortcut.ForCurrentUser()?.Apply(),
             PanelState.Bounds(panel)?.TopLeft, windows.ToArray(),
             links.Select(l => l.App.ToString().ToLowerInvariant()).ToArray(), deletions.Latest,
-            exiting || finishing || panel.Dragging);
+            exiting || finishing || panel.Dragging || panel.Tasks.IsReordering || remindersWindow?.Card.IsReordering == true);
     }
 
-    private void ScheduleWindow(string target, DateTime? day)
+    private void ScheduleWindow(WindowRequest view)
     {
+        if (!AccountActive() || accounts == null) throw new ChangeRejected("FORBIDDEN");
+        bool Live() => AccountActive() && view.Authorized(accounts.Access);
+        string? source = view.SourceId;
+        if (view.Target == "calendar" && source?.StartsWith("feed_", StringComparison.Ordinal) == true)
+            source = subscriptions!.CalendarSource(source);
+        var entry = view.Target == "calendar" && view.Id != null
+            ? book.Events.SingleOrDefault(e => e.Id == view.Id && e.SourceId == source) ?? throw new ChangeRejected("NOT_FOUND")
+            : null;
+        var task = view.Target is "reminders" or "widget" && view.Id != null
+            ? book.Tasks.SingleOrDefault(t => t.Id == view.Id && t.SourceId == source) ?? throw new ChangeRejected("NOT_FOUND")
+            : null;
+        if (view.Target is "reminders" or "widget" && source != null && !book.TaskLists.ContainsKey(source))
+            throw new ChangeRejected("TARGET_REQUIRED");
         // Never hold the single pipe across a window activation or a native dialog.
-        _ = Dispatcher.BeginInvoke(() =>
+        _ = Dispatcher.BeginInvoke(new Action(async () =>
         {
-            if (!AccountActive() || accounts?.Access.App.Desktop != true) return;
+            try { await Navigate(); }
+            catch (Exception ex) when (IsStorageError(ex) || ex is InvalidOperationException or ChangeRejected)
+            {
+                // Navigation is a request, never re-open an expired view after a source is closed.
+            }
+        }));
+
+        async Task Navigate()
+        {
+            if (!Live()) return;
+            string target = view.Target;
             switch (target)
             {
-                case "calendar": OpenFullApp(FullApp.Calendar, day); break;
-                case "reminders": Launch(FullApp.Reminders); break;
-                case "notes": Launch(FullApp.Notes); break;
+                case "calendar":
+                    if (entry != null && !book.Events.Contains(entry)) return;
+                    DateTime? day = entry == null ? view.Date?.ToDateTime(TimeOnly.MinValue) :
+                        entry.AllDay ? entry.Start.Date : entry.Start.LocalDateTime;
+                    OpenFullApp(FullApp.Calendar, day);
+                    if (calendarWindow != null)
+                    {
+                        if (view.Period != null)
+                            calendarWindow.ChangePeriod(Enum.Parse<CalendarWindow.Period>(view.Period, true), calendarWindow.SelectedDay);
+                        if (view.Query != null) calendarWindow.Search.Text = view.Query;
+                        if (entry != null) FromDesktop(new(Id: entry.Id, Revision: entry.Revision));
+                    }
+                    break;
+                case "reminders" or "widget":
+                    if (task != null && !book.Tasks.Contains(task)) return;
+                    if (target == "widget")
+                    {
+                        if (!panel.IsVisible) { ShowPanel(); Save(); }
+                    }
+                    else Launch(FullApp.Reminders);
+                    var card = target == "widget" ? panel.Tasks : remindersWindow?.Card;
+                    if (view.HasTaskOptions && card?.ApplyView(view) != true) return;
+                    if (task?.IsReminder == true)
+                    {
+                        if (accounts.Reminders?.Item(task.Id) is { } item) accounts.ReminderUI?.Open(item);
+                    }
+                    else if (task != null) FromDesktop(new(Id: task.Id, Revision: task.Revision));
+                    break;
+                case "notes":
+                    Launch(FullApp.Notes);
+                    if (view.HasNoteOptions && notesWindow != null) await notesWindow.NavigateCloudAsync(view, Live);
+                    break;
                 case "permissions": OpenAccess(); break;
                 case "activity": OpenActivity(); break;
                 case "approvals": ShowApproval(true); break;
@@ -57,7 +110,7 @@ internal sealed partial class App
                     settings!.OpenPage(target);
                     break;
             }
-        });
+        }
     }
 
     private void ApplyPreferences(bool? visible, Point? position, bool? startup)

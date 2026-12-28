@@ -81,6 +81,13 @@ internal static partial class ReminderChecks
         view.Sources.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == home.Name)
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         wait(view.SelectCloudNoteAsync(favorite.Id));
+        var open = new WindowRequest("notes", SourceId: NotesAutomation.SourceId(original),
+            Id: favorite.Id, FolderId: home.Id, Focus: true, Find: "随身");
+        wait(view.NavigateCloudAsync(open, () => false));
+        check(view.PageFind.Text == "", "A revoked navigation cannot enter the editor");
+        wait(view.NavigateCloudAsync(open, () => true));
+        check(view.PageFind.Text == "随身" && !view.CanSubmit, "Deep link opens a formatted note without editing it");
+        wait(view.NavigateCloudAsync(open with { Focus = false, Find = null }, () => true));
         void Fit(double width, double height)
         {
             var page = (FrameworkElement)view.Content;
