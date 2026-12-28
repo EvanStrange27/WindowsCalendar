@@ -333,7 +333,7 @@
     },
     {
       "name": "sync_refresh",
-      "description": "仅拉取已获查询授权的来源。可指定一个 sourceId。requested 表示已受理，inProgress 表示正在刷新。用 system_status 核对进度与最后读取时间。不能解除暂停或提交积压写入。",
+      "description": "仅拉取已授权来源，含备忘录目录和置顶状态。可指定 sourceId。用 system_status 核对状态和各类来源的最后读取时间。不能解除暂停或提交积压写入。",
       "inputSchema": {
         "type": "object",
         "properties": {"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},

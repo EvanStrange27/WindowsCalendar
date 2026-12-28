@@ -36,6 +36,8 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
         manager.ConnectAsync(new("import", "CN", Session: "fixture"), null, default).GetAwaiter().GetResult();
         requests = workspace.CreateRequests((_, _) => throw new InvalidOperationException("Incorrect provider"));
         Service = new ReadService(book, requests, workspace.Access) { Cloud = manager };
+        manager.Notes = new NotesSync(manager, new NotesArchive(null), new());
+        workspace.EnableRefresh((_, _) => throw new InvalidOperationException("Incorrect provider"));
         Step("cloud");
     }
 
@@ -49,6 +51,12 @@ internal sealed class CloudScopeFixture : IRemindersClient, INotesClient, IDispo
         if (step == "cloud-off") { workspace.Permissions.Revoke(); return; }
         var groups = workspace.Permissions.Groups();
         if (groups.Length != 2 || workspace.Access.Grantable.Count != 3) throw new Exception("Account grouping");
+        if (step == "cloud-notes")
+        {
+            workspace.Permissions.ApplyGroups(groups.Where(g => g.Kind == SourceKind.Notes).ToArray(), false, false,
+                [], false, [], false, []);
+            return;
+        }
         string[] ids = groups.Select(g => g.Id).ToArray();
         workspace.Permissions.ApplyGroups(groups, true, false, ids, false, step == "cloud-delete" ? ids : [],
             false, [], attachments: step == "cloud-delete", reminderDetails: step == "cloud-delete");

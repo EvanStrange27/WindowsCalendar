@@ -67,6 +67,10 @@ internal static partial class ReminderChecks
             "Encrypted offline draft cannot be submitted or read by a different owner");
         window.Close();
         offline = false;
+        var owner = manager.Accounts.Single(a => a.Saved?.Account == id);
+        wait(manager.Notes!.RefreshCatalogAsync(owner, default));
+        check(owner.CatalogRead != null && writes == 0 && archive.Load(id).Outbox.Single().Key == draft.Key,
+            "A scoped catalog pull cannot deliver a private desktop draft");
         window = Open(archive);
         wait(window.SelectCloudNoteAsync(note.Id));
         check(writes == 1 && !window.CanSubmit, "Reconnection drains queued edits against the original version");

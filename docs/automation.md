@@ -150,7 +150,7 @@ pwsh -NoProfile -File scripts/Test-Automation.ps1
 
 服务依据最早一份授权快照报告 `asOf`。若 `stale=true`，检查 `warnings`。其中 `outsideWindow` 表示超出日期范围，`partial` 表示有内容无法显示，`oldSnapshot` 表示快照已超过五分钟，`unconfirmed` 表示有未核对的操作，`paused` 表示已暂停，`syncing` 表示正在刷新。不能凭有这些提示的空列表推断用户空闲。内容较长时会提前分页，按 `nextCursor` 继续。
 
-日程和待办查询权限还包含 `sync_refresh`。备忘录查询按需直读，不通过此工具刷新。指定 `sourceId` 只请求该来源，省略则按授权范围逐个刷新。返回 `requested` 表示已受理，`inProgress` 表示已有同一范围的刷新。检查 `system_status` 的来源状态、`lastRead` 与 `warnings` 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 `refreshFailed`。来源失效时会停止共享。十秒内反复刷新同一来源可返回 `BUSY`。刷新永远不提交积压的修改。
+日程、待办和备忘录查询权限均包含 `sync_refresh`。备忘录会拉取个人目录和置顶状态，正文仍按需直读。首次核对目录前其 `lastRead` 为空，不借用提醒事项的时间。指定 `sourceId` 只请求该来源，省略则按授权范围逐个刷新。返回 `requested` 表示已受理，`inProgress` 表示已有同一范围的刷新。检查 `system_status` 的来源状态、`lastRead` 与 `warnings` 再判断是否已更新。如果仍能访问旧快照但刷新失败，会标记 `refreshFailed`。来源失效时会停止共享。十秒内反复刷新同一来源可返回 `BUSY`。刷新永远不提交积压的修改。
 
 写权限以查询权限为前提。日历和清单分别授权删除后，对应开放 `event_delete` 和 `task_delete`。以 `availableTools` 及来源的 `capabilities` 为准。Outlook 普通任务支持新增、改名、完成、恢复、设置和清除截止日与提醒。获删除权限后可申请删除具有截止日或提醒的普通任务。iCloud 数据保留原有提醒和未修改字段。修改备注、地点、网址和附件还需相应的字段授权。
 

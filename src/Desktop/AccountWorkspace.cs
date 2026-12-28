@@ -76,9 +76,9 @@ internal sealed partial class AccountWorkspace : IDisposable
             foreach (var a in Reminders.Accounts.Where(a => a.Live && a.LastRead != null && a.Batch!.Account == a.Saved!.Account))
             {
                 var id = NotesAutomation.SourceId(a);
-                choices.Add(new(id, "iCloud 备忘录", SourceKind.Notes, false, a.LastRead!.Value,
+                choices.Add(new(id, "iCloud 备忘录", SourceKind.Notes, false, a.CatalogRead ?? a.LastRead!.Value,
                     CanWrite: true, SupportsDelete: true, Label: "iCloud 备忘录 · " + a.Name,
-                    AccountId: id, AccountLabel: "iCloud · " + a.Name));
+                    AccountId: id, AccountLabel: "iCloud · " + a.Name) { CatalogRead = a.CatalogRead });
             }
         if (queue == null) return choices;
         void Add(SourceBinding source, bool standard, bool canWrite, bool supportsDelete, string? label,
@@ -118,7 +118,7 @@ internal sealed partial class AccountWorkspace : IDisposable
     internal delegate Task UseSource(AccessSource source, Func<EditorSession, CancellationToken, Task> action);
 
     internal void EnableRefresh(UseSource use) => Access.EnableRefresh((source, ct) =>
-        source.Kind == SourceKind.Reminders
+        source.Kind is SourceKind.Reminders or SourceKind.Notes
             ? Reminders?.RefreshSourceAsync(source, ct) ?? throw new ChangeRejected("FORBIDDEN")
             : use(source, async (session, lifetime) =>
         {

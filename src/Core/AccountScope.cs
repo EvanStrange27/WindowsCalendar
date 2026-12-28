@@ -10,6 +10,8 @@ public sealed record AccessSource(string Id, string Name, SourceKind Kind, bool 
     public string DisplayName => Label ?? Name;
     // Present only on a validated two-source delivery. Never part of saved permissions.
     public string? DestinationId { get; init; }
+    // A live Reminders session allows a Notes grant before its first full catalog read.
+    public DateTimeOffset? CatalogRead { get; init; }
 }
 
 public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> current)
@@ -147,7 +149,7 @@ public sealed partial class AccountScope(Func<IReadOnlyList<AccessSource>> curre
             "file_upload" => Attachments && grants.Values.Any(s => s.Kind is SourceKind.ICloud or SourceKind.Notes or SourceKind.Reminders && CanWrite(s.Id)),
             "file_download" => Attachments && grants.Values.Any(s => s.Kind is SourceKind.ICloud or SourceKind.Notes),
             "agenda_list" => grants.Values.Any(s => s.Kind != SourceKind.Notes),
-            "sync_refresh" => pull != null && grants.Values.Any(s => s.Kind != SourceKind.Notes),
+            "sync_refresh" => pull != null,
             "note_list" or "note_get" or "note_folders" or "note_document" => grants.Values.Any(s => s.Kind == SourceKind.Notes),
             "note_create" or "note_update" or "note_move" or "note_restore" or "note_folder_create" => grants.Values.Any(s => s.Kind == SourceKind.Notes && CanWrite(s.Id)),
             "note_delete" => grants.Values.Any(s => s.Kind == SourceKind.Notes && CanDelete(s.Id)),

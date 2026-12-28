@@ -8,6 +8,8 @@ _用于跨会话移交 · Windows x64 · [下一项任务](HANDOFF.md)_
 
 ## 📋 当前证据
 
+**P6.36 · 备忘录刷新** v1 契约通过 39 工具 130 例。运行 `pwsh -NoProfile -File scripts/Test-Automation.ps1 -ExerciseScope -CloudOnly`，只授权备忘录时发现 7 个工具，首次读取时间为空，指定来源刷新后有实测目录时间，CLI 和 MCP 重复调用均收到限流。隔离 WPF 1437 项通过，离线草稿在目录拉取时保持零写入，恢复普通同步才提交。未操作真实笔记。
+
 **P6.35 · 日程、待办自动化** `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1` 通过 39 工具 128 例。分项目构建运行 Core、Storage、ICloud、Desktop 测试，分别通过 128、172、562、1435 项。隔离运行 `scripts/Test-Automation.ps1 -ExerciseDemoApprovals` 及 `-ExerciseScope`，用 CLI 可执行程序和 MCP stdio 验证两端读取 / 拒绝、复制带附件的日程、原件删除后副本可下载、同名目标隔离、跨账户移动、重复例外保留、单次删除、连续切换系列范围、Outlook 待办备注和移动、撤权。均属虚构数据，不代表实际 Outlook 写入或其他设备实测。
 
 **P6.34 · 提醒事项的 CLI 与 MCP。** 契约 37 个工具、122 个样例通过。桌面 1433 项、Python 50 项通过，离线演示 7 项查询和获写权限后的 20 个工具通过。隔离账户双端核对新建、重命名和移除清单、默认清单保护、分区、子任务、移动、标签筛选、时间和重复规则、旗标、优先级、位置和图像上传。测试拒绝越权访问、过期清单版本、跨来源图片、删除有子项或重复的任务。清单删除后按原编号查询和重放均返回原回执。未连接真实提醒事项账户执行写入。

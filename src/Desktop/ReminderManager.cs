@@ -17,6 +17,7 @@ internal sealed class ReminderAccount(string region)
         Saved is { HideAll: false } && Projected != null && !Batch!.Lists.Any(l => l.Id == id) &&
         Projected.Lists.Any(l => l.Id == id);
     internal DateTimeOffset? LastRead { get; set; }
+    internal DateTimeOffset? CatalogRead { get; set; }
     internal string? Error { get; set; }
     internal string? DavIssue { get; set; }
     internal string? LoginName => Saved?.LoginName;
@@ -154,7 +155,7 @@ internal sealed partial class ReminderManager : IDisposable
                 a.Batch = null;
                 a.Saved = null;
                 a.Error = a.DavIssue = null;
-                a.LastRead = null;
+                a.CatalogRead = a.LastRead = null;
             }
             Publish();
             return;
@@ -192,6 +193,14 @@ internal sealed partial class ReminderManager : IDisposable
 
     internal Task RefreshSourceAsync(AccessSource source, CancellationToken token)
     {
+        if (source.Kind == SourceKind.Notes)
+        {
+            if (Notes == null || !CanReadNotes ||
+                !permissions.Scope.Granted.Any(s => s.Kind == source.Kind && s.Id == source.Id) ||
+                Accounts.SingleOrDefault(a => a.Live && NotesAutomation.SourceId(a) == source.Id) is not { } owner)
+                throw new ChangeRejected("FORBIDDEN");
+            return Notes.RefreshCatalogAsync(owner, token);
+        }
         var account = VerifyAccess(source, write: false);
         // A single request refreshes every list for this owner.
         return account.LastRead > source.LastRead ? Task.CompletedTask :
@@ -388,6 +397,7 @@ internal sealed partial class ReminderManager : IDisposable
                 {
                     throw new ReminderException(change != null ? "uncertain" : "storage");
                 }
+                if (a.Saved?.Account != result.Account) a.CatalogRead = null;
                 a.Saved = settings;
                 a.Batch = result;
                 a.LastRead = DateTimeOffset.UtcNow;
@@ -410,7 +420,7 @@ internal sealed partial class ReminderManager : IDisposable
                     if (ex.Code is "expired" or "identity" or "region" or "locked")
                     {
                         a.Batch = null;
-                        a.LastRead = null;
+                        a.CatalogRead = a.LastRead = null;
                     }
                     Publish();
                 }
@@ -460,7 +470,7 @@ internal sealed partial class ReminderManager : IDisposable
         catch (Exception ex) when (App.IsStorageError(ex)) { throw new ReminderException("storage"); }
         account.Saved = null;
         account.Batch = null;
-        account.LastRead = null;
+        account.CatalogRead = account.LastRead = null;
         account.Error = account.DavIssue = null;
         Publish();
     }

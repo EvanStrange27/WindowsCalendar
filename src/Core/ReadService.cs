@@ -128,7 +128,9 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                             state = sources.Any(s => s.Refreshing) ? "syncing" :
                                 sources.Any(s => s.RefreshFailed) ? "error" : "ready",
                             pending = sources.Sum(s => s.Pending), uncertain = sources.Sum(s => s.Uncertain),
-                            lastRead = kind == SourceKind.Notes ? (DateTimeOffset?)null : book.Demo ? book.AsOf : sources.Min(s => s.LastRead)
+                            lastRead = kind == SourceKind.Notes ?
+                                sources.Any(s => s.CatalogRead == null) ? null : sources.Min(s => s.CatalogRead) :
+                                book.Demo ? book.AsOf : sources.Min(s => s.LastRead)
                         };
                     }
                 }
@@ -257,7 +259,9 @@ public sealed class ReadService(CalendarBook book, AutomationRequests? automatio
                     }
                     break;
                 case "sync_refresh" when !book.Demo:
-                    return Success(new { kind = "refresh", state = scope!.RequestRefresh(source, paused) });
+                    var refresh = scope!.RequestRefresh(source, paused);
+                    return Success(source != null ? new { kind = "refresh", state = refresh, sourceId = source } :
+                        new { kind = "refresh", state = refresh });
                 case "reminder_list_get" or "reminder_list_create" or "reminder_list_update" or
                     "reminder_list_delete" or "reminder_section_create":
                     var catalog = grants.SingleOrDefault(g => g.Id == source && g.Kind == SourceKind.Reminders);

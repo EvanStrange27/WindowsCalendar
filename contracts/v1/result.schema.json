@@ -355,12 +355,7 @@
       "if": {"properties":{"state":{"enum":["outlookDeleted","icloudDeleted"]}}},
       "then": {"not":{"required":["version"]}}
     },
-    "refresh": {
-      "type": "object",
-      "properties": {"kind":{"const":"refresh"},"state":{"enum":["requested","inProgress","paused"]}},
-      "additionalProperties": false,
-      "required": ["kind","state"]
-    },
+    "refresh": {"type":"object","properties":{"kind":{"const":"refresh"},"state":{"enum":["requested","inProgress","paused"]},"sourceId":{"type":"string","minLength":1,"maxLength":120,"pattern":"^[A-Za-z0-9_-]+$"}},"additionalProperties":false,"required":["kind","state"]},
     "error": {
       "type": "object",
       "properties": {

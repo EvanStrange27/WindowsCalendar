@@ -21,12 +21,23 @@ function Set-FixtureScope([string]$Value, [int]$Count) {
 }
 
 function Test-CloudScope {
-    Set-FixtureScope cloud 26
+    Set-FixtureScope cloud 27
     $catalog = (Test-ReadCall 'source_list' @{}).items
     $books = (Test-ReadCall 'source_list' @{kind='noteAccount'}).items
     $tasks = @($catalog | Where-Object sourceType -eq 'taskList')
     if ($books.Count -ne 1 -or $tasks.Count -ne 2 -or $catalog.Count -ne 3) { throw 'Incorrect account projection' }
     $source = $books[0].id
+    Set-FixtureScope cloud-notes 7
+    $status = Test-ReadCall 'system_status' @{}
+    if ($null -ne ($status.sources | Where-Object provider -eq notes).lastRead) { throw 'Borrowed Reminders time' }
+    $request = Invoke-WcalRpc 'tools/call' @{name='sync_refresh';arguments=@{sourceId=$source}}
+    $read = $request.result.structuredContent
+    if (!$read.ok -or $read.data.sourceId -ne $source -or $read.data.state -ne 'requested' -or
+        !(Test-Json -Json (ConvertTo-WcalJson $read) -Schema $schema)) { throw 'MCP did not refresh scoped notes' }
+    $null = Test-ReadCall 'sync_refresh' @{sourceId=$source} 6 BUSY
+    $status = Test-ReadCall 'system_status' @{}
+    if (!(($status.sources | Where-Object provider -eq notes).lastRead)) { throw 'Missing verified catalog time' }
+    Set-FixtureScope cloud-write 27
     $list = ($tasks | Where-Object name -like 'Projects*').id
     if ($tasks[0].provider -ne 'reminders' -or $books[0].provider -ne 'notes') { throw 'Provider identification' }
     $folder = (Test-ReadCall 'note_folders' @{sourceId=$source}).items[0]
@@ -42,14 +53,14 @@ function Test-CloudScope {
     $null = Test-ReadCall 'task_list' @{tag='private'} 3 FORBIDDEN
     $null = Test-ReadCall 'reminder_list_get' @{sourceId=$source} 3 FORBIDDEN
     $revoked = Test-ReadCall 'note_create' $data
-    Set-FixtureScope cloud-delete 31
+    Set-FixtureScope cloud-delete 32
     $null = Test-ReadCall 'change_apply' @{previewId=$revoked.previewId;requestId=[guid]::NewGuid().ToString()} 5 PREVIEW_EXPIRED
     function Test-CloudApproval([string]$Name, $Arguments) {
         $preview = Test-ReadCall $Name $Arguments
         $key = [guid]::NewGuid().ToString()
         $apply = @{requestId=$key;previewId=$preview.previewId}
         if ((Test-ReadCall 'change_apply' $apply).state -ne 'awaitingApproval') { throw 'Local approval was skipped' }
-        Set-FixtureScope cloud-confirm 31
+        Set-FixtureScope cloud-confirm 32
         $result = Test-ReadCall 'change_status' @{requestId=$key}
         $expected = if ($Name.EndsWith('_delete')) { 'icloudDeleted' } else { 'icloudConfirmed' }
         if ($result.state -ne $expected -or !$result.id -or (Test-ReadCall 'change_apply' $apply).state -ne $expected) {

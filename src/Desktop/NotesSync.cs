@@ -40,11 +40,13 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
         archive.ForgetMemory();
     }
 
-    internal async Task<CloudNotesResult> BrowseAsync(ReminderAccount account, string owner)
+    internal async Task<CloudNotesResult> BrowseAsync(ReminderAccount account, string owner, CancellationToken cancel = default)
     {
         if (!Live(account, owner)) throw new OperationCanceledException();
-        if (browsing.TryGetValue(owner, out var busy)) return await busy;
-        var token = lifetime.Token;
+        cancel.ThrowIfCancellationRequested();
+        if (browsing.TryGetValue(owner, out var busy)) return await busy.WaitAsync(cancel);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, cancel);
+        var token = stop.Token;
         var read = manager.NotesAsync(account, owner, new("browse"), token);
         browsing[owner] = read;
         try
@@ -53,6 +55,7 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
             token.ThrowIfCancellationRequested();
             if (!Live(account, owner)) throw new OperationCanceledException();
             archive.Store(owner, result.Folders, result.Rows.ToList(), checkedCatalog: true);
+            account.CatalogRead = DateTimeOffset.UtcNow;
             handles[owner] = result.Handle;
             unavailable.Remove(owner);
             warnings.Success("notes:read:" + owner);
@@ -68,14 +71,23 @@ internal sealed class NotesSync(ReminderManager manager, NotesArchive archive, S
         finally { if (browsing.GetValueOrDefault(owner) == read) browsing.Remove(owner); }
     }
 
+    // A scoped read is never a request to drain drafts or resume a suspended writer.
+    internal async Task RefreshCatalogAsync(ReminderAccount account, CancellationToken token)
+    {
+        if (account.Saved?.Account is not { } owner) throw new OperationCanceledException();
+        await BrowseAsync(account, owner, token);
+        token.ThrowIfCancellationRequested();
+        if (!Live(account, owner)) throw new OperationCanceledException();
+        Refreshed?.Invoke(owner);
+    }
+
     internal async Task RefreshAsync(ReminderAccount account, bool manual = false)
     {
         if (account.Saved?.Account is not { } owner || !Live(account, owner) ||
             !manual && unavailable.GetValueOrDefault(owner) > DateTimeOffset.UtcNow) return;
         try
         {
-            await BrowseAsync(account, owner);
-            Refreshed?.Invoke(owner);
+            await RefreshCatalogAsync(account, default);
             await DrainAsync(account, owner);
         }
         catch (Exception ex) when (ex is ReminderException or OperationCanceledException) { }

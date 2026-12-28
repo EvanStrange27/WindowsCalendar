@@ -43,9 +43,10 @@
     "task_delete": {"id":"tsk_sample","ifVersion":"v1"},
     "change_apply": {"previewId":"pv_demo","requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c"},
     "change_status": {"requestId":"0c7560c4-b922-4375-b572-e1e9cc17910c"},
-    "sync_refresh": {}
+    "sync_refresh": {"sourceId":"notes-personal"}
   },
   "invalidInputs": [
+    ["sync_refresh",{"sourceId":"notes-personal","sendQueued":true}],
     ["event_move",{"id":"event_demo","ifVersion":"v3","destinationId":"other","scope":"occurrence"}],
     ["event_update",{"id":"event_demo","ifVersion":"v3","patch":{"alarms":[1,2,3,4]}}],
     ["event_delete",{"id":"event_demo","ifVersion":"v3","scope":"series"}],
@@ -99,6 +100,7 @@
     ["task_create",{"title":"缺少偏移","remindAt":"2031-06-10T09:00:00"}]
   ],
   "validResults": [
+    {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"refresh","state":"requested","sourceId":"notes-personal"}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"event","id":"evt_demo","version":"v3","sourceId":"cal_demo","title":"虚构活动","when":{"startDate":"2031-04-01","endDateExclusive":"2031-04-02"},"writable":true,"recurring":true,"scope":"series","canEditSeries":true,"hasExceptions":false,"alarms":[0,15,30],"travelMinutes":10,"url":"https://example.org/path","repeat":"FREQ=DAILY;COUNT=6"}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"page","items":[{"id":"list_demo","name":"演示","sourceType":"taskList","provider":"reminders","isDefault":false,"capabilities":["read","reminderDetails"]}],"nextCursor":null}},
     {"apiVersion":"1","ok":true,"asOf":"2031-06-10T09:00:00Z","stale":false,"data":{"kind":"task","sourceId":"list_demo","id":"task_demo","writable":true,"title":"示例待办","completed":false,"version":"rev_demo","parentId":null,"sectionId":"books","imageCount":1,"tags":["阅读"],"editableFields":["tags","priority","imageUploadId"]}},
