@@ -6,7 +6,9 @@ _2026-12-30 · 方案 2.0 · 分支 `codex/calendar-version-conflict` · [仓库
 
 **P6.49 · 新建日程冲突恢复**　原工作分支的修复已由 P6.48 吸收，本轮从 `origin/main` 的 `88bf5c5` 新建工作分支。新建被拒时没有旧版可比较，原窗口重新核对后仍只读。现已按原日历、资源路径及 UID 自动核对，匹配原件则确认，明确不存在则在同一事务恢复草稿。CLI 和 MCP 用 `event_create.retryOf` 重新预览原请求的未编辑草稿。不得自动重发或更改时长。
 
-执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、隔离 `dotnet build` 及 iCloud 和 WPF 用例、`scripts/Test-Automation.ps1 -ExerciseScope -CalendarOnly`。在 150% 缩放下定位并校正布局断言的半像素取整。用本机加密副本模拟原路径不存在、重启及重新暂存，未连接写入。使用 Node.js 24、marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。下一步合并打包验收、原位升级，核对用户指定的单条日程。不得沿用本轮单条授权测试其他日程。
+执行 `pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1`、隔离 `dotnet build` 及 iCloud 和 WPF 用例、`scripts/Test-Automation.ps1 -ExerciseScope -CalendarOnly`。在 150% 缩放下定位并校正布局断言的半像素取整。用本机加密副本离线模拟原路径不存在、重启及重新暂存。使用 Node.js 24、marked 17.0.5 执行 `node scripts/Build-Docs.cjs`。
+
+[应用提交 4026bbd](https://github.com/EvanStrange27/WindowsCalendar/commit/4026bbd35d6af1fb94bb7c0c8cf5936949d57785) 已推送并核对。执行一次 `pwsh -NoProfile -File scripts/New-Preview.ps1 -SelfContained -VerifyApps -VerifyCodex` 通过。正常退出、备份并原位更新后，`--check-installation` 通过，`--restart` 恢复了原账户模式、布局和权限。仅按本轮单条授权，在核实原地址不存在后用 CLI 重新预览、提交一次，CLI 与 MCP 均已回读确认。见[验收记录](acceptance.md)。本轮授权已用完，无需重发或再次重启。未核对手机端。后续若再遇新建冲突，先查原请求的状态、拒绝码和恢复项。此预览未打标签或发布。
 
 **P6.48 · 日程自动核对与 v1.0.1**　从 `89bf4ff` 接续。核对 GitHub 分支后按文件吸收 [另一台电脑的修复](https://github.com/EvanStrange27/WindowsCalendar/commit/dcea78e) 与测试，保留 1.0.0 的完成时间、普通日程回读和新版更新助手。通过 `git diff` 和 `git merge-tree --trivial-merge` 检查分歧，保留移动后的本机元数据，统一记录普通编辑和移动实际确认的版本。已合并的回查覆盖同账户移动保留文件名、目标缓存及带附件的系列。加入定时回查、原位解锁、冲突比较和原请求号状态查询。没有补发结果未知的操作。
 
