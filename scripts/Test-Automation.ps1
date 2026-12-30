@@ -129,7 +129,10 @@ try {
     $tools = (Invoke-WcalRpc 'tools/list' @{}).result.tools
     if ($ExerciseScope) {
         if ($CloudOnly) { Test-CloudScope }
-        elseif ($CalendarOnly) { Test-ExtendedCalendar }
+        elseif ($CalendarOnly) {
+            Test-RefusedCreation
+            Test-ExtendedCalendar
+        }
         elseif ($DesktopOnly) { Test-DesktopScope }
         elseif ($SubscriptionOnly) { Set-FixtureScope desktop 10; Test-SubscriptionScope }
         else { Test-ScopedOperations }

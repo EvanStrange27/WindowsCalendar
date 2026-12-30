@@ -7,6 +7,23 @@ public sealed partial class AutomationRequests
 {
     public Func<string, string, bool>? CalendarMoveAllowed { get; init; }
 
+    // Reusing a refused creation requires the same complete input, an untouched
+    // recovery draft, and a fresh approval. Never expose draft fields to a caller.
+    private ItemChange RetryCreation(ItemChange proposed, Guid requestId)
+    {
+        if (scope?.App is not { Desktop: true, Recovery: true } || !scope.CanWrite(proposed.Data.SourceId))
+            throw new ChangeRejected("FORBIDDEN");
+        if (!receipts.TryGetValue(requestId, out var receipt) || receipt.Value.Action != "event_create" ||
+            receipt.Value.SourceId != proposed.Data.SourceId || !CanReadReceipt(receipt.Value))
+            throw new ChangeRejected("NOT_FOUND");
+        if (Queue.Find(requestId) is not { State: DispatchState.Failed, Change.ExpectedRevision: 0 } prior ||
+            prior.Change.Data != proposed.Data || Queue.Item(prior.Change.ItemId) != null ||
+            Queue.DraftRevision(prior.Change.ItemId) != 1 ||
+            !Queue.Drafts.Any(d => d.ItemId == prior.Change.ItemId && d.RetryOf == requestId && d.Data == proposed.Data))
+            throw new ChangeRejected("CONFLICT");
+        return proposed with { ItemId = prior.Change.ItemId, RetryOf = requestId };
+    }
+
     private ItemChange EventTarget(ItemChange item, string name, JsonElement args)
     {
         var selection = Text(args, "scope");

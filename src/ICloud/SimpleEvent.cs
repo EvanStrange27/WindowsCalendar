@@ -119,7 +119,7 @@ internal static class SimpleEvent
                 end = new DateTimeOffset(next, TimeZoneInfo.Local.GetUtcOffset(next));
             }
         }
-        else if (start >= end)
+        else if (start > end || start == end && !hasDuration)
         {
             reason = SkipReason.Time;
             return null;

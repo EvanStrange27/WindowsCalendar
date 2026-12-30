@@ -80,7 +80,7 @@ internal static class ToolInput
             var options = data.Options ?? new();
             data = field.Name switch
             {
-                "sourceId" => data,
+                "sourceId" or "retryOf" => data,
                 "attachments" when files != null => files.Patch(data, value),
                 "title" => data with { Title = value.GetString()! },
                 "notes" => data with { Notes = value.GetString() },

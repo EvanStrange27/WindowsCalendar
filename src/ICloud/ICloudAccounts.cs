@@ -11,6 +11,8 @@ public interface ICloudSession
         CancellationToken ct = default) => throw new ChangeRejected("READ_ONLY");
     Task<RemoteItem?> ReadRetainedMoveAsync(CalendarSelection selection, DeliveryAttempt attempt,
         CancellationToken ct) => Task.FromResult<RemoteItem?>(null);
+    Task<bool> CreationMissingAsync(CalendarSelection selection, SourceBinding source, Operation op,
+        CancellationToken ct) => Task.FromResult(false);
     Task<DeliveryReceipt> SaveAsync(CalendarSelection selection, DeliveryAttempt attempt,
         CancellationToken ct = default);
 }
@@ -133,6 +135,9 @@ public sealed class ICloudAccounts : ICloudSession, IDisposable
 
     public Task<RemoteItem?> ReadRetainedMoveAsync(CalendarSelection selection, DeliveryAttempt attempt,
         CancellationToken ct) => ForCalendar(attempt.Target.Identity).ReadRetainedMoveAsync(selection, attempt, ct);
+
+    public Task<bool> CreationMissingAsync(CalendarSelection selection, SourceBinding source, Operation op,
+        CancellationToken ct) => ForCalendar(source.Identity).CreationMissingAsync(selection, source, op, ct);
 
     public Task<DeliveryReceipt> SaveAsync(CalendarSelection selection, DeliveryAttempt attempt,
         CancellationToken ct = default)

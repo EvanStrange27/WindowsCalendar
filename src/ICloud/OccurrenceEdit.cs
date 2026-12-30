@@ -232,7 +232,7 @@ internal static partial class EventDocument
             !RecurrenceRule.StartsOn(rule, when.Start.DateTime, when.AllDay, zone))
             throw new ChangeRejected("INVALID_INPUT");
         var simple = data with { Options = (data.Options with { Repeat = null }).Compact() };
-        var plain = original == null ? Create(uid!, simple, now, allowZoned: true) : Patch(original, simple, now);
+        var plain = original == null ? Create(uid!, simple, now, series: true) : Patch(original, simple, now);
         return string.Join("\r\n", Lines(plain).Select(l =>
             l.Name == "END" && l.Value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase)
                 ? Fold("RRULE:" + rule) + "\r\n" + l.Raw : l.Raw));

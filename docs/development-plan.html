@@ -216,8 +216,10 @@ article .refs{word-break:break-word}
 <div class="summary"><p><strong>P0 桌面原型已可本地运行。</strong> 具体测试结果和未完成项见开发交接与验收记录。</p><p>本页由同一仓库的 Markdown 生成。上方可勾选或改期，演示数据不会写入任何账户。</p></div>
 <section id="handoff">
 <h2>开发交接</h2>
-<p><em>2026-12-28 · 方案 2.0 · 分支 <code>codex/p648-auto-calendar-review</code> · <a href="#start">仓库首页</a></em></p>
+<p><em>2026-12-30 · 方案 2.0 · 分支 <code>codex/calendar-version-conflict</code> · <a href="#start">仓库首页</a></em></p>
 <h3>▶️ 当前进度</h3>
+<p><strong>P6.49 · 新建日程冲突恢复</strong>　原工作分支的修复已由 P6.48 吸收，本轮从 <code>origin/main</code> 的 <code>88bf5c5</code> 新建工作分支。新建被拒时没有旧版可比较，原窗口重新核对后仍只读。现已按原日历、资源路径及 UID 自动核对，匹配原件则确认，明确不存在则在同一事务恢复草稿。CLI 和 MCP 用 <code>event_create.retryOf</code> 重新预览原请求的未编辑草稿。不得自动重发或更改时长。</p>
+<p>执行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>、隔离 <code>dotnet build</code> 及 iCloud 和 WPF 用例、<code>scripts/Test-Automation.ps1 -ExerciseScope -CalendarOnly</code>。在 150% 缩放下定位并校正布局断言的半像素取整。用本机加密副本模拟原路径不存在、重启及重新暂存，未连接写入。使用 Node.js 24、marked 17.0.5 执行 <code>node scripts/Build-Docs.cjs</code>。下一步合并打包验收、原位升级，核对用户指定的单条日程。不得沿用本轮单条授权测试其他日程。</p>
 <p><strong>P6.48 · 日程自动核对与 v1.0.1</strong>　从 <code>89bf4ff</code> 接续。核对 GitHub 分支后按文件吸收 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/dcea78e">另一台电脑的修复</a> 与测试，保留 1.0.0 的完成时间、普通日程回读和新版更新助手。通过 <code>git diff</code> 和 <code>git merge-tree --trivial-merge</code> 检查分歧，保留移动后的本机元数据，统一记录普通编辑和移动实际确认的版本。已合并的回查覆盖同账户移动保留文件名、目标缓存及带附件的系列。加入定时回查、原位解锁、冲突比较和原请求号状态查询。没有补发结果未知的操作。</p>
 <p>执行 <code>pwsh -NoProfile -File contracts/v1/Test-Contracts.ps1</code>，65 个工具共 203 例通过。用 <code>dotnet build</code> 编译隔离测试，在独立 STA 入口执行 <code>CalendarEditorChecks.Recovery</code> 和 <code>AutoReview</code>，用 <code>Desktop.Tests.dll --render-reminders</code> 核对桌面交互，用 <code>Test-Automation.ps1</code> 的隔离账户测试片段验证 CLI、MCP 同一回执。执行 <code>scripts/Prepare-Packages.ps1</code> 及 <code>-Runtime</code>、<code>pip check</code>、OSV 和 NuGet 依赖核对，未发现匹配问题。用 Node.js 24 和 marked 17.0.5 运行 <code>node scripts/Build-Docs.cjs</code>。</p>
 <p><strong><a href="https://github.com/EvanStrange27/WindowsCalendar/releases/tag/v1.0.1">v1.0.1 已发布</a></strong>　从 <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/2232a7482f2f8caff4707c6e6384aadbd93c9156">2232a74</a> 快进 main，执行 <code>git tag -a v1.0.1</code> 和 <code>pwsh -NoProfile -File scripts/New-Release.ps1 -KeyName $keyName</code>。上传五件草稿资产，从 GitHub 下载后仅执行一次 <code>pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps</code>，通过后原样发布。已核对 Latest 和五件资产摘要。用 <code>git ls-remote</code> 和 <code>git rev-parse</code> 核对工作分支、main 及标签。</p>
@@ -1856,7 +1858,7 @@ codex mcp get windowscalendar
 <tr>
 <td><code>event_create</code> / <code>task_create</code></td>
 <td><code>event create</code> / <code>task create</code></td>
-<td>标题和必需字段。可显式指定 <code>sourceId</code>。返回实际目标的 <code>preview</code></td>
+<td>标题和必需字段。可指定 <code>sourceId</code>。日程可用 <code>retryOf</code> 重新预览已核实失败的原申请。返回实际目标的 <code>preview</code></td>
 </tr>
 <tr>
 <td><code>event_move</code></td>
@@ -2011,7 +2013,9 @@ codex mcp get windowscalendar
 <li><strong>核对后写入。</strong> 二次检查权限、来源、当前版本和字段可写性。变化则终止旧预览，重新查询。操作流水与本地修改同事务落盘，沿用同一个 <code>operationId</code>。相同请求和内容重试返回已知状态，不生成第二条。一个预览只允许一次提交。相同请求号换内容报 <code>IDEMPOTENCY_MISMATCH</code>。</li>
 <li><strong>结果分级。</strong> <code>outlookSaved</code> 和 <code>icloudConfirmed</code> 分别表示 Outlook 和 iCloud 保存后读回成功。<code>outlookDeleted</code> 或 <code>icloudDeleted</code> 表示已核对对应来源的删除结果，不返回 <code>version</code>。演示删除仍返回 <code>localSaved</code>。<code>checking</code> 或 <code>needsReview</code> 时只查询，不重复提交。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。</li>
 </ol>
-<p>日程进入 <code>needsReview</code> 后，桌面宿主在原账户和日历可用时自动回查。用 <code>wcal change status</code> 或 MCP 的 <code>change_status</code> 查询同一请求号即可。普通日程确认后的 <code>version</code> 取本次回读实际保存的版本。若返回 <code>conflict</code>，由本人在桌面核对双方的修改，助手不能替用户选定覆盖哪一份。</p>
+<p>日程进入 <code>needsReview</code> 后，桌面宿主在原账户和日历可用时自动回查。用 <code>wcal change status</code> 或 MCP 的 <code>change_status</code> 查询同一请求号即可。普通日程确认后的 <code>version</code> 取本次回读实际保存的版本。已有日程修改返回 <code>conflict</code> 时，由本人在桌面核对双方的修改，助手不能替用户选定覆盖哪一份。</p>
+<p><strong>新建被拒（开发预览）</strong>　原申请从 <code>conflict</code> 开始只读核对。原件的路径、UID、强版本和字段核实后可返回 <code>icloudConfirmed</code>。若原日历仍可写、快照中没有原标识或路径且直接读取原路径返回 404，原申请转为 <code>failed</code>，本机预览恢复为草稿。两种未确认的新建状态均不返回日程版本。网络异常、身份不符或仅有时间范围内的空结果时不释放草稿，不重新发送。结果未知的 <code>needsReview</code> 不能按新建被拒处理。</p>
+<p>获得本人同意后，在桌面控制、本机副本及原日历的写入授权内，可用 <code>wcal event create --json --input -</code> 或 MCP 的 <code>event_create</code> 传原 <code>sourceId</code>、原字段和 <code>retryOf</code>（失败的原 <code>requestId</code>）。参见<a href="../contracts/v1/examples.json">参数样例</a>。仅接受原申请恢复后未编辑的草稿。重新核对预览，用新的请求号走 <code>change_apply</code> 和原审批流程，原申请保留失败回执。应用沿用原资源路径，仅在原件不存在时创建。若草稿已有修改，请本人在「编辑普通日程」内继续。不得用普通新建绕过调查未明的回执或冲突。</p>
 <p>宿主使用当前用户及当前会话受限的命名管道，拒绝远程调用，限制请求体、频率与等待时间。服务端强制校验，工具注解只作提示。自动化端不提供任意代码执行、文件路径读写、导出全部数据、任意 URL、改设置、安装更新或结束进程等工具。日志只记动作、时间、结果与脱敏追踪号。</p>
 <h3>🧪 一次完整往返</h3>
 <p>下例为测试夹具，示例标识不能对真实数据生效。实际调用从上一条结果取 <code>id</code> 和版本。PowerShell 中的 JSON 文本只放虚构数据。读取结果时核对 <code>ok</code> 和 <code>data.state</code>。</p>
@@ -2387,6 +2391,9 @@ git push origin &quot;refs/tags/$tag&quot;
 <hr>
 <p><strong>如何读这张表</strong>　「探针通过」表示一个独立实验曾跑通。「契约通过」表示参数样例通过静态校验。「待测」表示没有足够的实现或证据。在目标版本中跑过端到端用例后，才能将该行更新为「应用通过」。</p>
 <h3>📋 当前证据</h3>
+<h4>P6.49 · iCloud 新建冲突（2026-12-30）</h4>
+<p><strong>隔离验证。</strong> 契约 65 个工具共 206 例，iCloud 565 项、WPF 1,535 项通过。CLI 和 MCP 的 <code>-ExerciseScope -CalendarOnly</code> 通过同一虚构来源的拒绝、原路径核对、权限不足、字段或目标改变、新审批以及只读回执重放。覆盖普通时间点无结束时刻、提前提醒、已有原件、不同 UID、弱版本、网络错误、已有草稿和原路径 404。模拟恢复与重提保留同一资源地址。WPF 首轮在提醒事项布局的整数坐标断言失败，150% 缩放下实测横纵各偏半个物理像素，按设备像素取整范围修正断言后通过，未改变窗口布局。</p>
+<p><strong>本机只读排查。</strong> v1.0.1 原窗口「重新核对」可完成读取，未能解除新建冲突。原回执记录一次尝试，无版本基线和可合并的远端副本。仅在加密副本中模拟核对缺失，验证重启后草稿与原字段一致，其他条目未变。运行目录 510 件与已验签的原清单一致。真实原路径、安装和回读待本机预览通过后验证。</p>
 <h4>P6.48 · 日程自动回查与冲突处理（2026-12-28）</h4>
 <p><strong>v1.0.1 通过一次草稿验收并正式发布。</strong> <a href="https://github.com/EvanStrange27/WindowsCalendar/commit/2232a7482f2f8caff4707c6e6384aadbd93c9156">应用提交 2232a74</a> 在 Windows 本机构建。对下载的五件草稿资产执行一次 <code>pwsh -NoProfile -File scripts/Test-Release.ps1 -Directory $download -VerifyApps</code>，通过签名、资产、源码及隔离更新验证。契约 203、核心 128、Outlook 102、iCloud 563、WPF 1525、账户 41、存储 172、更新 95 项通过。CLI、MCP、隔离 Codex、授权与撤销、跨账户移动、重复日程、隐私、重启和托盘检查通过。发布后核对 Latest 的资产信息与摘要。</p>
 <p><strong>本机升级。</strong> 从 v1.0.0 正常退出升级。切换前后分别核对全部 510 个文件，12 件旧文件备份通过校验。恢复单实例和原面板，既有 3 个客户端进程均未退出。另起一条 MCP 会话，在升级前及升级后用同一进程查询，随后新建会话复核。CLI 和 MCP 均返回 1.0.1，37 个工具可用。日历、提醒事项和备忘录三个来源就绪，排队与待核对均为零，模式、权限及面板参数一致。</p>

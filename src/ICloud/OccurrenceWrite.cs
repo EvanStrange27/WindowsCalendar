@@ -34,7 +34,7 @@ public sealed partial class ICloudClient
             if (!selection.Visible.Any(Permitted) ||
                 selection.Rebind(await DiscoverAsync(ct)).Visible.SingleOrDefault(Permitted) is not { } calendar)
                 return new(Delivery.Conflict);
-            string uid = prior?.UniqueId ?? CreationUid(op);
+            string uid = prior?.UniqueId ?? op.CreationUid;
             string key = prior?.OccurrenceKey ?? EventDocument.StartKey(change.Data.When);
             string path = prior == null ? DavTransport.Child(calendar.Address, uid + ".ics").AbsolutePath :
                 prior.Id.Split('#')[0];

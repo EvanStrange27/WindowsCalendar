@@ -142,6 +142,7 @@ internal static class CalendarEditorChecks
         browser.Close();
         SelectDestination(path + ".destination", check);
         Recovery(path + ".separate", check);
+        RefusedCreation(path + ".refused", check);
         AutoReview(path + ".auto", check);
         Series(path + ".series", check);
         Alarms(path + ".alarms", check);
@@ -497,6 +498,115 @@ internal static class CalendarEditorChecks
         check(session.Queue.Outstanding.Count == 0 && session.CanEdit(session.Edit(id)) &&
             book.Events.Single().Title == "Revised" && server.PutCount == 2,
             "Reading the selected calendars verifies an exact edit and unlocks it without another PUT");
+    }
+
+    private static void RefusedCreation(string path, Action<bool, string> check)
+    {
+        var server = new FakeServer { OnlyStored = true, ExpectedStart = SimpleEvent.Utc(DateTime.Today.AddDays(-30)) };
+        using var accounts = new ICloudAccounts();
+        Pump(accounts.AddAsync("fixture", new ICloudClient("fixture", "fixture", false, server), default));
+        var target = CalendarSelection.SuggestDefault(accounts.Calendars)!;
+        var selected = new CalendarSelection([target], target);
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var book = new CalendarBook(false, today);
+        CalendarSnapshot Read() => Pump(accounts.ReadForSyncAsync(selected, DateTime.Today.AddDays(-30),
+            DateTime.Today.AddDays(181)));
+        var time = new DateTimeOffset(DateTime.Today.AddHours(15)).ToUniversalTime();
+        ItemChange create;
+        Uri? rejected = null;
+        using (var first = new AccountWorkspace(book, () => new WorkspaceStore(path)))
+        {
+            first.ReadCalendars(selected, Read(), today.AddDays(-30), today.AddDays(181));
+            var editor = first.CalendarEditor(accounts, selected, () => true, () => { });
+            create = new(Guid.NewGuid(), Guid.NewGuid(), 0, new(editor.Calendar!, "Instant",
+                When: new(time, time, "UTC"), ReminderMinutes: 30));
+            server.Override = request =>
+            {
+                if (request.Method != HttpMethod.Put) return null;
+                rejected = request.RequestUri;
+                return new HttpResponseMessage(HttpStatusCode.BadRequest);
+            };
+            var send = editor.Apply(create, DateTimeOffset.UtcNow, automation: true);
+            check(Pump(editor.DeliverAsync(send, default)) is { State: DispatchState.Conflict, RefusalStatus: 400 } &&
+                rejected != null, "Refused point creation is distinct from an interrupted write");
+        }
+
+        using var owner = new AccountWorkspace(book, () => new WorkspaceStore(path));
+        var empty = Read();
+        owner.ReadCalendars(selected, empty, today.AddDays(-30), today.AddDays(181));
+        var session = owner.CalendarEditor(accounts, selected, () => true, () => { });
+        var queue = session.Queue;
+        var source = queue.Source(session.Calendar!)!;
+        var refused = queue.Find(create.RequestId)!;
+        var id = create.ItemId.ToString("N");
+        var agenda = new AgendaWindow(session, owner.Backup);
+        agenda.Open(new(Id: id, Recover: true));
+        var sheet = new EventSheet(session, new(Id: id), book.Events.Single(), book.Events, false);
+        check(agenda.WaitingForCalendar && !agenda.Save.IsEnabled && !agenda.Message.Text.Contains("版本冲突") &&
+            sheet.WaitingForCalendar, "A rejected creation does not offer a two-version merge");
+        void Verify(CalendarSnapshot snapshot) => Pump(owner.VerifyPendingAsync(accounts, selected, snapshot, default));
+        int reads = 0;
+        HttpStatusCode status = HttpStatusCode.ServiceUnavailable;
+        server.Override = r =>
+        {
+            if (r.Method != HttpMethod.Get || r.RequestUri != rejected) return null;
+            reads++;
+            return new HttpResponseMessage(status);
+        };
+        Verify(empty);
+        status = HttpStatusCode.OK;
+        Verify(empty);
+        check(reads == 2 && queue.Find(create.RequestId) == refused && queue.Drafts.Count == 0,
+            "Range miss, server error and an existing member never permit a second creation");
+        var same = new RemoteItem(rejected!.AbsolutePath, "\"known\"", create.Data, true, UniqueId: refused.CreationUid);
+        CalendarSnapshot Snapshot(RemoteItem value) => new([], 0) { Resources = new() { [target.Id] = [value] } };
+        status = HttpStatusCode.NotFound;
+        Verify(Snapshot(same with { UniqueId = "unrelated" }));
+        Verify(Snapshot(same with { Id = "/other.ics" }));
+        Verify(Snapshot(same with { Version = "W/\"weak\"" }));
+        Verify(Snapshot(same with { Data = create.Data with { ReminderMinutes = 15 } }));
+        check(reads == 2 && queue.Find(create.RequestId) == refused, "Collision, move, weak tag or different fields stay protected");
+        check(!Pump(accounts.CreationMissingAsync(new CalendarSelection([]), source, refused, default)) &&
+            !Pump(accounts.CreationMissingAsync(selected, source, refused with { State = DispatchState.NeedsReview }, default)) &&
+            reads == 2, "Unselected sources and uncertain writes do not qualify for a refusal check");
+        queue.SaveDraft(create with { RequestId = Guid.NewGuid() });
+        Verify(empty);
+        check(queue.Drafts.Single().RetryOf == null && queue.Find(create.RequestId) == refused,
+            "An existing draft is never replaced");
+        queue.DiscardDraft(create.ItemId);
+        agenda.Reload.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(agenda.Delivery);
+        sheet.RefreshVerification(session, book.Events);
+        var draft = queue.Drafts.Single();
+        check(draft.Data == create.Data && draft.RetryOf == create.RequestId && draft.RequestId != create.RequestId &&
+            queue.Find(create.RequestId) is { State: DispatchState.Failed, Attempts: 1 } &&
+            queue.Item(create.ItemId) == null && queue.Outstanding.Count == 0 && book.Events.Count == 0 &&
+            agenda.Fields.IsEnabled && agenda.Save.IsEnabled && agenda.Point.IsChecked == true &&
+            agenda.Subject.Text == create.Data.Title && sheet.ReviewChanges.Visibility == Visibility.Visible &&
+            server.PutCount == 0, "Reload restores one editable draft with its alarm and no automatic PUT");
+        sheet.ReviewChanges.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(sheet.ReviewId == id, "Draft review preserves the original ID after the optimistic calendar row is removed");
+        agenda.Subject.Text = "Amended";
+        check(agenda.FlushChanges() && queue.DraftRevision(create.ItemId) == 2, "A changed draft invalidates automation retry");
+        server.Override = null;
+        agenda.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(agenda.Delivery);
+        check(server.PutCount == 1 && server.Address == rejected && queue.Drafts.Count == 0 &&
+            queue.Find(draft.RequestId)?.State == DispatchState.Confirmed &&
+            session.CanEdit(session.Edit(id)) && book.Events.Single() is { Title: "Amended", ReminderMinutes: 30 } item &&
+            item.Start == item.End && item.Start == time, "A fresh user save uses the original conditional URI exactly once");
+        agenda.Close();
+
+        var other = create with { ItemId = Guid.NewGuid(), RequestId = Guid.NewGuid() };
+        session.Apply(other, DateTimeOffset.UtcNow);
+        var attempt = queue.BeginDelivery(source, other.RequestId, DateTimeOffset.UtcNow)!;
+        var collision = queue.FinishDelivery(attempt, new(Delivery.Conflict), DateTimeOffset.UtcNow);
+        var match = same with { Id = target.Address.AbsolutePath + collision.CreationUid + ".ics",
+            UniqueId = collision.CreationUid };
+        Verify(Snapshot(match));
+        check(queue.Find(other.RequestId) is { State: DispatchState.Confirmed, ConfirmedRevision: 2, Attempts: 1 } &&
+            queue.Item(other.ItemId)?.Value.Link?.Base == match && server.PutCount == 1,
+            "An exact original after a refusal is confirmed read-only under the same request");
     }
 
     private static void AutoReview(string path, Action<bool, string> check)

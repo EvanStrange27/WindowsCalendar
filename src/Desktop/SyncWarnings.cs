@@ -10,10 +10,17 @@ internal sealed class SyncWarnings
     private readonly Dictionary<string, string> pending = [];
     private HashSet<Guid> conflicts = [];
     private readonly HashSet<Guid> unseen = [];
+    private bool creationRestored;
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     internal Action<string>? Show { get; set; }
 
     internal SyncWarnings() => timer.Tick += (_, _) => Flush();
+
+    internal void CreationRestored()
+    {
+        creationRestored = true;
+        if (Show != null) timer.Start();
+    }
 
     internal void CalendarConflicts(IEnumerable<Guid> requests)
     {
@@ -41,6 +48,11 @@ internal sealed class SyncWarnings
     internal void Flush()
     {
         timer.Stop();
+        if (creationRestored)
+        {
+            creationRestored = false;
+            Show?.Invoke("日程未能新建，已保留草稿。可在「连接 iCloud 日历 → 编辑普通日程」中继续编辑。");
+        }
         if (unseen.Count != 0)
         {
             unseen.Clear();
@@ -60,6 +72,7 @@ internal sealed class SyncWarnings
         pending.Clear();
         failures.Clear();
         conflicts.Clear();
+        creationRestored = false;
         unseen.Clear();
     }
 }

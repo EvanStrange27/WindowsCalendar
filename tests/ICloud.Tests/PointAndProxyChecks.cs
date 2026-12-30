@@ -20,13 +20,18 @@ internal static class PointAndProxyChecks
         var text = EventDocument.Create("point", data, at);
         RemoteItem Read(string content) => EventDocument.Read(calendar, "test", "/point.ics", "\"v1\"", content);
         var current = Read(text);
-        check(!text.Contains("DTEND") && current.Editable && current.Data == data,
-            "Timed DTSTART alone round-trips without an invented end");
+        check(!text.Contains("DTEND") && text.Contains("DURATION:PT0S") && current.Editable && current.Data == data,
+            "An instant round-trips with zero duration and no invented end");
+        var plain = text.Replace("DURATION:PT0S\r\n", "");
+        check(Read(plain).Data == data && Read(plain).Editable, "Older DTSTART-only events remain editable");
+        check(SimpleEvent.Parse(calendar, text.Replace("DURATION:PT0S", "DURATION:PT0S\r\nDURATION:PT0S")) == null &&
+            SimpleEvent.Parse(calendar, text.Replace("DTSTART:20310101T000000Z", "DTSTART;VALUE=DATE:20310101")) == null,
+            "Zero duration cannot override a second duration or turn an all-day date into a point");
         var span = data with { When = new(at, at.AddHours(2), "UTC") };
         var extended = Read(EventDocument.Patch(current, span, at));
         check(extended.Data == span && Read(EventDocument.Patch(extended, data, at)).Data == data,
             "Patching an event adds or removes DTEND");
-        var daily = text.Replace("END:VEVENT", "RRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT");
+        var daily = plain.Replace("END:VEVENT", "RRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT");
         var days = EventDocument.ReadSubscription(calendar, daily, at, at.AddDays(2), default, null);
         check(days.Events.Count == 2 && days.Events.All(e => e.Start == e.End) &&
             days.Events[0].Start == at && days.Events[1].Start == at.AddDays(1),
@@ -34,7 +39,7 @@ internal static class PointAndProxyChecks
         check(EventSpan.Intersects(at, at, at, at.AddDays(1)) &&
             !EventSpan.Intersects(at, at, at.AddDays(-1), at) &&
             !EventSpan.Intersects(at.AddHours(-1), at, at, at.AddHours(1)), "Point and span boundaries");
-        check(SimpleEvent.Parse(calendar, text.Replace("END:VEVENT", "DTEND:20310101T000000Z\r\nEND:VEVENT")) == null,
+        check(SimpleEvent.Parse(calendar, plain.Replace("END:VEVENT", "DTEND:20310101T000000Z\r\nEND:VEVENT")) == null,
             "An explicit nonpositive interval is still invalid");
 
         var via = new Uri("http://127.0.0.1:8000");

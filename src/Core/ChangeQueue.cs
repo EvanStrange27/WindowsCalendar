@@ -103,7 +103,10 @@ public sealed record ItemData(string SourceId, string Title, string? Notes = nul
 }
 
 public sealed record ItemChange(Guid RequestId, Guid ItemId, long ExpectedRevision, ItemData Data,
-    bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false, string? MoveTo = null, bool WholeSeries = false);
+    bool Delete = false, ItemData? Baseline = null, bool StrictVersion = false, string? MoveTo = null, bool WholeSeries = false)
+{
+    public Guid? RetryOf { get; init; }
+}
 public sealed record EditReview(ItemChange Draft, long LatestRevision, ItemMerge Comparison);
 public sealed record LocalItem(ItemData Data, bool Deleted, RemoteLink? Link = null, DateTime? CreatedAt = null)
 {
@@ -125,6 +128,11 @@ public sealed record Operation(Guid Id, ItemChange Change, DispatchState State,
     // Explicit desktop edits only. Older queues, drafts and automation approvals
     // must never be adopted by the background desktop dispatcher.
     public bool Desktop { get; init; }
+    // A new approval gets its own receipt but keeps the original conditional creation path.
+    public Guid? CreationId { get; init; }
+    public int? RefusalStatus { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string CreationUid => $"wcal-{CreationId ?? Id:N}";
     // Re-reading an uncertain edit can advance the local revision more than once.
     public long? ConfirmedRevision { get; init; }
     // The encrypted receipt keeps the original name when a server retains the transfer name.
@@ -328,13 +336,24 @@ public sealed partial class ChangeQueue
         };
         var op = new Operation(Guid.NewGuid(), change, localOnly ? DispatchState.LocalOnly : DispatchState.Queued,
             change.Delete ? now.AddSeconds(10) : now) { Desktop = desktop && !localOnly };
+        var draft = drafts.GetValueOrDefault(change.ItemId);
+        if (change.RetryOf is { } failed)
+        {
+            if (localOnly || change.ExpectedRevision != 0 || change.Delete || change.MoveTo != null ||
+                Find(failed) is not { State: DispatchState.Failed, Change.ExpectedRevision: 0, Change.Data.When: not null } original ||
+                original.Change.ItemId != change.ItemId || draft?.Value.RetryOf != failed ||
+                (desktop ? draft.Value.RequestId != change.RequestId :
+                    draft.Revision != 1 || original.Change.Data != data || draft.Value.Data != data))
+                throw new ChangeRejected("CONFLICT");
+            if (original.Change.Data.SourceId == data.SourceId)
+                op = op with { CreationId = original.CreationId ?? original.Id };
+        }
         List<StoreEdit> edits = [
             new(Section.Entry, change.ItemId, change.ExpectedRevision, item),
             new(Section.Operation, op.Id, 0, op)
         ];
-        var draft = drafts.GetValueOrDefault(change.ItemId);
         // The user can type again between autosave and Save. Never clear another editor's work.
-        bool release = draft?.Value.RequestId == change.RequestId &&
+        bool release = change.RetryOf != null || draft?.Value.RequestId == change.RequestId &&
             draft.Value.ExpectedRevision <= change.ExpectedRevision;
         if (release) edits.Add(new(Section.Draft, change.ItemId, draft!.Revision, null));
         store.Commit(edits.ToArray());

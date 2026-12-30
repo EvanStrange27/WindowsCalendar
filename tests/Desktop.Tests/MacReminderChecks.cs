@@ -102,8 +102,13 @@ internal static class MacReminderChecks
                 png.Save(file);
             }
             Draw("mac-reminders");
+            // MacFrame rounds to device pixels. At 150% both odd coordinates
+            // land on half pixels and WPF may round in opposite directions.
+            var origin = view.ContentPane.TranslatePoint(default, view.Surface);
+            var dpi = VisualTreeHelper.GetDpi(view.Surface);
             check(view.SideWidth.ActualWidth == 280 && view.Query.ActualHeight == 32 &&
-                view.ContentPane.TranslatePoint(default, view.Surface) == new Point(281, 111) &&
+                Math.Abs(origin.X * dpi.DpiScaleX - 281 * dpi.DpiScaleX) <= 0.500001 &&
+                Math.Abs(origin.Y * dpi.DpiScaleY - 111 * dpi.DpiScaleY) <= 0.500001 &&
                 view.ContentPane.ActualWidth == 652 && view.SmartTiles.Children.Count == 6,
                 "Reminders matches the observed sidebar, toolbar and scroll area");
             check(view.Heading.Text == "全部" && view.Count.Text == "6" && Rows().Count() == 6 &&

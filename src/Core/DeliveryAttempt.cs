@@ -3,7 +3,7 @@ namespace WindowsCalendar.Core;
 public sealed record DeliveryAttempt(SourceBinding Target, Operation Operation, RemoteItem? Remote, SourceBinding? Destination = null);
 public sealed record VerifiedSeries(string Path, string Uid, string Version, ItemData Master);
 public sealed record DeliveryReceipt(Delivery Result, RemoteItem? Item = null, TimeSpan? RetryAfter = null,
-    VerifiedSeries? Series = null, IReadOnlyList<VerifiedUpload>? Uploads = null);
+    VerifiedSeries? Series = null, IReadOnlyList<VerifiedUpload>? Uploads = null, int? RefusalStatus = null);
 
 public sealed partial class ChangeQueue
 {
@@ -70,6 +70,9 @@ public sealed partial class ChangeQueue
             return SaveDelivery(operation with { State = state }, row,
                 row.Value with { Deleted = true, Link = new RemoteLink(attempt.Remote!, Missing: true) });
         }
+        if (change.ExpectedRevision == 0 && attempt.Target.Kind == SourceKind.ICloud &&
+            receipt is { Result: Delivery.Conflict, Item: null, RefusalStatus: >= 300 and < 500 })
+            return Update(operation with { State = DispatchState.Conflict, RefusalStatus = receipt.RefusalStatus });
         if (receipt.Result is Delivery.Uncertain or Delivery.NotSent || receipt.Item == null)
             return Complete(operation, receipt.Result == Delivery.Verified ? Delivery.Uncertain : receipt.Result,
                 now, receipt.RetryAfter);
@@ -122,7 +125,7 @@ public sealed partial class ChangeQueue
             change.Delete || change.WholeSeries || change.MoveTo != null ||
             !change.Data.Files.Any(f => f.Kind == EventFileKind.Upload) ||
             first is not { Recurring: true, OccurrenceKey: not null, SeriesMaster: { } master } ||
-            first.UniqueId != $"wcal-{creation.Id:N}" || master != first.Data ||
+            first.UniqueId != creation.CreationUid || master != first.Data ||
             master.SourceId != change.Data.SourceId || master.When != change.Data.When ||
             master.Options?.Repeat != change.Data.Options?.Repeat ||
             Item(change.ItemId)?.Value is not { Deleted: false, Link: null } row || row.Data != change.Data)

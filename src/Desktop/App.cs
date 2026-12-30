@@ -470,7 +470,9 @@ internal sealed partial class App : Application
             else OpenOutlook();
         }
         else if (request.NewEvent || request.Day != null ||
-            request.Id != null && book.Events.Any(item => item.Id == request.Id))
+            request.Id != null && book.Events.Any(item => item.Id == request.Id) ||
+            request.Recover && Guid.TryParseExact(request.Id, "N", out var key) &&
+                CurrentEditor(SourceKind.ICloud)?.RestoredCreation(key) != null)
         {
             if (!accounts.CanOpenCalendars || connections?.Cloud?.TryOpenEditor(request) != true)
             {

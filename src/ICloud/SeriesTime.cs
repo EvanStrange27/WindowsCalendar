@@ -87,6 +87,10 @@ internal static partial class EventDocument
         {
             if (Components(text) is not [var fields] || DateField(fields, "DTSTART") is not { } start ||
                 fields.Any(l => l.Name == "DURATION" && l.Head.Contains(';'))) return null;
+            // An ordinary timed event can spell out its zero duration without
+            // supplying a DTEND. Keep series, all-day and explicit end checks strict.
+            if (!start.AllDay && !fields.Any(l => l.Name == "DTEND") && One(fields, "DURATION") == "PT0S")
+                return start.Value;
             return EventLength(fields, start, null)?.End(start);
         }
         catch (Exception e) when (e is OverflowException or ArgumentException) { return null; }

@@ -210,16 +210,17 @@ internal static partial class EventDocument
     private static string Travel(int minutes) =>
         "X-APPLE-TRAVEL-DURATION:PT" + minutes.ToString(CultureInfo.InvariantCulture) + "M";
 
-    internal static string Create(string uid, ItemData data, DateTimeOffset now, bool allowZoned = false)
+    internal static string Create(string uid, ItemData data, DateTimeOffset now, bool series = false)
     {
         Validate(data);
         if (data.Files.Any(f => f.Kind != EventFileKind.Link)) throw new ChangeRejected("UNSUPPORTED");
-        if (!Regex.IsMatch(uid, @"\A[A-Za-z0-9-]{1,64}\z") || !allowZoned && data.When is { AllDay: false, Zone: not "UTC" })
+        if (!Regex.IsMatch(uid, @"\A[A-Za-z0-9-]{1,64}\z") || !series && data.When is { AllDay: false, Zone: not "UTC" })
             throw new ChangeRejected("INVALID_INPUT");
         var lines = new List<string> { "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WindowsCalendar//Calendar//EN",
             "BEGIN:VEVENT", "UID:" + uid, "DTSTAMP:" + SimpleEvent.Utc(now), "SEQUENCE:0",
             RenderTime(data.When!, true) };
         if (!data.When!.IsPoint) lines.Add(RenderTime(data.When, false));
+        else if (!series) lines.Add("DURATION:PT0S");
         lines.Add("SUMMARY:" + Encode(data.Title));
         if (data.Notes != null) lines.Add("DESCRIPTION:" + Encode(data.Notes));
         if (data.Location != null) lines.Add("LOCATION:" + Encode(data.Location));

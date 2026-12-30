@@ -51,7 +51,14 @@ internal partial class AgendaWindow : Window
     internal void RefreshVerification(EditorSession next)
     {
         if (!WaitingForCalendar || current == null || !ReferenceEquals(workspace.Queue, next.Queue) ||
-            next.AwaitingCalendar(current.ItemId) || next.Queue.Item(current.ItemId) is not { Value.Deleted: false } row ||
+            next.AwaitingCalendar(current.ItemId)) return;
+        if (next.RestoredCreation(current.ItemId) is { } draft)
+        {
+            workspace = next;
+            LoadForm(draft);
+            return;
+        }
+        if (next.Queue.Item(current.ItemId) is not { Value.Deleted: false } row ||
             row.Value.Link?.Missing == true || !next.Visible(row.Value.Data.SourceId)) return;
         workspace = next;
         LoadForm(next.Edit(current.ItemId.ToString("N")));
@@ -335,7 +342,7 @@ internal partial class AgendaWindow : Window
         content.Children.Add(label);
         var status = workspace.Pending(change.ItemId);
         var suffix = status != null ? status.State is DispatchState.Queued or DispatchState.Sending ||
-            data.When != null && status.State == DispatchState.NeedsReview ? "" : "  ·  " + StateText(status.State)
+            data.When != null && status.State == DispatchState.NeedsReview ? "" : "  ·  " + StateText(status)
             : recurring ? workspace.CanEdit(change) ? "  ·  重复 · 仅此一次" : "  ·  重复 · 只读" : !draft && !workspace.CanEdit(change) ? "  ·  只读" : "";
         content.Children.Add(new TextBlock { Text = details + "  ·  " + workspace.Name(data.SourceId) + suffix,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -534,7 +541,9 @@ internal partial class AgendaWindow : Window
             EndTime.Text = w.AllDay ? "10:00" : end.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
         Message.Text = choosing ? "请先选择要保存到的" + (calendar ? "日历。" : "清单。") :
-            awaitingCalendar ? "" : pending != null ? StateText(pending.State) : Fields.IsEnabled ? Hint :
+            pending is { State: DispatchState.Conflict, Change.ExpectedRevision: 0 } ? StateText(pending) :
+            awaitingCalendar ? "" : pending != null ? StateText(pending) :
+            Fields.IsEnabled && item.RetryOf != null ? "日程未能新建，已恢复草稿。核对后点「完成」再提交。" : Fields.IsEnabled ? Hint :
             IsRecurring(item) ? "重复日程仅供查看，请在原日历中修改。" : "此项暂不支持编辑。";
         Hints();
         loading = false;
@@ -693,10 +702,12 @@ internal partial class AgendaWindow : Window
         return true;
     }
 
-    private static string StateText(DispatchState state) => state switch
+    private static string StateText(Operation operation) => operation.State switch
     {
         DispatchState.Queued or DispatchState.Sending => "",
         DispatchState.NeedsReview => "结果待核对，请勿重复新建",
+        DispatchState.Conflict when operation.Change is { ExpectedRevision: 0, Data.When: not null } =>
+            "新建未确认，请勿重复提交",
         DispatchState.Conflict => "版本冲突，请重新核对",
         _ => "已保存"
     };
@@ -731,7 +742,7 @@ internal partial class AgendaWindow : Window
             if (result.Change.Delete) { RefreshList(); return; }
             SelectItem(result.Change.ItemId.ToString("N"));
             if (result.State == DispatchState.Conflict || result.State == DispatchState.NeedsReview && result.Change.Data.When == null)
-                Message.Text = StateText(result.State);
+                Message.Text = StateText(result);
         }
         catch (Exception)
         {

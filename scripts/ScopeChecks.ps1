@@ -420,8 +420,37 @@ function Test-ScopedOperations {
     $null = Test-ReadCall 'event_get' @{id=$entry.id} 3 'FORBIDDEN'
     Test-ScopedAutoApproval
     Test-ExplicitCreation
+    Test-RefusedCreation
     Test-ExtendedCalendar
     'Passed scoped projection, same-name calendars, explicit creation on both providers, recurrence, pull, permission restore, automatic changes and deletions, and durable revocation on both adapters without an account'
+}
+
+function Test-RefusedCreation {
+    Set-FixtureScope creation-tests 17
+    $books = (Test-ReadCall source_list @{kind='calendar'}).items
+    $target = $books | Where-Object isDefault
+    $day = [DateTime]::Today.AddDays(1).ToString('yyyy-MM-dd')
+    $fields = @{sourceId=$target.id;title='Instant';when=@{start=$day+'T15:00:00+08:00';timeZone='Asia/Shanghai'};alarms=@(30)}
+    $original = Test-ScopedChange event_create $fields conflict refuse-create
+    if ($original.version -or $original.detail -notlike '*403*') { throw 'Refusal exposed a fictitious calendar version' }
+    Set-FixtureScope missing-create 17
+    $receipt = Test-ReadCall change_status @{requestId=$original.requestId}
+    if ($receipt.state -ne 'failed' -or $receipt.version -or $receipt.detail -notlike '*草稿*') { throw 'Missing creation draft' }
+    $null = Test-ReadCall event_get @{id=$original.id} 4 NOT_FOUND
+    $fields.retryOf = $original.requestId
+    $null = Test-ReadCall event_create $fields 3 FORBIDDEN
+    Set-FixtureScope allow-recovery 17
+    $changed = $fields.Clone()
+    $changed.alarms = @(20)
+    $null = Test-ReadCall event_create $changed 5 CONFLICT
+    $changed.sourceId = ($books | Where-Object { !$_.isDefault }).id
+    $null = Test-ReadCall event_create $changed 4 NOT_FOUND
+    $saved = Test-ScopedChange event_create $fields icloudConfirmed retry-create
+    $actual = Test-ReadCall event_get @{id=$original.id}
+    if ($saved.id -ne $original.id -or $saved.version -ne $actual.version -or !$actual.writable -or
+        $actual.when.end -or $actual.reminderMinutes -ne 30 -or [DateTimeOffset]$actual.when.start -ne [DateTimeOffset]$fields.when.start -or
+        (Test-ReadCall change_status @{requestId=$original.requestId}).state -ne 'failed') { throw 'Point retry changed the original receipt or event' }
+    $null = Test-ReadCall event_create $fields 5 CONFLICT
 }
 
 function Test-ExtendedCalendar {

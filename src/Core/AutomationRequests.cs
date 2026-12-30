@@ -150,6 +150,8 @@ public sealed partial class AutomationRequests
 
     private void CheckVersion(ItemChange change)
     {
+        if (change.RetryOf is { } failed && RetryCreation(change, failed) != change)
+            throw new ChangeRejected("CONFLICT");
         var item = Queue.Item(change.ItemId);
         if ((item?.Revision ?? 0) != change.ExpectedRevision || item?.Value.Deleted == true ||
             (change.WholeSeries ? item?.Value.Link?.Base.SeriesMaster ?? item?.Value.Data : item?.Value.Data) != change.Baseline)
@@ -391,6 +393,11 @@ public sealed partial class AutomationRequests
             }
         }
         if (calendar) change = NormalizeEvent(change, fields);
+        if (name == "event_create" && args.TryGetProperty("retryOf", out var prior))
+        {
+            if (!args.TryGetProperty("sourceId", out _)) throw new ChangeRejected("TARGET_REQUIRED");
+            change = RetryCreation(change, prior.GetGuid());
+        }
         if (change.MoveTo != null)
         {
             var destination = Destination(change);
@@ -476,6 +483,7 @@ public sealed partial class AutomationRequests
         if (approval.App != null) return approval.App.Summary;
         string action = approval.Action switch
         {
+            "event_create" when change.RetryOf != null => "重新提交新建日程",
             "note_create" or "event_create" or "task_create" => "新增", "task_complete" => "完成", "task_reopen" => "恢复",
             "note_delete" => "移入最近删除", "note_move" => "移动", "note_restore" => "恢复",
             "note_folder_create" => "新建文件夹", "task_section" => "更改分区", "task_move" => "移动",
@@ -578,6 +586,11 @@ public sealed partial class AutomationRequests
         if (operation != null)
         {
             var change = operation.Change;
+            if (change is { ExpectedRevision: 0, Data.When: not null } && result is "failed" or "conflict")
+                return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
+                    detail = (result == "failed" ? "新建未成功，已将内容恢复为本机草稿。" :
+                        "新建未确认，应用会核对原日历，请勿重复提交。") +
+                        (operation.RefusalStatus is int status ? $"（HTTP {status}）" : "") };
             if (change.WholeSeries && scope != null)
                 return new { kind = "change", requestId, state = result, id = change.ItemId.ToString("N"),
                     detail = result == "icloudConfirmed" ? "已核对系列原件，请重新查询更新后的日期和版本。" : "请核对系列原件，勿重复提交。" };

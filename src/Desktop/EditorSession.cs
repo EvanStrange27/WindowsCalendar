@@ -108,11 +108,14 @@ internal sealed class EditorSession
     {
         if (Queue.SeriesPending(id)) return true;
         if (Pending(id) is not { Change.Data.When: not null } pending) return false;
-        return pending.State != DispatchState.Conflict ||
-            pending.Change.ExpectedRevision > 0 && Queue.Item(id)?.Value.Link?.Observed == null;
+        return pending.State != DispatchState.Conflict || Queue.Item(id)?.Value.Link?.Observed == null;
     }
 
+    internal ItemChange? RestoredCreation(Guid id) => !Local && Queue.Item(id) == null
+        ? Queue.Drafts.SingleOrDefault(d => d.ItemId == id && d.RetryOf != null && Visible(d.Data.SourceId)) : null;
+
     internal bool CanReviewCalendar(Guid id) => CanReviewCalendar(Queue, Pending(id)) ||
+        RestoredCreation(id) != null ||
         !Local && Queue.Drafts.FirstOrDefault(d => d.ItemId == id) is { Data.When: not null, Baseline: not null } draft &&
         Queue.Item(id) is { Value.Deleted: false, Value.Link.Missing: false } row &&
         row.Revision > draft.ExpectedRevision && Queue.Review(draft)?.Comparison.HasConflict == true;

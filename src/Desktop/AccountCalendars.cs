@@ -17,10 +17,15 @@ internal sealed partial class AccountWorkspace
         var changes = PendingCalendarChanges().ToArray();
         cloud.TrackReceipts(changes.Where(o => o.State == DispatchState.NeedsReview ||
             o is { Desktop: true, State: DispatchState.Queued, Attempts: >= 3 } ||
-            o is { State: DispatchState.Conflict, Change.ExpectedRevision: > 0 } &&
+            o.State == DispatchState.Conflict &&
             Queue.Item(o.Change.ItemId)?.Value.Link?.Observed == null).Select(o => o.Change.RequestId));
         warnings.CalendarConflicts(changes.Where(o => EditorSession.CanReviewCalendar(Queue, o))
             .Select(o => o.Change.RequestId));
+        if (restoredCreation)
+        {
+            restoredCreation = false;
+            warnings.CreationRestored();
+        }
     }
 
     internal IEnumerable<Operation> PendingCalendarChanges()
@@ -70,6 +75,7 @@ internal sealed partial class AccountWorkspace
     internal async Task VerifyPendingAsync(ICloudSession session, CalendarSelection selected,
         CalendarSnapshot snapshot, CancellationToken ct)
     {
+        await VerifyCreationsAsync(session, selected, snapshot, ct);
         await VerifyFilesAsync(session, selected, snapshot, ct);
         foreach (var op in Queue.Outstanding.Where(o => o.State == DispatchState.NeedsReview &&
             o.Change.MoveTo != null && !o.Change.WholeSeries))
@@ -100,6 +106,42 @@ internal sealed partial class AccountWorkspace
                 verified.UniqueId != observed.UniqueId || verified.Data != observed.Data || !observed.Editable ||
                 Queue.Source(from.Id) != from || Queue.Source(to.Id) != to || Queue.Find(change.RequestId) != op) continue;
             Queue.FinishMove(attempt, new(Delivery.Verified, observed));
+        }
+    }
+
+    private bool restoredCreation;
+
+    private async Task VerifyCreationsAsync(ICloudSession session, CalendarSelection selected,
+        CalendarSnapshot snapshot, CancellationToken ct)
+    {
+        foreach (var op in Queue.Outstanding.Where(o => o is { State: DispatchState.Conflict,
+            Change: { ExpectedRevision: 0, Data.When: not null } }))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Queue.Source(op.Change.Data.SourceId) is not { Kind: SourceKind.ICloud } source ||
+                selected.Visible.SingleOrDefault(c => c.Id == source.Identity && c.Name == source.Name &&
+                    c.CanWrite) is not { } calendar) continue;
+            var items = snapshot.ForSync(source);
+            var found = items.FirstOrDefault(i => ICloudClient.MatchesCreation(op, i, calendar));
+            if (found != null)
+            {
+                Queue.ResolveCreationConflict(source, op, found);
+                continue;
+            }
+            // Never infer absence from the date range, a different occurrence,
+            // the same UID at another path, or a failed network request.
+            if (items.Any(i => i.UniqueId == op.CreationUid ||
+                i.Id.Split('#')[0].EndsWith("/" + op.CreationUid + ".ics", StringComparison.Ordinal))) continue;
+            try
+            {
+                if (!await session.CreationMissingAsync(selected, source, op, ct)) continue;
+                ct.ThrowIfCancellationRequested();
+                if (Queue.ResolveCreationConflict(source, op, null)) restoredCreation = true;
+            }
+            catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException) && !App.IsStorageError(error))
+            {
+                ct.ThrowIfCancellationRequested();
+            }
         }
     }
 

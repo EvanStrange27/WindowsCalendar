@@ -90,13 +90,14 @@ internal static class ScopeFixture
                         service = cloud.Service;
                     }
                     else if (step.StartsWith("cloud-", StringComparison.Ordinal)) cloud!.Step(step);
-                    else if (step is "write" or "reopen" or "auto-tests" or "target-tests" or "calendar-tests")
+                    else if (step is "write" or "reopen" or "auto-tests" or "target-tests" or "calendar-tests" or "creation-tests")
                     {
                         authorized?.Dispose();
                         // The fake providers reuse record IDs, so only a restart shares a store.
                         var directory = step.EndsWith("-tests") ? temporary.CreateSubdirectory(step) : temporary;
                         authorized = new WritableSource(directory.FullName, grant: step != "reopen",
-                            multi: step is "target-tests" or "calendar-tests", independent: step == "calendar-tests");
+                            multi: step is "target-tests" or "calendar-tests" or "creation-tests",
+                            independent: step is "calendar-tests" or "creation-tests");
                         service = authorized.Service;
                     }
                     else if (authorized != null) authorized.Step(step);
@@ -182,6 +183,7 @@ internal static class ScopeFixture
         private CalendarSelection selected = new([]);
         private readonly OutlookTaskReader reader;
         private readonly AutomationRequests requests;
+        private Uri? refused;
         private bool deletionScheduled;
         internal ReadService Service { get; }
 
@@ -302,6 +304,44 @@ internal static class ScopeFixture
             {
                 owner.ReadOutlook(new OutlookBatch(lists, lists.Folders.Select(folder =>
                     reader.ReadForSyncAsync(folder).GetAwaiter().GetResult()).ToArray()), true);
+                return;
+            }
+            if (step == "refuse-create")
+            {
+                fake.Override = r =>
+                {
+                    if (r.Method != HttpMethod.Put) return null;
+                    if (refused != null || r.Headers.IfNoneMatch.Single().Tag != "*") throw new InvalidOperationException();
+                    refused = r.RequestUri;
+                    return new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden);
+                };
+                try { Step("approve"); }
+                finally { fake.Override = null; }
+                if (refused == null || fake.PutCount != 0) throw new InvalidOperationException("Expected one refused creation");
+                return;
+            }
+            if (step == "missing-create")
+            {
+                fake.Override = r => r.Method == HttpMethod.Get && r.RequestUri == refused
+                    ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) : null;
+                try { Step("review-receipt"); }
+                finally { fake.Override = null; }
+                if (fake.PutCount != 0) throw new InvalidOperationException("Recovery sent a write");
+                return;
+            }
+            if (step == "allow-recovery")
+            {
+                var chosen = owner.Access.Granted.ToArray();
+                owner.Permissions.Apply(chosen, false, true, chosen.Select(c => c.Id).ToArray(),
+                    app: new(Desktop: true, Recovery: true));
+                return;
+            }
+            if (step == "retry-create")
+            {
+                Step("approve");
+                if (fake.Address != refused || fake.PutCount != 1 || fake.Stored!.Contains("DTEND") ||
+                    !fake.Stored.Contains("DURATION:PT0S") || peer.PutCount != 0)
+                    throw new InvalidOperationException("Re-creation changed the original address, point or target");
                 return;
             }
             if (step == "drop-receipt")

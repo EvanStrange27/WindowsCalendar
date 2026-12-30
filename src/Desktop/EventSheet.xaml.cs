@@ -237,7 +237,15 @@ internal partial class EventSheet : Window
         // In particular never rebase an open edit, or reuse its old revision.
         if (!WaitingForCalendar || next.Local || session != null && !ReferenceEquals(session.Queue, next.Queue) ||
             appointment == null || !Guid.TryParseExact(appointment.Id, "N", out var id) ||
-            next.AwaitingCalendar(id) || fresh.FirstOrDefault(a => a.Id == appointment.Id) is not { } latest ||
+            next.AwaitingCalendar(id)) return;
+        if (next.RestoredCreation(id) is { } draft && draft.Data == original.Data)
+        {
+            session = next;
+            awaiting = false;
+            ToggleEditing();
+            return;
+        }
+        if (fresh.FirstOrDefault(a => a.Id == appointment.Id) is not { } latest ||
             !next.Visible(latest.SourceId) || next.Queue.Item(id) is not { Value.Deleted: false } row ||
             row.Value.Data.SourceId != latest.SourceId || row.Value.Link?.Missing == true) return;
         var edit = next.Edit(latest.Id);
@@ -325,12 +333,15 @@ internal partial class EventSheet : Window
             (session!.Local || session.Deletable.Contains(baseline.SourceId))));
         Delete.Content = isSubscription ? "取消订阅此日历" : remote?.Recurring == true ? "仅删除此次日程" : LocalSeries ? "删除整个系列" : "删除日程";
         bool reviewable = !canEdit && session?.CanReviewCalendar(original.ItemId) == true;
+        bool restored = reviewable && session!.RestoredCreation(original.ItemId) != null;
         ReviewChanges.Visibility = Visible(reviewable);
+        ReviewChanges.Content = restored ? "继续编辑草稿" : "核对修改…";
         SourceNotice.Visibility = Visible(!awaiting && (!canEdit || New && baseline.SourceId == "" || LocalSeries && !editing));
         SourceNotice.Text = LocalSeries && !editing ? "离线演示中的修改应用于整个系列。" : canEdit ? "请选择要保存到的日历。" :
             awaiting ? "" :
             isSubscription ? "这是只读订阅。取消订阅只影响本机。" :
             session == null ? "只读预览。请在设置中启用日历的本机加密保存后重新读取。" :
+            restored ? "新建未成功，内容已保存在本机草稿中。" :
             reviewable ? PendingNotice(DispatchState.Conflict) :
             session.Queue.Drafts.Any(d => d.ItemId == original.ItemId) ? "已有本机草稿。请在「连接 iCloud 日历 → 编辑普通日程」中继续。" :
             session.Pending(original.ItemId) != null ? "这条日程的云端版本已变化。请核对原日历中的内容。" :

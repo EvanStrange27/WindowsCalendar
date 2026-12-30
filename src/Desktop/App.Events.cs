@@ -27,7 +27,8 @@ internal sealed partial class App
         var appointment = DemoSeries.Resolve(events, request);
         if (!request.NewEvent && appointment == null) return;
         bool pendingRead = session == null && !book.Demo && accounts?.PendingCalendarChanges().Any(o =>
-            o.Change.ItemId.ToString("N") == appointment?.Id && o.State != DispatchState.Conflict) == true;
+            o.Change.ItemId.ToString("N") == appointment?.Id &&
+            (o.State != DispatchState.Conflict || o.Change.ExpectedRevision == 0)) == true;
         var sheet = new EventSheet(session, request, appointment, events, Widgets.Palette.ResolveDark(state.Theme), pendingRead)
         {
             Interaction = interaction.Token,

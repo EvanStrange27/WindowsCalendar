@@ -6,14 +6,29 @@ namespace WindowsCalendar.ICloud;
 
 public sealed partial class ICloudClient
 {
-    private static string CreationUid(Operation op) => $"wcal-{op.Id:N}";
+    // A range miss could be a rescheduled event or an unsupported document.
+    // Only a direct 404 in the same freshly verified calendar can release a refusal.
+    public async Task<bool> CreationMissingAsync(CalendarSelection selection, SourceBinding source, Operation op,
+        CancellationToken ct)
+    {
+        if (op is not { State: DispatchState.Conflict, Attempts: > 0, Change: { ExpectedRevision: 0,
+                Delete: false, WholeSeries: false, MoveTo: null, Data.When: not null } } ||
+            op.Change.Data.SourceId != source.Id || source.Kind != SourceKind.ICloud ||
+            !calendars.TryGetValue(source.Identity, out var target) || target.AccountKey != accountKey ||
+            target.Name != source.Name || !target.CanWrite ||
+            !selection.Visible.Any(c => c.Id == target.Id && c.Address == target.Address && c.AccountKey == accountKey &&
+                c.CanWrite && c.Name == source.Name)) return false;
+        using var response = await transport.ResourceAsync(target.Address, op.CreationUid + ".ics", ct);
+        return response.StatusCode == HttpStatusCode.NotFound;
+    }
 
     public static bool MatchesCreation(Operation operation, RemoteItem item, CloudCalendar target) =>
-        IsCreationTarget(operation, item, target) && item.CanEditHere && item.Data == operation.Change.Data;
+        IsCreationTarget(operation, item, target) && EventDocument.Strong(item.Version) &&
+        item.CanEditHere && item.Data == operation.Change.Data;
 
     public static bool IsCreationTarget(Operation operation, RemoteItem item, CloudCalendar target)
     {
-        string uid = CreationUid(operation);
+        string uid = operation.CreationUid;
         return operation.Change.ExpectedRevision == 0 && !operation.Change.Delete &&
             item.Id == DavTransport.Child(target.Address, uid + ".ics").AbsolutePath +
                 (operation.Change.Data.Options?.Repeat == null ? "" : "#" + EventDocument.StartKey(operation.Change.Data.When!)) &&
@@ -112,7 +127,7 @@ public sealed partial class ICloudClient
             target = calendar;
             if (prior == null)
             {
-                uid = CreationUid(operation);
+                uid = operation.CreationUid;
                 path = DavTransport.Child(target.Address, uid + ".ics").AbsolutePath;
                 first = BeforeUploads(null, desired);
                 text = EventDocument.Create(uid, first, DateTimeOffset.UtcNow);
@@ -171,10 +186,11 @@ public sealed partial class ICloudClient
                 return new(Delivery.NotSent, RetryAfter: DavTransport.RetryDelay(response));
             if (response.StatusCode == HttpStatusCode.PreconditionFailed)
             {
-                if (prior == null) return new(Delivery.Conflict);
+                if (prior == null) return new(Delivery.Conflict, RefusalStatus: (int)response.StatusCode);
                 stale = true;
             }
-            else if ((int)response.StatusCode is >= 300 and < 500 and not 408) return new(Delivery.Conflict);
+            else if ((int)response.StatusCode is >= 300 and < 500 and not 408)
+                return new(Delivery.Conflict, RefusalStatus: (int)response.StatusCode);
         }
         catch (Exception)
         {

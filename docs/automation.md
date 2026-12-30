@@ -245,7 +245,7 @@ v1.0.1 共定义 65 个工具，按当前模式与有效授权提供相应子集
 | `source_preferences` / `source_configure` | `source preferences` / `source configure` | 查询来源偏好或申请修改本机选项 |
 | `task_order` / `task_reorder` | `task order` / `task reorder` | 读取手动顺序，预览对所选待办的本机重排 |
 | `task_list` / `task_get` | `task list` / `task get` | 可按来源、文本、状态、截止日期筛选。已完成默认按完成时间倒序。详情可显式请求可访问的备注 |
-| `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可显式指定 `sourceId`。返回实际目标的 `preview` |
+| `event_create` / `task_create` | `event create` / `task create` | 标题和必需字段。可指定 `sourceId`。日程可用 `retryOf` 重新预览已核实失败的原申请。返回实际目标的 `preview` |
 | `event_move` | `event move` | 移动单次日程或整个系列到已授权的目标日历 |
 | `event_duplicate` | `event duplicate` | 预览所选日期的独立副本，保留附件 |
 | `event_update` / `task_update` | `event update` / `task update` | `id`、`ifVersion`、非空 `patch`。只预览传入字段 |
@@ -291,7 +291,11 @@ v1.0.1 共定义 65 个工具，按当前模式与有效授权提供相应子集
 5. **核对后写入。** 二次检查权限、来源、当前版本和字段可写性。变化则终止旧预览，重新查询。操作流水与本地修改同事务落盘，沿用同一个 `operationId`。相同请求和内容重试返回已知状态，不生成第二条。一个预览只允许一次提交。相同请求号换内容报 `IDEMPOTENCY_MISMATCH`。
 6. **结果分级。** `outlookSaved` 和 `icloudConfirmed` 分别表示 Outlook 和 iCloud 保存后读回成功。`outlookDeleted` 或 `icloudDeleted` 表示已核对对应来源的删除结果，不返回 `version`。演示删除仍返回 `localSaved`。`checking` 或 `needsReview` 时只查询，不重复提交。客户端不得宣称手机已收到。用户关闭自动化时取消未批准的请求，已进入同步队列的操作在本机继续可见。
 
-日程进入 `needsReview` 后，桌面宿主在原账户和日历可用时自动回查。用 `wcal change status` 或 MCP 的 `change_status` 查询同一请求号即可。普通日程确认后的 `version` 取本次回读实际保存的版本。若返回 `conflict`，由本人在桌面核对双方的修改，助手不能替用户选定覆盖哪一份。
+日程进入 `needsReview` 后，桌面宿主在原账户和日历可用时自动回查。用 `wcal change status` 或 MCP 的 `change_status` 查询同一请求号即可。普通日程确认后的 `version` 取本次回读实际保存的版本。已有日程修改返回 `conflict` 时，由本人在桌面核对双方的修改，助手不能替用户选定覆盖哪一份。
+
+**新建被拒（开发预览）**　原申请从 `conflict` 开始只读核对。原件的路径、UID、强版本和字段核实后可返回 `icloudConfirmed`。若原日历仍可写、快照中没有原标识或路径且直接读取原路径返回 404，原申请转为 `failed`，本机预览恢复为草稿。两种未确认的新建状态均不返回日程版本。网络异常、身份不符或仅有时间范围内的空结果时不释放草稿，不重新发送。结果未知的 `needsReview` 不能按新建被拒处理。
+
+获得本人同意后，在桌面控制、本机副本及原日历的写入授权内，可用 `wcal event create --json --input -` 或 MCP 的 `event_create` 传原 `sourceId`、原字段和 `retryOf`（失败的原 `requestId`）。参见[参数样例](../contracts/v1/examples.json)。仅接受原申请恢复后未编辑的草稿。重新核对预览，用新的请求号走 `change_apply` 和原审批流程，原申请保留失败回执。应用沿用原资源路径，仅在原件不存在时创建。若草稿已有修改，请本人在「编辑普通日程」内继续。不得用普通新建绕过调查未明的回执或冲突。
 
 宿主使用当前用户及当前会话受限的命名管道，拒绝远程调用，限制请求体、频率与等待时间。服务端强制校验，工具注解只作提示。自动化端不提供任意代码执行、文件路径读写、导出全部数据、任意 URL、改设置、安装更新或结束进程等工具。日志只记动作、时间、结果与脱敏追踪号。
 
